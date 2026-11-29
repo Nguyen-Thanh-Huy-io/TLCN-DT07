@@ -7,7 +7,7 @@ import { APP_ROUTES } from '@/constants/routes';
 import { TopicApiService } from '@/services/entities/topic.service';
 import type { TopicItem } from '@/types/models';
 import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
-import { CurriculumSidePanel } from '@/features/curriculum/components/CurriculumSidePanel';
+import { CurriculumSidePanel } from '@/components/common/CurriculumSidePanel';
 import { TopicParentModalPicker } from './TopicParentModalPicker';
 import { TopicEditorHeader, TopicInspectorSidebar, PublishActionType } from './TopicEditorParts';
 import { TopicChildrenManager, TopicCoreFieldsCard, TopicHierarchyCard } from './TopicEditorFormParts';

@@ -21,7 +21,7 @@ import {
 } from '@/features/lessons/utils/interactive-media.strategy';
 import { collectQuizBlocks } from '@/features/lessons/utils/lesson-quiz.util';
 import { ContentStatus, DifficultyLevel, LearningPathType } from '@/constants/enums';
-import { PRACTICE_TOPIC_PARAM } from '@/features/quiz/utils/practice-quiz.helper';
+import { PRACTICE_TOPIC_PARAM } from '@/constants/routes';
 import { PathFilterStrategyRegistry } from '../strategies/public-curriculum.strategies';
 import type { EnrichedTopicItem } from '../components/TopicSelectorPopover';
 export type { EnrichedTopicItem };

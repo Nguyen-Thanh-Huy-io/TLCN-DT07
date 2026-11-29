@@ -12,10 +12,8 @@ import { TocItem } from '../types/editor.types';
 import { sanitizeRichHtml } from '@/utils/common';
 import type { QuizBlockData } from '../types/block-builder.types';
 import type { InteractiveBlockItem } from '../utils/interactive-media.strategy';
-import {
-  useInteractiveBlockIslands,
-  useLessonMedia,
-} from '@/features/public-curriculum/components/hub/LessonQuizIslands';
+import { LessonInteractiveIslandsSlot } from '@/components/common/CmsFeatureSlots';
+import { useLessonMedia } from '@/hooks/useLessonMedia';
 import { useLessonAnnotations } from '../hooks/useLessonAnnotations';
 
 export type { TocItem };
@@ -77,12 +75,6 @@ export function LessonPreviewContent({
   const contentRef = useRef<HTMLDivElement>(null);
   useLessonMedia(contentRef, enrichedPreviewHtml);
   const resolvedBlocks = interactiveBlocks ?? [...quizBlocks.values()];
-  const quizIslands = useInteractiveBlockIslands(
-    contentRef,
-    enrichedPreviewHtml,
-    resolvedBlocks,
-    'cms-preview',
-  );
   const annotationTooltip = useLessonAnnotations(contentRef, enrichedPreviewHtml);
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs h-full overflow-y-auto">
@@ -202,7 +194,12 @@ export function LessonPreviewContent({
               ),
             }}
           />
-          {quizIslands}
+          <LessonInteractiveIslandsSlot
+            containerRef={contentRef}
+            html={enrichedPreviewHtml}
+            interactiveBlocks={resolvedBlocks}
+            sessionScopeKey="cms-preview"
+          />
           {annotationTooltip}
 
           {visualMediaItems.length > 0 && (

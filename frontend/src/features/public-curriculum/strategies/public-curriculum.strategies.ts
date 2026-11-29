@@ -1,4 +1,5 @@
 import { LearningPathItem } from '@/services/entities/learner.service';
+import type { UserQuizAnswer } from '@/types/quiz.types';
 import {
   QuizItem,
   QuizQuestion,
@@ -116,11 +117,7 @@ export class PathFilterStrategyRegistry {
 // 2. CÂU TRẢ LỜI CỦA NGƯỜI HỌC (server chấm điểm — POST /public/quizzes/:id/submit)
 // ==========================================
 
-export type UserQuizAnswer =
-  | string // SINGLE_CHOICE (optionId) | FILL_IN_BLANK (text)
-  | boolean // TRUE_FALSE
-  | string[] // MULTIPLE_CHOICE (selected optionIds) | ORDERING (ordered itemIds)
-  | Record<string, string>; // MATCHING (leftId -> rightId)
+export type { UserQuizAnswer } from '@/types/quiz.types';
 
 // ==========================================
 // 3. STRATEGY XÁO TRỘN NGẪU NHIÊN ĐỀ ÔN TẬP CHO HỌC SINH (FISHER-YATES SHUFFLE)

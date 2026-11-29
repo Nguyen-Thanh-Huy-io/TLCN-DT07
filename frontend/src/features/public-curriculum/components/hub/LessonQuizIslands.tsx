@@ -1,15 +1,16 @@
 'use client';
 
-import React, { RefObject, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import { LearnerApiService, type LearnerOverview } from '@/services/entities/learner.service';
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import { useAuthSession } from '@/services/auth/use-auth-session';
+import type { LessonInteractiveIslandsSlotProps } from '@/components/common/CmsFeatureSlots';
 import { MoveDirection } from '@/features/lessons/components/quiz/QuizQuestionEditors';
 import { InteractiveComparisonTableView } from '@/features/lessons/components/islands/InteractiveComparisonTableView';
 import { InteractiveImageBlockView } from '@/features/lessons/components/islands/InteractiveImageBlockView';
-import { InteractiveVideoBlockView } from '@/features/lessons/components/islands/InteractiveVideoBlockView';
+import { InteractiveVideoBlockView } from './InteractiveVideoBlockView';
 import type {
   ComparisonTableBlockData,
   ImageBlockData,
@@ -249,6 +250,28 @@ export function useInteractiveBlockIslands(
 }
 
 /**
+ * Component wrapper cho `useInteractiveBlockIslands`, đăng ký qua `cms-feature-slots`
+ * để khung Xem trước CMS tái sử dụng mà không tạo vòng lặp phụ thuộc.
+ */
+export function LessonInteractiveIslands({
+  containerRef,
+  html,
+  interactiveBlocks,
+  sessionScopeKey = 'cms-preview',
+}: LessonInteractiveIslandsSlotProps) {
+  return (
+    <>
+      {useInteractiveBlockIslands(
+        containerRef,
+        html,
+        interactiveBlocks as readonly InteractiveBlockItem[],
+        sessionScopeKey,
+      )}
+    </>
+  );
+}
+
+/**
  * Tương thích ngược cho các điểm gọi cũ chỉ truyền `Map<string, QuizBlockData>`.
  */
 export function useLessonQuizIslands(
@@ -260,96 +283,7 @@ export function useLessonQuizIslands(
   return useInteractiveBlockIslands(containerRef, html, items, 'lesson-quiz');
 }
 
-// === Merged from useLessonReaderHooks.ts ===
-const YOUTUBE_ID = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=|shorts\/)|youtu\.be\/)([\w-]{11})/;
-const MISSING_THUMB_WIDTH = 120;
-
-function brokenImageNotice(alt: string): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'lesson-media-missing';
-  box.setAttribute('role', 'img');
-  box.setAttribute('aria-label', alt || 'Hình ảnh không khả dụng');
-  box.innerHTML = '<span>Hình ảnh không còn khả dụng tại nguồn</span>';
-  if (alt) {
-    const small = document.createElement('small');
-    small.textContent = alt;
-    box.appendChild(small);
-  }
-  return box;
-}
-
-function youtubeFacade(id: string, title: string): HTMLElement {
-  const box = document.createElement('div');
-  box.className = 'lesson-yt';
-  const watchUrl = `https://www.youtube.com/watch?v=${id}`;
-
-  const thumb = document.createElement('img');
-  thumb.src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
-  thumb.alt = title || 'Video YouTube';
-  thumb.loading = 'lazy';
-
-  const play = document.createElement('button');
-  play.type = 'button';
-  play.className = 'lesson-yt-play';
-  play.setAttribute('aria-label', `Phát video${title ? `: ${title}` : ''}`);
-  play.innerHTML = '<span></span>';
-
-  box.append(thumb, play);
-
-  thumb.addEventListener('load', () => {
-    if (thumb.naturalWidth > MISSING_THUMB_WIDTH) return;
-    box.classList.add('is-missing');
-    box.innerHTML = '';
-    const msg = document.createElement('div');
-    msg.className = 'lesson-yt-missing';
-    msg.innerHTML = '<strong>Video không còn khả dụng</strong>';
-    const link = document.createElement('a');
-    link.href = watchUrl;
-    link.target = '_blank';
-    link.rel = 'noreferrer';
-    link.textContent = 'Thử mở trên YouTube ↗';
-    msg.appendChild(link);
-    box.appendChild(msg);
-  });
-
-  play.addEventListener('click', () => {
-    const iframe = document.createElement('iframe');
-    iframe.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
-    iframe.title = title || 'Video YouTube';
-    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
-    iframe.allowFullscreen = true;
-    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-    box.replaceChildren(iframe);
-  });
-
-  return box;
-}
-
-export function useLessonMedia(container: RefObject<HTMLElement | null>, html: string) {
-  useEffect(() => {
-    const root = container.current;
-    if (!root) return;
-
-    for (const iframe of Array.from(root.querySelectorAll('iframe'))) {
-      const id = iframe.getAttribute('src')?.match(YOUTUBE_ID)?.[1];
-      if (id) iframe.replaceWith(youtubeFacade(id, iframe.getAttribute('title') || ''));
-    }
-
-    const swap = (img: HTMLImageElement) => img.replaceWith(brokenImageNotice(img.alt));
-    const cleanups: Array<() => void> = [];
-    for (const img of Array.from(root.querySelectorAll('img'))) {
-      if (img.closest('.lesson-yt')) continue;
-      if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) {
-        swap(img);
-        continue;
-      }
-      const onError = () => swap(img);
-      img.addEventListener('error', onError, { once: true });
-      cleanups.push(() => img.removeEventListener('error', onError));
-    }
-    return () => cleanups.forEach((fn) => fn());
-  }, [container, html]);
-}
+export { useLessonMedia } from '@/hooks/useLessonMedia';
 
 interface ProgressState {
   userId: string | null;

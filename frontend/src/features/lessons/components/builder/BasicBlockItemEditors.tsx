@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Database, HelpCircle } from 'lucide-react';
-import { QuestionBankPickerModal } from '@/features/quiz/components/QuestionBankPickerModal';
+import { QuestionBankPickerSlot } from '@/components/common/CmsFeatureSlots';
 import { AddQuestionMenu, MoveDirection, QuizQuestionCard } from '../quiz/QuizQuestionEditors';
 import { createDefaultQuestion, type QuizQuestion, type QuizQuestionType } from '../../types/editor.types';
 import {
@@ -416,7 +416,7 @@ export function QuizBlockEditor({ data, onChange, topicId }: QuizBlockEditorProp
         </p>
       )}
 
-      <QuestionBankPickerModal
+      <QuestionBankPickerSlot
         isOpen={isPickerOpen}
         onClose={() => setIsPickerOpen(false)}
         onPick={pickFromBank}

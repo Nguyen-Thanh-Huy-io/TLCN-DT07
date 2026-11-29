@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, Clock, GripVertical, Plus, X } from 'lucide-react';
-import { MatchingItem, MatchingPair, OrderingItem, generateQuizId } from '@/features/lessons/types/editor.types';
+import { MatchingItem, MatchingPair, OrderingItem, generateQuizId } from '@/types/quiz.types';
 
 export interface MatchingPairsValue {
   leftItems: MatchingItem[];

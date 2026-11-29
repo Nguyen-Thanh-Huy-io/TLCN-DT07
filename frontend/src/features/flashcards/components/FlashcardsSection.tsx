@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { BookOpen, Check, FolderPlus, Layers, Loader2, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
-import { AccountCard } from '@/features/account/components/AccountSections';
+import { AccountCard } from '@/components/common/AccountCard';
 import {
   BridgeAccountTabValue,
   BridgeQueryParam,

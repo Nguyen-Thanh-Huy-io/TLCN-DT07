@@ -2,8 +2,22 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { APP_ROUTES } from '@/constants/routes';
-import { AccountTabKey, accountTabRoute } from '@/features/account/components/AccountView';
+import {
+  Background,
+  BackgroundVariant,
+  MiniMap,
+  Panel,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Edge,
+  type Node,
+  type NodeProps,
+  type NodeTypes,
+  type OnNodesChange,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { APP_ROUTES, AccountTabKey, accountTabRoute } from '@/constants/routes';
 import { extractErrorMessage } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { ReaderSourceKind } from '../constants/mindmap.constants';
@@ -29,20 +43,49 @@ import {
 import { MINDMAP_OPEN_ID_PARAM } from './MindmapsSection';
 import {
   SpatialCanvasToolbar,
-  SpatialConnectingLines,
   SpatialDiscoveryHero,
-  SpatialMinimap,
   type SpatialCategorySeedGroup,
   type SpatialSeedSuggestion,
 } from './SpatialCanvasParts';
-import { SpatialNodeCard } from './SpatialNodeCard';
+import {
+  SPATIAL_DRAG_HANDLE_CLASS,
+  SpatialNodeCard,
+  type SpatialNodeCardProps,
+} from './SpatialNodeCard';
 
-const PRIMARY_MOUSE_BUTTON = 0;
-const POINTER_MOUSE = 'mouse';
+const SPATIAL_NODE_TYPE = 'spatialConcept';
+const DEFAULT_DESKTOP_ZOOM = 0.88;
+const DEFAULT_MOBILE_ZOOM = 0.72;
+const EDGE_GOLD_COLOR = '#B89352';
+const NODE_ROOT_COLOR = '#7A1F24';
+const NODE_BRANCH_COLOR = '#8A6828';
+const NODE_CHANGE_POSITION = 'position';
 
-function clampZoom(value: number): number {
-  return Math.min(SPATIAL_LAYOUT.MAX_ZOOM, Math.max(SPATIAL_LAYOUT.MIN_ZOOM, value));
+type SpatialFlowNodeData = Omit<SpatialNodeCardProps, 'node'> & {
+  spatialNode: SpatialCanvasNode;
+};
+
+type SpatialFlowNode = Node<SpatialFlowNodeData, typeof SPATIAL_NODE_TYPE>;
+
+function SpatialFlowNodeRenderer({ data }: NodeProps<SpatialFlowNode>) {
+  return (
+    <SpatialNodeCard
+      index={data.index}
+      node={data.spatialNode}
+      canDelete={data.canDelete}
+      onBranchPrompt={data.onBranchPrompt}
+      onRegenerate={data.onRegenerate}
+      onSwitchVersion={data.onSwitchVersion}
+      onDeleteSubtree={data.onDeleteSubtree}
+      onOpenArticleInDrawer={data.onOpenArticleInDrawer}
+      onSearchConceptInDrawer={data.onSearchConceptInDrawer}
+    />
+  );
 }
+
+const NODE_TYPES: NodeTypes = {
+  [SPATIAL_NODE_TYPE]: SpatialFlowNodeRenderer,
+};
 
 function toNodeVersion(
   res: Awaited<ReturnType<typeof ConceptCanvasApiService.explore>>,
@@ -89,7 +132,7 @@ function resolveParentContextTitle(
   return `${root.prompt} → ${parent.prompt}`;
 }
 
-export function SpatialConceptCanvas({
+function SpatialConceptCanvasInner({
   initialQuery,
   initialArticleSlug,
   topicSeeds,
@@ -97,11 +140,10 @@ export function SpatialConceptCanvas({
 }: SpatialConceptCanvasProps) {
   const router = useRouter();
   const user = useAuthSession();
+  const reactFlow = useReactFlow();
 
   const [nodes, setNodes] = useState<SpatialCanvasNode[]>([]);
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 48, y: 88 });
-  const [zoom, setZoom] = useState<number>(0.9);
-  const [viewport, setViewport] = useState<{ w: number; h: number }>({ w: 1280, h: 760 });
+  const [zoom, setZoom] = useState<number>(DEFAULT_DESKTOP_ZOOM);
   const [quickPrompt, setQuickPrompt] = useState<string>('');
   const [useGoogleSearch, setUseGoogleSearch] = useState<boolean>(false);
   const [savingMindmap, setSavingMindmap] = useState<boolean>(false);
@@ -114,9 +156,6 @@ export function SpatialConceptCanvas({
   const [requestedSource, setRequestedSource] = useState<RequestedReaderSource | null>(null);
   const [requestedSearch, setRequestedSearch] = useState<RequestedReaderSearch | null>(null);
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const panDragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
-  const nodeDragRef = useRef<{ nodeId: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const seqRef = useRef<number>(0);
   const drawerSeqRef = useRef<number>(0);
   const nodesRef = useRef<SpatialCanvasNode[]>([]);
@@ -132,50 +171,27 @@ export function SpatialConceptCanvas({
   }, [useGoogleSearch]);
 
   useEffect(() => {
-    const updateSize = () => {
-      if (!containerRef.current) return;
-      const w = containerRef.current.clientWidth;
-      const h = containerRef.current.clientHeight;
-      setViewport({ w, h });
-      if (w < 640 && nodesRef.current.length === 0) {
-        setZoom(0.72);
-        setPan({ x: Math.max(12, Math.round((w - SPATIAL_LAYOUT.CARD_WIDTH * 0.72) / 2)), y: 154 });
-      }
-    };
-    updateSize();
-    window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
-  }, []);
-
-  useEffect(() => {
     if (!confirmReset) return undefined;
     const timer = window.setTimeout(() => setConfirmReset(false), 3200);
     return () => window.clearTimeout(timer);
   }, [confirmReset]);
 
-  const focusOnWorldPoint = useCallback(
-    (worldX: number, worldY: number, targetZoom?: number) => {
-      const liveW = containerRef.current?.clientWidth ?? viewport.w;
-      const liveH = containerRef.current?.clientHeight ?? viewport.h;
-      const defaultMobileZoom = 0.72;
-      const z = targetZoom ?? (liveW < 640 && zoom > 0.8 ? defaultMobileZoom : zoom);
-      if (z !== zoom) setZoom(z);
-
-      if (liveW < 640) {
-        const centeredX = Math.max(10, Math.round((liveW - SPATIAL_LAYOUT.CARD_WIDTH * z) / 2));
-        setPan({
-          x: centeredX - worldX * z,
-          y: 154 - worldY * z,
-        });
-        return;
-      }
-
-      setPan({
-        x: Math.round(liveW * 0.24 - worldX * z),
-        y: Math.round(Math.max(118, liveH * 0.22) - worldY * z),
+  const focusNodeCoords = useCallback(
+    (worldX: number, worldY: number) => {
+      const targetZoom =
+        typeof window !== 'undefined' && window.innerWidth < 640
+          ? DEFAULT_MOBILE_ZOOM
+          : DEFAULT_DESKTOP_ZOOM;
+      window.requestAnimationFrame(() => {
+        void reactFlow.setCenter(
+          worldX + SPATIAL_LAYOUT.CARD_WIDTH / 2,
+          worldY + SPATIAL_LAYOUT.CARD_CENTER_Y_OFFSET,
+          { zoom: targetZoom, duration: 350 },
+        );
+        setZoom(targetZoom);
       });
     },
-    [viewport.h, viewport.w, zoom],
+    [reactFlow],
   );
 
   const spawnConceptNode = useCallback(
@@ -214,7 +230,7 @@ export function SpatialConceptCanvas({
       };
 
       setNodes((prev) => (options.resetExisting ? [placeholder] : [...prev, placeholder]));
-      focusOnWorldPoint(coords.x, coords.y);
+      focusNodeCoords(coords.x, coords.y);
 
       try {
         const res = await ConceptCanvasApiService.explore({
@@ -239,7 +255,7 @@ export function SpatialConceptCanvas({
         );
       }
     },
-    [focusOnWorldPoint],
+    [focusNodeCoords],
   );
 
   const handleRegenerate = useCallback(async (nodeId: string) => {
@@ -332,6 +348,50 @@ export function SpatialConceptCanvas({
     }
   }, []);
 
+  const handleBranchPrompt = useCallback(
+    (parentId: string, prompt: string, slotIdx: number) => {
+      void spawnConceptNode(prompt, { parentId, slotIndex: slotIdx });
+    },
+    [spawnConceptNode],
+  );
+
+  const handleSwitchVersion = useCallback((nodeId: string, nextIdx: number) => {
+    setNodes((prev) =>
+      prev.map((n) =>
+        n.id === nodeId && nextIdx >= 0 && nextIdx < n.versions.length
+          ? {
+              ...n,
+              versions: n.versions.map((v) => ({ ...v, animateText: false })),
+              versionIndex: nextIdx,
+            }
+          : n,
+      ),
+    );
+  }, []);
+
+  const handleDeleteSubtree = useCallback((id: string) => {
+    setNodes((prev) => removeSpatialSubtree(prev, id));
+  }, []);
+
+  const handleFlowNodesChange = useCallback<OnNodesChange<SpatialFlowNode>>((changes) => {
+    const movedMap = new Map<string, { x: number; y: number }>();
+    for (const change of changes) {
+      if (change.type === NODE_CHANGE_POSITION && change.position) {
+        movedMap.set(change.id, {
+          x: Math.round(change.position.x),
+          y: Math.round(change.position.y),
+        });
+      }
+    }
+    if (movedMap.size === 0) return;
+    setNodes((prev) =>
+      prev.map((item) => {
+        const nextPos = movedMap.get(item.id);
+        return nextPos ? { ...item, x: nextPos.x, y: nextPos.y } : item;
+      }),
+    );
+  }, []);
+
   useEffect(() => {
     const seed = initialQuery?.trim();
     if (!seed || bootTriggeredRef.current) return;
@@ -345,48 +405,54 @@ export function SpatialConceptCanvas({
     );
   }, [initialArticleSlug, initialQuery, spawnConceptNode]);
 
-  const handleStartNodeDrag = useCallback((nodeId: string, e: React.PointerEvent) => {
-    if (e.pointerType === POINTER_MOUSE && e.button !== PRIMARY_MOUSE_BUTTON) return;
-    e.stopPropagation();
-    window.getSelection()?.removeAllRanges();
-    const found = nodesRef.current.find((n) => n.id === nodeId);
-    if (!found) return;
-    nodeDragRef.current = {
-      nodeId,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: found.x,
-      origY: found.y,
-    };
-  }, []);
+  const flowNodes = useMemo<SpatialFlowNode[]>(
+    () =>
+      nodes.map((node, index) => ({
+        id: node.id,
+        type: SPATIAL_NODE_TYPE,
+        position: { x: node.x, y: node.y },
+        dragHandle: `.${SPATIAL_DRAG_HANDLE_CLASS}`,
+        data: {
+          index,
+          spatialNode: node,
+          canDelete: nodes.length > 1,
+          onBranchPrompt: handleBranchPrompt,
+          onRegenerate: (id: string) => void handleRegenerate(id),
+          onSwitchVersion: handleSwitchVersion,
+          onDeleteSubtree: handleDeleteSubtree,
+          onOpenArticleInDrawer: handleOpenArticleInDrawer,
+          onSearchConceptInDrawer: handleSearchConceptInDrawer,
+        },
+      })),
+    [
+      handleBranchPrompt,
+      handleDeleteSubtree,
+      handleOpenArticleInDrawer,
+      handleRegenerate,
+      handleSearchConceptInDrawer,
+      handleSwitchVersion,
+      nodes,
+    ],
+  );
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const nDrag = nodeDragRef.current;
-    if (nDrag) {
-      const dx = (e.clientX - nDrag.startX) / zoom;
-      const dy = (e.clientY - nDrag.startY) / zoom;
-      setNodes((prev) =>
-        prev.map((n) =>
-          n.id === nDrag.nodeId
-            ? { ...n, x: Math.round(nDrag.origX + dx), y: Math.round(nDrag.origY + dy) }
-            : n,
-        ),
-      );
-      return;
-    }
-    const pDrag = panDragRef.current;
-    if (pDrag) {
-      setPan({
-        x: pDrag.panX + (e.clientX - pDrag.startX),
-        y: pDrag.panY + (e.clientY - pDrag.startY),
-      });
-    }
-  };
-
-  const stopAllDrags = () => {
-    nodeDragRef.current = null;
-    panDragRef.current = null;
-  };
+  const flowEdges = useMemo<Edge[]>(
+    () =>
+      nodes
+        .filter((child) => Boolean(child.parentId))
+        .map((child) => ({
+          id: `${child.parentId}->${child.id}`,
+          source: child.parentId as string,
+          target: child.id,
+          type: 'default',
+          animated: child.loading,
+          style: {
+            stroke: EDGE_GOLD_COLOR,
+            strokeWidth: 2.2,
+            strokeDasharray: '6 4',
+          },
+        })),
+    [nodes],
+  );
 
   const attachedArticles = useMemo<MindmapArticleRef[]>(() => {
     const map = new Map<string, MindmapArticleRef>();
@@ -409,30 +475,11 @@ export function SpatialConceptCanvas({
 
   return (
     <section
-      className={`relative flex w-full overflow-hidden bg-[#F5EEDC] select-none ${
-        nodes.length > 0 ? 'h-[calc(100vh-76px)] min-h-[560px] touch-none' : 'min-h-[calc(100vh-76px)]'
+      className={`relative flex w-full overflow-hidden bg-[#F5EEDC] ${
+        nodes.length > 0 ? 'h-[calc(100vh-76px)] min-h-[560px]' : 'min-h-[calc(100vh-76px)]'
       }`}
     >
-      <div
-        ref={containerRef}
-        onPointerDown={(e) => {
-          if (e.pointerType === POINTER_MOUSE && e.button !== PRIMARY_MOUSE_BUTTON) return;
-          panDragRef.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y };
-        }}
-        onPointerMove={handlePointerMove}
-        onPointerUp={stopAllDrags}
-        onPointerCancel={stopAllDrags}
-        onPointerLeave={stopAllDrags}
-        onWheel={(e) => {
-          if (nodes.length === 0) return;
-          setZoom((prev) => clampZoom(Number((prev + (e.deltaY < 0 ? 0.08 : -0.08)).toFixed(2))));
-        }}
-        style={{
-          backgroundImage: 'radial-gradient(rgba(26, 18, 11, 0.22) 1.25px, transparent 1.25px)',
-          backgroundSize: '24px 24px',
-        }}
-        className="relative h-full min-h-[inherit] min-w-0 flex-1 overflow-hidden"
-      >
+      <div className="relative h-full min-h-[inherit] min-w-0 flex-1 overflow-hidden">
         {nodes.length > 0 && (
           <SpatialCanvasToolbar
             drawerOpen={drawerOpen}
@@ -454,13 +501,14 @@ export function SpatialConceptCanvas({
             }}
             onToggleGoogleSearch={setUseGoogleSearch}
             onToggleDrawer={() => setDrawerOpen((v) => !v)}
-            onZoomOut={() => setZoom((z) => clampZoom(z - SPATIAL_LAYOUT.ZOOM_STEP))}
-            onZoomIn={() => setZoom((z) => clampZoom(z + SPATIAL_LAYOUT.ZOOM_STEP))}
+            onZoomOut={() => {
+              void reactFlow.zoomOut({ duration: 180 });
+            }}
+            onZoomIn={() => {
+              void reactFlow.zoomIn({ duration: 180 });
+            }}
             onResetView={() => {
-              const root = nodesRef.current[0];
-              const resetZoom = viewport.w < 640 ? 0.72 : 0.9;
-              setZoom(resetZoom);
-              if (root) focusOnWorldPoint(root.x, root.y, resetZoom);
+              void reactFlow.fitView({ padding: 0.28, duration: 300 });
             }}
             onExportPng={() => void handleExportPng()}
             onSaveStudio={() => void handleSaveAndOpenStudio()}
@@ -473,91 +521,86 @@ export function SpatialConceptCanvas({
               setNodes([]);
               setDrawerOpen(false);
               setBannerError(null);
-              const nextZoom = viewport.w < 640 ? 0.72 : 0.9;
-              setZoom(nextZoom);
-              setPan(viewport.w < 640 ? { x: 24, y: 120 } : { x: 48, y: 118 });
             }}
           />
         )}
 
         {bannerError && (
-          <div
-            onMouseDown={(e) => e.stopPropagation()}
-            className="absolute top-20 left-1/2 z-40 -translate-x-1/2 rounded-lg border-2 border-[#1A120B] bg-[#FDF1F2] px-4 py-2 text-xs font-bold text-[#7A1F24] shadow-[3px_3px_0px_#1A120B]"
-          >
+          <div className="absolute top-20 left-1/2 z-40 -translate-x-1/2 rounded-lg border-2 border-[#1A120B] bg-[#FDF1F2] px-4 py-2 text-xs font-bold text-[#7A1F24] shadow-[3px_3px_0px_#1A120B]">
             {bannerError}
           </div>
         )}
 
         {nodes.length === 0 ? (
-          <SpatialDiscoveryHero
-            topicSeeds={topicSeeds}
-            categoryGroups={categoryGroups}
-            useGoogleSearch={useGoogleSearch}
-            onToggleGoogleSearch={setUseGoogleSearch}
-            onStartExplore={(prompt, articleSlug) =>
-              void spawnConceptNode(prompt, { parentId: null, articleSlug, resetExisting: true })
-            }
-          />
-        ) : (
-          <>
-            <div
-              style={{
-                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                transformOrigin: '0 0',
-              }}
-              className="absolute top-0 left-0 h-full w-full cursor-grab active:cursor-grabbing"
-            >
-              <SpatialConnectingLines nodes={nodes} />
-              {nodes.map((node, index) => (
-                <SpatialNodeCard
-                  key={node.id}
-                  index={index}
-                  node={node}
-                  canDelete={nodes.length > 1}
-                  onBranchPrompt={(parentId, prompt, slotIdx) =>
-                    void spawnConceptNode(prompt, { parentId, slotIndex: slotIdx })
-                  }
-                  onRegenerate={(id) => void handleRegenerate(id)}
-                  onSwitchVersion={(nodeId, nextIdx) =>
-                    setNodes((prev) =>
-                      prev.map((n) =>
-                        n.id === nodeId && nextIdx >= 0 && nextIdx < n.versions.length
-                          ? {
-                              ...n,
-                              versions: n.versions.map((v) => ({ ...v, animateText: false })),
-                              versionIndex: nextIdx,
-                            }
-                          : n,
-                      ),
-                    )
-                  }
-                  onDeleteSubtree={(id) => setNodes((prev) => removeSpatialSubtree(prev, id))}
-                  onStartNodeDrag={handleStartNodeDrag}
-                  onOpenArticleInDrawer={handleOpenArticleInDrawer}
-                  onSearchConceptInDrawer={handleSearchConceptInDrawer}
-                />
-              ))}
-            </div>
-
-            <SpatialMinimap
-              nodes={nodes}
-              pan={pan}
-              zoom={zoom}
-              viewportWidth={viewport.w}
-              viewportHeight={viewport.h}
-              onJumpTo={(wx, wy) => focusOnWorldPoint(wx, wy)}
+          <div
+            style={{
+              backgroundImage: 'radial-gradient(rgba(26, 18, 11, 0.22) 1.25px, transparent 1.25px)',
+              backgroundSize: '24px 24px',
+            }}
+            className="min-h-[inherit] w-full"
+          >
+            <SpatialDiscoveryHero
+              topicSeeds={topicSeeds}
+              categoryGroups={categoryGroups}
+              useGoogleSearch={useGoogleSearch}
+              onToggleGoogleSearch={setUseGoogleSearch}
+              onStartExplore={(prompt, articleSlug) =>
+                void spawnConceptNode(prompt, { parentId: null, articleSlug, resetExisting: true })
+              }
             />
-          </>
+          </div>
+        ) : (
+          <ReactFlow
+            nodes={flowNodes}
+            edges={flowEdges}
+            nodeTypes={NODE_TYPES}
+            onNodesChange={handleFlowNodesChange}
+            onMoveEnd={(_event, viewportState) => setZoom(viewportState.zoom)}
+            minZoom={SPATIAL_LAYOUT.MIN_ZOOM}
+            maxZoom={SPATIAL_LAYOUT.MAX_ZOOM}
+            defaultViewport={{ x: 48, y: 112, zoom: DEFAULT_DESKTOP_ZOOM }}
+            proOptions={{ hideAttribution: true }}
+            nodesConnectable={false}
+            elementsSelectable={false}
+            style={{ backgroundColor: '#F5EEDC' }}
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={24}
+              size={1.4}
+              bgColor="#F5EEDC"
+              color="rgba(26, 18, 11, 0.22)"
+            />
+            <Panel
+              position="bottom-left"
+              data-testid="spatial-minimap"
+              className="hidden md:block"
+            >
+              <MiniMap
+                pannable
+                zoomable
+                nodeColor={(n) =>
+                  (n.data as SpatialFlowNodeData | undefined)?.spatialNode?.parentId
+                    ? NODE_BRANCH_COLOR
+                    : NODE_ROOT_COLOR
+                }
+                maskColor="rgba(26, 18, 11, 0.08)"
+                style={{
+                  position: 'static',
+                  margin: 0,
+                  backgroundColor: '#FFFBEA',
+                  border: '2px solid #1A120B',
+                  borderRadius: 8,
+                  boxShadow: '4px 4px 0px #1A120B',
+                }}
+              />
+            </Panel>
+          </ReactFlow>
         )}
       </div>
 
       {drawerOpen && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onWheel={(e) => e.stopPropagation()}
-          className="fixed inset-x-0 top-[68px] bottom-0 z-40 flex max-w-full select-text sm:static sm:inset-auto sm:h-full sm:shrink-0"
-        >
+        <div className="fixed inset-x-0 top-[68px] bottom-0 z-40 flex max-w-full select-text sm:static sm:inset-auto sm:h-full sm:shrink-0">
           <MindmapReferenceDrawer
             side={DrawerSide.RIGHT}
             requestedSource={requestedSource}
@@ -581,5 +624,13 @@ export function SpatialConceptCanvas({
         </div>
       )}
     </section>
+  );
+}
+
+export function SpatialConceptCanvas(props: SpatialConceptCanvasProps) {
+  return (
+    <ReactFlowProvider>
+      <SpatialConceptCanvasInner {...props} />
+    </ReactFlowProvider>
   );
 }

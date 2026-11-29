@@ -13,19 +13,19 @@ import {
   XCircle,
 } from 'lucide-react';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
-import { QuestionBody } from '@/features/public-curriculum/components/hub/HubLessonQuiz';
+import { QuestionBody } from './HubLessonQuiz';
 import { MoveDirection } from '@/features/lessons/components/quiz/QuizQuestionEditors';
 import {
   prepareQuizSessionForLearner,
   type UserQuizAnswer,
-} from '@/features/public-curriculum/strategies/public-curriculum.strategies';
-import { QuizQuestionType, type QuizQuestion } from '../../types/editor.types';
+} from '../../strategies/public-curriculum.strategies';
+import { QuizQuestionType, type QuizQuestion } from '@/types/quiz.types';
 import {
   VideoCheckpointKind,
   type VideoBlockData,
   type VideoCheckpointItem,
-} from '../../types/block-builder.types';
-import { isLessonAnswerCorrect } from '../../utils/lesson-quiz.util';
+} from '@/features/lessons/types/block-builder.types';
+import { isLessonAnswerCorrect } from '@/features/lessons/utils/lesson-quiz.util';
 import {
   clearCompletedVideoCheckpoints,
   findBlockingRequiredCheckpoint,
@@ -35,7 +35,7 @@ import {
   saveCompletedVideoCheckpoint,
   sortVideoChapters,
   sortVideoCheckpoints,
-} from '../../utils/interactive-media.strategy';
+} from '@/features/lessons/utils/interactive-media.strategy';
 
 function moveOrderingItemHelper(
   order: string[],

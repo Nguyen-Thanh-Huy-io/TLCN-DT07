@@ -62,6 +62,7 @@ export const E2E_SEED_ACCOUNTS = {
   articleSlug: 'e2e-ui-khoi-nghia-hai-ba-trung',
   articleTitle: 'E2E Khởi nghĩa Hai Bà Trưng',
   quizTitle: 'E2E Đề luyện tập Hai Bà Trưng',
+  timelineSlug: 'e2e-ui-dong-thoi-gian-hai-ba-trung',
   timelineTitle: 'E2E Dòng thời gian Hai Bà Trưng',
   timelineNodeTitle: 'Hội thề Hát Môn (Năm 40)',
   categorySlug: 'e2e-ui-nhan-vat',

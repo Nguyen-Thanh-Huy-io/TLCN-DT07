@@ -83,19 +83,19 @@ export async function injectE2eStaffSession(
 }
 
 /**
- * Tự động tìm 1 đường dẫn `/giai-doan/<slug>` thực sự tồn tại trên DB đang chạy
- * (CI dùng `e2e-ui-thoi-ky-hai-ba-trung`, local dev dùng `khang-chien-chong-phap-1858-1896`).
+ * Tự động tìm 1 đường dẫn `/giai-doan/<timeline.slug>` thực sự tồn tại trên DB đang chạy
+ * (CI dùng `e2e-ui-dong-thoi-gian-hai-ba-trung`, local dev dùng `khang-chien-chong-phap-1858-1896`).
  */
 export async function resolveE2ePeriodPath(request: APIRequestContext): Promise<string> {
   if (cachedPeriodPath) return cachedPeriodPath;
   const baseUrl = resolveE2eBackendUrl();
   const preferredSlugs = [
-    E2E_SEED_ACCOUNTS.topicSlug,
+    E2E_SEED_ACCOUNTS.timelineSlug,
     'khang-chien-chong-phap-1858-1896',
   ];
 
   try {
-    const res = await request.get(`${baseUrl}/public-content/topics`);
+    const res = await request.get(`${baseUrl}/public/timelines`);
     if (res.ok()) {
       const raw = unwrapApiData<unknown>(await res.json());
       const items: Array<{ slug?: string }> = Array.isArray(raw)

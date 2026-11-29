@@ -29,8 +29,10 @@ export interface AiMindmapApplyResult {
   preview: GeneratedMindmapPreview;
 }
 
+const AUTO_STRUCTURE_VALUE = 'AUTO';
+
 const STRUCTURE_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: 'AUTO', label: 'Tự động nhận diện cấu trúc' },
+  { value: AUTO_STRUCTURE_VALUE, label: 'Tự động nhận diện cấu trúc' },
   { value: MindmapStructure.MIND_MAP, label: 'Sơ đồ tư duy' },
   { value: MindmapStructure.FISHBONE, label: 'Sơ đồ xương cá' },
   { value: MindmapStructure.TIMELINE, label: 'Dòng thời gian' },
@@ -79,6 +81,7 @@ const SUGGESTION_CHIPS: Record<string, string[]> = {
 export function AiMindmapPromptModal({
   open,
   onOpenChange,
+  initialPrompt,
   structure,
   existingGraph,
   selectedNodeId,
@@ -86,6 +89,7 @@ export function AiMindmapPromptModal({
 }: {
   open?: boolean;
   onOpenChange?: (nextOpen: boolean) => void;
+  initialPrompt?: string;
   structure: MindmapStructure;
   existingGraph?: MindmapGraph;
   selectedNodeId?: string | null;
@@ -98,7 +102,14 @@ export function AiMindmapPromptModal({
     else setInternalOpen(next);
   };
 
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(initialPrompt ?? '');
+  const [prevInitialPrompt, setPrevInitialPrompt] = useState(initialPrompt);
+  if (initialPrompt !== prevInitialPrompt) {
+    setPrevInitialPrompt(initialPrompt);
+    if (initialPrompt?.trim()) {
+      setPrompt(initialPrompt.trim());
+    }
+  }
   const [useGoogleSearch, setUseGoogleSearch] = useState(false);
   const [autoDetectStructure, setAutoDetectStructure] = useState(true);
   const [overrideStructure, setOverrideStructure] = useState<MindmapStructure>(structure);
@@ -240,10 +251,10 @@ export function AiMindmapPromptModal({
                   Kiểu cấu trúc sơ đồ
                 </label>
                 <select
-                  value={autoDetectStructure ? 'AUTO' : overrideStructure}
+                  value={autoDetectStructure ? AUTO_STRUCTURE_VALUE : overrideStructure}
                   onChange={(e) => {
                     const val = e.target.value;
-                    if (val === 'AUTO') {
+                    if (val === AUTO_STRUCTURE_VALUE) {
                       setAutoDetectStructure(true);
                     } else {
                       setAutoDetectStructure(false);

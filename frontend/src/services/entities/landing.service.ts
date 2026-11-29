@@ -27,6 +27,7 @@ import type {
 } from './landing.dto';
 import {
   comparePeriodOrder,
+  computeConcurrentPeriods,
   extractNodeArticleSlugs,
   loadGraph,
   sanitizeMetadata,
@@ -490,19 +491,6 @@ function collectDescendantPeriods(periods: PublicPeriodDto[], rootPeriodId: stri
   return directChildren.flatMap((child) => [child, ...collectDescendantPeriods(periods, child.id)]);
 }
 
-function periodDepthOf(periods: PublicPeriodDto[], periodId: string): number {
-  const byId = new Map(periods.map((p) => [p.id, p]));
-  let depth = 0;
-  let cur = byId.get(periodId);
-  const seen = new Set<string>();
-  while (cur?.parentId && byId.has(cur.parentId) && !seen.has(cur.id)) {
-    seen.add(cur.id);
-    depth += 1;
-    cur = byId.get(cur.parentId);
-  }
-  return depth;
-}
-
 export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetailDto | null> {
   const g = await loadGraph();
   const timeline = g.timelines.find((t) => t.slug === slug);
@@ -574,8 +562,6 @@ export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetai
     };
   });
 
-  const currentDepth = periodDepthOf(g.periods, period.id);
-
   return {
     ...period,
     topics: [],
@@ -584,10 +570,7 @@ export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetai
     parent,
     children,
     locations: [],
-    concurrentPeriods: g.periods
-      .filter((p) => p.slug !== slug && !ownAndDescendantSlugs.has(p.slug) && periodDepthOf(g.periods, p.id) === currentDepth)
-      .sort(comparePeriodOrder)
-      .slice(0, 6),
+    concurrentPeriods: computeConcurrentPeriods(period, g.periods, ownAndDescendantSlugs, 6),
     concurrentEvents: [],
   };
 }
@@ -629,6 +612,7 @@ export async function fetchEntityBySlug(slug: string): Promise<PublicEntityDetai
     slug: article.slug,
     name: article.title,
     type: rootCategorySlug,
+    topicId: article.topicId ?? summary.topicId ?? null,
     categoryName: article.category?.name ?? null,
     tagline: article.summary,
     description: article.summary,

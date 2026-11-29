@@ -191,6 +191,84 @@ export function siblingPeriods(period: PublicPeriodDto, all: PublicPeriodDto[]) 
   };
 }
 
+function parseDeclaredRangeText(text: string): [number, number] | null {
+  const matches = [...text.matchAll(/(\d[\d.]*)\s*(TCN)?/gi)];
+  const years: number[] = [];
+  for (const m of matches) {
+    const rawNum = Number(m[1].replace(/\./g, ''));
+    if (!Number.isFinite(rawNum)) continue;
+    const isBce = Boolean(m[2]);
+    if (!isBce && rawNum < 40) continue;
+    years.push(isBce ? -rawNum : rawNum);
+  }
+  if (years.length >= 2) {
+    return [Math.min(...years), Math.max(...years)];
+  }
+  return null;
+}
+
+export function resolvePeriodYearBounds(
+  period: Pick<PublicPeriodDto, 'timeLabel' | 'name'>,
+): [number, number] | null {
+  return parseDeclaredRangeText(period.timeLabel ?? '') ?? parseDeclaredRangeText(period.name);
+}
+
+function findRootPeriodId(periodId: string, byId: ReadonlyMap<string, PublicPeriodDto>): string {
+  let cur = byId.get(periodId);
+  const seen = new Set<string>();
+  while (cur?.parentId && byId.has(cur.parentId) && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    cur = byId.get(cur.parentId);
+  }
+  return cur?.id ?? periodId;
+}
+
+/**
+ * Tìm các thời kỳ/giai đoạn thực sự "cùng thời" (khác gốc Việt Nam ⇄ Thế giới và có khoảng năm giao thoa).
+ */
+export function computeConcurrentPeriods(
+  current: PublicPeriodDto,
+  all: PublicPeriodDto[],
+  excludeSlugs: ReadonlySet<string>,
+  limit = 6,
+): PublicPeriodDto[] {
+  const byId = new Map(all.map((p) => [p.id, p]));
+  const myRootId = findRootPeriodId(current.id, byId);
+  const myBounds = resolvePeriodYearBounds(current);
+
+  const crossBranchCandidates = all.filter(
+    (p) =>
+      p.slug !== current.slug &&
+      !excludeSlugs.has(p.slug) &&
+      findRootPeriodId(p.id, byId) !== myRootId,
+  );
+
+  if (myBounds) {
+    const [myMin, myMax] = myBounds;
+    const overlapping = crossBranchCandidates
+      .map((candidate) => {
+        const bounds = resolvePeriodYearBounds(candidate);
+        if (!bounds) return null;
+        const [cMin, cMax] = bounds;
+        const overlap = Math.min(myMax, cMax) - Math.max(myMin, cMin);
+        if (overlap < 0) return null;
+        const span = Math.max(1, cMax - cMin);
+        return { candidate, score: overlap / span };
+      })
+      .filter((x): x is { candidate: PublicPeriodDto; score: number } => Boolean(x))
+      .sort((a, b) => b.score - a.score || comparePeriodOrder(a.candidate, b.candidate))
+      .slice(0, limit)
+      .map((x) => x.candidate);
+
+    if (overlapping.length > 0) return overlapping;
+  }
+
+  return crossBranchCandidates
+    .filter((p) => Boolean(p.parentId) === Boolean(current.parentId))
+    .sort(comparePeriodOrder)
+    .slice(0, limit);
+}
+
 /**
  * Period cha/con suy đệ quy theo cây Topic (`Timeline.topic.parentId` leo lên tổ tiên gần nhất có Timeline),
  * sắp xếp hoàn toàn theo `displayOrder` CMS và lấy nhãn phụ `timeLabel` từ `topic.eyebrow` (không tự quét năm).
@@ -213,6 +291,7 @@ export function buildPeriods(timelines: PublicTimeline[], topics: PublicTopicRef
       return {
         ...periodFromTimeline(t, linkedTopic?.eyebrow),
         parentId,
+        topicId: t.topicId ?? linkedTopic?.id ?? null,
       };
     })
     .sort(comparePeriodOrder);

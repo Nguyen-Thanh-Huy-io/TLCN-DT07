@@ -289,7 +289,11 @@ export function ExamMobileBar({
   onToggleWrongOnly,
 }: ExamMobileBarProps) {
   return (
-    <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur border-t border-stone-200 px-4 py-3 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+    <div
+      data-exam-mobile-bar="true"
+      data-exam-active={!submitted ? 'true' : undefined}
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur border-t border-stone-200 px-4 py-3 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]"
+    >
       {submitted ? (
         <>
           <div className="flex-1 text-sm">

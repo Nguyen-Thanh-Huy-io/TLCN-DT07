@@ -14,6 +14,10 @@ import {
   type MindmapDetail,
   type MindmapSummary,
 } from '../services/mindmap.service';
+import {
+  BridgeAccountTabValue,
+  BridgeQueryParam,
+} from '@/services/navigation/ecosystem-bridge.facade';
 import { MindmapCanvas } from './MindmapCanvas';
 
 export const MINDMAP_OPEN_ID_PARAM = 'mindmapId';
@@ -23,11 +27,13 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
   const router = useRouter();
   const searchParams = useSearchParams();
   const autoOpenedIdRef = useRef<string | null>(null);
+  const autoCreatedPromptRef = useRef<string | null>(null);
   const [mindmaps, setMindmaps] = useState<MindmapSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [activeMindmap, setActiveMindmap] = useState<MindmapDetail | null>(null);
+  const [pendingAiPrompt, setPendingAiPrompt] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
@@ -67,6 +73,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
   const syncMindmapUrl = useCallback(
     (id: string | null) => {
       const next = new URLSearchParams(searchParams.toString());
+      next.delete(BridgeQueryParam.AI_PROMPT);
       if (id) next.set(MINDMAP_OPEN_ID_PARAM, id);
       else next.delete(MINDMAP_OPEN_ID_PARAM);
       router.replace(`/tai-khoan?${next.toString()}`, { scroll: false });
@@ -94,10 +101,30 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
 
   useEffect(() => {
     const requestedId = searchParams.get(MINDMAP_OPEN_ID_PARAM);
-    if (!requestedId || autoOpenedIdRef.current === requestedId) return;
-    autoOpenedIdRef.current = requestedId;
-    void Promise.resolve().then(() => openMindmap(requestedId));
-  }, [openMindmap, searchParams]);
+    if (requestedId && autoOpenedIdRef.current !== requestedId) {
+      autoOpenedIdRef.current = requestedId;
+      void Promise.resolve().then(() => openMindmap(requestedId));
+      return;
+    }
+
+    const aiPrompt = searchParams.get(BridgeQueryParam.AI_PROMPT)?.trim();
+    if (!aiPrompt || autoCreatedPromptRef.current === aiPrompt) return;
+    autoCreatedPromptRef.current = aiPrompt;
+    void MindmapApiService.create({
+      title: aiPrompt.slice(0, 140),
+      template: MindmapTemplateType.MIND_MAP,
+    })
+      .then((created) => {
+        setPendingAiPrompt(aiPrompt);
+        setActiveMindmap(created);
+        autoOpenedIdRef.current = created.id;
+        syncMindmapUrl(created.id);
+        void reloadList();
+      })
+      .catch((err) => {
+        setError(extractErrorMessage(err, 'Không khởi tạo được sơ đồ tư duy AI.'));
+      });
+  }, [openMindmap, reloadList, searchParams, syncMindmapUrl]);
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -111,6 +138,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
       });
       setTitle('');
       setShowCreate(false);
+      setPendingAiPrompt(null);
       setActiveMindmap(created);
       autoOpenedIdRef.current = created.id;
       syncMindmapUrl(created.id);
@@ -136,10 +164,14 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     return (
       <MindmapCanvas
         initialMindmap={activeMindmap}
+        initialAiPrompt={pendingAiPrompt}
         onBack={() => {
           setActiveMindmap(null);
+          setPendingAiPrompt(null);
           autoOpenedIdRef.current = null;
-          router.replace('/tai-khoan?tab=so-do-tu-duy', { scroll: false });
+          router.replace(`/tai-khoan?${BridgeQueryParam.TAB}=${BridgeAccountTabValue.MINDMAPS}`, {
+            scroll: false,
+          });
           void reloadList();
         }}
       />

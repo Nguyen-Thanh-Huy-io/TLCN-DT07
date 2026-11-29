@@ -9,8 +9,13 @@ import {
   PUBLIC_CURRICULUM_ROUTES,
   PUBLIC_DIFFICULTY_META,
 } from '../facades/usePublicCurriculumFacade';
-import { HubBadge, HubButton } from './hub/HubReaderParts';
+import { HubBadge } from './hub/HubReaderParts';
 import { TagSelectorModal } from './TagSelectorModal';
+
+enum ScrollDirection {
+  LEFT = 'left',
+  RIGHT = 'right',
+}
 
 interface CurriculumLibraryBrowserProps {
   lessons: LibraryLesson[];
@@ -30,9 +35,9 @@ export function CurriculumLibraryBrowser({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  const scroll = (direction: 'left' | 'right') => {
+  const scroll = (direction: ScrollDirection) => {
     if (scrollContainerRef.current) {
-      const offset = direction === 'left' ? -200 : 200;
+      const offset = direction === ScrollDirection.LEFT ? -200 : 200;
       scrollContainerRef.current.scrollBy({ left: offset, behavior: 'smooth' });
     }
   };
@@ -54,7 +59,7 @@ export function CurriculumLibraryBrowser({
               {/* Nút cuộn trái */}
               <button
                 type="button"
-                onClick={() => scroll('left')}
+                onClick={() => scroll(ScrollDirection.LEFT)}
                 className="hidden sm:flex size-6 shrink-0 items-center justify-center rounded-full border border-lh-line bg-lh-surface text-lh-muted hover:text-lh-ink transition hover:bg-lh-surface-2 mr-1"
                 aria-label="Cuộn sang trái"
               >
@@ -64,7 +69,7 @@ export function CurriculumLibraryBrowser({
               {/* Danh sách cuộn ngang */}
               <div
                 ref={scrollContainerRef}
-                className="flex flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth py-0.5 px-1"
+                className="flex flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth py-0.5 px-1"
               >
                 <button
                   type="button"
@@ -101,7 +106,7 @@ export function CurriculumLibraryBrowser({
               {/* Nút cuộn phải */}
               <button
                 type="button"
-                onClick={() => scroll('right')}
+                onClick={() => scroll(ScrollDirection.RIGHT)}
                 className="hidden sm:flex size-6 shrink-0 items-center justify-center rounded-full border border-lh-line bg-lh-surface text-lh-muted hover:text-lh-ink transition hover:bg-lh-surface-2 ml-1"
                 aria-label="Cuộn sang phải"
               >

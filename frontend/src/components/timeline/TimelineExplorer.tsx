@@ -625,14 +625,18 @@ export function TimelineExplorer({
       {!tocOpen && !detail && !sheetOpen && (
         <button
           type="button"
-          className="sk-toc-floating-side-tab"
+          className="fixed bottom-4 left-3 z-40 flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2D5B8] bg-[#FFFCF5]/95 px-3.5 py-2 text-xs font-bold text-[#7A1F24] shadow-lg backdrop-blur-xs transition hover:bg-[#F5EEDC] md:top-1/2 md:right-0 md:bottom-auto md:left-auto md:-translate-y-1/2 md:rounded-l-xl md:rounded-r-none md:border-r-0 md:px-3 md:py-2.5 md:hover:pr-4"
           onClick={() => setTocOpen(true)}
           title="Mục lục thời kỳ lịch sử"
           aria-label="Mở mục lục thời kỳ"
         >
           <BookOpen size={15} />
           <span>Mục lục</span>
-          {eras.length > 0 && <span className="sk-toc-floating-badge">{eras.length}</span>}
+          {eras.length > 0 && (
+            <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#7A1F24] px-1 text-[10px] font-extrabold text-white">
+              {eras.length}
+            </span>
+          )}
         </button>
       )}
 

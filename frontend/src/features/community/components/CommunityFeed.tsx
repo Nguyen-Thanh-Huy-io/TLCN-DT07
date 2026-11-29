@@ -16,15 +16,30 @@ import { PostCardSkeletonList } from './PostCardParts';
 
 export type { CommunityTabKey };
 
+export interface InitialCommunityAskContext {
+  askTitle?: string | null;
+  refTitle?: string | null;
+  refHref?: string | null;
+  tag?: string | null;
+}
+
 interface CommunityFeedProps {
   initialPosts: CommunityPost[];
   initialShareBlogSlug?: string | null;
+  initialAskContext?: InitialCommunityAskContext | null;
 }
 
-export function CommunityFeed({ initialPosts, initialShareBlogSlug = null }: CommunityFeedProps) {
+export function CommunityFeed({
+  initialPosts,
+  initialShareBlogSlug = null,
+  initialAskContext = null,
+}: CommunityFeedProps) {
   const router = useRouter();
   const user = useAuthSession();
 
+  const hasInitialAsk = Boolean(
+    initialAskContext?.askTitle || initialAskContext?.refHref,
+  );
   const [activeTab, setActiveTab] = useState<CommunityTabKey>(CommunityTabKey.ALL);
   const [posts, setPosts] = useState<CommunityPost[]>(initialPosts);
   const [suggestedMembers, setSuggestedMembers] = useState<CommunityMemberSummary[]>([]);
@@ -34,13 +49,18 @@ export function CommunityFeed({ initialPosts, initialShareBlogSlug = null }: Com
   const [errorMsg, setErrorMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [composerOpen, setComposerOpen] = useState(Boolean(initialShareBlogSlug));
+  const [composerOpen, setComposerOpen] = useState(
+    Boolean(initialShareBlogSlug) || hasInitialAsk,
+  );
   const [composerMode, setComposerMode] = useState<ComposerMode>(
     initialShareBlogSlug ? ComposerMode.SHARE_BLOG : ComposerMode.QUESTION,
   );
   const [composerOpenMedia, setComposerOpenMedia] = useState(false);
   const [preselectedBlogSlug, setPreselectedBlogSlug] = useState<string | null>(
     initialShareBlogSlug,
+  );
+  const [askContext, setAskContext] = useState<InitialCommunityAskContext | null>(
+    hasInitialAsk ? initialAskContext : null,
   );
   const [prevShareSlug, setPrevShareSlug] = useState(initialShareBlogSlug);
   const [realtimeNotice, setRealtimeNotice] = useState<string | null>(null);
@@ -194,6 +214,7 @@ export function CommunityFeed({ initialPosts, initialShareBlogSlug = null }: Com
       return;
     }
     setPreselectedBlogSlug(null);
+    setAskContext(null);
     setComposerMode(mode);
     setComposerOpenMedia(openMedia);
     setComposerOpen(true);
@@ -359,7 +380,11 @@ export function CommunityFeed({ initialPosts, initialShareBlogSlug = null }: Com
         initialMode={composerMode}
         initialOpenMedia={composerOpenMedia}
         initialSharedBlogSlug={preselectedBlogSlug}
-        onClose={() => setComposerOpen(false)}
+        initialAskContext={askContext}
+        onClose={() => {
+          setComposerOpen(false);
+          setAskContext(null);
+        }}
         onCreated={handleCreatedPost}
       />
     </div>

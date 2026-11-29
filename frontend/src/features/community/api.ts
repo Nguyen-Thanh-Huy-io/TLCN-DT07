@@ -12,6 +12,7 @@ import type {
   CommunityImageItem,
   CommunityPost,
   CommunityPreviewComment,
+  CommunityReferenceItem,
   CommunityVideoItem,
   SharedBlogEmbed,
 } from './community-content.util';
@@ -168,6 +169,7 @@ export interface CreateQuickPostPayload {
   imageCaption?: string;
   images?: CommunityImageItem[];
   video?: CommunityVideoItem | null;
+  references?: CommunityReferenceItem[];
   sharedBlog?: SharedBlogEmbed | null;
 }
 
@@ -480,7 +482,7 @@ export const CommunityApi = {
           images: normalizedImages,
           videos,
           paragraphs: [payload.content],
-          references: [],
+          references: payload.references ?? [],
           sharedBlog: payload.sharedBlog ?? null,
         },
       ],

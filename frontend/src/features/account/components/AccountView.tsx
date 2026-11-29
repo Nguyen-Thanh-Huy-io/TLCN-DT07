@@ -325,7 +325,7 @@ export function AccountView() {
             {/* Điều hướng Mobile (< lg): thanh cuộn ngang gọn */}
             <nav
               aria-label="Điều hướng tài khoản"
-              className="flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] p-1.5 shadow-xs [scrollbar-width:thin] lg:hidden"
+              className="flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] p-1.5 shadow-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:hidden"
             >
               {tabs.map((tab) => {
                 const Icon = tab.icon;

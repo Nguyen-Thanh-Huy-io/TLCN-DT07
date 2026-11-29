@@ -1,9 +1,10 @@
 'use client';
 
 import { AnimatePresence, motion, useInView } from 'framer-motion';
-import { ArrowUpRight, ChevronDown, Landmark } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, HelpCircle, Landmark } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import { HorizontalTimelineRuler } from './HorizontalTimelineRuler';
 import { Badge, Heading } from './TimelineChrome';
 import { TimelineNodeItem } from './TimelineNodes';
@@ -236,7 +237,7 @@ export function SubEraSection({
         )}
       </div>
 
-      {nearViewport && (totalNodes > INITIAL_NODES_PER_SUB_ERA || showStagePortalBtn) && (
+      {nearViewport && (totalNodes > INITIAL_NODES_PER_SUB_ERA || showStagePortalBtn || Boolean(s.topicId)) && (
         <div className="sk-load-more pt-4 pb-2 flex flex-wrap items-center justify-center gap-2">
           {hasMore && (
             <button
@@ -267,6 +268,15 @@ export function SubEraSection({
             >
               <span>Xem tất cả {totalStageItems.toLocaleString('vi-VN')} tư liệu giai đoạn này</span>
               <ArrowUpRight size={14} />
+            </Link>
+          )}
+          {s.topicId && (
+            <Link
+              href={EcosystemBridgeFacade.practiceByTopic(s.topicId, '/dong-thoi-gian')}
+              className="sk-button !inline-flex !items-center !gap-1.5 !rounded-full !px-4 !py-2 text-xs font-bold text-[#7A1F24] border border-[#E2D5B8] bg-[#FAF6EA] hover:border-[#7A1F24] hover:bg-[#F3E9D2] transition"
+            >
+              <HelpCircle size={13} />
+              <span>Luyện đề giai đoạn này</span>
             </Link>
           )}
         </div>

@@ -54,6 +54,7 @@ import {
 import { MindmapStyleSidebar } from './MindmapStyleSidebar';
 import { MindmapSaveState, MindmapTopBar } from './MindmapTopBar';
 import { ShareMindmapCommunityModal } from './ShareMindmapCommunityModal';
+import { ExportMindmapFlashcardsModal } from './ExportMindmapFlashcardsModal';
 
 enum DragMode {
   PAN = 'PAN',
@@ -97,11 +98,14 @@ function collectUniqueAttachedArticles(nodes: MindmapNode[]): MindmapArticleRef[
 /** Mindmap Studio toàn màn hình (theo chuẩn MindMeister / XMind). */
 export function MindmapCanvas({
   initialMindmap,
+  initialAiPrompt = null,
   onBack,
 }: {
   initialMindmap: MindmapDetail;
+  initialAiPrompt?: string | null;
   onBack: () => void;
 }) {
+  const hasInitialAiPrompt = Boolean(initialAiPrompt?.trim());
   const [title, setTitle] = useState(initialMindmap.title);
   const [periodLabel, setPeriodLabel] = useState(initialMindmap.periodLabel ?? '');
   const [graph, setGraph] = useState<MindmapGraph>(initialMindmap.graph);
@@ -114,9 +118,10 @@ export function MindmapCanvas({
 
   const [saveState, setSaveState] = useState<MindmapSaveState>(MindmapSaveState.SAVED);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
-    typeof window === 'undefined' ? true : window.innerWidth >= 1024,
+    hasInitialAiPrompt ? false : typeof window === 'undefined' ? true : window.innerWidth >= 1024,
   );
-  const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
+  const [copilotOpen, setCopilotOpen] = useState<boolean>(hasInitialAiPrompt);
+  const [exportFlashcardsOpen, setExportFlashcardsOpen] = useState(false);
   const prevSidebarOpenRef = useRef<boolean>(false);
 
   const handleSetCopilotOpen = useCallback((nextOpen: boolean) => {
@@ -681,6 +686,7 @@ export function MindmapCanvas({
         }}
         onToggleSidebar={handleToggleSidebar}
         onPrint={() => window.print()}
+        onExportFlashcards={() => setExportFlashcardsOpen(true)}
         onShareToCommunity={() => setShareOpen(true)}
       />
 
@@ -944,6 +950,7 @@ export function MindmapCanvas({
         <AiMindmapPromptModal
           open={copilotOpen}
           onOpenChange={handleSetCopilotOpen}
+          initialPrompt={initialAiPrompt ?? undefined}
           structure={structure}
           existingGraph={graph}
           selectedNodeId={selectedNodeId}
@@ -1039,6 +1046,16 @@ export function MindmapCanvas({
           layout={layout}
           onFlushSave={flushSaveNow}
           onClose={() => setShareOpen(false)}
+        />
+      )}
+
+      {exportFlashcardsOpen && (
+        <ExportMindmapFlashcardsModal
+          isOpen={exportFlashcardsOpen}
+          mindmapTitle={title}
+          graph={graph}
+          tree={tree}
+          onClose={() => setExportFlashcardsOpen(false)}
         />
       )}
     </div>

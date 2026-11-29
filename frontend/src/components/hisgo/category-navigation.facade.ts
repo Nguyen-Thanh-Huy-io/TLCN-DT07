@@ -188,9 +188,6 @@ export function useNavigationCategories(
     if (initialCategories && initialCategories.length > 0) {
       return mapCategoriesToResolvedExplore(initialCategories);
     }
-    if (cachedCategories && cachedCategories.length > 0) {
-      return mapCategoriesToResolvedExplore(cachedCategories);
-    }
     return DEFAULT_FALLBACK_CATEGORIES;
   });
   const [loading, setLoading] = useState(shouldInitialLoad);
@@ -202,6 +199,10 @@ export function useNavigationCategories(
       return;
     }
     if (cachedCategories && cachedCategories.length > 0) {
+      const resolvedFromCache = mapCategoriesToResolvedExplore(cachedCategories);
+      void Promise.resolve().then(() => {
+        if (isMounted) setCategories(resolvedFromCache);
+      });
       return;
     }
 

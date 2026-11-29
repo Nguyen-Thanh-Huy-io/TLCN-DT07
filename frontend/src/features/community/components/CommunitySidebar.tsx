@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import {
+  BookOpen,
   Bookmark,
   Check,
   Film,
@@ -11,6 +12,7 @@ import {
   Layers,
   Search,
   Share2,
+  Sparkles,
   UserCheck,
   UserCircle2,
   UserPlus,
@@ -22,6 +24,7 @@ import {
   COMMUNITY_TAB_LABELS,
 } from '@/constants/enums';
 import { COMMUNITY_ROUTES } from '@/constants/routes';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import type { CommunityMemberSummary } from '../api';
 
 const TABS: Array<{ key: CommunityTabKey; label: string }> = [
@@ -208,6 +211,30 @@ export function CommunitySidebar({
               );
             })}
           </div>
+
+          {selectedTag ? (
+            <div className="mt-3 space-y-1.5 rounded-[9px] border border-[#D8C8AA] bg-[#F3EAD8]/90 p-2.5 text-[12px]">
+              <p className="font-bold text-[#6E5D4B]">
+                Đối chiếu chủ điểm #{selectedTag}:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <Link
+                  href={EcosystemBridgeFacade.articlesByKeyword(selectedTag)}
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-[#DFD1B8] bg-[#FDF9F0] px-2.5 py-1 font-semibold text-[#7A1F24] transition-colors hover:border-[#7A1F24]"
+                >
+                  <BookOpen size={12} />
+                  <span>Kho tư liệu</span>
+                </Link>
+                <Link
+                  href={EcosystemBridgeFacade.conceptCanvas(selectedTag)}
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-[#DFD1B8] bg-[#FDF9F0] px-2.5 py-1 font-semibold text-[#8A5A19] transition-colors hover:border-[#8A5A19]"
+                >
+                  <Sparkles size={12} />
+                  <span>Canvas AI</span>
+                </Link>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {suggestedMembers.filter((member) => !member.isMe).length > 0 && (

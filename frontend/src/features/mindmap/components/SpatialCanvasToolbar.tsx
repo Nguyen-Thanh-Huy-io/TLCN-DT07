@@ -54,6 +54,19 @@ export interface SpatialCanvasToolbarProps {
   onResetCanvasClick: () => void;
 }
 
+const LABEL_HIDDEN_UNTIL_2XL = 'hidden 2xl:inline';
+const LABEL_HIDDEN_UNTIL_LG = 'hidden lg:inline';
+
+function toolbarLabelClass(drawerOpen: boolean, normalClass: string): string {
+  return drawerOpen ? LABEL_HIDDEN_UNTIL_2XL : normalClass;
+}
+
+function resetButtonToneClass(confirmReset: boolean): string {
+  return confirmReset
+    ? 'border-[#B45309] bg-[#FEF08A] text-[#7A1F24] font-bold'
+    : 'border-[#E2D5B8] bg-white/80 text-[#5C4632] hover:bg-[#F5EEDC]';
+}
+
 export function SpatialCanvasToolbar({
   drawerOpen,
   quickPrompt,
@@ -75,15 +88,24 @@ export function SpatialCanvasToolbar({
   onSaveStudio,
   onResetCanvasClick,
 }: SpatialCanvasToolbarProps) {
+  const googleTitle = useGoogleSearch
+    ? SPATIAL_TOOLBAR_CONSTANTS.GOOGLE_ACTIVE_TITLE
+    : SPATIAL_TOOLBAR_CONSTANTS.GOOGLE_INACTIVE_TITLE;
+  const saveStudioTitle = isLoggedIn
+    ? SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_TOOLTIP_LOGGED_IN
+    : SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_TOOLTIP_GUEST;
+  const saveStudioLabel = isLoggedIn
+    ? SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_LOGGED_IN
+    : SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_GUEST;
+  const resetBtnLabel = confirmReset
+    ? SPATIAL_TOOLBAR_CONSTANTS.RESET_CONFIRM_TEXT
+    : SPATIAL_TOOLBAR_CONSTANTS.RESET_BTN_TEXT;
+
   return (
     <aside
       aria-label="Thanh công cụ Bản đồ Khái niệm"
       onPointerDown={(e) => e.stopPropagation()}
-      className={`fixed top-[66px] right-2.5 left-2.5 z-30 mx-auto flex max-w-7xl items-center justify-between gap-1.5 rounded-2xl border border-[#D4AE67]/40 bg-[#FFFDF8]/95 px-2.5 py-1.5 shadow-[0_4px_20px_rgba(40,20,10,0.08)] backdrop-blur-md transition-all sm:top-20 sm:left-4 sm:gap-2.5 sm:px-3.5 sm:py-2 ${
-        drawerOpen
-          ? 'sm:right-4 md:right-[402px] xl:right-[452px]'
-          : 'sm:right-4'
-      }`}
+      className="absolute top-2.5 right-2.5 left-2.5 z-30 mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-1.5 rounded-2xl border border-[#D4AE67]/40 bg-[#FFFDF8]/95 px-2.5 py-1.5 shadow-[0_4px_20px_rgba(40,20,10,0.08)] backdrop-blur-md transition-all sm:top-3 sm:right-3.5 sm:left-3.5 sm:gap-2 sm:px-3 sm:py-2"
     >
       {/* 1. Cụm Tìm kiếm chủ đề mới (Trái) */}
       <form
@@ -91,7 +113,9 @@ export function SpatialCanvasToolbar({
           e.preventDefault();
           onSubmitNewRoot();
         }}
-        className="flex min-w-[120px] flex-1 max-w-xs items-center gap-1.5 rounded-xl border border-[#E2D5B8] bg-white/90 px-2.5 py-1 shadow-2xs transition-all focus-within:border-[#7A1F24] focus-within:ring-1 focus-within:ring-[#7A1F24]/30 sm:min-w-[160px] sm:max-w-sm sm:gap-2 sm:px-3 sm:py-1.5"
+        className={`flex min-w-[140px] flex-1 items-center gap-1.5 rounded-xl border border-[#E2D5B8] bg-white/90 px-2.5 py-1 shadow-2xs transition-all focus-within:border-[#7A1F24] focus-within:ring-1 focus-within:ring-[#7A1F24]/30 sm:gap-2 sm:px-3 sm:py-1.5 ${
+          drawerOpen ? 'max-w-[230px] xl:max-w-xs' : 'max-w-xs sm:max-w-sm'
+        }`}
       >
         <Search size={14} className="shrink-0 text-[#7A6B57]" />
         <input
@@ -105,18 +129,13 @@ export function SpatialCanvasToolbar({
 
       {/* 2. Cụm Tiện ích tra cứu & Điều khiển hiển thị (Giữa) */}
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        {/* Toggle Google Search */}
         <button
           type="button"
           role="switch"
           aria-checked={useGoogleSearch}
           data-testid="google-search-toggle"
           onClick={() => onToggleGoogleSearch(!useGoogleSearch)}
-          title={
-            useGoogleSearch
-              ? SPATIAL_TOOLBAR_CONSTANTS.GOOGLE_ACTIVE_TITLE
-              : SPATIAL_TOOLBAR_CONSTANTS.GOOGLE_INACTIVE_TITLE
-          }
+          title={googleTitle}
           className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold shadow-2xs transition-all sm:gap-1.5 sm:px-2.5 sm:py-1.5 ${
             useGoogleSearch
               ? 'border-[#B45309]/50 bg-[#FEF3C7] text-[#92400E]'
@@ -127,7 +146,7 @@ export function SpatialCanvasToolbar({
             size={13}
             className={useGoogleSearch ? 'text-[#D97706]' : 'text-[#8C775E]'}
           />
-          <span className="hidden md:inline">Google</span>
+          <span className={toolbarLabelClass(drawerOpen, LABEL_HIDDEN_UNTIL_LG)}>Google</span>
           <span
             className={`rounded px-1 py-0.2 font-mono text-[9px] font-bold uppercase ${
               useGoogleSearch
@@ -139,7 +158,6 @@ export function SpatialCanvasToolbar({
           </span>
         </button>
 
-        {/* Ngăn đọc tư liệu */}
         <button
           type="button"
           onClick={onToggleDrawer}
@@ -147,12 +165,11 @@ export function SpatialCanvasToolbar({
           className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E2D5B8] bg-white/80 px-2 py-1 text-xs font-semibold text-[#14233F] shadow-2xs transition-all hover:bg-[#F5EEDC] sm:gap-1.5 sm:px-2.5 sm:py-1.5"
         >
           <BookOpen size={13} className="text-[#7A1F24]" />
-          <span className="hidden sm:inline">
+          <span className={toolbarLabelClass(drawerOpen, 'hidden md:inline')}>
             {SPATIAL_TOOLBAR_CONSTANTS.DRAWER_BTN_TEXT}
           </span>
         </button>
 
-        {/* Cụm Zoom Segmented Capsule */}
         <div className="flex items-center rounded-xl border border-[#E2D5B8] bg-white/80 px-1 py-0.5 shadow-2xs">
           <button
             type="button"
@@ -183,7 +200,6 @@ export function SpatialCanvasToolbar({
 
       {/* 3. Cụm Hành động: Xuất PNG, Mở Studio, Tạo mới (Phải) */}
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        {/* Nút Xuất PNG */}
         <button
           type="button"
           disabled={!hasReadyNodes || exportingPng}
@@ -196,51 +212,35 @@ export function SpatialCanvasToolbar({
           ) : (
             <Download size={13} className="text-[#7A1F24]" />
           )}
-          <span className="hidden md:inline">
+          <span className={toolbarLabelClass(drawerOpen, LABEL_HIDDEN_UNTIL_LG)}>
             {SPATIAL_TOOLBAR_CONSTANTS.EXPORT_PNG_TEXT}
           </span>
         </button>
 
-        {/* Nút Mở Studio / Lưu */}
         <button
           type="button"
           disabled={!hasReadyNodes || savingMindmap}
           onClick={onSaveStudio}
-          title={
-            isLoggedIn
-              ? SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_TOOLTIP_LOGGED_IN
-              : SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_TOOLTIP_GUEST
-          }
-          className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#5E161A] px-2.5 py-1 text-xs font-bold text-[#FAF5E6] shadow-xs transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:gap-1.5 sm:px-3 sm:py-1.5"
+          title={saveStudioTitle}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#5E161A] px-2.5 py-1 text-xs font-bold whitespace-nowrap text-[#FAF5E6] shadow-xs transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:gap-1.5 sm:px-3 sm:py-1.5"
         >
           {savingMindmap ? (
             <Loader2 size={13} className="animate-spin text-[#E7C77E]" />
           ) : (
             <Network size={13} className="text-[#E7C77E]" />
           )}
-          <span>
-            {isLoggedIn
-              ? SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_LOGGED_IN
-              : SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_GUEST}
-          </span>
+          <span>{saveStudioLabel}</span>
         </button>
 
-        {/* Nút Tạo mới / Reset Canvas */}
         <button
           type="button"
           title={SPATIAL_TOOLBAR_CONSTANTS.RESET_BTN_TITLE}
           onClick={onResetCanvasClick}
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold shadow-2xs transition-all sm:px-2.5 sm:py-1.5 ${
-            confirmReset
-              ? 'border-[#B45309] bg-[#FEF08A] text-[#7A1F24] font-bold'
-              : 'border-[#E2D5B8] bg-white/80 text-[#5C4632] hover:bg-[#F5EEDC]'
-          }`}
+          className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold whitespace-nowrap shadow-2xs transition-all sm:px-2.5 sm:py-1.5 ${resetButtonToneClass(confirmReset)}`}
         >
           <RotateCcw size={12} className={confirmReset ? 'animate-spin' : ''} />
-          <span className="hidden sm:inline">
-            {confirmReset
-              ? SPATIAL_TOOLBAR_CONSTANTS.RESET_CONFIRM_TEXT
-              : SPATIAL_TOOLBAR_CONSTANTS.RESET_BTN_TEXT}
+          <span className={drawerOpen && !confirmReset ? 'hidden xl:inline' : 'hidden sm:inline'}>
+            {resetBtnLabel}
           </span>
         </button>
       </div>

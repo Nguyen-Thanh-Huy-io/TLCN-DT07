@@ -54,7 +54,7 @@ const LINK_CARD_CLASS =
 export function renderFormattedText(text: string): React.ReactNode {
   const lines = text.split('\n');
   return lines.map((line, lIdx) => {
-    const segments = line.split(/(\*\*[^*]+\*\*)/g);
+    const segments = line.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
     return (
       <p key={lIdx} className={lIdx > 0 ? 'mt-1.5' : ''}>
         {segments.map((seg, sIdx) => {
@@ -63,6 +63,13 @@ export function renderFormattedText(text: string): React.ReactNode {
               <strong key={sIdx} className="font-bold text-[#7A1F24]">
                 {seg.slice(2, -2)}
               </strong>
+            );
+          }
+          if (seg.startsWith('*') && seg.endsWith('*') && seg.length > 2) {
+            return (
+              <em key={sIdx} className="italic text-stone-800">
+                {seg.slice(1, -1)}
+              </em>
             );
           }
           return <React.Fragment key={sIdx}>{seg}</React.Fragment>;

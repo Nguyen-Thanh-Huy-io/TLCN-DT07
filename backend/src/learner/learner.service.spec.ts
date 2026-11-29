@@ -474,7 +474,12 @@ describe('LearnerService', () => {
             title: 'Đề Điện Biên Phủ',
             passingScorePercent: 70,
             topics: [
-              { id: 't-1', name: 'Kháng chiến chống Pháp', slug: 'kc-phap' },
+              {
+                id: 't-1',
+                name: 'Kháng chiến chống Pháp',
+                slug: 'kc-phap',
+                timelines: [{ slug: 'khang-chien-chong-phap' }],
+              },
             ],
           },
         },
@@ -487,6 +492,14 @@ describe('LearnerService', () => {
         limit: 10,
       });
       expect(quizPage.items).toHaveLength(1);
+      expect(quizPage.items[0]).toMatchObject({
+        topics: [
+          expect.objectContaining({
+            id: 't-1',
+            timelineSlug: 'khang-chien-chong-phap',
+          }),
+        ],
+      });
       expect(quizPage.meta.total).toBe(1);
 
       prisma.lessonProgress.findMany.mockResolvedValueOnce([

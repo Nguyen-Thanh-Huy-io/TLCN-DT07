@@ -4,6 +4,7 @@ import type { PublicAuthorInfo, PublicTag } from '../public/public-content.servi
 export interface PublicPeriodDto {
   id: string;
   parentId: string | null;
+  topicId?: string | null;
   slug: string;
   name: string;
   timeLabel: string;
@@ -226,6 +227,7 @@ export interface PublicEntityDetailDto {
   slug: string;
   name: string;
   type: string;
+  topicId?: string | null;
   categoryName?: string | null;
   tagline: string | null;
   description: string | null;

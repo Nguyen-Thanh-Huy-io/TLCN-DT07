@@ -114,7 +114,7 @@ export interface LearnerQuizAttemptHistoryItem {
   id: string;
   quizId: string;
   quizTitle: string;
-  topics: Array<{ id: string; name: string; slug: string }>;
+  topics: Array<{ id: string; name: string; slug: string; timelineSlug?: string | null }>;
   scorePercent: number;
   passingScorePercent: number;
   correctCount: number;
@@ -153,7 +153,7 @@ export interface LearnerQuizAttemptDetail {
   quizTitle: string;
   passingScorePercent: number;
   timeLimitMinutes: number;
-  topics: Array<{ id: string; name: string; slug: string }>;
+  topics: Array<{ id: string; name: string; slug: string; timelineSlug?: string | null }>;
   scorePercent: number;
   correctCount: number;
   totalQuestions: number;

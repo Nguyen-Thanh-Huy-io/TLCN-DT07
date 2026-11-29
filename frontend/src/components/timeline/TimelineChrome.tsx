@@ -22,6 +22,7 @@ import {
   type ArticleCatalogTagFacet,
   type PublicCategory,
 } from '@/services/public/public-content.service';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import Link from 'next/link';
 
 // === SkUi.tsx ===
@@ -580,6 +581,20 @@ export function EventDetailModal({
               >
                 <Compass size={14} /> Canvas AI
               </Link>
+              <Button
+                type="button"
+                className="sk-detail-cta-secondary"
+                onClick={() => {
+                  const titleText = detail.event.title;
+                  const dateText = detail.event.spanLabel ?? detail.event.dateLabel;
+                  onClose();
+                  EcosystemBridgeFacade.openAiAssistant(
+                    `Hãy giải thích bối cảnh, diễn biến chính và ý nghĩa lịch sử của dấu mốc "${titleText}" (${dateText}).`,
+                  );
+                }}
+              >
+                <span>Sử Gia AI</span>
+              </Button>
               {onSave && (
                 <Button
                   type="button"

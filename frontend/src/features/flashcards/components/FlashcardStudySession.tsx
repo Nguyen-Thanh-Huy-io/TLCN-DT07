@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Loader2, RotateCw } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, MessageCircle, RotateCw } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import { FLIP_KEY_CODE, FlashcardRating, RATING_OPTIONS } from '../constants/flashcard.constants';
 import { FlashcardApiService, type FlashcardDeck, type FlashcardItem } from '../services/flashcard.service';
 
@@ -219,21 +220,39 @@ export function FlashcardStudySession({
 
           {/* Nút chấm điểm SM-2 */}
           {flipped ? (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {RATING_OPTIONS.map((opt) => (
-                <button
-                  key={opt.rating}
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => void handleRate(opt.rating)}
-                  className={`flex flex-col items-center rounded-xl border px-3 py-2.5 transition disabled:opacity-50 cursor-pointer ${opt.buttonClass}`}
-                >
-                  <span className="text-xs font-extrabold">{opt.label}</span>
-                  <span className="mt-0.5 text-[10px] opacity-80">
-                    {opt.hint} · [{opt.shortcut}]
-                  </span>
-                </button>
-              ))}
+            <div className="space-y-2.5">
+              {currentCard && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      EcosystemBridgeFacade.openAiAssistant(
+                        `Hãy giải thích sâu bối cảnh, nguyên nhân và ý nghĩa lịch sử cho thẻ ghi nhớ sau:\nCâu hỏi: "${currentCard.front}"\nĐáp án tóm tắt: "${currentCard.back}"`,
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border,#E2D5B8)] bg-[#FFFCF5] px-3 py-1.5 text-[11.5px] font-bold text-[#7A1F24] transition hover:border-[#7A1F24] hover:bg-[#F6E9EA] cursor-pointer"
+                  >
+                    <MessageCircle size={13} />
+                    <span>Hỏi Sử Gia AI giải thích sâu thẻ này</span>
+                  </button>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {RATING_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.rating}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleRate(opt.rating)}
+                    className={`flex flex-col items-center rounded-xl border px-3 py-2.5 transition disabled:opacity-50 cursor-pointer ${opt.buttonClass}`}
+                  >
+                    <span className="text-xs font-extrabold">{opt.label}</span>
+                    <span className="mt-0.5 text-[10px] opacity-80">
+                      {opt.hint} · [{opt.shortcut}]
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="flex justify-center">

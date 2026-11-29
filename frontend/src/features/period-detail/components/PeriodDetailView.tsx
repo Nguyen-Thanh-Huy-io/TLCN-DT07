@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Compass,
   FolderTree,
+  HelpCircle,
   Layers,
   Sparkles,
 } from 'lucide-react';
@@ -17,6 +18,8 @@ import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
 import type { PublicPeriodDetailDto, PublicPeriodDto } from '@/services/entities/landing.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
+import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
 import { useEventCategories } from '@/hooks/useEventCategories';
 import { resolvePeriodEventCategory } from '../utils/period-category-filter.strategy';
 import { PERIOD_ROUTES, shortPeriodName, TimeRuler, EventStream } from './PeriodDetailParts';
@@ -176,14 +179,34 @@ export function PeriodDetailView({
               <a href={`#${PeriodSectionId.EVENTS}`} className="pd-btn pd-btn-primary">
                 Khám phá tư liệu <ArrowRight size={16} />
               </a>
+              {period.topicId ? (
+                <>
+                  <Link
+                    href={EcosystemBridgeFacade.curriculumByTopic(period.topicId)}
+                    className="pd-btn pd-btn-ghost"
+                  >
+                    <BookOpen size={16} /> Bài học giai đoạn
+                  </Link>
+                  <Link
+                    href={EcosystemBridgeFacade.practiceByTopic(
+                      period.topicId,
+                      PERIOD_ROUTES.PERIOD(period.slug),
+                    )}
+                    className="pd-btn pd-btn-ghost"
+                  >
+                    <HelpCircle size={16} /> Luyện đề giai đoạn
+                  </Link>
+                </>
+              ) : (
+                <Link href={PERIOD_ROUTES.TIMELINE} className="pd-btn pd-btn-ghost">
+                  <Compass size={16} /> Mở Dòng thời gian
+                </Link>
+              )}
               <Link
                 href={PUBLIC_ROUTES.CONCEPT_CANVAS_EXPLORE(shortPeriodName(period.name))}
                 className="pd-btn pd-btn-ai"
               >
                 <Sparkles size={16} /> Khám phá trên Canvas AI
-              </Link>
-              <Link href={PERIOD_ROUTES.TIMELINE} className="pd-btn pd-btn-ghost">
-                <Compass size={16} /> Mở Dòng thời gian
               </Link>
             </div>
           </div>
@@ -331,6 +354,13 @@ export function PeriodDetailView({
                 </div>
               </section>
             )}
+
+            <StudyNextStepsCard
+              title={shortPeriodName(period.name)}
+              currentPath={PERIOD_ROUTES.PERIOD(period.slug)}
+              topicId={period.topicId}
+              sourceKind="article"
+            />
 
             {(siblings.prev || siblings.next) && (
               <nav className="pd-pager" aria-label="Thời kỳ liền kề">

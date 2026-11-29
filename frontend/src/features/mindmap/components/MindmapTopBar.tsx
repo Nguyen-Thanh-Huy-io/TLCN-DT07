@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   GitBranch,
+  Layers,
   Loader2,
   PanelRight,
   Plus,
@@ -48,6 +49,7 @@ export interface MindmapTopBarProps {
   onToggleReader: () => void;
   onToggleSidebar: () => void;
   onPrint: () => void;
+  onExportFlashcards?: () => void;
   onShareToCommunity?: () => void;
 }
 
@@ -72,6 +74,7 @@ export function MindmapTopBar({
   onToggleReader,
   onToggleSidebar,
   onPrint,
+  onExportFlashcards,
   onShareToCommunity,
 }: MindmapTopBarProps) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -219,7 +222,7 @@ export function MindmapTopBar({
             title="Tuỳ chọn xuất sơ đồ"
           >
             <Printer size={13} />
-            <span className="hidden lg:inline">Xuất</span>
+            <span className="hidden sm:inline">Xuất</span>
             <ChevronDown size={11} className="text-slate-400" />
           </button>
 
@@ -229,7 +232,20 @@ export function MindmapTopBar({
                 className="fixed inset-0 z-40"
                 onClick={() => setExportMenuOpen(false)}
               />
-              <div className="absolute right-0 top-full z-50 mt-1.5 w-44 rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-lg">
+              <div className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-lg">
+                {onExportFlashcards && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      onExportFlashcards();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-[#7A1F24] hover:bg-[#F6E9EA] cursor-pointer transition"
+                  >
+                    <Layers size={14} className="shrink-0 text-[#7A1F24]" />
+                    <span>Bộ thẻ Flashcard SM-2</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

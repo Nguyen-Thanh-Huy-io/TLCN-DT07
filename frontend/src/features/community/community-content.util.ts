@@ -1,4 +1,5 @@
 import { ContentStatus, CommunityTabKey, CommunitySortMode } from '@/constants/enums';
+import { sanitizeInternalHref } from '@/services/navigation/ecosystem-bridge.facade';
 import { CommunityApi } from './api';
 import { getInitials } from '@/utils/common';
 export { getInitials };
@@ -71,6 +72,7 @@ export interface CommunityPost {
 export interface CommunityReferenceItem {
   title: string;
   source?: string | null;
+  href?: string | null;
 }
 
 export interface CommunityContentParsed {
@@ -168,6 +170,7 @@ export function extractReferences(meta: Record<string, unknown>): CommunityConte
     .map((item) => ({
       title: item.title as string,
       source: typeof item.source === 'string' ? item.source : null,
+      href: typeof item.href === 'string' ? sanitizeInternalHref(item.href) : null,
     }));
 }
 

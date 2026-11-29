@@ -10,19 +10,51 @@ export const metadata: Metadata = {
     'Không gian đặt câu hỏi sử học, thảo luận nhanh và chia sẻ các bài chuyên khảo từ HISGO Blog.',
 };
 
+import { sanitizeInternalHref } from '@/services/navigation/ecosystem-bridge.facade';
+
+interface CongDongSearchParams {
+  shareBlog?: string;
+  askTitle?: string;
+  refTitle?: string;
+  refHref?: string;
+  tag?: string;
+}
+
 interface CongDongPageProps {
-  searchParams?: Promise<{ shareBlog?: string }>;
+  searchParams?: Promise<CongDongSearchParams>;
 }
 
 export default async function CongDongPage({ searchParams }: CongDongPageProps) {
   const [initialPosts, resolvedParams] = await Promise.all([
     fetchCommunityFeedSSR({ limit: COMMUNITY_FEED_PAGE_SIZE }),
-    searchParams ? searchParams : Promise.resolve({} as { shareBlog?: string }),
+    searchParams ? searchParams : Promise.resolve({} as CongDongSearchParams),
   ]);
 
   const initialShareBlogSlug =
     typeof resolvedParams?.shareBlog === 'string' && resolvedParams.shareBlog.trim()
       ? resolvedParams.shareBlog.trim()
+      : null;
+
+  const askTitle =
+    typeof resolvedParams?.askTitle === 'string' ? resolvedParams.askTitle.trim() : '';
+  const refTitle =
+    typeof resolvedParams?.refTitle === 'string' ? resolvedParams.refTitle.trim() : '';
+  const refHref =
+    typeof resolvedParams?.refHref === 'string'
+      ? sanitizeInternalHref(resolvedParams.refHref)
+      : null;
+  const tag =
+    typeof resolvedParams?.tag === 'string'
+      ? resolvedParams.tag.trim().replace(/^#/, '')
+      : '';
+  const initialAskContext =
+    askTitle || refHref
+      ? {
+          askTitle: askTitle || null,
+          refTitle: refTitle || null,
+          refHref,
+          tag: tag || null,
+        }
       : null;
 
   return (
@@ -32,6 +64,7 @@ export default async function CongDongPage({ searchParams }: CongDongPageProps) 
         <CommunityFeed
           initialPosts={initialPosts}
           initialShareBlogSlug={initialShareBlogSlug}
+          initialAskContext={initialAskContext}
         />
       </main>
       <Footer />

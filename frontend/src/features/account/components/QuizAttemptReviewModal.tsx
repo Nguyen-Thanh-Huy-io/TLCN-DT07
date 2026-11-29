@@ -5,9 +5,12 @@ import Link from 'next/link';
 import {
   AlertCircle,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Clock,
+  Compass,
   Filter,
+  Layers,
   Loader2,
   RotateCcw,
   Trophy,
@@ -22,6 +25,7 @@ import {
   LearnerApiService,
   type LearnerQuizAttemptDetail,
 } from '@/services/entities/learner.service';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 
 const noopSetAnswer = () => {};
 const noopMoveOrdering = () => {};
@@ -82,21 +86,52 @@ function AttemptReviewSummaryBar({
 
       <div className="flex flex-wrap items-center gap-2">
         {wrongCount > 0 && (
-          <button
-            type="button"
-            onClick={onToggleWrongOnly}
-            aria-pressed={showWrongOnly}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-              showWrongOnly
-                ? 'border-rose-300 bg-rose-600 text-white'
-                : 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
-            }`}
-          >
-            <Filter size={12} />
-            {showWrongOnly
-              ? 'Xem tất cả câu'
-              : `Chỉ xem câu sai (${wrongCount})`}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={onToggleWrongOnly}
+              aria-pressed={showWrongOnly}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                showWrongOnly
+                  ? 'border-rose-300 bg-rose-600 text-white'
+                  : 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
+              }`}
+            >
+              <Filter size={12} />
+              {showWrongOnly
+                ? 'Xem tất cả câu'
+                : `Chỉ xem câu sai (${wrongCount})`}
+            </button>
+            <Link
+              href={EcosystemBridgeFacade.flashcardAiCreate(
+                { topic: detail.quizTitle, fromWrongQuiz: true },
+                true,
+              )}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#B8893F] bg-[#FAF5E6] px-3 py-1.5 text-xs font-bold text-[#7A1F24] transition hover:bg-[#7A1F24] hover:text-white"
+            >
+              <Layers size={12} />
+              <span>Tạo Flashcard câu sai</span>
+            </Link>
+          </>
+        )}
+
+        {detail.topics[0] && (
+          <>
+            <Link
+              href={EcosystemBridgeFacade.curriculumByTopic(detail.topics[0].id)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2D5B8] bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-[#7A1F24] hover:text-[#7A1F24]"
+            >
+              <BookOpen size={12} />
+              <span>Ôn bài học</span>
+            </Link>
+            <Link
+              href={EcosystemBridgeFacade.periodDetail(detail.topics[0].timelineSlug)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2D5B8] bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-[#7A1F24] hover:text-[#7A1F24]"
+            >
+              <Compass size={12} />
+              <span>Dòng thời gian</span>
+            </Link>
+          </>
         )}
 
         <Link

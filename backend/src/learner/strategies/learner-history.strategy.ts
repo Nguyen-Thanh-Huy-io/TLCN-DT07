@@ -12,7 +12,12 @@ export interface LearnerQuizAttemptHistoryItem {
   id: string;
   quizId: string;
   quizTitle: string;
-  topics: Array<{ id: string; name: string; slug: string }>;
+  topics: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    timelineSlug?: string | null;
+  }>;
   scorePercent: number;
   passingScorePercent: number;
   correctCount: number;
@@ -93,7 +98,17 @@ export class QuizAttemptHistoryStrategy implements ILearnerHistoryStrategy<Learn
               title: true,
               passingScorePercent: true,
               topics: {
-                select: { id: true, name: true, slug: true },
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  timelines: {
+                    where: { status: ContentStatus.PUBLISHED },
+                    orderBy: { displayOrder: 'asc' },
+                    take: 1,
+                    select: { slug: true },
+                  },
+                },
               },
             },
           },
@@ -106,7 +121,12 @@ export class QuizAttemptHistoryStrategy implements ILearnerHistoryStrategy<Learn
       id: row.id,
       quizId: row.quizId,
       quizTitle: row.quiz.title || 'Đề kiểm tra lịch sử',
-      topics: row.quiz.topics,
+      topics: row.quiz.topics.map((t) => ({
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+        timelineSlug: t.timelines?.[0]?.slug ?? null,
+      })),
       scorePercent: row.scorePercent,
       passingScorePercent:
         row.quiz.passingScorePercent ?? DEFAULT_QUIZ_PASS_SCORE,

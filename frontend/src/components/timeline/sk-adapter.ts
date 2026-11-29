@@ -49,6 +49,7 @@ export interface TimeNode {
 export interface SubEra {
   id: string;
   parentId?: string | null;
+  topicId?: string | null;
   slug: string;
   eraId: string;
   title: string;
@@ -194,6 +195,7 @@ export function buildEraDataset(
         return {
           id: leaf.id,
           parentId: leaf.parentId ?? null,
+          topicId: leaf.topicId ?? null,
           slug: leaf.slug,
           eraId: top.id,
           title: leaf.name,

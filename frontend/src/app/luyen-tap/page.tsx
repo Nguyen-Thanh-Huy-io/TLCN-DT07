@@ -35,8 +35,9 @@ import { normalizeQuizQuestionForDisplay } from '@/features/public-curriculum/st
 import { QuizApiService, type PracticeQuizItem } from '@/services/entities/quiz.service';
 import { extractErrorMessage } from '@/services/api';
 import { fetchTopics, type PublicTopicRef } from '@/services/public/public-content.service';
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock, HelpCircle, History } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, Compass, HelpCircle, History, Layers } from 'lucide-react';
 import { AccountTabKey, accountTabRoute } from '@/features/account/components/AccountView';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 
 function sanitizeInternalReturnUrl(raw: string | null): string | null {
   if (!raw) return null;
@@ -356,6 +357,49 @@ function PracticeExamStage({
         </div>
 
         <div className="p-5 md:p-6 space-y-6">
+          {submitted && exam.wrongCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2D5B8] bg-[#FAF6EA] p-4">
+              <div className="text-xs">
+                <strong className="font-bold text-[#7A1F24]">
+                  Gợi ý củng cố sau bài thi ({exam.wrongCount} câu chưa chính xác)
+                </strong>
+                <p className="mt-0.5 text-[#5C4E3C]">
+                  Chuyển các câu vừa nhầm thành bộ thẻ ghi nhớ SM-2 hoặc đọc lại bài giảng chủ đề này trước khi thi lại.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={EcosystemBridgeFacade.flashcardAiCreate(
+                    { topic: quiz.title, fromWrongQuiz: true },
+                    Boolean(accountName),
+                  )}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#7A1F24] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5E161A]"
+                >
+                  <Layers size={13} />
+                  <span>Tạo Flashcard câu sai</span>
+                </Link>
+                {quiz.topics?.[0] && (
+                  <Link
+                    href={EcosystemBridgeFacade.curriculumByTopic(quiz.topics[0].id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8C8AA] bg-white px-3 py-1.5 text-xs font-bold text-[#2D1A10] hover:border-[#7A1F24] hover:text-[#7A1F24]"
+                  >
+                    <BookOpen size={13} />
+                    <span>Ôn lại bài học</span>
+                  </Link>
+                )}
+                {quiz.topics?.[0]?.timelineSlug && (
+                  <Link
+                    href={EcosystemBridgeFacade.periodDetail(quiz.topics[0].timelineSlug)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8C8AA] bg-white px-3 py-1.5 text-xs font-bold text-[#2D1A10] hover:border-[#7A1F24] hover:text-[#7A1F24]"
+                  >
+                    <Compass size={13} />
+                    <span>Dòng thời gian</span>
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+
           {visibleQuestions.map(({ question, index }) => (
             <PracticeQuestionCard
               key={question.id}

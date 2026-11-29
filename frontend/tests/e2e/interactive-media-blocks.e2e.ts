@@ -123,13 +123,13 @@ test.describe('Interactive Media Blocks (VIDEO Checkpoints & IMAGE Hotspots / Be
       buffer: TINY_PNG_BUFFER,
     });
 
-    const hotspotModeBtn = page.getByRole('button', { name: /Ghim điểm nóng \(Hotspots\)/i });
+    const hotspotModeBtn = page.getByRole('button', { name: 'Ghim điểm nóng', exact: true });
     await expect(hotspotModeBtn).toBeVisible();
     await hotspotModeBtn.click();
 
     // Bấm lên khung ảnh để thả điểm nóng số 1
     await page
-      .locator('[title*="Bấm trực tiếp lên vị trí bất kỳ trên ảnh"]')
+      .locator('[title*="Bấm trực tiếp lên ảnh để đặt điểm ghim"]')
       .click({ position: { x: 40, y: 40 } });
 
     const hotspotEditor = page.getByTestId('image-hotspot-editor-0');

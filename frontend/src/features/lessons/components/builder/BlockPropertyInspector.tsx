@@ -12,10 +12,13 @@ import {
 import {
   BlockWidthType,
   CalloutBlockData,
+  ComparisonTableBlockData,
   HeadingBlockData,
+  ImageBlockData,
   LessonBlockItem,
   RowSectionBlockData,
   TimelineBlockData,
+  VideoBlockData,
 } from '../../types/block-builder.types';
 import { LessonBlockType } from '../../types/editor.types';
 import { BlockWidthStrategy } from '../../strategies/row-layout.strategy';
@@ -30,6 +33,11 @@ import {
   RowSectionBlockInspector,
   TimelineBlockInspector,
 } from './inspectors/StructuredBlockInspectors';
+import {
+  ComparisonTableBlockInspector,
+  ImageBlockInspector,
+  VideoBlockInspector,
+} from './inspectors/InteractiveBlockInspectors';
 
 export interface BlockPropertyInspectorProps {
   block: LessonBlockItem | null;
@@ -90,6 +98,24 @@ const BLOCK_INSPECTOR_STRATEGIES: BlockInspectorStrategyMap = {
   [LessonBlockType.TIMELINE]: ({ block, onUpdateBlock }) => (
     <TimelineBlockInspector
       block={block as TimelineBlockData}
+      onUpdateBlock={onUpdateBlock}
+    />
+  ),
+  [LessonBlockType.VIDEO]: ({ block, onUpdateBlock }) => (
+    <VideoBlockInspector
+      block={block as VideoBlockData}
+      onUpdateBlock={onUpdateBlock}
+    />
+  ),
+  [LessonBlockType.IMAGE]: ({ block, onUpdateBlock }) => (
+    <ImageBlockInspector
+      block={block as ImageBlockData}
+      onUpdateBlock={onUpdateBlock}
+    />
+  ),
+  [LessonBlockType.COMPARISON_TABLE]: ({ block, onUpdateBlock }) => (
+    <ComparisonTableBlockInspector
+      block={block as ComparisonTableBlockData}
       onUpdateBlock={onUpdateBlock}
     />
   ),

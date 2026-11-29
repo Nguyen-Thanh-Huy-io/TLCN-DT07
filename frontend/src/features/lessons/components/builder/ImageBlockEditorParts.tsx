@@ -3,12 +3,12 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  ChevronDown,
+  ChevronRight,
   Database,
-  Frame,
   Image as ImageIcon,
   Loader2,
   MapPin,
-  Maximize2,
   Trash2,
   Upload,
   X,
@@ -18,7 +18,6 @@ import { resolveBackendAssetUrl } from '@/constants/api-url';
 import { UploadApiService, extractErrorMessage } from '@/services/api';
 import { generateQuizId } from '../../types/editor.types';
 import {
-  ImageFrameStyle,
   ImageInteractionMode,
   type ImageBlockData,
   type ImageHotspotItem,
@@ -27,22 +26,13 @@ import {
 const DEFAULT_BEFORE_LABEL = 'Tư liệu xưa';
 const DEFAULT_AFTER_LABEL = 'Hiện nay';
 
-const MODE_OPTIONS: ReadonlyArray<{
+const QUICK_MODE_OPTIONS: ReadonlyArray<{
   id: ImageInteractionMode;
   label: string;
 }> = [
   { id: ImageInteractionMode.STANDARD, label: 'Ảnh chuẩn' },
-  { id: ImageInteractionMode.HOTSPOTS, label: 'Ghim điểm nóng (Hotspots)' },
+  { id: ImageInteractionMode.HOTSPOTS, label: 'Ghim điểm nóng' },
   { id: ImageInteractionMode.BEFORE_AFTER, label: 'Xưa ⇄ Nay' },
-];
-
-const FRAME_OPTIONS: ReadonlyArray<{
-  id: ImageFrameStyle;
-  label: string;
-}> = [
-  { id: ImageFrameStyle.CLEAN, label: 'Sáng gọn' },
-  { id: ImageFrameStyle.ARCHIVE, label: 'Hồ sơ lưu trữ' },
-  { id: ImageFrameStyle.MUSEUM, label: 'Khung bảo tàng tối' },
 ];
 
 export interface ImageInteractiveStudioProps {
@@ -59,10 +49,9 @@ export function ImageInteractiveStudio({
   const compareFileRef = useRef<HTMLInputElement>(null);
   const [uploadingCompare, setUploadingCompare] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
+  const [expandedPinId, setExpandedPinId] = useState<string | null>(null);
 
   const mode = data.interactionMode ?? ImageInteractionMode.STANDARD;
-  const frameStyle = data.frameStyle ?? ImageFrameStyle.CLEAN;
-  const enableLightbox = data.enableLightbox !== false;
   const hotspots = data.hotspots ?? [];
   const resolvedPrimarySrc = resolveBackendAssetUrl(data.src) || data.src;
   const resolvedCompareSrc = data.beforeAfter?.compareSrc
@@ -81,8 +70,9 @@ export function ImageInteractiveStudio({
       96,
       Math.max(4, Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10),
     );
+    const id = generateQuizId('hs');
     const nextPin: ImageHotspotItem = {
-      id: generateQuizId('hs'),
+      id,
       xPercent,
       yPercent,
       title: `Điểm chú giải ${hotspots.length + 1}`,
@@ -92,6 +82,7 @@ export function ImageInteractiveStudio({
       interactionMode: ImageInteractionMode.HOTSPOTS,
       hotspots: [...hotspots, nextPin],
     });
+    setExpandedPinId(id);
   };
 
   const updateHotspot = (id: string, updates: Partial<ImageHotspotItem>) => {
@@ -137,22 +128,19 @@ export function ImageInteractiveStudio({
   };
 
   return (
-    <div
-      className="space-y-3 rounded-xl border border-amber-200/80 bg-[#FFFCF5] p-3"
-      onClick={(e) => e.stopPropagation()}
-    >
-      {/* Hàng chọn Chế độ tương tác 3 tab */}
+    <div className="space-y-2.5" onClick={(e) => e.stopPropagation()}>
+      {/* Khung ảnh sạch sẽ + chuyển nhanh chế độ nhỏ gọn ở góc (cài đặt khung/niên đại/nguồn nằm ở Cột Thuộc tính) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[#E2D5B8] bg-white p-1">
-          {MODE_OPTIONS.map((opt) => (
+        <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-[11px] font-semibold">
+          {QUICK_MODE_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => onChange({ interactionMode: opt.id })}
-              className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+              className={`cursor-pointer rounded-md px-2.5 py-1 transition ${
                 mode === opt.id
                   ? 'bg-[#7A1F24] text-white shadow-2xs'
-                  : 'text-stone-600 hover:bg-stone-100'
+                  : 'text-stone-600 hover:text-stone-900'
               }`}
             >
               {opt.label}
@@ -160,24 +148,19 @@ export function ImageInteractiveStudio({
           ))}
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-stone-700">
-          <input
-            type="checkbox"
-            checked={enableLightbox}
-            onChange={(e) => onChange({ enableLightbox: e.target.checked })}
-            className="rounded border-stone-300 accent-[#7A1F24]"
-          />
-          <Maximize2 size={12} className="text-[#7A1F24]" />
-          <span>Kính lúp Lightbox</span>
-        </label>
+        {(data.yearLabel || data.credit) && (
+          <span className="text-[11px] text-stone-400">
+            {[data.yearLabel, data.credit].filter(Boolean).join(' · ')}
+          </span>
+        )}
       </div>
 
-      {/* Khung xem trước & click đặt Hotspot */}
+      {/* Khung xem trước ảnh */}
       <div
         onClick={handleImageClickAddHotspot}
         title={
           mode === ImageInteractionMode.HOTSPOTS
-            ? 'Bấm trực tiếp lên vị trí bất kỳ trên ảnh để đặt điểm ghim chú giải'
+            ? 'Bấm trực tiếp lên ảnh để đặt điểm ghim chú giải'
             : undefined
         }
         className={`relative overflow-hidden rounded-xl border border-stone-200 bg-stone-100 text-center ${
@@ -202,84 +185,119 @@ export function ImageInteractiveStudio({
           ))}
       </div>
 
+      {/* Danh sách điểm nóng thu gọn 1 dòng */}
       {mode === ImageInteractionMode.HOTSPOTS && (
-        <div className="space-y-2">
-          <p className="m-0 flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-900">
-            <MapPin size={13} className="text-[#7A1F24]" />
-            Bấm trực tiếp lên ảnh ở trên để thả điểm ghim số thứ tự ({hotspots.length} điểm).
+        <div className="space-y-1.5">
+          <p className="m-0 flex items-center gap-1.5 text-[11px] font-medium text-amber-900">
+            <MapPin size={12} className="text-[#7A1F24]" />
+            Bấm trực tiếp lên ảnh ở trên để đặt điểm ghim ({hotspots.length} điểm).
           </p>
 
-          {hotspots.map((pin, idx) => (
-            <div
-              key={pin.id}
-              data-testid={`image-hotspot-editor-${idx}`}
-              className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5"
-            >
-              <div className="flex items-center gap-2">
-                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#7A1F24] text-[11px] font-bold text-white">
-                  {idx + 1}
-                </span>
-                <input
-                  type="text"
-                  value={pin.title}
-                  onChange={(e) => updateHotspot(pin.id, { title: e.target.value })}
-                  placeholder="Tiêu đề điểm nóng (VD: Trận địa cọc ngầm cửa Nam Triệu)..."
-                  className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-amber-600 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => onRequestPickArticle(pin.id)}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-[#7A1F24] hover:bg-amber-50"
+          {hotspots.map((pin, idx) => {
+            const isOpen = expandedPinId === pin.id;
+            return (
+              <div
+                key={pin.id}
+                data-testid={`image-hotspot-editor-${idx}`}
+                className={`rounded-xl border transition ${
+                  isOpen
+                    ? 'border-amber-300 bg-[#FFFCF7]'
+                    : 'border-slate-200 bg-white hover:border-slate-300'
+                }`}
+              >
+                <div
+                  onClick={() => setExpandedPinId(isOpen ? null : pin.id)}
+                  className="flex cursor-pointer items-center gap-2 px-2.5 py-2 text-xs"
                 >
-                  <Database size={11} />
-                  <span>{pin.articleTitle ? 'Đổi bài gắn' : 'Gắn bài HISGO'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChange({ hotspots: hotspots.filter((h) => h.id !== pin.id) })
-                  }
-                  aria-label={`Xóa điểm nóng ${idx + 1}`}
-                  className="cursor-pointer p-1 text-slate-400 hover:text-rose-600"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-
-              {pin.articleSlug && (
-                <div className="flex items-center justify-between rounded-lg bg-amber-50/80 px-2.5 py-1 text-[11px] text-amber-950">
-                  <span>
-                    Liên kết hồ sơ: <strong>{pin.articleTitle || pin.articleSlug}</strong>
+                  <span className="text-slate-400">
+                    {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   </span>
+                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#7A1F24] text-[10px] font-bold text-white">
+                    {idx + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">
+                    {pin.title || `Điểm chú giải ${idx + 1}`}
+                  </span>
+                  {pin.articleTitle && (
+                    <span className="hidden max-w-[140px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 sm:inline">
+                      {pin.articleTitle}
+                    </span>
+                  )}
                   <button
                     type="button"
-                    onClick={() =>
-                      updateHotspot(pin.id, { articleSlug: undefined, articleTitle: undefined })
-                    }
-                    className="cursor-pointer text-slate-500 hover:text-rose-600"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (expandedPinId === pin.id) setExpandedPinId(null);
+                      onChange({ hotspots: hotspots.filter((h) => h.id !== pin.id) });
+                    }}
+                    aria-label={`Xóa điểm nóng ${idx + 1}`}
+                    className="cursor-pointer p-1 text-slate-400 hover:text-rose-600"
                   >
-                    <X size={12} />
+                    <Trash2 size={13} />
                   </button>
                 </div>
-              )}
 
-              <textarea
-                rows={2}
-                value={pin.description}
-                onChange={(e) => updateHotspot(pin.id, { description: e.target.value })}
-                placeholder="Thuyết minh ngắn khi người học bấm vào điểm số này..."
-                className="w-full rounded-lg border border-slate-200 p-2 text-xs text-slate-700 focus:border-amber-600 focus:outline-none"
-              />
-            </div>
-          ))}
+                {isOpen && (
+                  <div className="space-y-2 border-t border-amber-200/70 px-3 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={pin.title}
+                        onChange={(e) => updateHotspot(pin.id, { title: e.target.value })}
+                        placeholder="Tiêu đề điểm nóng..."
+                        className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onRequestPickArticle(pin.id)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-[#7A1F24] hover:bg-amber-50"
+                      >
+                        <Database size={11} />
+                        <span>{pin.articleTitle ? 'Đổi bài' : 'Gắn bài HISGO'}</span>
+                      </button>
+                    </div>
+
+                    {pin.articleSlug && (
+                      <div className="flex items-center justify-between rounded-lg bg-amber-50/80 px-2.5 py-1 text-[11px] text-amber-950">
+                        <span>
+                          Hồ sơ liên kết: <strong>{pin.articleTitle || pin.articleSlug}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateHotspot(pin.id, {
+                              articleSlug: undefined,
+                              articleTitle: undefined,
+                            })
+                          }
+                          className="cursor-pointer text-slate-500 hover:text-rose-600"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    )}
+
+                    <textarea
+                      rows={2}
+                      value={pin.description}
+                      onChange={(e) => updateHotspot(pin.id, { description: e.target.value })}
+                      placeholder="Thuyết minh ngắn khi người học bấm vào điểm số này..."
+                      className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs text-slate-700 focus:border-slate-900 focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
+      {/* Ảnh đối chiếu Xưa ⇄ Nay */}
       {mode === ImageInteractionMode.BEFORE_AFTER && (
-        <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3">
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-              <ArrowLeftRight size={13} className="text-[#7A1F24]" /> Ảnh đối chiếu thứ 2 (Hiện nay / Giai đoạn sau)
+              <ArrowLeftRight size={13} className="text-[#7A1F24]" /> Ảnh đối chiếu thứ 2
             </span>
             <input
               ref={compareFileRef}
@@ -292,12 +310,12 @@ export function ImageInteractiveStudio({
               type="button"
               disabled={uploadingCompare}
               onClick={() => compareFileRef.current?.click()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#7A1F24] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5E161A] disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#7A1F24] px-2.5 py-1 text-xs font-bold text-white hover:bg-[#5E161A] disabled:opacity-50"
             >
               {uploadingCompare ? (
-                <Loader2 size={13} className="animate-spin" />
+                <Loader2 size={12} className="animate-spin" />
               ) : (
-                <Upload size={13} />
+                <Upload size={12} />
               )}
               <span>{resolvedCompareSrc ? 'Đổi ảnh thứ 2' : 'Tải ảnh thứ 2'}</span>
             </button>
@@ -306,20 +324,20 @@ export function ImageInteractiveStudio({
           {compareError && <p className="text-xs font-semibold text-rose-600">{compareError}</p>}
 
           {resolvedCompareSrc ? (
-            <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-2 text-center">
+            <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-center">
               <RemoteImage
                 src={resolvedCompareSrc}
                 alt="Ảnh đối chiếu thứ 2"
-                className="mx-auto max-h-40 rounded object-contain"
+                className="mx-auto max-h-36 rounded object-contain"
               />
             </div>
           ) : (
             <div
               onClick={() => compareFileRef.current?.click()}
-              className="cursor-pointer rounded-lg border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 hover:border-amber-600"
+              className="cursor-pointer rounded-lg border border-dashed border-slate-300 p-3 text-center text-xs text-slate-500 hover:border-amber-600"
             >
-              <ImageIcon className="mx-auto mb-1 size-5 text-slate-400" />
-              Tải ảnh thứ 2 để kích hoạt thanh kéo đối chiếu Xưa ⇄ Nay
+              <ImageIcon className="mx-auto mb-1 size-4 text-slate-400" />
+              Tải ảnh thứ 2 để bật thanh kéo Xưa ⇄ Nay
             </div>
           )}
 
@@ -338,7 +356,7 @@ export function ImageInteractiveStudio({
                 })
               }
               placeholder="Nhãn ảnh 1 (VD: Năm 1954)"
-              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
             />
             <input
               type="text"
@@ -354,46 +372,11 @@ export function ImageInteractiveStudio({
                 })
               }
               placeholder="Nhãn ảnh 2 (VD: Ngày nay)"
-              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
             />
           </div>
         </div>
       )}
-
-      {/* Khung trình bày + Niên đại + Nguồn lưu trữ */}
-      <div className="grid gap-2 border-t border-[#E8DEC8] pt-2.5 sm:grid-cols-3">
-        <div className="flex items-center gap-1.5">
-          <Frame size={13} className="shrink-0 text-stone-500" />
-          <select
-            value={frameStyle}
-            aria-label="Kiểu khung ảnh tư liệu"
-            onChange={(e) => onChange({ frameStyle: e.target.value as ImageFrameStyle })}
-            className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-semibold text-stone-700"
-          >
-            {FRAME_OPTIONS.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <input
-          type="text"
-          value={data.yearLabel ?? ''}
-          onChange={(e) => onChange({ yearLabel: e.target.value })}
-          placeholder="Niên đại ảnh (VD: Tháng 5/1954)"
-          className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-700"
-        />
-
-        <input
-          type="text"
-          value={data.credit ?? ''}
-          onChange={(e) => onChange({ credit: e.target.value })}
-          placeholder="Nguồn lưu trữ (VD: TTXVN)"
-          className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-700"
-        />
-      </div>
     </div>
   );
 }

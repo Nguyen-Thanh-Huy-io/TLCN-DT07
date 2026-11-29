@@ -200,10 +200,23 @@ export interface VideoBlockData extends BaseBlockData {
   checkpoints?: VideoCheckpointItem[];
 }
 
+export enum ComparisonRowEmphasis {
+  NEUTRAL = 'NEUTRAL',
+  DIFFERENCE = 'DIFFERENCE',
+  SIMILARITY = 'SIMILARITY',
+}
+
+export enum ComparisonTableStudyMode {
+  STANDARD = 'STANDARD',
+  SELF_CHECK = 'SELF_CHECK',
+}
+
 export interface ComparisonTableRow {
   criteria: string;
   colA: string;
   colB: string;
+  emphasis?: ComparisonRowEmphasis;
+  note?: string;
 }
 
 export interface ComparisonTableBlockData extends BaseBlockData {
@@ -212,6 +225,9 @@ export interface ComparisonTableBlockData extends BaseBlockData {
   colAName: string;
   colBName: string;
   rows: ComparisonTableRow[];
+  enableSelfCheck?: boolean;
+  defaultStudyMode?: ComparisonTableStudyMode;
+  highlightDifferences?: boolean;
 }
 
 export interface QuizOptionItem {

@@ -207,7 +207,7 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
                 sourceType: ImageSourceKind.URL,
               })
             }
-            placeholder="Hoặc dán URL hình ảnh ngoài (hiển thị tĩnh)..."
+            placeholder="Hoặc dán URL ảnh ngoài (tĩnh)..."
             className="w-full text-sm pl-9 pr-3 py-2 border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 bg-white"
           />
         </div>

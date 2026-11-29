@@ -7,9 +7,11 @@ import { LearnerApiService, type LearnerOverview } from '@/services/entities/lea
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { MoveDirection } from '@/features/lessons/components/quiz/QuizQuestionEditors';
+import { InteractiveComparisonTableView } from '@/features/lessons/components/islands/InteractiveComparisonTableView';
 import { InteractiveImageBlockView } from '@/features/lessons/components/islands/InteractiveImageBlockView';
 import { InteractiveVideoBlockView } from '@/features/lessons/components/islands/InteractiveVideoBlockView';
 import type {
+  ComparisonTableBlockData,
   ImageBlockData,
   QuizBlockData,
   VideoBlockData,
@@ -19,6 +21,7 @@ import {
   QuizQuestionType,
   type QuizQuestion,
 } from '@/features/lessons/types/editor.types';
+import { INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR } from '@/features/lessons/utils/comparison-table.strategy';
 import {
   INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
   INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
@@ -155,10 +158,13 @@ interface BlockIslandDescriptor {
   render: (block: InteractiveBlockItem, sessionScopeKey: string) => React.ReactElement;
 }
 
-const BLOCK_ISLAND_REGISTRY: Record<
-  LessonBlockType.QUIZ | LessonBlockType.VIDEO | LessonBlockType.IMAGE,
-  BlockIslandDescriptor
-> = {
+type RegisteredIslandBlockType =
+  | LessonBlockType.QUIZ
+  | LessonBlockType.VIDEO
+  | LessonBlockType.IMAGE
+  | LessonBlockType.COMPARISON_TABLE;
+
+const BLOCK_ISLAND_REGISTRY: Record<RegisteredIslandBlockType, BlockIslandDescriptor> = {
   [LessonBlockType.QUIZ]: {
     attr: LESSON_QUIZ_PLACEHOLDER_ATTR,
     render: (block) => <LessonQuizBlockView block={block as QuizBlockData} />,
@@ -175,6 +181,15 @@ const BLOCK_ISLAND_REGISTRY: Record<
   [LessonBlockType.IMAGE]: {
     attr: INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
     render: (block) => <InteractiveImageBlockView block={block as ImageBlockData} />,
+  },
+  [LessonBlockType.COMPARISON_TABLE]: {
+    attr: INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR,
+    render: (block, scopeKey) => (
+      <InteractiveComparisonTableView
+        block={block as ComparisonTableBlockData}
+        sessionScopeKey={scopeKey}
+      />
+    ),
   },
 };
 
@@ -222,9 +237,7 @@ export function useInteractiveBlockIslands(
 
   return islands.map(({ element, block }) => {
     const descriptor =
-      BLOCK_ISLAND_REGISTRY[
-        block.type as LessonBlockType.QUIZ | LessonBlockType.VIDEO | LessonBlockType.IMAGE
-      ];
+      BLOCK_ISLAND_REGISTRY[block.type as RegisteredIslandBlockType];
     if (!descriptor) return null;
     const contentKey = `${block.id}:${JSON.stringify(block)}`;
     return createPortal(

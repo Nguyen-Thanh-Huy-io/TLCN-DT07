@@ -4,6 +4,7 @@ import {
   ImageInteractionMode,
   ImageSourceKind,
   VideoSourceKind,
+  type ComparisonTableBlockData,
   type ImageBlockData,
   type LessonBlockItem,
   type QuizBlockData,
@@ -11,12 +12,17 @@ import {
   type VideoChapterItem,
   type VideoCheckpointItem,
 } from '../types/block-builder.types';
+import { isInteractiveComparisonTableBlock } from './comparison-table.strategy';
 
 export const INTERACTIVE_VIDEO_PLACEHOLDER_ATTR = 'data-interactive-video';
 export const INTERACTIVE_IMAGE_PLACEHOLDER_ATTR = 'data-interactive-image';
 export const VIDEO_PROGRESS_SESSION_PREFIX = 'hisgo:video-checkpoints:';
 
-export type InteractiveBlockItem = QuizBlockData | VideoBlockData | ImageBlockData;
+export type InteractiveBlockItem =
+  | QuizBlockData
+  | VideoBlockData
+  | ImageBlockData
+  | ComparisonTableBlockData;
 
 const EXTERNAL_EMBED_VIDEO_RE =
   /(?:youtube(?:-nocookie)?\.com\/|youtu\.be\/|player\.vimeo\.com\/|vimeo\.com\/)/i;
@@ -205,6 +211,11 @@ export function collectInteractiveBlocks(blocks: readonly LessonBlockItem[]): In
       } else if (block.type === LessonBlockType.VIDEO && isUploadedVideoBlock(block)) {
         result.push(block);
       } else if (block.type === LessonBlockType.IMAGE && isUploadedOrInteractiveImageBlock(block)) {
+        result.push(block);
+      } else if (
+        block.type === LessonBlockType.COMPARISON_TABLE &&
+        isInteractiveComparisonTableBlock(block)
+      ) {
         result.push(block);
       } else if (block.type === LessonBlockType.SECTION_ROW) {
         block.columns.forEach((col) => visit(col.blocks));

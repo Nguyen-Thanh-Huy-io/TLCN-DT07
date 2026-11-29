@@ -11,6 +11,10 @@ import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
 import { sanitizeRichHtml } from '@/utils/common';
 import {
+  INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR,
+  isInteractiveComparisonTableBlock,
+} from '../utils/comparison-table.strategy';
+import {
   INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
   INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
   isUploadedOrInteractiveImageBlock,
@@ -107,6 +111,9 @@ export const comparisonTableBlockPlugin: BlockPlugin<ComparisonTableBlockData> =
         .join('');
       const safeTitle = escapeHtml(block.title || genericData.title || 'Bảng niên biểu tư liệu');
       return `<div class="hisgo-table-wrap">${safeTitle ? `<p class="hisgo-table-title hisgo-table-title--display">${safeTitle}</p>` : ''}<table class="hisgo-table"><thead><tr>${headersHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+    }
+    if (isInteractiveComparisonTableBlock(block)) {
+      return `<div class="hisgo-interactive-comparison-host" ${INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}"></div>`;
     }
     const safeTitle = escapeHtml(block.title || 'Bảng so sánh tương quan:');
     const rowsHtml = (block.rows || [])

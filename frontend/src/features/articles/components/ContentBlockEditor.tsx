@@ -16,6 +16,7 @@ import {
   LessonBlockType,
 } from '@/features/lessons/types/editor.types';
 import { buildLessonTocAndHtml } from '@/features/lessons/utils/lesson-toc.util';
+import { collectInteractiveBlocks } from '@/features/lessons/utils/interactive-media.strategy';
 import { collectQuizBlocks } from '@/features/lessons/utils/lesson-quiz.util';
 
 export interface ContentSkeleton {
@@ -101,6 +102,10 @@ export function ContentBlockEditor({
   );
 
   const quizBlocks = useMemo(() => collectQuizBlocks(manager.blocks), [manager.blocks]);
+  const interactiveBlocks = useMemo(
+    () => collectInteractiveBlocks(manager.blocks),
+    [manager.blocks],
+  );
 
   const { wordCount, estimatedReadMinutes } = useMemo(() => {
     const plain = enrichedPreviewHtml.replace(/<[^>]+>/g, ' ').trim();
@@ -132,6 +137,7 @@ export function ContentBlockEditor({
       selectedTags={selectedTags}
       enrichedPreviewHtml={enrichedPreviewHtml}
       quizBlocks={quizBlocks}
+      interactiveBlocks={interactiveBlocks}
       visualMediaItems={[]}
       documentMediaItems={[]}
       sourceReferenceNote={sourceReferenceNote}

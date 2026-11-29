@@ -19,7 +19,7 @@ import {
 } from '../../types/block-builder.types';
 import { LessonBlockType } from '../../types/editor.types';
 import { LESSON_BLOCK_DRAG_MIME } from '../../constants/lesson.constants';
-import { LessonBlockRegistry, normalizeVideoEmbedUrl } from '../../plugins/block-plugin.registry';
+import { LessonBlockRegistry } from '../../plugins/block-plugin.registry';
 import { BlockWidthStrategy } from '../../strategies/row-layout.strategy';
 import { BlockCardWrapper, AddBlockDivider } from './BlockCardWrapper';
 import {
@@ -38,6 +38,7 @@ import {
   CharacterBlockItemEditor,
   ImageBlockItemEditor,
 } from './RichBlockItemEditors';
+import { VideoBlockItemEditor } from './VideoBlockItemEditor';
 
 type SharedBlockRenderer = (
   block: LessonBlockItem,
@@ -81,32 +82,9 @@ const SHARED_BLOCK_RENDERERS: Partial<Record<LessonBlockType, SharedBlockRendere
   [LessonBlockType.IMAGE]: (block, onChange) => (
     <ImageBlockItemEditor data={block as ImageBlockData} onChange={onChange} />
   ),
-  [LessonBlockType.VIDEO]: (block, onChange) => {
-    const video = block as VideoBlockData;
-    const embedSrc = normalizeVideoEmbedUrl(video.src);
-    return (
-      <div className="space-y-3">
-        <input
-          type="text"
-          value={video.src || ''}
-          onChange={(e) => onChange({ src: e.target.value })}
-          placeholder="Dán liên kết YouTube (youtube.com/watch?v=... hoặc youtu.be/...) hoặc URL video..."
-          className="w-full text-sm px-3 py-2 border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
-        />
-        {embedSrc && (
-          <div className="aspect-video bg-black rounded-lg overflow-hidden max-w-xl mx-auto">
-            <iframe
-              src={embedSrc}
-              title="Video tư liệu"
-              className="w-full h-full border-0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          </div>
-        )}
-      </div>
-    );
-  },
+  [LessonBlockType.VIDEO]: (block, onChange) => (
+    <VideoBlockItemEditor data={block as VideoBlockData} onChange={onChange} />
+  ),
   [LessonBlockType.MAP]: (block, onChange) => (
     <MapBlockItemEditor data={block as MapBlockData} onChange={onChange} />
   ),
@@ -150,8 +128,6 @@ export function BlockBuilderCanvas({
   onRemoveBlock,
   onMoveBlock,
   onMoveByDirection,
-  onUpdateRowRatio,
-  onChangeRowColumnCount,
   onAddBlockToColumn,
   onUpdateBlockInColumn,
   onRemoveBlockFromColumn,
@@ -170,6 +146,15 @@ export function BlockBuilderCanvas({
   };
 
   const renderBlockContent = (block: LessonBlockItem) => {
+    if (block.type === LessonBlockType.VIDEO) {
+      return (
+        <VideoBlockItemEditor
+          data={block as VideoBlockData}
+          onChange={(updates) => onUpdateBlock(block.id, updates)}
+          topicId={quizTopicId}
+        />
+      );
+    }
     const sharedRenderer = SHARED_BLOCK_RENDERERS[block.type];
     if (sharedRenderer) {
       return sharedRenderer(block, (updates) => onUpdateBlock(block.id, updates));

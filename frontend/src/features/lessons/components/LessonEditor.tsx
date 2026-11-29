@@ -21,6 +21,7 @@ import { LessonLeftToolSidebar } from './LessonLeftToolSidebar';
 import { LessonPreviewContent } from './LessonPreviewContent';
 import { LessonPropertiesPanel } from './builder/BlockPropertyInspector';
 import { buildLessonTocAndHtml } from '../utils/lesson-toc.util';
+import { collectInteractiveBlocks } from '../utils/interactive-media.strategy';
 import { collectQuizBlocks } from '../utils/lesson-quiz.util';
 import { EditorRevisionBanner, RevisionHistoryModal } from '@/features/revisions/RevisionPanels';
 import { ActiveEditorProvider } from '../hooks/useLessonAnnotations';
@@ -269,6 +270,10 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     [blockManager.blocks]
   );
   const quizBlocks = useMemo(() => collectQuizBlocks(blockManager.blocks), [blockManager.blocks]);
+  const interactiveBlocks = useMemo(
+    () => collectInteractiveBlocks(blockManager.blocks),
+    [blockManager.blocks],
+  );
 
   // Tách media thành ảnh/video và tài liệu đính kèm
   const visualMediaItems = useMemo(() => {
@@ -298,6 +303,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
       selectedTags={selectedTags}
       enrichedPreviewHtml={enrichedPreviewHtml}
       quizBlocks={quizBlocks}
+      interactiveBlocks={interactiveBlocks}
       visualMediaItems={visualMediaItems}
       documentMediaItems={documentMediaItems}
       sourceReferenceNote={sourceReferenceNote}

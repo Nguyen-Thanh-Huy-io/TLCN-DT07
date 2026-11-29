@@ -11,7 +11,11 @@ import { LessonMediaItem } from '../types/editor.types';
 import { TocItem } from '../types/editor.types';
 import { sanitizeRichHtml } from '@/utils/common';
 import type { QuizBlockData } from '../types/block-builder.types';
-import { useLessonQuizIslands } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
+import type { InteractiveBlockItem } from '../utils/interactive-media.strategy';
+import {
+  useInteractiveBlockIslands,
+  useLessonMedia,
+} from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { useLessonAnnotations } from '../hooks/useLessonAnnotations';
 
 export type { TocItem };
@@ -33,6 +37,8 @@ interface LessonPreviewContentProps {
   enrichedPreviewHtml: string;
   /** Khối Ôn tập trong bài — xem trước làm được như trang đọc thật. */
   quizBlocks: Map<string, QuizBlockData>;
+  /** Tập hợp toàn bộ khối tương tác (Quiz, Video tải lên, Ảnh Hotspots/Xưa-Nay). */
+  interactiveBlocks?: readonly InteractiveBlockItem[];
   visualMediaItems: LessonMediaItem[];
   documentMediaItems: LessonMediaItem[];
   sourceReferenceNote: string;
@@ -60,6 +66,7 @@ export function LessonPreviewContent({
   selectedTags,
   enrichedPreviewHtml,
   quizBlocks,
+  interactiveBlocks,
   visualMediaItems,
   documentMediaItems,
   sourceReferenceNote,
@@ -68,7 +75,14 @@ export function LessonPreviewContent({
   emptyTitleFallback = 'Chưa có tiêu đề bài học',
 }: LessonPreviewContentProps) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const quizIslands = useLessonQuizIslands(contentRef, enrichedPreviewHtml, quizBlocks);
+  useLessonMedia(contentRef, enrichedPreviewHtml);
+  const resolvedBlocks = interactiveBlocks ?? [...quizBlocks.values()];
+  const quizIslands = useInteractiveBlockIslands(
+    contentRef,
+    enrichedPreviewHtml,
+    resolvedBlocks,
+    'cms-preview',
+  );
   const annotationTooltip = useLessonAnnotations(contentRef, enrichedPreviewHtml);
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs h-full overflow-y-auto">

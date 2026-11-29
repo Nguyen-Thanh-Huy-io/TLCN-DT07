@@ -15,8 +15,12 @@ import type { LessonItem, TopicItem } from '@/types/models';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { ResourceLinkBlockData, type QuizBlockData } from '@/features/lessons/types/block-builder.types';
 import { buildLessonTocAndHtml, LessonTocEntry, normalizeContentToBlocks } from '@/features/lessons/utils/lesson-toc.util';
+import {
+  collectInteractiveBlocks,
+  type InteractiveBlockItem,
+} from '@/features/lessons/utils/interactive-media.strategy';
 import { collectQuizBlocks } from '@/features/lessons/utils/lesson-quiz.util';
-import { ContentStatus, DifficultyLevel } from '@/constants/enums';
+import { ContentStatus, DifficultyLevel, LearningPathType } from '@/constants/enums';
 import { PRACTICE_TOPIC_PARAM } from '@/features/quiz/utils/practice-quiz.helper';
 import { PathFilterStrategyRegistry } from '../strategies/public-curriculum.strategies';
 import type { EnrichedTopicItem } from '../components/TopicSelectorPopover';
@@ -90,14 +94,37 @@ function collectSubtreeTopicIds(topic: TopicItem, set: Set<string>) {
   }
 }
 
-export function usePublicCurriculumFacade(initialPathId?: string | null) {
+function findTopicInTree(items: TopicItem[], targetId: string): TopicItem | null {
+  for (const item of items) {
+    if (item.id === targetId) return item;
+    if (item.children && item.children.length > 0) {
+      const found = findTopicInTree(item.children, targetId);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+export function usePublicCurriculumFacade(
+  initialPathId?: string | null,
+  initialTopicId?: string | null,
+) {
   const [paths, setPaths] = useState<LearningPathItem[]>([]);
   const [libraryLessons, setLibraryLessons] = useState<LibraryLesson[]>([]);
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(initialTopicId ?? null);
+  const [prevInitialTopicId, setPrevInitialTopicId] = useState<string | null>(
+    initialTopicId ?? null,
+  );
+  if ((initialTopicId ?? null) !== prevInitialTopicId) {
+    setPrevInitialTopicId(initialTopicId ?? null);
+    if (initialTopicId) {
+      setSelectedTopicId(initialTopicId);
+    }
+  }
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedPathId, setSelectedPathId] = useState<string | null>(
     initialPathId || null,
@@ -122,7 +149,7 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
       setTopics(Array.isArray(topicsRes) ? topicsRes : []);
 
       if (safePaths.length > 0) {
-        const chronologicalPaths = safePaths.filter((p) => p.pathType === 'CHRONOLOGICAL');
+        const chronologicalPaths = safePaths.filter((p) => p.pathType === LearningPathType.CHRONOLOGICAL);
         const defaultChronological =
           chronologicalPaths.find((p) => !p.prerequisitePathId) || chronologicalPaths[0];
         const defaultPath =
@@ -153,7 +180,7 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
 
   const selectedTopicSubtreeIds = useMemo(() => {
     if (!selectedTopicId) return new Set<string>();
-    const target = topics.find((t) => t.id === selectedTopicId);
+    const target = findTopicInTree(topics, selectedTopicId);
     const set = new Set<string>();
     if (target) {
       collectSubtreeTopicIds(target, set);
@@ -286,8 +313,12 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
         (l) => l.topicId && subtreeIds.has(l.topicId),
       ).length;
 
-      // Chỉ giữ lại chủ đề nào có ít nhất 1 lộ trình hoặc 1 bài học
-      if (curriculumPathCount > 0 || curriculumLessonCount > 0) {
+      // Giữ chủ đề có ít nhất 1 lộ trình/bài học, hoặc chính chủ đề đang lọc từ URL để hiển thị đúng nhãn
+      if (
+        curriculumPathCount > 0 ||
+        curriculumLessonCount > 0 ||
+        topic.id === selectedTopicId
+      ) {
         enriched.push({
           ...topic,
           curriculumPathCount,
@@ -298,7 +329,7 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
     }
 
     return enriched;
-  }, [topics, paths, libraryLessons]);
+  }, [topics, paths, libraryLessons, selectedTopicId]);
 
   return {
     paths,
@@ -428,20 +459,33 @@ export function usePublicLessonReaderFacade(slug: string, pathId?: string | null
     });
   }, [loadData]);
 
-  const { tocItems, compiledHtml, resourceLinks, quizBlocks } = useMemo<{
+  const { tocItems, compiledHtml, resourceLinks, quizBlocks, interactiveBlocks } = useMemo<{
     tocItems: LessonTocEntry[];
     compiledHtml: string;
     resourceLinks: ResourceLinkBlockData[];
     quizBlocks: Map<string, QuizBlockData>;
+    interactiveBlocks: InteractiveBlockItem[];
   }>(() => {
     if (!lesson) {
-      return { tocItems: [], compiledHtml: '', resourceLinks: [], quizBlocks: new Map() };
+      return {
+        tocItems: [],
+        compiledHtml: '',
+        resourceLinks: [],
+        quizBlocks: new Map(),
+        interactiveBlocks: [],
+      };
     }
     const { blocks, resourceLinks: links } = normalizeContentToBlocks(
       lesson.content ?? lesson.contentRichText,
     );
     const { tocItems: toc, html } = buildLessonTocAndHtml(blocks);
-    return { tocItems: toc, compiledHtml: html, resourceLinks: links, quizBlocks: collectQuizBlocks(blocks) };
+    return {
+      tocItems: toc,
+      compiledHtml: html,
+      resourceLinks: links,
+      quizBlocks: collectQuizBlocks(blocks),
+      interactiveBlocks: collectInteractiveBlocks(blocks),
+    };
   }, [lesson]);
 
   const navigationContext = useMemo(() => {
@@ -502,6 +546,7 @@ export function usePublicLessonReaderFacade(slug: string, pathId?: string | null
     compiledHtml,
     resourceLinks,
     quizBlocks,
+    interactiveBlocks,
     navigationContext,
   };
 }

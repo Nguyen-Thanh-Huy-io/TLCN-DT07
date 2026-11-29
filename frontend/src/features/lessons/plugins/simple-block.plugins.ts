@@ -11,6 +11,12 @@ import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
 import { sanitizeRichHtml } from '@/utils/common';
 import {
+  INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
+  INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
+  isUploadedOrInteractiveImageBlock,
+  isUploadedVideoBlock,
+} from '../utils/interactive-media.strategy';
+import {
   LESSON_QUIZ_DEFAULT_TITLE,
   LESSON_QUIZ_PLACEHOLDER_ATTR,
   quizBlockQuestions,
@@ -152,11 +158,15 @@ export const imageBlockPlugin: BlockPlugin<ImageBlockData> = {
   toHtml: (block: ImageBlockData): string => {
     if (!block.src) return '';
     const safeCaption = escapeHtml(block.caption);
-    return `
+    const figureHtml = `
       <figure class="hisgo-image-figure">
         <img src="${safeUrl(block.src)}" alt="${escapeHtml(block.alt)}" class="hisgo-image-img" />
         ${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}
       </figure>`;
+    if (!isUploadedOrInteractiveImageBlock(block)) {
+      return figureHtml;
+    }
+    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host">${figureHtml}</div>`;
   },
 };
 
@@ -319,10 +329,20 @@ export const videoBlockPlugin: BlockPlugin<VideoBlockData> = {
     type: LessonBlockType.VIDEO,
     width: defaultWidth,
     src: '',
-    sourceType: 'URL',
+    sourceType: 'UPLOAD',
     caption: '',
   }),
   toHtml: (block: VideoBlockData): string => {
+    if (!block.src?.trim()) return '';
+    if (isUploadedVideoBlock(block)) {
+      const safeCaption = escapeHtml(block.caption);
+      return `<div ${INTERACTIVE_VIDEO_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-video-host">
+        <figure class="hisgo-video-figure">
+          <video controls preload="metadata" src="${safeUrl(block.src)}" class="hisgo-video-native"></video>
+          ${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}
+        </figure>
+      </div>`;
+    }
     const embedUrl = normalizeVideoEmbedUrl(block.src);
     if (!embedUrl) return '';
     return `

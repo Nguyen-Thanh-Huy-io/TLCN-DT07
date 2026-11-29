@@ -223,11 +223,15 @@ describe('MindmapAiService', () => {
 
     expect(res.engine).toBe(MindmapAiEngine.GEMINI_FLASH);
     // Node gốc tự động có imageUrl từ coverImageUrl của bài viết khớp
-    expect(res.graph.nodes[0].imageUrl).toBe('https://hisgo.vn/images/lam-son.jpg');
+    expect(res.graph.nodes[0].imageUrl).toBe(
+      'https://hisgo.vn/images/lam-son.jpg',
+    );
     // Node gốc có articleRef để mở Reader Drawer
     expect(res.graph.nodes[0].articleRef?.slug).toBe('khoi-nghia-lam-son');
     // Trích xuất nguồn dẫn chứng web URI vào externalUrl
-    expect(res.graph.nodes[0].externalUrl).toBe('https://vi.wikipedia.org/wiki/Khởi_nghĩa_Lam_Sơn');
+    expect(res.graph.nodes[0].externalUrl).toBe(
+      'https://vi.wikipedia.org/wiki/Khởi_nghĩa_Lam_Sơn',
+    );
     fetchSpy.mockRestore();
   });
 
@@ -273,7 +277,8 @@ describe('MindmapAiService', () => {
   it('tự động nhận diện cấu trúc tối ưu (autoDetectStructure) chuẩn xác theo ngữ nghĩa chủ đề', async () => {
     // 1. Phân tích nguyên nhân -> FISHBONE
     const fishboneRes = await service.generatePreview('user-1', {
-      prompt: 'Phân tích nguyên nhân thắng lợi của cuộc kháng chiến chống quân Minh',
+      prompt:
+        'Phân tích nguyên nhân thắng lợi của cuộc kháng chiến chống quân Minh',
       autoDetectStructure: true,
     });
     expect(fishboneRes.graph.structure).toBe(MindmapStructure.FISHBONE);
@@ -289,7 +294,8 @@ describe('MindmapAiService', () => {
 
     // 3. Tiến trình / giai đoạn / mốc năm -> TIMELINE
     const timelineRes = await service.generatePreview('user-1', {
-      prompt: 'Các giai đoạn tiến trình lịch sử kháng chiến chống Mỹ (1954 - 1975)',
+      prompt:
+        'Các giai đoạn tiến trình lịch sử kháng chiến chống Mỹ (1954 - 1975)',
       autoDetectStructure: true,
     });
     expect(timelineRes.graph.structure).toBe(MindmapStructure.TIMELINE);
@@ -306,7 +312,9 @@ describe('MindmapAiService', () => {
   });
 
   it('tự động fallback về heuristic an toàn khi Gemini AI gặp lỗi hoặc API trả dữ liệu lỗi', async () => {
-    const fetchSpy = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('Gemini API 500 Network Error'));
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('Gemini API 500 Network Error'));
 
     const res = await service.generatePreview('user-1', {
       prompt: 'Chiến dịch Điện Biên Phủ 1954',
@@ -402,7 +410,12 @@ describe('MindmapAiService', () => {
     const brokenGraph = {
       nodes: [
         { id: 'n-root', x: 420, y: 240, title: '' },
-        { id: 'n-empty', x: 600, y: 200, title: undefined as unknown as string },
+        {
+          id: 'n-empty',
+          x: 600,
+          y: 200,
+          title: undefined as unknown as string,
+        },
       ],
       edges: [],
     };

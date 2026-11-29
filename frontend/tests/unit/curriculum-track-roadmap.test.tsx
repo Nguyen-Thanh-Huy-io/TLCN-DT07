@@ -15,6 +15,8 @@ const mockPaths: LearningPathItem[] = [
     isSequential: true,
     displayOrder: 1,
     status: ContentStatus.PUBLISHED,
+    createdAt: '',
+    updatedAt: '',
     prerequisitePathId: null,
     prerequisitePath: null,
     chapters: [
@@ -56,6 +58,8 @@ const mockPaths: LearningPathItem[] = [
     isSequential: true,
     displayOrder: 2,
     status: ContentStatus.PUBLISHED,
+    createdAt: '',
+    updatedAt: '',
     prerequisitePathId: 'path-a',
     prerequisitePath: {
       id: 'path-a',

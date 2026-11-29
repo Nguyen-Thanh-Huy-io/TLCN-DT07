@@ -1,59 +1,26 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { E2eRoutes } from './e2e.config';
+import { E2E_SEED_ACCOUNTS, E2eRoutes } from './e2e.config';
 import { ConsoleErrorTracker } from './e2e.pages';
+import {
+  fetchE2eStaffSession,
+  injectE2eStaffSession,
+  resolveE2eBackendUrl,
+  resolveE2ePeriodPath,
+  unwrapApiData,
+} from './e2e.auth-helper';
 
-const STAFF_TEST_ACCOUNT = {
-  email: 'editor@hisgo.edu.vn',
-  password: process.env.SEED_EDITOR_PASSWORD || 'Hisgo@Editor2026',
-} as const;
-
-const BACKEND_API_URL = process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:5000';
+const BACKEND_API_URL = resolveE2eBackendUrl();
 const PERIOD_TEST_SLUG = '/giai-doan/khang-chien-chong-phap-1858-1896';
 
-interface CachedAuthPayload {
-  accessToken: string;
-  refreshToken: string;
-  user: Record<string, unknown>;
-}
-
-let cachedEditorSession: CachedAuthPayload | null = null;
-
-function unwrapApiData<T>(raw: unknown): T {
-  let cur = raw;
-  for (let i = 0; i < 3; i += 1) {
-    if (cur && typeof cur === 'object' && 'data' in cur) {
-      cur = (cur as { data: unknown }).data;
-    } else {
-      break;
-    }
-  }
-  return cur as T;
-}
-
-async function fetchEditorSession(request: APIRequestContext): Promise<CachedAuthPayload> {
-  if (cachedEditorSession) return cachedEditorSession;
-  const res = await request.post(`${BACKEND_API_URL}/auth/login`, {
-    data: {
-      email: STAFF_TEST_ACCOUNT.email,
-      password: STAFF_TEST_ACCOUNT.password,
-    },
-  });
-  expect(res.ok()).toBeTruthy();
-  const body = await res.json();
-  const payload = unwrapApiData<CachedAuthPayload>(body);
-  expect(payload.accessToken).toBeTruthy();
-  cachedEditorSession = payload;
-  return payload;
+async function fetchEditorSession(request: APIRequestContext) {
+  return fetchE2eStaffSession(request);
 }
 
 async function injectEditorSession(page: Page, request: APIRequestContext): Promise<void> {
-  const session = await fetchEditorSession(request);
-  await page.addInitScript((s) => {
-    window.localStorage.setItem('hisgo_reader_access_token', s.accessToken);
-    window.localStorage.setItem('hisgo_reader_refresh_token', s.refreshToken);
-    window.localStorage.setItem('hisgo_reader_user', JSON.stringify(s.user));
-  }, session);
+  await injectE2eStaffSession(page, request);
 }
+
+void resolveE2ePeriodPath;
 
 async function expectNoHorizontalOverflow(page: Page, tolerancePx = 3): Promise<void> {
   const overflow = await page.evaluate(
@@ -164,10 +131,15 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     const emailInput = page.locator('#email');
     const passwordInput = page.locator('#password');
     await expect(emailInput).toBeVisible({ timeout: 15000 });
-    await emailInput.fill(STAFF_TEST_ACCOUNT.email);
-    await passwordInput.fill(STAFF_TEST_ACCOUNT.password);
-    await expect(emailInput).toHaveValue(STAFF_TEST_ACCOUNT.email);
-    await expect(passwordInput).toHaveValue(STAFF_TEST_ACCOUNT.password);
+    const loginEmail =
+      process.env.E2E_BE_URL ? E2E_SEED_ACCOUNTS.adminEmail : 'editor@hisgo.edu.vn';
+    const loginPassword = process.env.E2E_BE_URL
+      ? E2E_SEED_ACCOUNTS.password
+      : process.env.SEED_EDITOR_PASSWORD || 'Hisgo@Editor2026';
+    await emailInput.fill(loginEmail);
+    await passwordInput.fill(loginPassword);
+    await expect(emailInput).toHaveValue(loginEmail);
+    await expect(passwordInput).toHaveValue(loginPassword);
     await page.locator('button[type="submit"]').click();
 
     await page.waitForURL(/\/tai-khoan\?.*mindmapId=/, { timeout: 25000 });

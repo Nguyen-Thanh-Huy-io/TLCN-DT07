@@ -1,44 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-
-const STAFF_TEST_ACCOUNT = {
-  email: 'editor@hisgo.edu.vn',
-  password: process.env.SEED_EDITOR_PASSWORD || 'Hisgo@Editor2026',
-} as const;
-
-const BACKEND_API_URL = process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:5000';
-
-function unwrapApiData<T>(raw: unknown): T {
-  let cur = raw;
-  for (let i = 0; i < 3; i += 1) {
-    if (cur && typeof cur === 'object' && 'data' in cur) {
-      cur = (cur as { data: unknown }).data;
-    } else {
-      break;
-    }
-  }
-  return cur as T;
-}
-
-async function injectEditorSession(page: Page, request: APIRequestContext): Promise<void> {
-  const res = await request.post(`${BACKEND_API_URL}/auth/login`, {
-    data: {
-      email: STAFF_TEST_ACCOUNT.email,
-      password: STAFF_TEST_ACCOUNT.password,
-    },
-  });
-  expect(res.ok()).toBeTruthy();
-  const payload = unwrapApiData<{
-    accessToken: string;
-    refreshToken: string;
-    user: Record<string, unknown>;
-  }>(await res.json());
-
-  await page.addInitScript((s) => {
-    window.localStorage.setItem('hisgo_reader_access_token', s.accessToken);
-    window.localStorage.setItem('hisgo_reader_refresh_token', s.refreshToken);
-    window.localStorage.setItem('hisgo_reader_user', JSON.stringify(s.user));
-  }, payload);
-}
+import { expect, test } from '@playwright/test';
+import { injectE2eStaffSession } from './e2e.auth-helper';
 
 test.describe('Interactive Comparison Table (Self-Check & Difference Highlight)', () => {
   test.beforeEach(async ({ page }) => {
@@ -51,7 +12,7 @@ test.describe('Interactive Comparison Table (Self-Check & Difference Highlight)'
     page,
     request,
   }) => {
-    await injectEditorSession(page, request);
+    await injectE2eStaffSession(page, request);
     await page.goto('/lessons/create');
     await page.getByRole('button', { name: /^Nội dung\b/i }).click();
 
@@ -96,7 +57,7 @@ test.describe('Interactive Comparison Table (Self-Check & Difference Highlight)'
     page,
     request,
   }) => {
-    await injectEditorSession(page, request);
+    await injectE2eStaffSession(page, request);
     await page.route('**/learning-paths*', (route) => {
       if (route.request().method() === 'GET') {
         return route.fulfill({

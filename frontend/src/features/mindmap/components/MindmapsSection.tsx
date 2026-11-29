@@ -112,7 +112,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     autoCreatedPromptRef.current = aiPrompt;
     void MindmapApiService.create({
       title: aiPrompt.slice(0, 140),
-      template: MindmapTemplateType.MIND_MAP,
+      template: MindmapTemplateType.TREE,
     })
       .then((created) => {
         setPendingAiPrompt(aiPrompt);

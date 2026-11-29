@@ -34,7 +34,6 @@ describe('category-navigation.facade', () => {
           displayOrder: 2,
           articleCount: 15,
           description: 'Danh nhân',
-          adjacentTimeline: null,
         },
         {
           id: 'cat-child',
@@ -45,7 +44,6 @@ describe('category-navigation.facade', () => {
           displayOrder: 1,
           articleCount: 5,
           description: null,
-          adjacentTimeline: null,
         },
         {
           id: 'cat-1',
@@ -56,7 +54,6 @@ describe('category-navigation.facade', () => {
           displayOrder: 1,
           articleCount: 20,
           description: 'Chiến dịch',
-          adjacentTimeline: null,
         },
       ];
 

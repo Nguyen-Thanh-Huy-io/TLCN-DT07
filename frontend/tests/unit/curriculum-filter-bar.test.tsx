@@ -2,26 +2,25 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { CurriculumFilterBar } from '@/features/public-curriculum/components/CurriculumFilterBar';
+import { ContentStatus } from '@/constants/enums';
 import type { TopicItem } from '@/types/models';
 
 const mockTopics: TopicItem[] = [
   {
     id: 'topic-1',
     name: 'Thời kỳ dựng nước Văn Lang - Âu Lạc',
-    slug: 'thoi-ky-dung-nuoc',
-    description: null,
+    description: undefined,
     parentId: null,
     displayOrder: 1,
-    status: 'PUBLISHED',
+    status: ContentStatus.PUBLISHED,
   },
   {
     id: 'topic-2',
     name: 'Nghìn năm Bắc thuộc',
-    slug: 'nghin-nam-bac-thuoc',
-    description: null,
+    description: undefined,
     parentId: null,
     displayOrder: 2,
-    status: 'PUBLISHED',
+    status: ContentStatus.PUBLISHED,
   },
 ];
 

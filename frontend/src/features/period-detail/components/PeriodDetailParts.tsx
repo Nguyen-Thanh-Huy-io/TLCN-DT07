@@ -203,7 +203,10 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
     return facetFilter.rootCategoryId ? [facetFilter.rootCategoryId] : [];
   }, [facetFilter, eventCategories]);
 
-  const activeTotalCount = activePublicFacetFilterCount(facetFilter, eventCategories);
+  const activeTotalCount = activePublicFacetFilterCount(
+    facetFilter,
+    eventCategories as unknown as Parameters<typeof activePublicFacetFilterCount>[1],
+  );
 
   const catNameById = useMemo(
     () => new Map(eventCategories.map((c) => [c.id, c.name])),
@@ -363,7 +366,7 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
           <PublicContentFilterSections
             draft={draft}
             setDraft={setDraft}
-            categories={eventCategories}
+            categories={eventCategories as unknown as Parameters<typeof PublicContentFilterSections>[0]['categories']}
             branchCategoryCounts={branchCategoryCounts}
             tagOptions={tagOptions}
             rootUnitLabel="tư liệu"

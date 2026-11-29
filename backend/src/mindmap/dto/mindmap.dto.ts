@@ -123,7 +123,8 @@ export class GenerateMindmapDto {
   structure?: MindmapStructure;
 
   @ApiPropertyOptional({
-    description: 'Tự động để AI nhận diện và quyết định cấu trúc sơ đồ tối ưu (Xương cá, Dòng thời gian, Tổ chức...)',
+    description:
+      'Tự động để AI nhận diện và quyết định cấu trúc sơ đồ tối ưu (Xương cá, Dòng thời gian, Tổ chức...)',
     default: false,
   })
   @IsOptional()
@@ -131,7 +132,8 @@ export class GenerateMindmapDto {
   autoDetectStructure?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Bật tra cứu thông tin thời gian thực qua Google Search Grounding',
+    description:
+      'Bật tra cứu thông tin thời gian thực qua Google Search Grounding',
     default: false,
   })
   @IsOptional()
@@ -139,7 +141,8 @@ export class GenerateMindmapDto {
   useGoogleSearch?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Mức độ chi tiết của sơ đồ tư duy (CONCISE: Tóm lược, DETAILED: Chuyên sâu)',
+    description:
+      'Mức độ chi tiết của sơ đồ tư duy (CONCISE: Tóm lược, DETAILED: Chuyên sâu)',
     enum: MindmapDetailLevel,
     default: MindmapDetailLevel.DETAILED,
   })

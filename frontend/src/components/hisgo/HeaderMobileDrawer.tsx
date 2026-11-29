@@ -13,7 +13,7 @@ import {
   EXPLORE_STATIC_LABELS,
   type ResolvedExploreCategory,
 } from './category-navigation.facade';
-import type { CurrentUser } from '@/services/auth/public-auth.service';
+import type { PublicAuthUser } from '@/services/auth/public-auth.service';
 import { NavigationPillarId } from '@/constants/enums';
 
 const DRAWER_LINK_IDLE_CLS = 'text-[#F5EEDC]/90 hover:bg-white/10 hover:text-white';
@@ -22,7 +22,7 @@ const DRAWER_ACTIVE_GRADIENT_CLS =
 
 interface HeaderMobileDrawerProps {
   pathname: string | null;
-  user: CurrentUser | null;
+  user: PublicAuthUser | null;
   dynamicCategories: ResolvedExploreCategory[];
   onClose: () => void;
   onLogout: () => void;

@@ -342,7 +342,7 @@ function toFigureProfile(
       slug: null,
       title: m.title,
       startYear: m.year,
-      eventDateNote: formatYear(m.year),
+      eventDateNote: m.year < 0 ? `${Math.abs(m.year)} TCN` : String(m.year),
       description: m.note ?? null,
       category: SYSTEM_CATEGORY_ROOT_SLUGS.EVENT,
       categoryIds: [],

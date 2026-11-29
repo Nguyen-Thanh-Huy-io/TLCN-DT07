@@ -288,8 +288,9 @@ export function buildPeriods(timelines: PublicTimeline[], topics: PublicTopicRef
       const linkedTopic = t.topic ?? (t.topicId ? topicById.get(t.topicId) : undefined);
       const parentTopicId = linkedTopic?.parentId ?? null;
       const parentId = findNearestTimelinePeriodId(parentTopicId, topicById, periodIdByTopicId, t.topicId);
+      const topicEyebrow = (linkedTopic as { eyebrow?: string | null } | undefined)?.eyebrow;
       return {
-        ...periodFromTimeline(t, linkedTopic?.eyebrow),
+        ...periodFromTimeline(t, topicEyebrow),
         parentId,
         topicId: t.topicId ?? linkedTopic?.id ?? null,
       };

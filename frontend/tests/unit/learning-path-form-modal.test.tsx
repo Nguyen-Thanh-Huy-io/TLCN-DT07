@@ -51,6 +51,9 @@ describe('LearningPathFormModal', () => {
         availablePrerequisitePaths={mockPaths}
         onClose={vi.fn()}
         onSubmit={vi.fn()}
+        submitLabel="Lưu"
+        submitLoadingLabel="Đang lưu..."
+        loading={false}
       />,
     );
 
@@ -90,6 +93,9 @@ describe('LearningPathFormModal', () => {
         availablePrerequisitePaths={filteredAvailable}
         onClose={vi.fn()}
         onSubmit={vi.fn()}
+        submitLabel="Lưu"
+        submitLoadingLabel="Đang lưu..."
+        loading={false}
       />,
     );
 

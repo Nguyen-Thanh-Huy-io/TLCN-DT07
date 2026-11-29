@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  MindmapBranchColor,
   MindmapStructure,
   MindmapEdgeStyle,
 } from '@/features/mindmap/constants/mindmap.constants';
@@ -15,10 +16,10 @@ describe('TimelineLayoutStrategy (Dòng thời gian)', () => {
     const graph: MindmapGraph = {
       structure: MindmapStructure.TIMELINE,
       nodes: [
-        { id: 'root', title: 'Tiến trình Lịch sử', x: 0, y: 0, color: '#7A1F24' },
-        { id: 'm1', title: 'Chiến thắng Bạch Đằng 1288', x: 0, y: 0, color: '#B8893F' },
-        { id: 'm2', title: 'Chiến thắng Bạch Đằng 938', x: 0, y: 0, color: '#B8893F' },
-        { id: 'm3', title: 'Chiến thắng Đống Đa 1789', x: 0, y: 0, color: '#B8893F' },
+        { id: 'root', title: 'Tiến trình Lịch sử', x: 0, y: 0, color: MindmapBranchColor.CRIMSON },
+        { id: 'm1', title: 'Chiến thắng Bạch Đằng 1288', x: 0, y: 0, color: MindmapBranchColor.GOLD },
+        { id: 'm2', title: 'Chiến thắng Bạch Đằng 938', x: 0, y: 0, color: MindmapBranchColor.GOLD },
+        { id: 'm3', title: 'Chiến thắng Đống Đa 1789', x: 0, y: 0, color: MindmapBranchColor.GOLD },
       ],
       edges: [
         { id: 'e1', fromId: 'root', toId: 'm1' },

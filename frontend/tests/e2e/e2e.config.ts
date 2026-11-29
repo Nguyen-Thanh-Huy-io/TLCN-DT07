@@ -66,6 +66,7 @@ export const E2E_SEED_ACCOUNTS = {
   timelineNodeTitle: 'Hội thề Hát Môn (Năm 40)',
   categorySlug: 'e2e-ui-nhan-vat',
   categoryName: 'Nhân vật E2E',
+  topicSlug: 'e2e-ui-thoi-ky-hai-ba-trung',
   topicName: 'Thời kỳ Bắc thuộc E2E',
   lessonTitle: 'E2E Bài học Khởi nghĩa Hai Bà Trưng',
   lessonSlug: 'e2e-ui-bai-hoc-hai-ba-trung',

@@ -924,7 +924,10 @@ export class MindmapAiService {
 
       const [notes, articles] = await Promise.all([
         this.fetchSourceNotes(userId, includeNotes),
-        this.fetchSourceArticles(articleIds, prompt || canvasCtx.focusNodeTitle),
+        this.fetchSourceArticles(
+          articleIds,
+          prompt || canvasCtx.focusNodeTitle,
+        ),
       ]);
 
       if (!prompt && notes.length === 0 && articles.length === 0) {
@@ -988,7 +991,10 @@ export class MindmapAiService {
         `Critical unexpected error in generatePreview: ${err instanceof Error ? err.stack : String(err)}`,
       );
       // Graceful fallback để không bao giờ trả HTTP 500
-      const safeCanvas = parseExistingCanvasContext(dto.existingGraph, dto.selectedNodeId);
+      const safeCanvas = parseExistingCanvasContext(
+        dto.existingGraph,
+        dto.selectedNodeId,
+      );
       const safeFallback = this.buildHeuristicGraph(
         dto.prompt?.trim() || safeCanvas.focusNodeTitle || 'Sơ đồ tư duy',
         MindmapStructure.MIND_MAP,
@@ -1065,8 +1071,12 @@ export class MindmapAiService {
 
       const shortKeyword = prompt ? prompt.slice(0, 80).trim() : '';
       if (orConditions.length === 0 && shortKeyword) {
-        orConditions.push({ title: { contains: shortKeyword, mode: 'insensitive' } });
-        orConditions.push({ summary: { contains: shortKeyword, mode: 'insensitive' } });
+        orConditions.push({
+          title: { contains: shortKeyword, mode: 'insensitive' },
+        });
+        orConditions.push({
+          summary: { contains: shortKeyword, mode: 'insensitive' },
+        });
       }
 
       if (orConditions.length > 0 && this.prisma.article?.findMany) {
@@ -1186,8 +1196,17 @@ export class MindmapAiService {
     const useGoogleSearch = Boolean(dto?.useGoogleSearch);
     const detailLevel = dto?.detailLevel ?? MindmapDetailLevel.DETAILED;
     const ragCorpus = appConfig.google_cloud_rag_corpus?.trim();
-    const systemPrompt = buildAiSystemPrompt(structure, autoDetect, detailLevel);
-    const userPrompt = this.buildPromptContext(prompt, canvasCtx, notes, articles);
+    const systemPrompt = buildAiSystemPrompt(
+      structure,
+      autoDetect,
+      detailLevel,
+    );
+    const userPrompt = this.buildPromptContext(
+      prompt,
+      canvasCtx,
+      notes,
+      articles,
+    );
 
     // 1. Thử gọi qua Vertex AI RAG nếu corpus được cấu hình hoặc nếu bật Google Search
     if (ragCorpus || useGoogleSearch) {
@@ -1215,7 +1234,10 @@ export class MindmapAiService {
         let combinedArticles = articles;
         if (extraSlugs.length > 0 && this.prisma.article?.findMany) {
           const fetched = await this.prisma.article.findMany({
-            where: { slug: { in: extraSlugs }, status: ContentStatus.PUBLISHED },
+            where: {
+              slug: { in: extraSlugs },
+              status: ContentStatus.PUBLISHED,
+            },
             take: 4,
             select: {
               id: true,
@@ -1303,12 +1325,15 @@ export class MindmapAiService {
   }
 
   private parseGeminiMindmapResponse(
-    parsed: {
-      title?: unknown;
-      periodLabel?: unknown;
-      nodes?: RawGeminiNode[];
-      edges?: RawGeminiEdge[];
-    } | null | undefined,
+    parsed:
+      | {
+          title?: unknown;
+          periodLabel?: unknown;
+          nodes?: RawGeminiNode[];
+          edges?: RawGeminiEdge[];
+        }
+      | null
+      | undefined,
     structure: MindmapStructure,
     canvasCtx: ExistingCanvasContext,
     articles: SourceArticleItem[],

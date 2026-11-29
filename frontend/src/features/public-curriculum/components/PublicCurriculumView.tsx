@@ -173,7 +173,7 @@ function CurriculumTabPanel({
   activeTrackPaths: LearningPathItem[];
   thematicCourses: LearningPathItem[];
   filteredLibraryLessons: LibraryLesson[];
-  availableTags: TagItem[];
+  availableTags: Array<{ id: string; name: string; colorHex: string | null }>;
   selectedTagId: string | null;
   selectedPathId: string | null;
   selectedTopicId: string | null;
@@ -249,7 +249,7 @@ function CurriculumTabPanel({
   return (
     <CurriculumLibraryBrowser
       lessons={filteredLibraryLessons}
-      availableTags={availableTags}
+      availableTags={availableTags.map((t) => ({ id: t.id, name: t.name, colorHex: t.colorHex ?? null }))}
       selectedTagId={selectedTagId}
       onSelectTag={onSelectTag}
       isCompleted={isCompleted}
@@ -567,7 +567,7 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
               activeTrackPaths={activeTrackPaths}
               thematicCourses={thematicCourses}
               filteredLibraryLessons={filteredLibraryLessons}
-              availableTags={availableTags}
+              availableTags={availableTags.map((t) => ({ id: t.id, name: t.name, colorHex: t.colorHex ?? null }))}
               selectedTagId={selectedTagId}
               selectedPathId={activePath?.id || null}
               selectedTopicId={selectedTopicId}
@@ -579,7 +579,7 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
               isCompleted={isCompleted}
               isEnrolled={isEnrolled}
               isQuizPassed={isQuizPassed}
-              bestQuizScores={bestQuizScores}
+              bestQuizScores={bestQuizScores ?? {}}
               onEnroll={enroll}
             />
           </div>
@@ -597,7 +597,7 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
             onCollapseAll={collapseAllChapters}
             isCompleted={isCompleted}
             isQuizPassed={isQuizPassed}
-            bestQuizScores={bestQuizScores}
+            bestQuizScores={bestQuizScores ?? {}}
             isEnrolled={isEnrolled(activePath.id)}
             onEnroll={() => enroll(activePath.id)}
           />

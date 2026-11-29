@@ -91,7 +91,7 @@ describe('extractFlashcardsFromMindmap Strategy ([MM-02])', () => {
   it('skips root when children exist, formats child bullets on back, and flags sparse leaf nodes', () => {
     const graph: MindmapGraph = {
       nodes: [
-        { id: 'root', title: 'Khởi nghĩa Lam Sơn', x: 0, y: 0 },
+        { id: 'root', title: 'Khởi nghĩa Lam Sơn', x: 0, y: 0, color: 'CRIMSON' as never },
         {
           id: 'b1',
           title: 'Nguyên nhân bùng nổ',
@@ -99,10 +99,11 @@ describe('extractFlashcardsFromMindmap Strategy ([MM-02])', () => {
           note: 'Ách đô hộ tàn bạo của nhà Minh',
           x: 100,
           y: -50,
+          color: 'GOLD' as never,
         },
-        { id: 'b1-c1', title: 'Sưu cao thuế nặng (1418)', dateLabel: '1418', x: 240, y: -60 },
-        { id: 'b2', title: 'Ý nghĩa lịch sử', x: 100, y: 80 },
-        { id: 'sticky', title: 'Ghi chú nháp', x: 50, y: 50, isStickyNote: true },
+        { id: 'b1-c1', title: 'Sưu cao thuế nặng (1418)', dateLabel: '1418', x: 240, y: -60, color: 'GOLD' as never },
+        { id: 'b2', title: 'Ý nghĩa lịch sử', x: 100, y: 80, color: 'TEAL' as never },
+        { id: 'sticky', title: 'Ghi chú nháp', x: 50, y: 50, isStickyNote: true, color: 'STONE' as never },
       ],
       edges: [
         { id: 'e1', fromId: 'root', toId: 'b1' },

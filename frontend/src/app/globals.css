@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@source not "../../coverage";
+@source not "../../test-results";
+@source not "../../playwright-report";
 @import "../features/lessons/styles/lesson-blocks.css";
 
 @theme {

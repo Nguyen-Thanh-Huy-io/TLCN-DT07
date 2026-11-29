@@ -5,12 +5,12 @@ import { CurriculumLibraryBrowser } from '@/features/public-curriculum/component
 import type { LibraryLesson } from '@/services/entities/learner.service';
 
 const mockTags = [
-  { id: 'tag-1', name: 'Hùng Vương' },
-  { id: 'tag-2', name: 'Văn Lang' },
-  { id: 'tag-3', name: 'Đông Sơn' },
-  { id: 'tag-4', name: 'Điêu khắc gỗ' },
-  { id: 'tag-5', name: 'Đình làng' },
-  { id: 'tag-6', name: 'Di sản' },
+  { id: 'tag-1', name: 'Hùng Vương', colorHex: null },
+  { id: 'tag-2', name: 'Văn Lang', colorHex: null },
+  { id: 'tag-3', name: 'Đông Sơn', colorHex: null },
+  { id: 'tag-4', name: 'Điêu khắc gỗ', colorHex: null },
+  { id: 'tag-5', name: 'Đình làng', colorHex: null },
+  { id: 'tag-6', name: 'Di sản', colorHex: null },
 ];
 
 const mockLessons: LibraryLesson[] = [
@@ -19,9 +19,9 @@ const mockLessons: LibraryLesson[] = [
     title: 'Bài 1: Khởi nguồn thời đại Hùng Vương',
     slug: 'bai-1-hung-vuong',
     description: 'Tìm hiểu cội nguồn',
+    thumbnailUrl: null,
     estimatedReadMinutes: 5,
     difficulty: 'EASY',
-    status: 'PUBLISHED',
     tags: [mockTags[0], mockTags[1]],
   },
 ];

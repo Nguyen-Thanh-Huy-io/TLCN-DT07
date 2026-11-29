@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { E2eRoutes } from './e2e.config';
 import { ConsoleErrorTracker } from './e2e.pages';
+import { resolveE2ePeriodPath } from './e2e.auth-helper';
 
 enum EcosystemRoutes {
-  PERIOD_LEAF = '/giai-doan/khang-chien-chong-phap-1858-1896',
   COMMUNITY_ASK_PREFILL = '/cong-dong?askTitle=Th%E1%BA%A3o+lu%E1%BA%ADn+Kh%E1%BB%9Fi+ngh%C4%A9a+C%E1%BA%A7n+V%C6%B0%C6%A1ng&refTitle=Phong+tr%C3%A0o+C%E1%BA%A7n+V%C6%B0%C6%A1ng&refHref=%2Fgiai-doan%2Fkhang-chien-chong-phap-1858-1896&tag=CanVuong',
 }
 
@@ -30,9 +30,11 @@ test.describe('Cross-Feature Ecosystem Bridges E2E (6 Pillars)', () => {
 
   test('01. Trang Giai đoạn (/giai-doan/[slug]): gắn CTA Bài học + Luyện đề theo Topic, Thời kỳ song song giao thoa năm & mở Sử Gia AI từ StudyNextStepsCard', async ({
     page,
+    request,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
-    const res = await page.goto(EcosystemRoutes.PERIOD_LEAF, {
+    const periodPath = await resolveE2ePeriodPath(request);
+    const res = await page.goto(periodPath, {
       waitUntil: 'networkidle',
     });
     expect(res?.status()).toBe(200);

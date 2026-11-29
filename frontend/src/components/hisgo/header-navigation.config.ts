@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { NavLinkId, NavigationPillarId } from '@/constants/enums';
+import { COMMUNITY_ROUTES } from '@/constants/routes';
 
 export const PRACTICE_ROUTE = '/luyen-tap';
 
@@ -64,7 +65,7 @@ export const NAVIGATION_PILLARS: NavigationPillar[] = [
       {
         id: NavLinkId.COMMUNITY,
         label: 'Diễn đàn thảo luận',
-        href: '/cong-dong',
+        href: COMMUNITY_ROUTES.FEED,
         description: 'Hỏi đáp & chia sẻ kiến thức cùng cộng đồng',
         icon: Users,
       },

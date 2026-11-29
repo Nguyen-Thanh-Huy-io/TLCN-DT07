@@ -148,6 +148,7 @@ const DASHBOARD_PAGE_KEY = 'dashboard';
 const PUBLIC_ROUTE_PREFIXES = [
   '/login',
   '/dang-ky',
+  '/auth',
   '/tai-khoan',
   '/chuong-trinh-hoc',
   '/bai-hoc',

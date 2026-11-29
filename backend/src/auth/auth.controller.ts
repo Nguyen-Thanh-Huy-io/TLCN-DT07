@@ -223,6 +223,9 @@ export class AuthController {
       redirectUrl.searchParams.set('refresh_token', result.refreshToken);
       redirectUrl.searchParams.set('user_id', result.user.id);
       redirectUrl.searchParams.set('email', result.user.email);
+      redirectUrl.searchParams.set('username', result.user.username);
+      redirectUrl.searchParams.set('role', result.user.role);
+      redirectUrl.searchParams.set('verified', String(result.user.verified));
       redirectUrl.searchParams.set('is_new_user', result.isNewUser.toString());
 
       return res.redirect(redirectUrl.toString());

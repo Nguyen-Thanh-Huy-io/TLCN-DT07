@@ -6,21 +6,18 @@ import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { Header } from "@/components/hisgo/Header";
 import { Footer } from "@/components/hisgo/Footer";
-import { PublicAuthService } from "@/services/auth/public-auth.service";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import {
+  PublicAuthService,
+  resolveSafeAuthRedirect,
+} from "@/services/auth/public-auth.service";
 import { useAuthSession } from "@/services/auth/use-auth-session";
-
-function resolveSafeRedirect(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw === "/login" || raw === "/dang-ky") {
-    return "/";
-  }
-  return raw;
-}
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionUser = useAuthSession();
-  const redirectTo = resolveSafeRedirect(searchParams.get("redirect"));
+  const redirectTo = resolveSafeAuthRedirect(searchParams.get("redirect"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -129,6 +126,13 @@ function LoginForm() {
               {loading ? "Đang đăng nhập..." : "Đăng nhập"}
             </button>
           </form>
+
+          <GoogleAuthButton
+            mode="login"
+            redirectTo={redirectTo}
+            disabled={loading}
+            onError={setError}
+          />
 
           <p className="mt-6 text-center text-xs text-[#776b61]">
             Chưa có tài khoản?{" "}

@@ -14,7 +14,6 @@ import {
   Share2,
   Sparkles,
   UserCheck,
-  UserCircle2,
   UserPlus,
   Users,
   X,
@@ -23,7 +22,6 @@ import {
   CommunityTabKey,
   COMMUNITY_TAB_LABELS,
 } from '@/constants/enums';
-import { COMMUNITY_ROUTES } from '@/constants/routes';
 import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import type { CommunityMemberSummary } from '../api';
 
@@ -46,7 +44,7 @@ function getTabIcon(tabKey: CommunityTabKey) {
 }
 
 interface CommunitySidebarProps {
-  myProfileHref: string;
+  myProfileHref?: string;
   username?: string;
   searchQuery: string;
   onChangeSearchQuery: (q: string) => void;
@@ -61,8 +59,6 @@ interface CommunitySidebarProps {
 }
 
 export function CommunitySidebar({
-  myProfileHref,
-  username,
   searchQuery,
   onChangeSearchQuery,
   activeTab,
@@ -77,24 +73,7 @@ export function CommunitySidebar({
   return (
     <aside className="space-y-4 lg:sticky lg:top-24">
       <div className="rounded-[12px] border border-[#E3D6BE] bg-[#FAF5E6] p-4 md:p-5 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto [scrollbar-width:thin] [scrollbar-color:#D8C8AA_transparent]">
-        <Link
-          href={myProfileHref}
-          className="group flex items-center gap-3 rounded-[10px] border border-[#DFD1B8] bg-[#F1E6D0]/85 p-3 transition-colors hover:border-[#7A1F24]/50 hover:bg-[#EFE1C6]"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7A1F24] text-[#FAF5E6] shadow-xs">
-            <UserCircle2 size={22} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[14.5px] font-bold text-[#14233F] group-hover:text-[#7A1F24]">
-              {username || 'Trang cá nhân Cộng đồng'}
-            </p>
-            <p className="truncate text-[12px] text-[#5C4E3C]">
-              Xem hồ sơ, bài đã đăng & danh sách theo dõi
-            </p>
-          </div>
-        </Link>
-
-        <div className="mt-3.5">
+        <div>
           <div className="relative">
             <Search
               size={16}
@@ -244,12 +223,6 @@ export function CommunitySidebar({
                 <Users size={14} className="text-[#8A5A19]" />
                 <span>Gợi ý theo dõi</span>
               </span>
-              <Link
-                href={COMMUNITY_ROUTES.MEMBERS}
-                className="text-[12.5px] font-semibold text-[#7A1F24] hover:underline"
-              >
-                Xem tất cả
-              </Link>
             </div>
 
             <div className="space-y-2">

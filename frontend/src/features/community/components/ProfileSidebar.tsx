@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Check, UserPlus, ArrowLeft, Calendar, Edit3, FileText, Hash, Plus, X } from 'lucide-react';
+import { COMMUNITY_ROUTES } from '@/constants/routes';
 import { type CommunityMemberProfile, type CommunityMemberSummary } from '../api';
 import { getAuthorTint, getInitials } from '../community-content.util';
 import { getRoleLabel } from './CommunityProfileParts';
@@ -164,7 +165,7 @@ export function ProfileSidebar({
                 )}
               </button>
               <Link
-                href="/cong-dong/ca-nhan"
+                href={COMMUNITY_ROUTES.MEMBER('me')}
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-[8px] border border-[#D8C8AA] bg-[#FDF9F0] px-4 text-[14.5px] font-semibold whitespace-nowrap text-[#14233F] transition-colors hover:border-[#8A5A19] hover:bg-[#F2E8D5]"
               >
                 <FileText size={16} className="text-[#8A5A19]" />

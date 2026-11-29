@@ -6,7 +6,11 @@ import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
 import { Header } from "@/components/hisgo/Header";
 import { Footer } from "@/components/hisgo/Footer";
-import { PublicAuthService } from "@/services/auth/public-auth.service";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import {
+  PublicAuthService,
+  resolveSafeAuthRedirect,
+} from "@/services/auth/public-auth.service";
 import { useAuthSession } from "@/services/auth/use-auth-session";
 
 // Khớp AuthUtilsService.validatePassword phía backend: ≥ 8 ký tự, có hoa, thường, số và
@@ -16,18 +20,11 @@ const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>
 const INPUT_CLASS =
   "h-11 w-full rounded-lg border border-[#d7c5a1] bg-white px-3.5 text-sm text-[#302622] outline-none placeholder:text-[#9a8d7e] focus:ring-2 focus:ring-[#6e181b]/30";
 
-function resolveSafeRedirect(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw === "/login" || raw === "/dang-ky") {
-    return "/chuong-trinh-hoc";
-  }
-  return raw;
-}
-
 function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sessionUser = useAuthSession();
-  const redirectTo = resolveSafeRedirect(searchParams.get("redirect"));
+  const redirectTo = resolveSafeAuthRedirect(searchParams.get("redirect"), "/chuong-trinh-hoc");
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -176,6 +173,13 @@ function RegisterForm() {
               {loading ? "Đang tạo tài khoản..." : "Đăng ký"}
             </button>
           </form>
+
+          <GoogleAuthButton
+            mode="register"
+            redirectTo={redirectTo}
+            disabled={loading}
+            onError={setError}
+          />
 
           <p className="mt-6 text-center text-xs text-[#776b61]">
             Đã có tài khoản?{" "}

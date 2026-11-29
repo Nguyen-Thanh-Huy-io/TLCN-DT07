@@ -218,4 +218,89 @@ test.describe('Public Content, Auth & Navigation E2E (10 scenarios)', () => {
     await expect(page.getByTestId('spatial-node-sc-node-2')).toBeVisible();
     tracker.expectNoErrors();
   });
+
+  test('12. Google OAuth: nút Google hiển thị trên /login & /dang-ky và /auth/google/callback lưu phiên sạch sẽ', async ({
+    page,
+  }) => {
+    const tracker = new ConsoleErrorTracker(page);
+
+    // Chặn các API cần JWT thật ở header/curriculum khỏi trả 401 khi dùng token giả lập OAuth
+    await page.route('**/api-proxy/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/auth/google?')) {
+        const reqUrl = new URL(url);
+        const callbackUrl = reqUrl.searchParams.get('redirectUrl') || '';
+        expect(callbackUrl).toContain('/auth/google/callback');
+        const simulatedCallback = new URL(callbackUrl);
+        simulatedCallback.searchParams.set('access_token', 'e2e-google-access-token');
+        simulatedCallback.searchParams.set('refresh_token', 'e2e-google-refresh-token');
+        simulatedCallback.searchParams.set('user_id', 'e2e-google-user-1');
+        simulatedCallback.searchParams.set('email', 'google.learner@hisgo.vn');
+        simulatedCallback.searchParams.set('username', 'google_learner');
+        simulatedCallback.searchParams.set('role', 'USER');
+        simulatedCallback.searchParams.set('verified', 'true');
+        simulatedCallback.searchParams.set('is_new_user', 'false');
+
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            statusCode: 200,
+            message: 'OK',
+            data: {
+              url: simulatedCallback.toString(),
+              state: 'e2e-state-123',
+            },
+          }),
+        });
+        return;
+      }
+
+      if (route.request().headers()['authorization']) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            statusCode: 200,
+            message: 'OK',
+            data: {
+              items: [],
+              unreadCount: 0,
+              streak: { currentDayStreak: 0, longestDayStreak: 0, isActiveToday: false },
+              xp: { totalXp: 0, level: 1 },
+            },
+          }),
+        });
+        return;
+      }
+
+      await route.continue();
+    });
+
+    await page.goto('/dang-ky', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('google-auth-button')).toContainText(
+      'Đăng ký nhanh với Google',
+    );
+
+    await page.goto('/login?redirect=%2Fdong-thoi-gian', {
+      waitUntil: 'networkidle',
+    });
+    const googleBtn = page.getByTestId('google-auth-button');
+    await expect(googleBtn).toContainText('Tiếp tục với Google');
+    await googleBtn.click();
+
+    await expect(page).toHaveURL(/\/dong-thoi-gian$/);
+    const storedEmail = await page.evaluate(() => {
+      const raw = window.localStorage.getItem('hisgo_reader_user');
+      return raw ? (JSON.parse(raw) as { email?: string }).email : null;
+    });
+    expect(storedEmail).toBe('google.learner@hisgo.vn');
+
+    // Kiểm tra trạng thái lỗi khi người dùng hủy Google Consent
+    await page.goto('/auth/google/callback?error=access_denied', {
+      waitUntil: 'domcontentloaded',
+    });
+    await expect(page.locator('main [role="alert"]')).toContainText('Google');
+    tracker.expectNoErrors();
+  });
 });

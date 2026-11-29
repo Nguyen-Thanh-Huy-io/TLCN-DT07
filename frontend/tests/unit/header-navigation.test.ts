@@ -29,7 +29,7 @@ describe('Header Navigation Config (Phương án A - 4 Trụ cột)', () => {
     expect(hrefs).toContain(PRACTICE_ROUTE);
   });
 
-  it('nhóm Cộng đồng chứa cả Diễn đàn thảo luận và Blog', () => {
+  it('nhóm Cộng đồng chứa Diễn đàn thảo luận và Blog', () => {
     const communityPillar = NAVIGATION_PILLARS.find((p) => p.id === NavigationPillarId.COMMUNITY);
     expect(communityPillar).toBeDefined();
     expect(communityPillar?.subItems).toHaveLength(2);

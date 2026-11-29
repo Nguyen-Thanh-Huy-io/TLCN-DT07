@@ -54,6 +54,8 @@ export const APP_ROUTES = {
   USERS: '/users',
   GAMIFICATION: '/gamification',
   LOGIN: '/login',
+  REGISTER: '/dang-ky',
+  GOOGLE_CALLBACK: '/auth/google/callback',
 } as const;
 
 /** Trang Đề thi & Ngân hàng câu hỏi gộp chung `/quizzes`, chọn tab qua `?tab=`. */

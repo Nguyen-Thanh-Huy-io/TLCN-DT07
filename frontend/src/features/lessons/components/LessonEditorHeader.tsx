@@ -76,7 +76,15 @@ export function LessonEditorHeader({
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
 
   const navigateBack = () => {
-    if (window.history.length > 1) {
+    let hasSameOriginReferrer = false;
+    try {
+      hasSameOriginReferrer = Boolean(
+        document.referrer && new URL(document.referrer).origin === window.location.origin,
+      );
+    } catch {
+      hasSameOriginReferrer = false;
+    }
+    if (hasSameOriginReferrer && window.history.length > 1) {
       router.back();
     } else {
       router.push(APP_ROUTES.CURRICULUM);

@@ -99,7 +99,7 @@ function DockIconButton({
           {badge}
         </span>
       )}
-      <span className="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-lg bg-[#2D1A10] px-2.5 py-1 text-xs font-semibold text-[#FFFCF5] opacity-0 shadow-lg transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+      <span className="pointer-events-none absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#2D1A10] px-2.5 py-1 text-xs font-semibold text-[#FFFCF5] opacity-0 shadow-lg transition-all duration-150 group-hover:opacity-100 xl:top-1/2 xl:bottom-auto xl:left-full xl:mb-0 xl:ml-2.5 xl:translate-x-0 xl:-translate-y-1/2 xl:group-hover:translate-x-0.5">
         {label}
       </span>
     </button>
@@ -227,25 +227,27 @@ export function ReadingAidsPanel({
 
       <div
         ref={dockRef}
-        className={`fixed bottom-4 left-3 z-40 flex items-center transition-opacity duration-300 xl:bottom-auto xl:left-3.5 xl:top-1/2 xl:-translate-y-1/2 ${
+        className={`fixed bottom-4 left-3 z-40 flex items-center transition-opacity duration-300 sm:left-14 xl:top-1/2 xl:bottom-auto xl:left-3.5 xl:-translate-y-1/2 ${
           shouldFadeDock ? 'opacity-15 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
         }`}
       >
         {collapsed ? (
           <button
             type="button"
+            data-reading-dock="true"
             onClick={() => setCollapsed(false)}
             className="group relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E5D8C1] bg-[#FFFCF5]/95 text-[#5C2A1E] shadow-lg backdrop-blur-md transition hover:bg-[#F3EAD8]"
             aria-label="Mở công cụ đọc"
           >
             <ChevronRight size={16} />
-            <span className="pointer-events-none absolute left-full ml-2.5 whitespace-nowrap rounded-lg bg-[#2D1A10] px-2.5 py-1 text-xs font-semibold text-[#FFFCF5] opacity-0 shadow-lg transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+            <span className="pointer-events-none absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#2D1A10] px-2.5 py-1 text-xs font-semibold text-[#FFFCF5] opacity-0 shadow-lg transition-all duration-150 group-hover:opacity-100 xl:top-1/2 xl:bottom-auto xl:left-full xl:mb-0 xl:ml-2.5 xl:translate-x-0 xl:-translate-y-1/2">
               Mở công cụ đọc
             </span>
           </button>
         ) : (
           <nav
             aria-label="Thanh công cụ đọc bài viết"
+            data-reading-dock="true"
             className="flex flex-row items-center gap-1 rounded-full border border-[#E5D8C1] bg-[#FFFCF5]/95 p-1.5 shadow-[0_8px_30px_rgba(45,26,16,0.12)] backdrop-blur-md xl:flex-col xl:gap-1.5"
           >
             <DockIconButton

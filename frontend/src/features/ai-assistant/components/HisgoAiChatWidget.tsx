@@ -22,6 +22,10 @@ import {
   AssistantEngine,
   resolveContextQuickPrompts,
 } from '../constants/ai-assistant.constants';
+import {
+  EcosystemCustomEvent,
+  type OpenAiAssistantDetail,
+} from '@/services/navigation/ecosystem-bridge.facade';
 import { AiAssistantApiService } from '../services/ai-assistant.service';
 import {
   AssistantMessageAttachments,
@@ -31,6 +35,12 @@ import {
 
 const HEADER_ICON_BTN_CLASS =
   'rounded-lg p-1.5 text-white/75 hover:bg-white/15 hover:text-white cursor-pointer';
+
+let chatMsgSeq = 0;
+function nextMessageId(prefix: string): string {
+  chatMsgSeq += 1;
+  return `${prefix}-${Date.now()}-${chatMsgSeq}`;
+}
 
 function createInitialMessages(): ChatMessageItem[] {
   return [
@@ -88,27 +98,51 @@ const EDITOR_FULLSCREEN_PREFIXES = [
 const BLOCKING_OVERLAY_SELECTOR = [
   '[role="dialog"]:not([data-ai-chat-dialog="true"])',
   '[data-fullscreen-studio="true"]',
+  '[data-exam-active="true"]',
   'aside[aria-label="Ngăn đọc Bài viết và Bài học"]',
   'aside[aria-label="Bảng thiết kế Sơ đồ tư duy"]',
   '.sk-toc-drawer',
 ].join(', ');
 
-function useHasBlockingOverlay(pathname: string | null): boolean {
-  const [hasOverlay, setHasOverlay] = useState(false);
+const MOBILE_BOTTOM_BAR_SELECTOR = '[data-exam-mobile-bar="true"]';
+
+function useOverlayLayoutState(pathname: string | null): {
+  hasBlockingOverlay: boolean;
+  hasMobileBottomBar: boolean;
+} {
+  const [state, setState] = useState({
+    hasBlockingOverlay: false,
+    hasMobileBottomBar: false,
+  });
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
     const check = () => {
-      const found = Boolean(document.querySelector(BLOCKING_OVERLAY_SELECTOR));
-      setHasOverlay((prev) => (prev === found ? prev : found));
+      const hasBlockingOverlay = Boolean(
+        document.querySelector(BLOCKING_OVERLAY_SELECTOR),
+      );
+      const hasMobileBottomBar = Boolean(
+        document.querySelector(MOBILE_BOTTOM_BAR_SELECTOR),
+      );
+      setState((prev) =>
+        prev.hasBlockingOverlay === hasBlockingOverlay &&
+        prev.hasMobileBottomBar === hasMobileBottomBar
+          ? prev
+          : { hasBlockingOverlay, hasMobileBottomBar },
+      );
     };
     check();
     const observer = new MutationObserver(check);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-exam-active', 'data-exam-mobile-bar'],
+    });
     return () => observer.disconnect();
   }, [pathname]);
 
-  return hasOverlay;
+  return state;
 }
 
 /** Biểu tượng Chatbox AI cố định ở góc dưới bên phải mọi trang của HISGO. */
@@ -125,7 +159,8 @@ export function HisgoAiChatWidget() {
   const [useGoogleSearch, setUseGoogleSearch] = useState(false);
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const hasBlockingOverlay = useHasBlockingOverlay(pathname);
+  const { hasBlockingOverlay, hasMobileBottomBar } =
+    useOverlayLayoutState(pathname);
   const isEditorRoute = EDITOR_FULLSCREEN_PREFIXES.some((prefix) =>
     pathname?.startsWith(prefix),
   );
@@ -138,12 +173,17 @@ export function HisgoAiChatWidget() {
     });
   }, [messages, open, sending]);
 
-  const handleSend = async (rawText?: string) => {
+  const handleSend = async (rawText?: string, forceGoogleSearch = false) => {
     const text = (rawText ?? input).trim();
     if (!text || sending) return;
 
+    const effectiveGoogleSearch = forceGoogleSearch || useGoogleSearch;
+    if (forceGoogleSearch && !useGoogleSearch) {
+      setUseGoogleSearch(true);
+    }
+
     const userMsg: ChatMessageItem = {
-      id: `u-${Date.now()}`,
+      id: nextMessageId('u'),
       role: AssistantChatRole.USER,
       content: text,
     };
@@ -163,15 +203,17 @@ export function HisgoAiChatWidget() {
         currentPath: pathname || '/',
         ...(pageContext ? { pageContext } : {}),
         history: recentHistory,
-        useGoogleSearch,
+        useGoogleSearch: effectiveGoogleSearch,
       });
       setMessages((prev) => [
         ...prev,
         {
-          id: `a-${Date.now()}`,
+          id: nextMessageId('a'),
           role: AssistantChatRole.ASSISTANT,
-          content: res.reply,
+          content: res.reply || 'Sử Gia AI chưa nhận được phản hồi hợp lệ.',
           engine: res.engine,
+          suggestGoogleFallback: res.suggestGoogleFallback,
+          retryPrompt: res.suggestGoogleFallback ? text : undefined,
           suggestedLinks: res.suggestedLinks,
           sourceCitations: res.sourceCitations,
           webSources: res.webSources,
@@ -180,15 +222,18 @@ export function HisgoAiChatWidget() {
         },
       ]);
     } catch (err) {
+      const rawError = extractErrorMessage(err, '');
+      const isTechnicalError =
+        !rawError ||
+        /^(Request failed|timeout of|Network Error|canceled)/i.test(rawError);
       setMessages((prev) => [
         ...prev,
         {
-          id: `err-${Date.now()}`,
+          id: nextMessageId('err'),
           role: AssistantChatRole.ASSISTANT,
-          content: extractErrorMessage(
-            err,
-            'Xin lỗi, kết nối tới Sử Gia AI đang tạm gián đoạn. Bạn vui lòng thử lại nhé!',
-          ),
+          content: isTechnicalError
+            ? 'Xin lỗi, kết nối tới Sử Gia AI đang tạm gián đoạn hoặc phản hồi chậm. Bạn vui lòng thử lại sau giây lát nhé!'
+            : rawError,
         },
       ]);
     } finally {
@@ -200,15 +245,38 @@ export function HisgoAiChatWidget() {
     setMessages(createInitialMessages());
   };
 
+  const sendRef = useRef(handleSend);
+  useEffect(() => {
+    sendRef.current = handleSend;
+  });
+
+  useEffect(() => {
+    const onOpenAi = (event: Event) => {
+      const custom = event as CustomEvent<OpenAiAssistantDetail>;
+      const promptText = custom.detail?.prompt?.trim();
+      if (!promptText) return;
+      setOpen(true);
+      if (custom.detail?.autoSend !== false) {
+        setTimeout(() => {
+          void sendRef.current(promptText);
+        }, 60);
+      } else {
+        setInput(promptText);
+      }
+    };
+    window.addEventListener(EcosystemCustomEvent.OPEN_AI_CHAT, onOpenAi);
+    return () => window.removeEventListener(EcosystemCustomEvent.OPEN_AI_CHAT, onOpenAi);
+  }, []);
+
   if (!open && (isEditorRoute || hasBlockingOverlay)) {
     return null;
   }
 
   return (
     <div
-      className={`fixed right-3 bottom-4 print:hidden sm:right-5 sm:bottom-6 ${
-        open ? 'z-[60]' : 'z-30'
-      }`}
+      className={`fixed right-3 print:hidden sm:right-5 ${
+        hasMobileBottomBar ? 'bottom-20 lg:bottom-6' : 'bottom-4 sm:bottom-6'
+      } ${open ? 'z-[75]' : 'z-40'}`}
     >
       {open && (
         <div
@@ -314,6 +382,11 @@ export function HisgoAiChatWidget() {
                           webSources={msg.webSources}
                           webSearchQueries={msg.webSearchQueries}
                           actions={msg.quickActions}
+                          suggestGoogleFallback={msg.suggestGoogleFallback}
+                          retryPrompt={msg.retryPrompt}
+                          onRetryWithGoogle={(prompt) =>
+                            void handleSend(prompt, true)
+                          }
                           onNavigate={() => setOpen(false)}
                         />
                       </>

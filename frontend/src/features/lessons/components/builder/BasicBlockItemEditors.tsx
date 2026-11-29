@@ -15,6 +15,7 @@ import { TipTapContent } from '../TipTapContent';
 import {
   MapBlockData,
   QuoteBlockData,
+  ComparisonRowEmphasis,
   ComparisonTableBlockData,
   ComparisonTableRow,
   type LessonQuizQuestion,
@@ -89,6 +90,8 @@ export function MapBlockItemEditor({ data, onChange }: MapBlockItemEditorProps) 
   );
 }
 
+import { BlockAudioAttachmentField } from './BlockAudioAttachmentField';
+
 // --- QuoteBlockItemEditor.tsx ---
 interface QuoteBlockItemEditorProps {
   data: QuoteBlockData;
@@ -147,6 +150,13 @@ export function QuoteBlockItemEditor({ data, onChange }: QuoteBlockItemEditorPro
           />
         </div>
       </div>
+
+      <BlockAudioAttachmentField
+        audioUrl={data.audioUrl}
+        audioLabel={data.audioLabel}
+        onChange={onChange}
+        defaultPlaceholder="Ví dụ: Nghe lời thoại / trích đoạn ghi âm..."
+      />
     </div>
   );
 }
@@ -181,15 +191,39 @@ export function ComparisonTableBlockItemEditor({ data, onChange }: ComparisonTab
     onChange({ rows: data.rows.filter((_, i) => i !== idx) });
   };
 
+  const showEmphasisControls =
+    Boolean(data.highlightDifferences) ||
+    data.rows.some(
+      (r) =>
+        (r.emphasis && r.emphasis !== ComparisonRowEmphasis.NEUTRAL) ||
+        Boolean(r.note?.trim()),
+    );
+
   return (
     <div className="space-y-2.5" data-testid="comparison-table-block-editor">
-      <input
-        type="text"
-        value={data.title || ''}
-        onChange={(e) => onChange({ title: e.target.value })}
-        placeholder="Tiêu đề bảng so sánh (tùy chọn)..."
-        className="w-full text-xs font-semibold p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          value={data.title || ''}
+          onChange={(e) => onChange({ title: e.target.value })}
+          placeholder="Tiêu đề bảng so sánh (tùy chọn)..."
+          className="min-w-0 flex-1 text-xs font-semibold p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+        />
+        {(data.enableSelfCheck || data.highlightDifferences) && (
+          <div className="flex shrink-0 items-center gap-1 text-[10px] font-bold">
+            {data.enableSelfCheck && (
+              <span className="rounded-full bg-[#7A1F24]/10 px-2 py-0.5 text-[#7A1F24]">
+                Tự kiểm tra
+              </span>
+            )}
+            {data.highlightDifferences && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">
+                Lọc khác biệt
+              </span>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-2 gap-2">
         <input
@@ -223,6 +257,20 @@ export function ComparisonTableBlockItemEditor({ data, onChange }: ComparisonTab
                 placeholder="Tiêu chí..."
                 className="flex-1 min-w-0 text-xs font-semibold p-1.5 border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
               />
+              {showEmphasisControls && (
+                <select
+                  aria-label={`Nhãn nhấn mạnh dòng ${idx + 1}`}
+                  value={row.emphasis ?? ComparisonRowEmphasis.NEUTRAL}
+                  onChange={(e) =>
+                    updateRow(idx, { emphasis: e.target.value as ComparisonRowEmphasis })
+                  }
+                  className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[11px] font-medium text-slate-700"
+                >
+                  <option value={ComparisonRowEmphasis.NEUTRAL}>Trung tính</option>
+                  <option value={ComparisonRowEmphasis.DIFFERENCE}>Khác biệt cốt lõi</option>
+                  <option value={ComparisonRowEmphasis.SIMILARITY}>Điểm tương đồng</option>
+                </select>
+              )}
               <button
                 type="button"
                 onClick={() => removeRow(idx)}
@@ -248,6 +296,15 @@ export function ComparisonTableBlockItemEditor({ data, onChange }: ComparisonTab
                 className="w-full text-xs p-1.5 border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
               />
             </div>
+            {showEmphasisControls && (
+              <input
+                type="text"
+                value={row.note || ''}
+                onChange={(e) => updateRow(idx, { note: e.target.value })}
+                placeholder="Ghi chú phân tích ngắn (tùy chọn — hiện sau khi lật cả 2 ô)..."
+                className="w-full text-[11px] p-1.5 border border-dashed border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-amber-500 bg-slate-50/60"
+              />
+            )}
           </div>
         ))}
       </div>

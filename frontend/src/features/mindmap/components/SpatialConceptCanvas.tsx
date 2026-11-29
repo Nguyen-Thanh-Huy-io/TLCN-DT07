@@ -409,150 +409,154 @@ export function SpatialConceptCanvas({
 
   return (
     <section
-      ref={containerRef}
-      onPointerDown={(e) => {
-        if (e.pointerType === POINTER_MOUSE && e.button !== PRIMARY_MOUSE_BUTTON) return;
-        panDragRef.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y };
-      }}
-      onPointerMove={handlePointerMove}
-      onPointerUp={stopAllDrags}
-      onPointerCancel={stopAllDrags}
-      onPointerLeave={stopAllDrags}
-      onWheel={(e) => {
-        if (nodes.length === 0) return;
-        setZoom((prev) => clampZoom(Number((prev + (e.deltaY < 0 ? 0.08 : -0.08)).toFixed(2))));
-      }}
-      style={{
-        backgroundImage: 'radial-gradient(rgba(26, 18, 11, 0.22) 1.25px, transparent 1.25px)',
-        backgroundSize: '24px 24px',
-      }}
-      className={`relative min-h-[calc(100vh-76px)] w-full overflow-hidden bg-[#F5EEDC] select-none ${
-        nodes.length > 0 ? 'touch-none' : ''
+      className={`relative flex w-full overflow-hidden bg-[#F5EEDC] select-none ${
+        nodes.length > 0 ? 'h-[calc(100vh-76px)] min-h-[560px] touch-none' : 'min-h-[calc(100vh-76px)]'
       }`}
     >
-      {nodes.length > 0 && (
-        <SpatialCanvasToolbar
-          drawerOpen={drawerOpen}
-          quickPrompt={quickPrompt}
-          useGoogleSearch={useGoogleSearch}
-          zoom={zoom}
-          hasReadyNodes={hasReadyNodes}
-          exportingPng={exportingPng}
-          savingMindmap={savingMindmap}
-          isLoggedIn={Boolean(user)}
-          confirmReset={confirmReset}
-          onQuickPromptChange={setQuickPrompt}
-          onSubmitNewRoot={() => {
-            if (quickPrompt.trim().length >= 2) {
-              setConfirmReset(false);
-              void spawnConceptNode(quickPrompt, { parentId: null, resetExisting: true });
-              setQuickPrompt('');
-            }
-          }}
-          onToggleGoogleSearch={setUseGoogleSearch}
-          onToggleDrawer={() => setDrawerOpen((v) => !v)}
-          onZoomOut={() => setZoom((z) => clampZoom(z - SPATIAL_LAYOUT.ZOOM_STEP))}
-          onZoomIn={() => setZoom((z) => clampZoom(z + SPATIAL_LAYOUT.ZOOM_STEP))}
-          onResetView={() => {
-            const root = nodesRef.current[0];
-            const resetZoom = viewport.w < 640 ? 0.72 : 0.9;
-            setZoom(resetZoom);
-            if (root) focusOnWorldPoint(root.x, root.y, resetZoom);
-          }}
-          onExportPng={() => void handleExportPng()}
-          onSaveStudio={() => void handleSaveAndOpenStudio()}
-          onResetCanvasClick={() => {
-            if (!confirmReset) {
-              setConfirmReset(true);
-              return;
-            }
-            setConfirmReset(false);
-            setNodes([]);
-            setDrawerOpen(false);
-            setBannerError(null);
-            const nextZoom = viewport.w < 640 ? 0.72 : 0.9;
-            setZoom(nextZoom);
-            setPan(viewport.w < 640 ? { x: 24, y: 120 } : { x: 48, y: 118 });
-          }}
-        />
-      )}
-
-      {bannerError && (
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          className="fixed top-36 left-1/2 z-40 -translate-x-1/2 rounded-lg border-2 border-[#1A120B] bg-[#FDF1F2] px-4 py-2 text-xs font-bold text-[#7A1F24] shadow-[3px_3px_0px_#1A120B]"
-        >
-          {bannerError}
-        </div>
-      )}
-
-      {nodes.length === 0 ? (
-        <SpatialDiscoveryHero
-          topicSeeds={topicSeeds}
-          categoryGroups={categoryGroups}
-          useGoogleSearch={useGoogleSearch}
-          onToggleGoogleSearch={setUseGoogleSearch}
-          onStartExplore={(prompt, articleSlug) =>
-            void spawnConceptNode(prompt, { parentId: null, articleSlug, resetExisting: true })
-          }
-        />
-      ) : (
-        <>
-          <div
-            style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-              transformOrigin: '0 0',
-            }}
-            className="absolute top-0 left-0 h-full w-full cursor-grab active:cursor-grabbing"
-          >
-            <SpatialConnectingLines nodes={nodes} />
-            {nodes.map((node, index) => (
-              <SpatialNodeCard
-                key={node.id}
-                index={index}
-                node={node}
-                canDelete={nodes.length > 1}
-                onBranchPrompt={(parentId, prompt, slotIdx) =>
-                  void spawnConceptNode(prompt, { parentId, slotIndex: slotIdx })
-                }
-                onRegenerate={(id) => void handleRegenerate(id)}
-                onSwitchVersion={(nodeId, nextIdx) =>
-                  setNodes((prev) =>
-                    prev.map((n) =>
-                      n.id === nodeId && nextIdx >= 0 && nextIdx < n.versions.length
-                        ? {
-                            ...n,
-                            versions: n.versions.map((v) => ({ ...v, animateText: false })),
-                            versionIndex: nextIdx,
-                          }
-                        : n,
-                    ),
-                  )
-                }
-                onDeleteSubtree={(id) => setNodes((prev) => removeSpatialSubtree(prev, id))}
-                onStartNodeDrag={handleStartNodeDrag}
-                onOpenArticleInDrawer={handleOpenArticleInDrawer}
-                onSearchConceptInDrawer={handleSearchConceptInDrawer}
-              />
-            ))}
-          </div>
-
-          <SpatialMinimap
-            nodes={nodes}
-            pan={pan}
+      <div
+        ref={containerRef}
+        onPointerDown={(e) => {
+          if (e.pointerType === POINTER_MOUSE && e.button !== PRIMARY_MOUSE_BUTTON) return;
+          panDragRef.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y };
+        }}
+        onPointerMove={handlePointerMove}
+        onPointerUp={stopAllDrags}
+        onPointerCancel={stopAllDrags}
+        onPointerLeave={stopAllDrags}
+        onWheel={(e) => {
+          if (nodes.length === 0) return;
+          setZoom((prev) => clampZoom(Number((prev + (e.deltaY < 0 ? 0.08 : -0.08)).toFixed(2))));
+        }}
+        style={{
+          backgroundImage: 'radial-gradient(rgba(26, 18, 11, 0.22) 1.25px, transparent 1.25px)',
+          backgroundSize: '24px 24px',
+        }}
+        className="relative h-full min-h-[inherit] min-w-0 flex-1 overflow-hidden"
+      >
+        {nodes.length > 0 && (
+          <SpatialCanvasToolbar
+            drawerOpen={drawerOpen}
+            quickPrompt={quickPrompt}
+            useGoogleSearch={useGoogleSearch}
             zoom={zoom}
-            viewportWidth={viewport.w}
-            viewportHeight={viewport.h}
-            onJumpTo={(wx, wy) => focusOnWorldPoint(wx, wy)}
+            hasReadyNodes={hasReadyNodes}
+            exportingPng={exportingPng}
+            savingMindmap={savingMindmap}
+            isLoggedIn={Boolean(user)}
+            confirmReset={confirmReset}
+            onQuickPromptChange={setQuickPrompt}
+            onSubmitNewRoot={() => {
+              if (quickPrompt.trim().length >= 2) {
+                setConfirmReset(false);
+                void spawnConceptNode(quickPrompt, { parentId: null, resetExisting: true });
+                setQuickPrompt('');
+              }
+            }}
+            onToggleGoogleSearch={setUseGoogleSearch}
+            onToggleDrawer={() => setDrawerOpen((v) => !v)}
+            onZoomOut={() => setZoom((z) => clampZoom(z - SPATIAL_LAYOUT.ZOOM_STEP))}
+            onZoomIn={() => setZoom((z) => clampZoom(z + SPATIAL_LAYOUT.ZOOM_STEP))}
+            onResetView={() => {
+              const root = nodesRef.current[0];
+              const resetZoom = viewport.w < 640 ? 0.72 : 0.9;
+              setZoom(resetZoom);
+              if (root) focusOnWorldPoint(root.x, root.y, resetZoom);
+            }}
+            onExportPng={() => void handleExportPng()}
+            onSaveStudio={() => void handleSaveAndOpenStudio()}
+            onResetCanvasClick={() => {
+              if (!confirmReset) {
+                setConfirmReset(true);
+                return;
+              }
+              setConfirmReset(false);
+              setNodes([]);
+              setDrawerOpen(false);
+              setBannerError(null);
+              const nextZoom = viewport.w < 640 ? 0.72 : 0.9;
+              setZoom(nextZoom);
+              setPan(viewport.w < 640 ? { x: 24, y: 120 } : { x: 48, y: 118 });
+            }}
           />
-        </>
-      )}
+        )}
+
+        {bannerError && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute top-20 left-1/2 z-40 -translate-x-1/2 rounded-lg border-2 border-[#1A120B] bg-[#FDF1F2] px-4 py-2 text-xs font-bold text-[#7A1F24] shadow-[3px_3px_0px_#1A120B]"
+          >
+            {bannerError}
+          </div>
+        )}
+
+        {nodes.length === 0 ? (
+          <SpatialDiscoveryHero
+            topicSeeds={topicSeeds}
+            categoryGroups={categoryGroups}
+            useGoogleSearch={useGoogleSearch}
+            onToggleGoogleSearch={setUseGoogleSearch}
+            onStartExplore={(prompt, articleSlug) =>
+              void spawnConceptNode(prompt, { parentId: null, articleSlug, resetExisting: true })
+            }
+          />
+        ) : (
+          <>
+            <div
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                transformOrigin: '0 0',
+              }}
+              className="absolute top-0 left-0 h-full w-full cursor-grab active:cursor-grabbing"
+            >
+              <SpatialConnectingLines nodes={nodes} />
+              {nodes.map((node, index) => (
+                <SpatialNodeCard
+                  key={node.id}
+                  index={index}
+                  node={node}
+                  canDelete={nodes.length > 1}
+                  onBranchPrompt={(parentId, prompt, slotIdx) =>
+                    void spawnConceptNode(prompt, { parentId, slotIndex: slotIdx })
+                  }
+                  onRegenerate={(id) => void handleRegenerate(id)}
+                  onSwitchVersion={(nodeId, nextIdx) =>
+                    setNodes((prev) =>
+                      prev.map((n) =>
+                        n.id === nodeId && nextIdx >= 0 && nextIdx < n.versions.length
+                          ? {
+                              ...n,
+                              versions: n.versions.map((v) => ({ ...v, animateText: false })),
+                              versionIndex: nextIdx,
+                            }
+                          : n,
+                      ),
+                    )
+                  }
+                  onDeleteSubtree={(id) => setNodes((prev) => removeSpatialSubtree(prev, id))}
+                  onStartNodeDrag={handleStartNodeDrag}
+                  onOpenArticleInDrawer={handleOpenArticleInDrawer}
+                  onSearchConceptInDrawer={handleSearchConceptInDrawer}
+                />
+              ))}
+            </div>
+
+            <SpatialMinimap
+              nodes={nodes}
+              pan={pan}
+              zoom={zoom}
+              viewportWidth={viewport.w}
+              viewportHeight={viewport.h}
+              onJumpTo={(wx, wy) => focusOnWorldPoint(wx, wy)}
+            />
+          </>
+        )}
+      </div>
 
       {drawerOpen && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
           onWheel={(e) => e.stopPropagation()}
-          className="fixed top-[68px] right-0 bottom-0 z-40 flex max-w-full select-text sm:top-[72px]"
+          className="fixed inset-x-0 top-[68px] bottom-0 z-40 flex max-w-full select-text sm:static sm:inset-auto sm:h-full sm:shrink-0"
         >
           <MindmapReferenceDrawer
             side={DrawerSide.RIGHT}

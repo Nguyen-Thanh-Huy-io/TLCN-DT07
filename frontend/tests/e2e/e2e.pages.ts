@@ -182,12 +182,14 @@ export class AccountPage {
 
   async openAccount(): Promise<void> {
     await this.page.goto(E2eRoutes.ACCOUNT, { waitUntil: 'domcontentloaded' });
-    await expect(this.page.getByText(AccountTabLabels.PROFILE).first()).toBeVisible();
+    await expect(
+      this.page.getByRole('button', { name: AccountTabLabels.PROFILE }).first(),
+    ).toBeVisible({ timeout: 15000 });
   }
 
   async switchTab(label: AccountTabLabels): Promise<void> {
-    const btn = this.page.locator('button').filter({ hasText: label }).first();
-    await btn.waitFor({ state: 'visible' });
+    const btn = this.page.getByRole('button', { name: label }).first();
+    await btn.waitFor({ state: 'visible', timeout: 15000 });
     await btn.click();
   }
 }

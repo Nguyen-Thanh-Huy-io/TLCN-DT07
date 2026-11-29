@@ -104,6 +104,7 @@ function cleanStreamingTail(raw: string, isStreaming: boolean): string {
   return raw
     .replace(/(?:\*\*)?\[([^\]]+)\]\([^)]*$/, '**$1**')
     .replace(/(?:\*\*)?\[([^\]]*)$/, '$1')
+    .replace(/\*\*([^*]+)$/, '$1')
     .replace(/\*+$/, '');
 }
 

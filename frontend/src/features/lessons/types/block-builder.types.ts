@@ -113,24 +113,110 @@ export interface CharacterBlockData extends BaseBlockData {
   detailContent?: string;
 }
 
+export enum ImageSourceKind {
+  URL = 'URL',
+  UPLOAD = 'UPLOAD',
+}
+
+export enum ImageInteractionMode {
+  STANDARD = 'STANDARD',
+  HOTSPOTS = 'HOTSPOTS',
+  BEFORE_AFTER = 'BEFORE_AFTER',
+}
+
+export enum ImageFrameStyle {
+  CLEAN = 'CLEAN',
+  MUSEUM = 'MUSEUM',
+  ARCHIVE = 'ARCHIVE',
+}
+
+export interface ImageHotspotItem {
+  id: string;
+  xPercent: number;
+  yPercent: number;
+  title: string;
+  description: string;
+  articleSlug?: string;
+  articleTitle?: string;
+}
+
+export interface ImageBeforeAfterConfig {
+  compareSrc: string;
+  beforeLabel?: string;
+  afterLabel?: string;
+  initialPositionPercent?: number;
+}
+
 export interface ImageBlockData extends BaseBlockData {
   type: LessonBlockType.IMAGE;
   src: string;
+  sourceType?: ImageSourceKind | string;
   alt?: string;
   caption?: string;
+  credit?: string;
+  yearLabel?: string;
+  frameStyle?: ImageFrameStyle;
+  enableLightbox?: boolean;
+  interactionMode?: ImageInteractionMode;
+  hotspots?: ImageHotspotItem[];
+  beforeAfter?: ImageBeforeAfterConfig;
+}
+
+export enum VideoSourceKind {
+  URL = 'URL',
+  UPLOAD = 'UPLOAD',
+}
+
+export enum VideoCheckpointKind {
+  QUIZ = 'QUIZ',
+  NOTE = 'NOTE',
+}
+
+export interface VideoChapterItem {
+  id: string;
+  atSeconds: number;
+  title: string;
+}
+
+export interface VideoCheckpointItem {
+  id: string;
+  atSeconds: number;
+  kind: VideoCheckpointKind;
+  requiredToContinue?: boolean;
+  question?: LessonQuizQuestion;
+  noteTitle?: string;
+  noteBody?: string;
 }
 
 export interface VideoBlockData extends BaseBlockData {
   type: LessonBlockType.VIDEO;
   src: string;
-  sourceType?: string;
+  sourceType?: VideoSourceKind | string;
   caption?: string;
+  posterUrl?: string;
+  startSeconds?: number;
+  endSeconds?: number;
+  chapters?: VideoChapterItem[];
+  checkpoints?: VideoCheckpointItem[];
+}
+
+export enum ComparisonRowEmphasis {
+  NEUTRAL = 'NEUTRAL',
+  DIFFERENCE = 'DIFFERENCE',
+  SIMILARITY = 'SIMILARITY',
+}
+
+export enum ComparisonTableStudyMode {
+  STANDARD = 'STANDARD',
+  SELF_CHECK = 'SELF_CHECK',
 }
 
 export interface ComparisonTableRow {
   criteria: string;
   colA: string;
   colB: string;
+  emphasis?: ComparisonRowEmphasis;
+  note?: string;
 }
 
 export interface ComparisonTableBlockData extends BaseBlockData {
@@ -139,6 +225,9 @@ export interface ComparisonTableBlockData extends BaseBlockData {
   colAName: string;
   colBName: string;
   rows: ComparisonTableRow[];
+  enableSelfCheck?: boolean;
+  defaultStudyMode?: ComparisonTableStudyMode;
+  highlightDifferences?: boolean;
 }
 
 export interface QuizOptionItem {
@@ -210,6 +299,8 @@ export interface CalloutBlockData extends BaseBlockData {
   title: string;
   content: string;
   media?: CalloutMediaConfig;
+  audioUrl?: string;
+  audioLabel?: string;
 }
 
 export interface QuoteBlockData extends BaseBlockData {
@@ -217,6 +308,8 @@ export interface QuoteBlockData extends BaseBlockData {
   quoteText: string;
   author: string;
   sourceContext?: string; // vd: "Hịch tướng sĩ (1285)" hoặc "Lời thề Đông Quan"
+  audioUrl?: string;
+  audioLabel?: string;
 }
 
 export interface HeadingBlockData extends BaseBlockData {

@@ -230,7 +230,7 @@ export function ScrollToTopButton({
       {visible && (
         <motion.button
           type="button"
-          className={`sk-scroll-top-btn ${className}`}
+          className={`sk-scroll-top-btn !bottom-20 sm:!bottom-24 ${className}`}
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           initial={{ opacity: 0, scale: 0.75, y: 15 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}

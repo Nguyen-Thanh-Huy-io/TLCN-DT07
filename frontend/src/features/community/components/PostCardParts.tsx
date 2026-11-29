@@ -148,7 +148,7 @@ export function PostAuthorHeader({
             ) : null}
             <PostShareActionNote isSharedBlog={isSharedBlog} isMediaPost={isMediaPost} />
             <span className="text-[13px] text-[#5C4E3C]">·</span>
-            <span className="text-[13px] text-[#5C4E3C]">
+            <span suppressHydrationWarning className="text-[13px] text-[#5C4E3C]">
               {formatVietnameseDate(publishedAt)}
             </span>
           </div>
@@ -217,7 +217,7 @@ export function PostPreviewCommentBox({
             <span className="font-semibold text-[#14233F]">
               {previewComment.authorName}
             </span>
-            <span className="text-[12px] text-[#5C4E3C]">
+            <span suppressHydrationWarning className="text-[12px] text-[#5C4E3C]">
               · {formatVietnameseDate(previewComment.createdAt)}
             </span>
           </div>
@@ -326,13 +326,27 @@ export function PostReferencesAndTags({
   return (
     <>
       {references.length > 0 ? (
-        <div className="mt-4 rounded-[8px] border border-[#E2D5BC] bg-[#F2E8D5] px-4 py-2.5 text-[13px] text-[#4A3F33]">
-          <span className="font-semibold text-[#8A5A19]">Sử liệu đối chiếu: </span>
-          <span>
-            {references
-              .map((ref) => (ref.source ? `${ref.title} (${ref.source})` : ref.title))
-              .join(' · ')}
-          </span>
+        <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] border border-[#E2D5BC] bg-[#F2E8D5] px-4 py-2.5 text-[13px] text-[#4A3F33]">
+          <span className="font-semibold text-[#8A5A19]">Sử liệu đối chiếu:</span>
+          {references.map((ref, idx) => {
+            const label = ref.source ? `${ref.title} (${ref.source})` : ref.title;
+            return (
+              <span key={`${ref.title}-${idx}`} className="inline-flex items-center gap-1.5">
+                {idx > 0 && <span className="text-[#8A7963]">·</span>}
+                {ref.href ? (
+                  <Link
+                    href={ref.href}
+                    className="inline-flex items-center gap-1 font-semibold text-[#7A1F24] underline-offset-2 hover:underline"
+                  >
+                    <span>{label}</span>
+                    <ExternalLink size={12} className="shrink-0" />
+                  </Link>
+                ) : (
+                  <span>{label}</span>
+                )}
+              </span>
+            );
+          })}
         </div>
       ) : null}
 

@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Compass,
   FolderTree,
+  HelpCircle,
   Layers,
   Sparkles,
 } from 'lucide-react';
@@ -17,9 +18,11 @@ import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
 import type { PublicPeriodDetailDto, PublicPeriodDto } from '@/services/entities/landing.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
+import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
 import { useEventCategories } from '@/hooks/useEventCategories';
 import { resolvePeriodEventCategory } from '../utils/period-category-filter.strategy';
-import { PERIOD_ROUTES, formatYear, shortPeriodName, TimeRuler, EventStream } from './PeriodDetailParts';
+import { PERIOD_ROUTES, shortPeriodName, TimeRuler, EventStream } from './PeriodDetailParts';
 import '../period-detail.css';
 import { RemoteImage } from '@/components/common/CommonUi';
 
@@ -28,24 +31,6 @@ export enum PeriodSectionId {
   STAGES = 'giai-doan',
   EVENTS = 'su-kien',
   CONCURRENT = 'cung-thoi',
-}
-
-function resolvePeriodTimeLabel(period: PublicPeriodDetailDto): string {
-  if (period.timeLabel?.trim()) return period.timeLabel.trim();
-  const years: number[] = [];
-  if (period.startYear != null && period.startYear !== 0) years.push(period.startYear);
-  if (period.endYear != null && period.endYear !== 0) years.push(period.endYear);
-  for (const c of period.children) {
-    if (c.startYear != null && c.startYear !== 0) years.push(c.startYear);
-    if (c.endYear != null && c.endYear !== 0) years.push(c.endYear);
-  }
-  for (const e of period.events) {
-    if (e.startYear != null && e.startYear !== 0) years.push(e.startYear);
-  }
-  if (years.length === 0) return '';
-  const minY = Math.min(...years);
-  const maxY = Math.max(...years);
-  return minY === maxY ? formatYear(minY) : `${formatYear(minY)} – ${formatYear(maxY)}`;
 }
 
 /** Đánh dấu mục đang đọc trên thanh điều hướng. */
@@ -126,7 +111,7 @@ export function PeriodDetailView({
     document.getElementById(`stage-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
   const eventCategories = useEventCategories();
-  const resolvedTimeLabel = resolvePeriodTimeLabel(period);
+  const resolvedTimeLabel = period.timeLabel?.trim() ?? '';
   const categoryCount = useMemo(() => {
     const leafIds = new Set(
       period.events.map((e) => resolvePeriodEventCategory(eventCategories, e).leafId),
@@ -194,14 +179,34 @@ export function PeriodDetailView({
               <a href={`#${PeriodSectionId.EVENTS}`} className="pd-btn pd-btn-primary">
                 Khám phá tư liệu <ArrowRight size={16} />
               </a>
+              {period.topicId ? (
+                <>
+                  <Link
+                    href={EcosystemBridgeFacade.curriculumByTopic(period.topicId)}
+                    className="pd-btn pd-btn-ghost"
+                  >
+                    <BookOpen size={16} /> Bài học giai đoạn
+                  </Link>
+                  <Link
+                    href={EcosystemBridgeFacade.practiceByTopic(
+                      period.topicId,
+                      PERIOD_ROUTES.PERIOD(period.slug),
+                    )}
+                    className="pd-btn pd-btn-ghost"
+                  >
+                    <HelpCircle size={16} /> Luyện đề giai đoạn
+                  </Link>
+                </>
+              ) : (
+                <Link href={PERIOD_ROUTES.TIMELINE} className="pd-btn pd-btn-ghost">
+                  <Compass size={16} /> Mở Dòng thời gian
+                </Link>
+              )}
               <Link
                 href={PUBLIC_ROUTES.CONCEPT_CANVAS_EXPLORE(shortPeriodName(period.name))}
                 className="pd-btn pd-btn-ai"
               >
                 <Sparkles size={16} /> Khám phá trên Canvas AI
-              </Link>
-              <Link href={PERIOD_ROUTES.TIMELINE} className="pd-btn pd-btn-ghost">
-                <Compass size={16} /> Mở Dòng thời gian
               </Link>
             </div>
           </div>
@@ -349,6 +354,13 @@ export function PeriodDetailView({
                 </div>
               </section>
             )}
+
+            <StudyNextStepsCard
+              title={shortPeriodName(period.name)}
+              currentPath={PERIOD_ROUTES.PERIOD(period.slug)}
+              topicId={period.topicId}
+              sourceKind="article"
+            />
 
             {(siblings.prev || siblings.next) && (
               <nav className="pd-pager" aria-label="Thời kỳ liền kề">

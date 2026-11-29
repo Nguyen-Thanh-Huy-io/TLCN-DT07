@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import {
+  BookOpen,
   Bookmark,
   Check,
   Film,
@@ -11,6 +12,7 @@ import {
   Layers,
   Search,
   Share2,
+  Sparkles,
   UserCheck,
   UserCircle2,
   UserPlus,
@@ -22,6 +24,7 @@ import {
   COMMUNITY_TAB_LABELS,
 } from '@/constants/enums';
 import { COMMUNITY_ROUTES } from '@/constants/routes';
+import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import type { CommunityMemberSummary } from '../api';
 
 const TABS: Array<{ key: CommunityTabKey; label: string }> = [
@@ -208,6 +211,30 @@ export function CommunitySidebar({
               );
             })}
           </div>
+
+          {selectedTag ? (
+            <div className="mt-3 space-y-1.5 rounded-[9px] border border-[#D8C8AA] bg-[#F3EAD8]/90 p-2.5 text-[12px]">
+              <p className="font-bold text-[#6E5D4B]">
+                Đối chiếu chủ điểm #{selectedTag}:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <Link
+                  href={EcosystemBridgeFacade.articlesByKeyword(selectedTag)}
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-[#DFD1B8] bg-[#FDF9F0] px-2.5 py-1 font-semibold text-[#7A1F24] transition-colors hover:border-[#7A1F24]"
+                >
+                  <BookOpen size={12} />
+                  <span>Kho tư liệu</span>
+                </Link>
+                <Link
+                  href={EcosystemBridgeFacade.conceptCanvas(selectedTag)}
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-[#DFD1B8] bg-[#FDF9F0] px-2.5 py-1 font-semibold text-[#8A5A19] transition-colors hover:border-[#8A5A19]"
+                >
+                  <Sparkles size={12} />
+                  <span>Canvas AI</span>
+                </Link>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {suggestedMembers.filter((member) => !member.isMe).length > 0 && (
@@ -241,9 +268,9 @@ export function CommunitySidebar({
                 return (
                   <div
                     key={member.id}
-                    className="flex items-center justify-between gap-3 rounded-[10px] border border-[#E5DAC4] bg-[#FDF9F0] p-3 transition-colors hover:border-[#D8C8AA]"
+                    className="flex items-center justify-between gap-2 rounded-[10px] border border-[#E5DAC4] bg-[#FDF9F0] p-3 transition-colors hover:border-[#D8C8AA]"
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
                       <Link
                         href={`/cong-dong/thanh-vien/${encodeURIComponent(member.username)}`}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E5EFE6] text-[13px] font-bold text-[#1E4620]"
@@ -274,13 +301,13 @@ export function CommunitySidebar({
                     >
                       {followed ? (
                         <>
-                          <Check size={13} />
-                          <span>Đã theo dõi</span>
+                          <Check size={13} className="shrink-0" />
+                          <span className="whitespace-nowrap">Đã theo dõi</span>
                         </>
                       ) : (
                         <>
-                          <UserPlus size={13} />
-                          <span>Theo dõi</span>
+                          <UserPlus size={13} className="shrink-0" />
+                          <span className="whitespace-nowrap">Theo dõi</span>
                         </>
                       )}
                     </button>

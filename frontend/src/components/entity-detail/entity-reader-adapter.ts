@@ -8,6 +8,10 @@ import {
   normalizeContentToBlocks,
   LessonTocEntry,
 } from '@/features/lessons/utils/lesson-toc.util';
+import {
+  collectInteractiveBlocks,
+  type InteractiveBlockItem,
+} from '@/features/lessons/utils/interactive-media.strategy';
 import { ResourceLinkBlockData } from '@/features/lessons/types/block-builder.types';
 import type { ReadingEntity } from '@/features/reading-aids/components/ReadingAidsPanel';
 import {
@@ -177,6 +181,7 @@ export interface EntityReaderModel {
   author: PublicAuthorInfo | null;
   publishedAt: string | null;
   updatedAt: string | null;
+  topicId: string | null;
   periodName: string | null;
   periodHref: string | null;
   imageUrl: string | null;
@@ -186,6 +191,7 @@ export interface EntityReaderModel {
   toc: LessonTocEntry[];
   html: string;
   resourceLinks: ResourceLinkBlockData[];
+  interactiveBlocks: InteractiveBlockItem[];
   readMinutes: number;
   readingEntities: ReadingEntity[];
   relatedByTag: PublicEntityRelatedArticleDto[];
@@ -548,6 +554,7 @@ export function buildEntityReaderModel(entity: PublicEntityDetailDto): EntityRea
     author: entity.author ?? null,
     publishedAt: entity.publishedAt ?? null,
     updatedAt: entity.updatedAt ?? null,
+    topicId: entity.topicId ?? null,
     periodName: entity.period?.name ? cleanPeriodName(entity.period.name) : null,
     periodHref: entity.period ? `/giai-doan/${entity.period.slug}` : null,
     imageUrl: entity.imageUrl,
@@ -557,6 +564,7 @@ export function buildEntityReaderModel(entity: PublicEntityDetailDto): EntityRea
     toc: cleanToc,
     html: cleanHtml,
     resourceLinks: normalized.resourceLinks,
+    interactiveBlocks: collectInteractiveBlocks(normalized.blocks),
     readMinutes,
     readingEntities: toReadingEntities(relatedByTag),
     relatedByTag,

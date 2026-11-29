@@ -84,7 +84,7 @@ export interface PracticeQuizItem {
   description: string | null;
   passingScorePercent: number;
   timeLimitMinutes: number;
-  topics: Array<{ id: string; name: string; slug: string }>;
+  topics: Array<{ id: string; name: string; slug: string; timelineSlug?: string | null }>;
   questions: PublicQuizQuestion[];
 }
 

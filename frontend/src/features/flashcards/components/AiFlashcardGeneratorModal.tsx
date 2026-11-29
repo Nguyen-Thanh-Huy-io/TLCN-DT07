@@ -138,17 +138,27 @@ function AiSourceSelectorPanel({
 
 /** Hộp thoại AI phân tích Chủ đề, Ghi chú & Bài viết đã lưu để tạo bộ thẻ ghi nhớ. */
 export function AiFlashcardGeneratorModal({
+  initialTopicHint,
+  initialIncludeWrongQuizzes,
   onCreated,
   onClose,
 }: {
+  initialTopicHint?: string;
+  initialIncludeWrongQuizzes?: boolean;
   onCreated: () => Promise<void>;
   onClose: () => void;
 }) {
   const { articleIds: savedArticleIds } = useSavedMaterialsSnapshot();
-  const [topicHint, setTopicHint] = useState('');
-  const [includeNotes, setIncludeNotes] = useState(true);
-  const [includeWrongQuizzes, setIncludeWrongQuizzes] = useState(true);
-  const [includeArticles, setIncludeArticles] = useState(true);
+  const [topicHint, setTopicHint] = useState(initialTopicHint ?? '');
+  const [includeNotes, setIncludeNotes] = useState(
+    initialIncludeWrongQuizzes ? false : true,
+  );
+  const [includeWrongQuizzes, setIncludeWrongQuizzes] = useState(
+    initialIncludeWrongQuizzes ?? true,
+  );
+  const [includeArticles, setIncludeArticles] = useState(
+    initialIncludeWrongQuizzes ? false : true,
+  );
   const [maxCards, setMaxCards] = useState<number>(10);
 
   const [generating, setGenerating] = useState(false);

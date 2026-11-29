@@ -7,8 +7,26 @@ import { LearnerApiService, type LearnerOverview } from '@/services/entities/lea
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { MoveDirection } from '@/features/lessons/components/quiz/QuizQuestionEditors';
-import type { QuizBlockData } from '@/features/lessons/types/block-builder.types';
-import { QuizQuestionType, type QuizQuestion } from '@/features/lessons/types/editor.types';
+import { InteractiveComparisonTableView } from '@/features/lessons/components/islands/InteractiveComparisonTableView';
+import { InteractiveImageBlockView } from '@/features/lessons/components/islands/InteractiveImageBlockView';
+import { InteractiveVideoBlockView } from '@/features/lessons/components/islands/InteractiveVideoBlockView';
+import type {
+  ComparisonTableBlockData,
+  ImageBlockData,
+  QuizBlockData,
+  VideoBlockData,
+} from '@/features/lessons/types/block-builder.types';
+import {
+  LessonBlockType,
+  QuizQuestionType,
+  type QuizQuestion,
+} from '@/features/lessons/types/editor.types';
+import { INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR } from '@/features/lessons/utils/comparison-table.strategy';
+import {
+  INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
+  INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
+  type InteractiveBlockItem,
+} from '@/features/lessons/utils/interactive-media.strategy';
 import {
   LESSON_QUIZ_DEFAULT_TITLE,
   LESSON_QUIZ_PLACEHOLDER_ATTR,
@@ -135,38 +153,111 @@ export function LessonQuizBlockView({ block }: { block: QuizBlockData }) {
   );
 }
 
-interface QuizIsland {
+interface BlockIslandDescriptor {
+  attr: string;
+  render: (block: InteractiveBlockItem, sessionScopeKey: string) => React.ReactElement;
+}
+
+type RegisteredIslandBlockType =
+  | LessonBlockType.QUIZ
+  | LessonBlockType.VIDEO
+  | LessonBlockType.IMAGE
+  | LessonBlockType.COMPARISON_TABLE;
+
+const BLOCK_ISLAND_REGISTRY: Record<RegisteredIslandBlockType, BlockIslandDescriptor> = {
+  [LessonBlockType.QUIZ]: {
+    attr: LESSON_QUIZ_PLACEHOLDER_ATTR,
+    render: (block) => <LessonQuizBlockView block={block as QuizBlockData} />,
+  },
+  [LessonBlockType.VIDEO]: {
+    attr: INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
+    render: (block, scopeKey) => (
+      <InteractiveVideoBlockView
+        block={block as VideoBlockData}
+        sessionScopeKey={scopeKey}
+      />
+    ),
+  },
+  [LessonBlockType.IMAGE]: {
+    attr: INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
+    render: (block) => <InteractiveImageBlockView block={block as ImageBlockData} />,
+  },
+  [LessonBlockType.COMPARISON_TABLE]: {
+    attr: INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR,
+    render: (block, scopeKey) => (
+      <InteractiveComparisonTableView
+        block={block as ComparisonTableBlockData}
+        sessionScopeKey={scopeKey}
+      />
+    ),
+  },
+};
+
+interface MountedBlockIsland {
   element: HTMLElement;
-  block: QuizBlockData;
+  block: InteractiveBlockItem;
 }
 
 /**
- * Nội dung bài học là HTML dựng sẵn (`dangerouslySetInnerHTML`); khối Ôn tập chỉ để lại chỗ giữ chỗ
- * `[data-lesson-quiz="<id>"]`. Hook này tìm các chỗ đó sau mỗi lần HTML đổi và gắn phần làm bài vào bằng portal.
+ * Gắn đồng bộ mọi khối tương tác (`QUIZ`, `VIDEO` tải lên, `IMAGE` Hotspots / Xưa-Nay / Lightbox)
+ * vào đúng vị trí neo DOM trên cả Bài học, Bài viết bách khoa và Khung Xem trước CMS.
+ */
+export function useInteractiveBlockIslands(
+  containerRef: React.RefObject<HTMLElement | null>,
+  html: string,
+  interactiveBlocks: readonly InteractiveBlockItem[],
+  sessionScopeKey = 'preview',
+): React.ReactNode {
+  const [islands, setIslands] = useState<MountedBlockIsland[]>([]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || interactiveBlocks.length === 0) {
+      void Promise.resolve().then(() => setIslands([]));
+      return;
+    }
+
+    const byId = new Map<string, InteractiveBlockItem>(
+      interactiveBlocks.map((b) => [b.id, b]),
+    );
+    const found: MountedBlockIsland[] = [];
+
+    for (const descriptor of Object.values(BLOCK_ISLAND_REGISTRY)) {
+      container.querySelectorAll<HTMLElement>(`[${descriptor.attr}]`).forEach((element) => {
+        const blockId = element.getAttribute(descriptor.attr) ?? '';
+        const block = byId.get(blockId);
+        if (!block) return;
+        element.replaceChildren();
+        found.push({ element, block });
+      });
+    }
+
+    void Promise.resolve().then(() => setIslands(found));
+  }, [containerRef, html, interactiveBlocks]);
+
+  return islands.map(({ element, block }) => {
+    const descriptor =
+      BLOCK_ISLAND_REGISTRY[block.type as RegisteredIslandBlockType];
+    if (!descriptor) return null;
+    const contentKey = `${block.id}:${JSON.stringify(block)}`;
+    return createPortal(
+      descriptor.render(block, sessionScopeKey),
+      element,
+      contentKey,
+    );
+  });
+}
+
+/**
+ * Tương thích ngược cho các điểm gọi cũ chỉ truyền `Map<string, QuizBlockData>`.
  */
 export function useLessonQuizIslands(
   containerRef: React.RefObject<HTMLElement | null>,
   html: string,
   quizBlocks: Map<string, QuizBlockData>,
 ): React.ReactNode {
-  const [islands, setIslands] = useState<QuizIsland[]>([]);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    const found: QuizIsland[] = [];
-    container?.querySelectorAll<HTMLElement>(`[${LESSON_QUIZ_PLACEHOLDER_ATTR}]`).forEach((element) => {
-      const block = quizBlocks.get(element.getAttribute(LESSON_QUIZ_PLACEHOLDER_ATTR) ?? '');
-      if (!block) return;
-      element.replaceChildren();
-      found.push({ element, block });
-    });
-    void Promise.resolve().then(() => setIslands(found));
-  }, [containerRef, html, quizBlocks]);
-
-  return islands.map(({ element, block }) => {
-    const contentKey = `${block.id}:${JSON.stringify(block)}`;
-    return createPortal(<LessonQuizBlockView key={contentKey} block={block} />, element, contentKey);
-  });
+  const items = useMemo(() => [...quizBlocks.values()], [quizBlocks]);
+  return useInteractiveBlockIslands(containerRef, html, items, 'lesson-quiz');
 }
 
 // === Merged from useLessonReaderHooks.ts ===
@@ -292,6 +383,13 @@ function load(userId: string): Promise<void> {
   return inflight;
 }
 
+/** Làm mới ngay tiến độ bài học & điểm các đề kiểm tra (gọi sau khi học viên nộp bài thi ở /luyen-tap). */
+export function refreshLessonProgress(): void {
+  if (!state.userId) return;
+  inflight = null;
+  void load(state.userId);
+}
+
 export function useLessonProgress() {
   const user = useAuthSession();
   const snapshot = useSyncExternalStore(subscribe, () => state, () => state);
@@ -315,9 +413,18 @@ export function useLessonProgress() {
     () => (Array.isArray(current?.enrolledPathIds) ? current.enrolledPathIds : []),
     [current],
   );
+  const passedQuizIds = useMemo(
+    () => (Array.isArray(current?.passedQuizIds) ? current.passedQuizIds : []),
+    [current],
+  );
+  const bestQuizScores = useMemo(
+    () => (current?.bestQuizScores && typeof current.bestQuizScores === 'object' ? current.bestQuizScores : undefined),
+    [current],
+  );
 
   const isCompleted = useCallback((lessonId: string) => completedLessonIds.includes(lessonId), [completedLessonIds]);
   const isEnrolled = useCallback((pathId: string) => enrolledPathIds.includes(pathId), [enrolledPathIds]);
+  const isQuizPassed = useCallback((quizId: string) => passedQuizIds.includes(quizId), [passedQuizIds]);
 
   const markCompleted = useCallback(
     async (lessonId: string) => {
@@ -353,8 +460,11 @@ export function useLessonProgress() {
     ready: user === null || (Boolean(userId) && snapshot.userId === userId && snapshot.loaded),
     completedIds: completedLessonIds,
     enrolledPathIds: enrolledPathIds,
+    passedQuizIds,
+    bestQuizScores,
     isCompleted,
     isEnrolled,
+    isQuizPassed,
     markCompleted,
     enroll,
     unenroll,

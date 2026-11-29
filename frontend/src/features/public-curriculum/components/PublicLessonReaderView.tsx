@@ -128,6 +128,7 @@ interface PublicLessonReaderViewProps {
 export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewProps) {
   const {
     access,
+    lockedReason,
     lockedPreview,
     reload,
     lesson,
@@ -138,6 +139,7 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
     compiledHtml,
     resourceLinks,
     quizBlocks,
+    interactiveBlocks,
     navigationContext,
   } = usePublicLessonReaderFacade(slug, pathId);
 
@@ -146,14 +148,20 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
   const [mobileSyllabus, setMobileSyllabus] = useState(false);
   const { prefs, focusMode, setFocusMode, readingControls } = useReadingControls();
 
-  const [syllabusOpen, setSyllabusOpen] = useState(() => {
-    if (typeof window === 'undefined') return true;
-    try {
-      return localStorage.getItem(SYLLABUS_STORAGE_KEY) !== SYLLABUS_STORAGE_CLOSED;
-    } catch {
-      return true;
-    }
-  });
+  const [syllabusOpen, setSyllabusOpen] = useState(true);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      try {
+        setSyllabusOpen(
+          localStorage.getItem(SYLLABUS_STORAGE_KEY) !== SYLLABUS_STORAGE_CLOSED,
+        );
+      } catch {
+        // Bỏ qua lỗi đọc storage ở chế độ ẩn danh.
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   const contentRef = useRef<HTMLDivElement>(null);
   useLessonMedia(contentRef, compiledHtml);
@@ -202,6 +210,7 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
           onToggleSyllabus={toggleSyllabus}
           isCompleted={isCompleted}
           lockedPreview={lockedPreview}
+          lockedReason={lockedReason}
           onEnroll={enroll}
           onReload={reload}
           SyllabusColumnComponent={SyllabusColumn}
@@ -228,6 +237,7 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
         compiledHtml={compiledHtml}
         resourceLinks={resourceLinks}
         quizBlocks={quizBlocks}
+        interactiveBlocks={interactiveBlocks}
         prevLessonHref={prevLesson ? lessonHref(prevLesson.slug) : null}
         nextLesson={Boolean(nextLesson)}
         onCompleteAndContinue={completeAndContinue}
@@ -243,16 +253,24 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
     );
   };
 
+  const effectiveTheme =
+    access === LessonAccessState.GRANTED && Boolean(lesson)
+      ? prefs.theme
+      : 'sepia';
+
   return (
     <div
-      className={`lh-app ue-reader-theme-wrap ue-theme-${prefs.theme} ${
+      className={`lh-app ue-reader-theme-wrap ue-theme-${effectiveTheme} ${
         focusMode ? 'ue-focus-mode-active' : ''
       } min-h-screen transition-colors duration-200`}
     >
       <Header activeTab="curriculum" />
       <main className="mx-auto w-full max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8">
         {focusMode ? (
-          <header className="mb-6 flex items-center justify-between border-b border-lh-line/60 pb-4 pt-2">
+          <header
+            data-focus-reader-header="true"
+            className="mb-6 flex items-center justify-between border-b border-lh-line/60 pb-4 pt-2"
+          >
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-lh-gold">
                 {learningPath ? learningPath.title : 'Chế độ tập trung'}

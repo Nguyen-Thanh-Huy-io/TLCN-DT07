@@ -4,12 +4,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Upload, Link2, Image as ImageIcon, Loader2, X, UserSquare2, Database, Sparkles, Search } from 'lucide-react';
 import { UploadApiService } from '@/services/api';
 import { extractErrorMessage } from '@/services/api';
-import { ImageBlockData, CharacterBlockData } from '../../types/block-builder.types';
+import {
+  ImageSourceKind,
+  type ImageBlockData,
+  type CharacterBlockData,
+} from '../../types/block-builder.types';
+import { isUploadedOrInteractiveImageBlock } from '../../utils/interactive-media.strategy';
+import { ImageInteractiveStudio } from './ImageBlockEditorParts';
 import { ArticleApiService, ArticleItem } from '@/services/entities/article.service';
 import { dateLabelOf } from '@/utils/common';
 import { CHARACTER_BLOCK_CONSTANTS } from '../../constants/lesson.constants';
-import { Icon } from '@/components/icons/Icon';
-import { IconName } from '@/constants/enums';
 
 function HisgoArticlePickerModal({
   isOpen,
@@ -118,7 +122,10 @@ interface ImageBlockItemEditorProps {
 export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pickingHotspotId, setPickingHotspotId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isInteractiveUploaded = isUploadedOrInteractiveImageBlock(data);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -142,6 +149,8 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
       if (res?.url) {
         onChange({
           src: res.url,
+          sourceType: ImageSourceKind.UPLOAD,
+          enableLightbox: data.enableLightbox ?? true,
           alt: data.alt || file.name.replace(/\.[^/.]+$/, ''),
         });
       } else {
@@ -172,17 +181,17 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
           type="button"
           disabled={isUploading}
           onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 transition disabled:opacity-50 shrink-0"
+          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#7A1F24] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#5E161A] disabled:opacity-50 shrink-0"
         >
           {isUploading ? (
             <>
-              <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+              <Loader2 className="w-4 h-4 animate-spin" />
               <span>Đang tải lên...</span>
             </>
           ) : (
             <>
-              <Upload className="w-4 h-4 text-stone-600" />
-              <span>Tải ảnh từ máy</span>
+              <Upload className="w-4 h-4" />
+              <span>Tải ảnh từ máy (bật tương tác)</span>
             </>
           )}
         </button>
@@ -192,16 +201,58 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
           <input
             type="text"
             value={data.src || ''}
-            onChange={(e) => onChange({ src: e.target.value })}
-            placeholder="Hoặc dán URL hình ảnh tư liệu trực tiếp..."
+            onChange={(e) =>
+              onChange({
+                src: e.target.value,
+                sourceType: ImageSourceKind.URL,
+              })
+            }
+            placeholder="Hoặc dán URL ảnh ngoài (tĩnh)..."
             className="w-full text-sm pl-9 pr-3 py-2 border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 bg-white"
           />
         </div>
+
+        {data.src && (
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                src: '',
+                caption: '',
+                alt: '',
+                sourceType: ImageSourceKind.UPLOAD,
+                hotspots: [],
+                beforeAfter: undefined,
+              })
+            }
+            className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 shrink-0"
+            title="Xóa ảnh"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {uploadError && <p className="text-xs text-red-600 font-medium">{uploadError}</p>}
 
-      {data.src ? (
+      {!data.src ? (
+        <div
+          onClick={() => fileInputRef.current?.click()}
+          className="border-2 border-dashed border-stone-200 hover:border-amber-500/50 rounded-xl p-6 text-center cursor-pointer transition bg-stone-50/50 hover:bg-amber-50/20"
+        >
+          <ImageIcon className="w-8 h-8 mx-auto text-stone-400 mb-2" />
+          <p className="text-sm text-stone-600 font-medium">
+            Bấm để chọn ảnh tư liệu tải lên (mở Ghim điểm nóng Hotspots &amp; Xưa ⇄ Nay)
+          </p>
+          <p className="text-xs text-stone-400 mt-1">Hỗ trợ JPG, PNG, WEBP tối đa 10MB</p>
+        </div>
+      ) : isInteractiveUploaded ? (
+        <ImageInteractiveStudio
+          data={data}
+          onChange={onChange}
+          onRequestPickArticle={(hotspotId) => setPickingHotspotId(hotspotId)}
+        />
+      ) : (
         <div className="relative group border border-stone-200 rounded-xl overflow-hidden bg-stone-50 p-2 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -209,25 +260,6 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
             alt={data.alt || 'Ảnh bài học'}
             className="max-h-64 rounded-lg object-contain mx-auto shadow-xs"
           />
-          <button
-            type="button"
-            onClick={() => onChange({ src: '', caption: '', alt: '' })}
-            className="absolute top-3 right-3 p-1.5 rounded-full bg-stone-900/70 text-white hover:bg-stone-900 transition opacity-0 group-hover:opacity-100"
-            title="Xóa ảnh"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      ) : (
-        <div
-          onClick={() => fileInputRef.current?.click()}
-          className="border-2 border-dashed border-stone-200 hover:border-amber-500/50 rounded-xl p-6 text-center cursor-pointer transition bg-stone-50/50 hover:bg-amber-50/20"
-        >
-          <ImageIcon className="w-8 h-8 mx-auto text-stone-400 mb-2" />
-          <p className="text-sm text-stone-600 font-medium">
-            Kéo thả hoặc bấm để chọn ảnh tư liệu tải lên
-          </p>
-          <p className="text-xs text-stone-400 mt-1">Hỗ trợ JPG, PNG, WEBP tối đa 10MB</p>
         </div>
       )}
 
@@ -247,6 +279,24 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
           className="w-full text-xs text-stone-700 bg-white border border-stone-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-stone-400"
         />
       </div>
+
+      <HisgoArticlePickerModal
+        isOpen={Boolean(pickingHotspotId)}
+        onClose={() => setPickingHotspotId(null)}
+        title="Gắn bài viết HISGO vào điểm nóng trên ảnh"
+        onSelect={(article) => {
+          if (pickingHotspotId) {
+            onChange({
+              hotspots: (data.hotspots ?? []).map((h) =>
+                h.id === pickingHotspotId
+                  ? { ...h, articleSlug: article.slug, articleTitle: article.title }
+                  : h,
+              ),
+            });
+          }
+          setPickingHotspotId(null);
+        }}
+      />
     </div>
   );
 }

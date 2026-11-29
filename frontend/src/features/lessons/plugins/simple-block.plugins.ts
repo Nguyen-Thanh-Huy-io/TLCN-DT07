@@ -11,6 +11,16 @@ import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
 import { sanitizeRichHtml } from '@/utils/common';
 import {
+  INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR,
+  isInteractiveComparisonTableBlock,
+} from '../utils/comparison-table.strategy';
+import {
+  INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
+  INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
+  isUploadedOrInteractiveImageBlock,
+  isUploadedVideoBlock,
+} from '../utils/interactive-media.strategy';
+import {
   LESSON_QUIZ_DEFAULT_TITLE,
   LESSON_QUIZ_PLACEHOLDER_ATTR,
   quizBlockQuestions,
@@ -102,6 +112,9 @@ export const comparisonTableBlockPlugin: BlockPlugin<ComparisonTableBlockData> =
       const safeTitle = escapeHtml(block.title || genericData.title || 'Bảng niên biểu tư liệu');
       return `<div class="hisgo-table-wrap">${safeTitle ? `<p class="hisgo-table-title hisgo-table-title--display">${safeTitle}</p>` : ''}<table class="hisgo-table"><thead><tr>${headersHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
     }
+    if (isInteractiveComparisonTableBlock(block)) {
+      return `<div class="hisgo-interactive-comparison-host" ${INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}"></div>`;
+    }
     const safeTitle = escapeHtml(block.title || 'Bảng so sánh tương quan:');
     const rowsHtml = (block.rows || [])
       .map((r) => `<tr><td><strong>${escapeHtml(r.criteria)}</strong></td><td>${escapeHtml(r.colA)}</td><td>${escapeHtml(r.colB)}</td></tr>`)
@@ -152,11 +165,15 @@ export const imageBlockPlugin: BlockPlugin<ImageBlockData> = {
   toHtml: (block: ImageBlockData): string => {
     if (!block.src) return '';
     const safeCaption = escapeHtml(block.caption);
-    return `
+    const figureHtml = `
       <figure class="hisgo-image-figure">
         <img src="${safeUrl(block.src)}" alt="${escapeHtml(block.alt)}" class="hisgo-image-img" />
         ${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}
       </figure>`;
+    if (!isUploadedOrInteractiveImageBlock(block)) {
+      return figureHtml;
+    }
+    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host">${figureHtml}</div>`;
   },
 };
 
@@ -229,6 +246,9 @@ export const quoteBlockPlugin: BlockPlugin<QuoteBlockData> = {
   toHtml: (block: QuoteBlockData): string => {
     const normalized = normalizeQuoteFields(block);
     const safeSource = normalized.sourceContext ? escapeHtml(normalized.sourceContext) : '';
+    const audioHtml = block.audioUrl?.trim()
+      ? `<div class="hisgo-block-audio" style="margin-top:0.75rem;padding:0.5rem 0.75rem;border-radius:0.75rem;background:rgba(122,31,36,0.04);border:1px solid rgba(184,137,63,0.28);"><div style="font-size:0.75rem;font-weight:700;margin-bottom:0.35rem;color:#7A1F24;">🔊 ${escapeHtml((block.audioLabel || 'Nghe lời thoại / trích đoạn').trim())}</div><audio controls preload="metadata" src="${safeUrl(block.audioUrl.trim())}" style="width:100%;height:36px;"></audio></div>`
+      : '';
     return `
       <blockquote class="hisgo-quote-block">
         <p class="hisgo-quote-text">“${escapeHtml(normalized.quoteText)}”</p>
@@ -236,6 +256,7 @@ export const quoteBlockPlugin: BlockPlugin<QuoteBlockData> = {
           — <span>${escapeHtml(normalized.author)}</span>
           ${safeSource ? `<span class="hisgo-quote-source"> (${safeSource})</span>` : ''}
         </div>
+        ${audioHtml}
       </blockquote>`;
   },
 };
@@ -315,10 +336,20 @@ export const videoBlockPlugin: BlockPlugin<VideoBlockData> = {
     type: LessonBlockType.VIDEO,
     width: defaultWidth,
     src: '',
-    sourceType: 'URL',
+    sourceType: 'UPLOAD',
     caption: '',
   }),
   toHtml: (block: VideoBlockData): string => {
+    if (!block.src?.trim()) return '';
+    if (isUploadedVideoBlock(block)) {
+      const safeCaption = escapeHtml(block.caption);
+      return `<div ${INTERACTIVE_VIDEO_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-video-host">
+        <figure class="hisgo-video-figure">
+          <video controls preload="metadata" src="${safeUrl(block.src)}" class="hisgo-video-native"></video>
+          ${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}
+        </figure>
+      </div>`;
+    }
     const embedUrl = normalizeVideoEmbedUrl(block.src);
     if (!embedUrl) return '';
     return `

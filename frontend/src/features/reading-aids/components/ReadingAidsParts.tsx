@@ -511,9 +511,16 @@ export interface UseReadingControlsResult {
 }
 
 export function useReadingControls(): UseReadingControlsResult {
-  const [prefs, setPrefs] = useState<ReadingPreferences>(() => readSavedReadingPrefs());
+  const [prefs, setPrefs] = useState<ReadingPreferences>(DEFAULT_READING_PREFS);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [readProgress, setReadProgress] = useState<number>(0);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      setPrefs(readSavedReadingPrefs());
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => {
     document.body.classList.toggle('ue-focus-mode-body', focusMode);

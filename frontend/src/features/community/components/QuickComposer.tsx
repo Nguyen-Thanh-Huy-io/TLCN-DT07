@@ -1,15 +1,21 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ShieldCheck, X } from 'lucide-react';
+import Link from 'next/link';
+import { BookOpen, ExternalLink, ShieldCheck, X } from 'lucide-react';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { UploadApiService } from '@/services/api';
 import { ComposerMode } from '@/constants/enums';
+import {
+  EcosystemBridgeFacade,
+  sanitizeInternalHref,
+} from '@/services/navigation/ecosystem-bridge.facade';
 import {
   CommunityApi,
   CommunityVideoKind,
   type CommunityImageItem,
   type CommunityPost,
+  type CommunityReferenceItem,
   type CommunityVideoItem,
   type SharedBlogEmbed,
 } from '../api';
@@ -83,11 +89,33 @@ function validateComposerBeforeSubmit(
   return null;
 }
 
+const DEFAULT_HISGO_REF_SOURCE = 'Tư liệu HISGO';
+
+interface QuickComposerAskContext {
+  askTitle?: string | null;
+  refTitle?: string | null;
+  refHref?: string | null;
+  tag?: string | null;
+}
+
+function buildAttachedReferenceFromContext(
+  ctx?: QuickComposerAskContext | null,
+): CommunityReferenceItem | null {
+  const safeHref = sanitizeInternalHref(ctx?.refHref);
+  if (!safeHref) return null;
+  return {
+    title: ctx?.refTitle?.trim() || DEFAULT_HISGO_REF_SOURCE,
+    source: DEFAULT_HISGO_REF_SOURCE,
+    href: safeHref,
+  };
+}
+
 interface QuickComposerProps {
   isOpen: boolean;
   initialMode?: ComposerMode;
   initialOpenMedia?: boolean;
   initialSharedBlogSlug?: string | null;
+  initialAskContext?: QuickComposerAskContext | null;
   onClose: () => void;
   onCreated: (post: CommunityPost) => void;
 }
@@ -97,16 +125,23 @@ export function QuickComposer({
   initialMode = ComposerMode.QUESTION,
   initialOpenMedia = false,
   initialSharedBlogSlug = null,
+  initialAskContext = null,
   onClose,
   onCreated,
 }: QuickComposerProps) {
   const user = useAuthSession();
   const [mode, setMode] = useState<ComposerMode>(initialMode);
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(initialAskContext?.askTitle ?? '');
   const [content, setContent] = useState('');
   const [tagInput, setTagInput] = useState('');
-  const [tags, setTags] = useState<string[]>([]);
+  const [tags, setTags] = useState<string[]>(
+    initialAskContext?.tag ? [initialAskContext.tag] : [],
+  );
+  const [attachedReference, setAttachedReference] =
+    useState<CommunityReferenceItem | null>(() =>
+      buildAttachedReferenceFromContext(initialAskContext),
+    );
 
   const [showImageBox, setShowImageBox] = useState(initialOpenMedia);
   const [showVideoBox, setShowVideoBox] = useState(initialOpenMedia);
@@ -131,6 +166,9 @@ export function QuickComposer({
       setShowImageBox(initialOpenMedia);
       setShowVideoBox(initialOpenMedia);
       setErrorMsg('');
+      setTitle(initialAskContext?.askTitle ?? '');
+      setTags(initialAskContext?.tag ? [initialAskContext.tag] : []);
+      setAttachedReference(buildAttachedReferenceFromContext(initialAskContext));
     }
   }
 
@@ -244,6 +282,7 @@ export function QuickComposer({
     setContent('');
     setTags([]);
     setTagInput('');
+    setAttachedReference(null);
     setMediaImages([]);
     setImageCaption('');
     setVideo(null);
@@ -302,6 +341,7 @@ export function QuickComposer({
         tags: finalTags,
         images: attachedImages,
         video: !isShareBlog ? video : null,
+        references: !isShareBlog && attachedReference ? [attachedReference] : [],
         sharedBlog: sharedBlogPayload,
       });
 
@@ -343,6 +383,56 @@ export function QuickComposer({
         <ComposerModeSwitcher mode={mode} onChangeMode={setMode} />
 
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
+          {user === null && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#E8C5C6] bg-[#F9E8E6] px-3.5 py-2.5 text-[13px] text-[#7A1F24]">
+              <span>
+                Bạn đang xem ở chế độ Khách. Hãy đăng nhập để gửi câu hỏi (tiêu đề &amp; sử liệu đính kèm được giữ nguyên).
+              </span>
+              <Link
+                href={EcosystemBridgeFacade.communityAsk(
+                  {
+                    askTitle: title,
+                    refTitle: attachedReference?.title ?? '',
+                    refHref: attachedReference?.href ?? '',
+                    tag: tags[0] ?? null,
+                  },
+                  false,
+                )}
+                className="shrink-0 rounded-[6px] bg-[#7A1F24] px-3 py-1.5 text-[12px] font-semibold text-[#FAF5E6] hover:bg-[#651A1E]"
+              >
+                Đăng nhập ngay
+              </Link>
+            </div>
+          )}
+          {!isShareBlog && attachedReference && (
+            <div className="flex items-center justify-between gap-3 rounded-[8px] border border-[#D8C8AA] bg-[#F2E8D5] px-3.5 py-2.5 text-[13px] text-[#4A3F33]">
+              <div className="flex min-w-0 items-center gap-2">
+                <BookOpen size={15} className="shrink-0 text-[#7A1F24]" />
+                <span className="truncate">
+                  Đang đính kèm sử liệu:{' '}
+                  {attachedReference.href ? (
+                    <Link
+                      href={attachedReference.href}
+                      className="inline-flex items-center gap-1 font-bold text-[#7A1F24] hover:underline"
+                    >
+                      <span>{attachedReference.title}</span>
+                      <ExternalLink size={12} />
+                    </Link>
+                  ) : (
+                    <strong>{attachedReference.title}</strong>
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachedReference(null)}
+                aria-label="Gỡ sử liệu đính kèm"
+                className="shrink-0 rounded px-2 py-0.5 text-[12px] font-semibold text-[#6E5D4B] hover:bg-[#E5DAC4] hover:text-[#14233F] cursor-pointer"
+              >
+                Gỡ
+              </button>
+            </div>
+          )}
           {isShareBlog && (
             <SharedBlogSelectorPane
               selectedBlog={selectedBlog}

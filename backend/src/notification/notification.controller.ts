@@ -28,11 +28,15 @@ export class NotificationController {
   @ApiOperation({ summary: 'Lấy danh sách thông báo và số lượng chưa đọc' })
   getMyNotifications(
     @Req() req: AuthedRequest,
-    @Query('limit') limit?: number,
+    @Query('limit') limit?: string,
   ) {
+    const parsedLimit = Number.parseInt(String(limit ?? '20'), 10);
+    const safeLimit = Number.isFinite(parsedLimit)
+      ? Math.min(100, Math.max(1, parsedLimit))
+      : 20;
     return this.notificationService.getUserNotifications(
       req.user.userId,
-      limit ? Number(limit) : 20,
+      safeLimit,
     );
   }
 

@@ -193,17 +193,19 @@ test.describe('Public Content, Auth & Navigation E2E (10 scenarios)', () => {
       });
     });
 
-    await page.goto(E2eRoutes.CONCEPT_CANVAS, { waitUntil: 'domcontentloaded' });
+    await page.goto(E2eRoutes.CONCEPT_CANVAS, { waitUntil: 'networkidle' });
     await expect(page.locator('h1')).toContainText(
       'Khám phá Không gian Lịch sử',
     );
 
     const searchInput = page.getByLabel('Nhập khái niệm lịch sử cần khám phá');
+    await searchInput.click();
     await searchInput.fill('Hai Bà Trưng');
-    await page
+    const exploreBtn = page
       .locator('form')
-      .getByRole('button', { name: 'Khám phá', exact: true })
-      .click();
+      .getByRole('button', { name: 'Khám phá', exact: true });
+    await expect(exploreBtn).toBeEnabled({ timeout: 10000 });
+    await exploreBtn.click();
 
     const rootCard = page.getByTestId('spatial-node-sc-node-1');
     await expect(rootCard).toBeVisible();

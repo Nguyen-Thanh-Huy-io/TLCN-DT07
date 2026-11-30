@@ -11,9 +11,8 @@ import { Prisma } from '@prisma/client';
  *   }
  *
  * Mọi trường đều không bắt buộc; không nhập thì giao diện công khai tự ẩn ô tương ứng.
- * Niên đại (kể cả năm sinh – mất) chỉ nhập ở cột Article.startYear/endYear/dateText/datePrecision.
- * Sự kiện không có hồ sơ riêng: người tham gia, nơi diễn ra khai bằng ArticleLink; nguyên nhân,
- * kết quả viết trong nội dung bài.
+ * Niên đại (kể cả năm sinh – mất) chỉ nhập ở cột Article.startYear/endYear/dateText.
+ * Sự kiện không có hồ sơ riêng: nguyên nhân, diễn biến, kết quả viết trực tiếp trong nội dung bài.
  *
  * Vài trường là MÃ CỐ ĐỊNH vì giao diện lọc / đổi nhãn theo mã — danh sách khớp frontend:
  *   site.siteType  ↔ nhãn loại di tích trong features/articles/components/ArticleProfilePanel.tsx

@@ -10,8 +10,7 @@
 //   • Tag       = từ khoá tìm kiếm / gợi ý bài liên quan, không dùng để phân loại.
 //   • Timeline  = trình tự thời gian do biên tập viên tự dựng, mốc có thể trỏ tới bài viết
 //                 (xem timeline.prisma).
-// Liên kết bài ↔ bài do biên tập viên chọn tay nằm ở ArticleLink; ngoài ra còn các khối
-// Nhân vật / Sự kiện / Bài liên quan trong contentBlocks.
+// Các liên kết nội dung được nhúng trực tiếp trong contentBlocks hoặc qua mốc Timeline.
 
 model Category {
   id           String   @id @default(uuid())

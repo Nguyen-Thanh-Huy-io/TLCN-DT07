@@ -34,21 +34,6 @@ import {
   type PublicGraph,
 } from './landing-graph';
 
-const DEFAULT_LOCATION_TYPE_LABELS: Record<string, string> = {
-  ANCIENT_CAPITAL: 'Cố đô',
-  CITADEL: 'Thành lũy',
-  PALACE: 'Cung điện',
-  BATTLEFIELD: 'Chiến trường',
-  RESISTANCE_BASE: 'Căn cứ kháng chiến',
-  TEMPLE: 'Đền miếu',
-  ARCHAEOLOGICAL_SITE: 'Di chỉ khảo cổ',
-  MONUMENT: 'Di tích lịch sử',
-  OTHER: 'Khác',
-};
-
-const siteTypeLabelOf = (siteType: string | undefined): string | undefined =>
-  siteType ? DEFAULT_LOCATION_TYPE_LABELS[siteType] ?? siteType : undefined;
-
 const API_URL = INTERNAL_API_BASE_URL;
 
 function toFigure(a: PublicArticleSummary): PublicFigureDto {
@@ -66,25 +51,24 @@ function toFigure(a: PublicArticleSummary): PublicFigureDto {
 }
 
 function toLocation(g: PublicGraph, a: PublicArticleSummary): PublicLocationSummaryDto {
-  const site = a.metadata?.site ?? {};
   return {
     id: a.id,
     slug: a.slug,
     name: a.title,
-    address: site.address ?? null,
+    address: null,
     historicalSignificance: a.summary,
     imageUrl: a.coverImageUrl,
-    siteType: site.siteType,
-    siteTypeLabel: siteTypeLabelOf(site.siteType),
+    siteType: undefined,
+    siteTypeLabel: undefined,
     constructionLabel: a.dateLabel,
     periodSlug: g.periodSlugOf(a),
     ancientNames: a.metadata?.aliases ?? [],
-    preservationStatus: site.statusNote ?? null,
-    preservationCategory: site.preservation ?? null,
-    statusNote: site.statusNote ?? null,
-    managingUnit: site.managingAgency ?? null,
-    recognizedYear: site.recognizedYear ?? null,
-    architecturalStyle: site.architecturalStyle ?? null,
+    preservationStatus: null,
+    preservationCategory: null,
+    statusNote: null,
+    managingUnit: null,
+    recognizedYear: null,
+    architecturalStyle: null,
   };
 }
 
@@ -326,7 +310,6 @@ function toFigureProfile(
   a: PublicArticleSummary,
   events: PublicEventSummaryDto[],
 ): PublicFigureProfileDto {
-  const person = a.metadata?.person ?? {};
   const topicIds = g.descendantTopicIdsOf(a.topicId);
   const relatedEvents = events.filter(
     (e) =>
@@ -335,24 +318,8 @@ function toFigureProfile(
         (a.startYear === null || (e.startYear >= a.startYear && (a.endYear === null || e.startYear <= a.endYear)))),
   );
 
-  const milestoneEvents = (person.milestones ?? [])
-    .filter((m): m is typeof m & { year: number } => typeof m.year === 'number')
-    .map((m, idx) => ({
-      id: `${a.id}-ms-${idx}`,
-      slug: null,
-      title: m.title,
-      startYear: m.year,
-      eventDateNote: m.year < 0 ? `${Math.abs(m.year)} TCN` : String(m.year),
-      description: m.note ?? null,
-      category: SYSTEM_CATEGORY_ROOT_SLUGS.EVENT,
-      categoryIds: [],
-      periodSlug: g.periodSlugOf(a),
-      role: 'PARTICIPANT',
-      roleLabel: 'Dấu mốc cuộc đời',
-    }));
-
-  const combinedEvents = [
-    ...relatedEvents.map((e) => ({
+  const combinedEvents = relatedEvents
+    .map((e) => ({
       id: e.id,
       slug: e.slug,
       title: e.title,
@@ -364,9 +331,8 @@ function toFigureProfile(
       periodSlug: e.periodSlug ?? g.periodSlugOf(a),
       role: 'PARTICIPANT',
       roleLabel: 'Tham gia',
-    })),
-    ...milestoneEvents,
-  ].sort((x, y) => x.startYear - y.startYear);
+    }))
+    .sort((x, y) => x.startYear - y.startYear);
 
   // Nhân vật cùng Topic / Thời kỳ để khám phá tiếp trong sơ đồ đồng đại.
   const periodSlug = g.periodSlugOf(a);
@@ -391,18 +357,18 @@ function toFigureProfile(
 
   return {
     ...toFigure(a),
-    roles: person.roles ?? [],
+    roles: [],
     legacy: {
-      hometown: person.hometown ?? null,
-      backgroundAndYouth: person.backgroundAndYouth ?? null,
-      notableWorks: person.notableWorks ?? [],
-      legacyAndHonors: person.legacyAndHonors ?? null,
-      anecdotes: person.anecdotes ?? [],
-      famousQuote: person.famousQuote ?? null,
+      hometown: null,
+      backgroundAndYouth: null,
+      notableWorks: [],
+      legacyAndHonors: null,
+      anecdotes: [],
+      famousQuote: null,
     },
     aliases: a.metadata?.aliases ?? [],
     biography: a.summary,
-    titles: person.titles ?? [],
+    titles: [],
     sources: a.metadata?.sources ?? [],
     periodSlug,
     events: combinedEvents,
@@ -440,8 +406,6 @@ export function mapSummaryToLibraryItem(
   categories: Array<{ id: string; slug: string; name: string; parentId?: string | null }>,
 ): PublicArticleLibraryItemDto {
   const cleanMeta = sanitizeMetadata(a.metadata);
-  const site = cleanMeta?.site ?? {};
-  const person = cleanMeta?.person ?? {};
   let cur = a.category ? categories.find((c) => c.id === a.category?.id) : undefined;
   const seen = new Set<string>();
   while (cur?.parentId && !seen.has(cur.id)) {
@@ -468,15 +432,15 @@ export function mapSummaryToLibraryItem(
     topicId: a.topicId,
     aliases: cleanMeta?.aliases ?? [],
     tags: (a.tags ?? []).map((t) => ({ id: t.id, name: t.name })),
-    address: site.address ?? null,
-    siteType: site.siteType ?? null,
-    siteTypeLabel: siteTypeLabelOf(site.siteType) ?? null,
-    preservationCategory: site.preservation ?? null,
-    recognizedYear: site.recognizedYear ?? null,
-    roles: person.roles ?? [],
-    titles: person.titles ?? [],
-    hometown: person.hometown ?? null,
-    famousQuote: person.famousQuote ?? null,
+    address: null,
+    siteType: null,
+    siteTypeLabel: null,
+    preservationCategory: null,
+    recognizedYear: null,
+    roles: [],
+    titles: [],
+    hometown: null,
+    famousQuote: null,
     linkedEventsCount: 0,
     linkedFigureNames: [],
     linkedLocationNames: [],
@@ -583,7 +547,6 @@ export async function fetchEntityBySlug(slug: string): Promise<PublicEntityDetai
   const periodSlug = g.periodSlugOf(summary);
   const rootCategorySlug = g.rootCategorySlugOf(article) || (article.category?.slug ?? '');
   const meta = sanitizeMetadata(article.metadata) ?? {};
-  const site = meta.site ?? {};
 
   // Gợi ý bài viết cùng chủ đề (Topic), cùng thẻ (Tag) hoặc cùng chuyên mục (Category).
   const seen = new Set<string>([article.id]);
@@ -639,12 +602,12 @@ export async function fetchEntityBySlug(slug: string): Promise<PublicEntityDetai
     next: article.next
       ? { id: article.next.slug, slug: article.next.slug, name: article.next.title, dateLabel: article.next.dateLabel }
       : null,
-    roles: meta.person?.roles ?? [],
-    titles: meta.person?.titles,
-    address: site.address ?? null,
-    managingAgency: site.managingAgency ?? null,
-    siteTypeLabel: siteTypeLabelOf(site.siteType) ?? null,
-    statusNote: site.statusNote ?? null,
+    roles: [],
+    titles: undefined,
+    address: null,
+    managingAgency: null,
+    siteTypeLabel: null,
+    statusNote: null,
   };
 }
 

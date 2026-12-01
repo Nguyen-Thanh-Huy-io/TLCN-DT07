@@ -50,43 +50,10 @@ export const asObject = (v: unknown): Record<string, unknown> | undefined =>
 export function sanitizeMetadata(raw: unknown): ArticleMetadata | null {
   const m = asObject(raw);
   if (!m) return null;
-  const p = asObject(m.person);
-  const s = asObject(m.site);
-  return {
-    aliases: asList(m.aliases),
-    sources: asList(m.sources),
-    person: p && {
-      titles: asList(p.titles),
-      roles: asList(p.roles),
-      hometown: asText(p.hometown),
-      backgroundAndYouth: asText(p.backgroundAndYouth),
-      notableWorks: asList(p.notableWorks),
-      legacyAndHonors: asText(p.legacyAndHonors),
-      anecdotes: asList(p.anecdotes),
-      famousQuote: asText(p.famousQuote),
-      milestones: Array.isArray(p.milestones)
-        ? p.milestones
-            .map(asObject)
-            .filter((x): x is Record<string, unknown> => Boolean(x && asNumber(x.year) && asText(x.title)))
-            .map((x) => ({
-              year: x.year as number,
-              month: asNumber(x.month),
-              day: asNumber(x.day),
-              title: asText(x.title)!,
-              note: asText(x.note),
-            }))
-        : undefined,
-    },
-    site: s && {
-      address: asText(s.address),
-      siteType: asText(s.siteType),
-      recognizedYear: asText(s.recognizedYear),
-      preservation: asText(s.preservation),
-      statusNote: asText(s.statusNote),
-      managingAgency: asText(s.managingAgency),
-      architecturalStyle: asText(s.architecturalStyle),
-    },
-  };
+  const aliases = asList(m.aliases);
+  const sources = asList(m.sources);
+  if (!aliases && !sources) return null;
+  return { aliases, sources };
 }
 
 export interface PublicGraph {

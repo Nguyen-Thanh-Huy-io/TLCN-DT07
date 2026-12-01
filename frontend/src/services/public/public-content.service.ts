@@ -9,8 +9,6 @@ import { INTERNAL_API_BASE_URL } from '@/constants/api-url';
 
 const API_URL = INTERNAL_API_BASE_URL;
 
-export const CATEGORY_CANONICAL_ROUTES: Record<string, string> = {};
-
 /** Slug 5 chuyên mục gốc mặc định của hệ thống HISGO. */
 export const SYSTEM_CATEGORY_ROOT_SLUGS = {
   EVENT: 'su-kien',
@@ -130,7 +128,7 @@ export function eventCategoryLabel(categories: EventCategoryItem[], event: Event
 export const PUBLIC_ROUTES = {
   ARTICLES: '/bai-viet',
   ARTICLE: (slug: string) => `/bai-viet/${slug}`,
-  CATEGORY: (slug: string) => CATEGORY_CANONICAL_ROUTES[slug] ?? `/bai-viet?chuyen-muc=${encodeURIComponent(slug)}`,
+  CATEGORY: (slug: string) => `/bai-viet?chuyen-muc=${encodeURIComponent(slug)}`,
   TIMELINES: '/dong-thoi-gian',
   /** Mỗi dòng thời gian hiển thị như 1 "thời kỳ" ở /giai-doan/[slug]. */
   TIMELINE: (slug: string) => `/giai-doan/${slug}`,
@@ -162,33 +160,9 @@ export interface PublicCategoryRef {
 /**
  * Hồ sơ mô tả TÙY CHỌN (Article.metadata) — dữ liệu lịch sử lưu trong JSONB.
  */
-export interface PersonProfileMeta {
-  titles?: string[];
-  roles?: string[];
-  hometown?: string;
-  backgroundAndYouth?: string;
-  notableWorks?: string[];
-  legacyAndHonors?: string;
-  anecdotes?: string[];
-  famousQuote?: string;
-  milestones?: Array<{ year?: number; month?: number; day?: number; title: string; note?: string }>;
-}
-
-export interface SiteProfileMeta {
-  address?: string;
-  siteType?: string;
-  recognizedYear?: string;
-  preservation?: string;
-  statusNote?: string;
-  managingAgency?: string;
-  architecturalStyle?: string;
-}
-
 export interface ArticleMetadata {
   aliases?: string[];
   sources?: string[];
-  person?: PersonProfileMeta;
-  site?: SiteProfileMeta;
 }
 
 export interface PublicArticleSummary {

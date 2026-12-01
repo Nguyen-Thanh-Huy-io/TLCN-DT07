@@ -49,7 +49,6 @@ export interface ITopicTreeNode extends Topic {
   _count?: {
     lessons?: number;
     children?: number;
-    historicalEvents?: number;
   };
 }
 
@@ -74,9 +73,7 @@ export class TopicService {
     currentTopicId?: string,
   ): Promise<Topic> {
     if (currentTopicId && parentId === currentTopicId) {
-      throw new BadRequestException(
-        'Một chủ đề không thể làm chủ đề cha của chính nó',
-      );
+      throw new BadRequestException(TOPIC_ERROR_MESSAGES.SELF_PARENT);
     }
 
     const parent = await this.prisma.topic.findUnique({

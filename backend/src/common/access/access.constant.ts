@@ -36,6 +36,8 @@ export const ACCESS_MESSAGES = {
     'Nội dung đã xuất bản/lưu trữ: cần người duyệt chuyển về bản nháp trước khi biên tập viên chỉnh sửa.',
   LESSON_PUBLISH_VIA_REVIEW:
     'Xuất bản hoặc từ chối bài học phải thực hiện qua chức năng Duyệt bài.',
+  EDITORIAL_PUBLISH_VIA_REVIEW:
+    'Xuất bản hoặc từ chối bài học/bài viết phải thực hiện qua chức năng Duyệt bài.',
   CANNOT_REVIEW_OWN: 'Bạn không thể tự duyệt bài học do chính mình biên soạn.',
   NOT_IN_REVIEW: 'Chỉ duyệt được bài học đang ở trạng thái chờ duyệt.',
   ARCHIVE_ONLY_PUBLISHED:

@@ -56,6 +56,8 @@ export const CATEGORY_MESSAGES = {
     'Không thể chọn chính chuyên mục này hoặc chuyên mục con của nó làm chuyên mục cha',
   HAS_ARTICLES: (count: number) =>
     `Chuyên mục còn ${count} bài viết — hãy chuyển bài viết sang chuyên mục khác trước khi xoá`,
+  HAS_CHILDREN: (count: number) =>
+    `Chuyên mục còn ${count} chuyên mục con — hãy di chuyển hoặc xoá chuyên mục con trước khi xoá`,
   SYSTEM_ROOT_LOCKED: (slug: string) =>
     `Chuyên mục gốc hệ thống "${slug}" không được xoá, đổi đường dẫn hoặc chuyển thành chuyên mục con`,
 } as const;
@@ -121,6 +123,12 @@ export class CategoryService {
     if (LOCKED_ROOT_CATEGORY_SLUGS.has(category.slug)) {
       throw new BadRequestException(
         CATEGORY_MESSAGES.SYSTEM_ROOT_LOCKED(category.slug),
+      );
+    }
+    const childrenCount = category.children?.length ?? 0;
+    if (childrenCount > 0) {
+      throw new BadRequestException(
+        CATEGORY_MESSAGES.HAS_CHILDREN(childrenCount),
       );
     }
     if (category._count.articles > 0) {

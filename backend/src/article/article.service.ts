@@ -13,6 +13,12 @@ import {
   AuthorPublishedContentType,
   type AuthorPublishedPayload,
 } from '../common/constants/follow-events.constant';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewDecision,
+  ReviewedContentKind,
+  type ContentReviewedPayload,
+} from '../common/constants/content-review-events.constant';
 import { ROLE_GROUPS } from '../common/access/access.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { loadAuthorNames } from '../common/utils/author-names';
@@ -373,6 +379,19 @@ export class ArticleService {
       },
     });
 
+    this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
+      kind: ReviewedContentKind.ARTICLE,
+      decision:
+        updated.status === ContentStatus.PUBLISHED
+          ? ReviewDecision.APPROVED
+          : ReviewDecision.REJECTED,
+      contentId: updated.id,
+      title: updated.title,
+      authorId: updated.createdBy,
+      reviewerId: reviewerUserId ?? null,
+      reason: updated.rejectionReason,
+      linkUrl: `/articles/${updated.id}`,
+    } satisfies ContentReviewedPayload);
     if (updated.status === ContentStatus.PUBLISHED) {
       this.emitAuthorContentPublished(
         updated.createdBy,

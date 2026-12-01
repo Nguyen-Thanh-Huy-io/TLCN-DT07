@@ -17,6 +17,12 @@ import {
   AuthorPublishedContentType,
   type AuthorPublishedPayload,
 } from '../common/constants/follow-events.constant';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewDecision,
+  ReviewedContentKind,
+  type ContentReviewedPayload,
+} from '../common/constants/content-review-events.constant';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 import { QueryLessonDto } from './dto/query-lesson.dto';
@@ -392,6 +398,12 @@ export class LessonService {
     updateLessonDto: UpdateLessonDto,
   ): Promise<LessonResponseDto> {
     const existing = await this.findOne(id);
+    if (
+      updateLessonDto.status === ContentStatus.ARCHIVED &&
+      existing.status !== ContentStatus.ARCHIVED
+    ) {
+      await this.assertNotInPublishedLearningPath(id);
+    }
     const becomesPublished =
       updateLessonDto.status === ContentStatus.PUBLISHED &&
       existing.status !== ContentStatus.PUBLISHED;
@@ -424,6 +436,32 @@ export class LessonService {
       );
     }
     return this.formatLessonResponse(updated);
+  }
+
+  /** Chặn lưu trữ bài học đang nằm trong một lộ trình đã xuất bản (buộc gỡ khỏi chương trước). */
+  private async assertNotInPublishedLearningPath(
+    lessonId: string,
+  ): Promise<void> {
+    const links = await this.prisma.chapterLesson.findMany({
+      where: {
+        lessonId,
+        chapter: { learningPath: { status: ContentStatus.PUBLISHED } },
+      },
+      select: {
+        chapter: {
+          select: {
+            learningPath: { select: { title: true } },
+          },
+        },
+      },
+    });
+    if (links.length === 0) return;
+    const pathNames = Array.from(
+      new Set(links.map((item) => `"${item.chapter.learningPath.title}"`)),
+    ).join(', ');
+    throw new BadRequestException(
+      `Không thể lưu trữ bài học vì đang thuộc lộ trình đã xuất bản: ${pathNames}. Hãy gỡ bài học khỏi chương trước khi lưu trữ.`,
+    );
   }
 
   /**
@@ -488,6 +526,19 @@ export class LessonService {
     });
 
     await this.invalidateCache();
+    this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
+      kind: ReviewedContentKind.LESSON,
+      decision:
+        updated.status === ContentStatus.PUBLISHED
+          ? ReviewDecision.APPROVED
+          : ReviewDecision.REJECTED,
+      contentId: updated.id,
+      title: updated.title,
+      authorId: updated.createdBy,
+      reviewerId: resolvedApproverId,
+      reason: updated.rejectionReason,
+      linkUrl: `/lessons/${updated.id}`,
+    } satisfies ContentReviewedPayload);
     if (updated.status === ContentStatus.PUBLISHED) {
       this.emitAuthorContentPublished(
         updated.createdBy,

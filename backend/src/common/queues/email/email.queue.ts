@@ -17,7 +17,18 @@ export interface WelcomeEmailJob {
   authId?: string;
 }
 
-export type EmailJob = VerificationEmailJob | WelcomeEmailJob;
+export interface ContentReviewEmailJob {
+  type: 'content_review';
+  email: string;
+  subject: string;
+  message: string;
+  linkUrl?: string;
+}
+
+export type EmailJob =
+  | VerificationEmailJob
+  | WelcomeEmailJob
+  | ContentReviewEmailJob;
 
 @Injectable()
 export class EmailQueueService {
@@ -62,6 +73,33 @@ export class EmailQueueService {
         email,
         username,
         authId,
+      },
+      {
+        attempts: 3,
+        backoff: {
+          type: 'exponential',
+          delay: 2000,
+        },
+        removeOnComplete: 100,
+        removeOnFail: 500,
+      },
+    );
+  }
+
+  async sendContentReviewEmail(
+    email: string,
+    subject: string,
+    message: string,
+    linkUrl?: string,
+  ): Promise<void> {
+    await this.emailQueue.add(
+      'send-content-review',
+      {
+        type: 'content_review',
+        email,
+        subject,
+        message,
+        linkUrl,
       },
       {
         attempts: 3,

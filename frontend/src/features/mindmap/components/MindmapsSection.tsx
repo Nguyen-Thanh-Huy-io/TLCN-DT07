@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Network, Plus, Trash2 } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
-import { AccountCard } from '@/features/account/components/AccountSections';
+import { AccountCard } from '@/components/common/AccountCard';
 import {
   MindmapTemplateType,
   TEMPLATE_OPTIONS,

@@ -64,6 +64,7 @@ export enum QuizWorkspaceTab {
   QUESTIONS = 'questions',
 }
 export const QUIZ_WORKSPACE_TAB_PARAM = 'tab';
+export const PRACTICE_TOPIC_PARAM = 'chu-de';
 export const quizWorkspaceRoute = (tab: QuizWorkspaceTab): string =>
   `${APP_ROUTES.QUIZZES}?${QUIZ_WORKSPACE_TAB_PARAM}=${tab}`;
 
@@ -82,6 +83,25 @@ export const COMMUNITY_ROUTES = {
   MEMBER: (username: string): string =>
     `/cong-dong/thanh-vien/${encodeURIComponent(username)}`,
 } as const;
+
+/** Các tab trong trang Tài khoản cá nhân `/tai-khoan?tab=`. */
+export enum AccountTabKey {
+  PROFILE = 'ho-so',
+  LEARNING = 'hoc-tap',
+  HISTORY = 'lich-su',
+  GAMIFICATION = 'muc-tieu',
+  BOOKMARKS = 'tu-lieu',
+  FLASHCARDS = 'the-ghi-nho',
+  MINDMAPS = 'so-do-tu-duy',
+  SECURITY = 'bao-mat',
+}
+
+export const ACCOUNT_BASE_ROUTE = '/tai-khoan';
+export const ACCOUNT_TAB_PARAM = 'tab';
+
+export function accountTabRoute(tab: AccountTabKey): string {
+  return `${ACCOUNT_BASE_ROUTE}?${ACCOUNT_TAB_PARAM}=${tab}`;
+}
 
 /* eslint-disable no-restricted-syntax -- Nơi định nghĩa tập trung các URL remote mẫu và protocol theo quy chuẩn ESLint */
 export const URL_PROTOCOLS = {

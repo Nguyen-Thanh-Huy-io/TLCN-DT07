@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import type { RevisionChange, RevisionLabels } from '@/services/entities/content-revision.service';
 import { RevisionFieldKind } from '@/constants/enums';
-import { getBlockLabel } from '@/features/lessons/constants/lesson.constants';
+import { getBlockLabel } from '@/constants/block-labels';
 
 enum DiffTone {
   OLD = 'old',

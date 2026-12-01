@@ -9,8 +9,8 @@ import {
   QuizQuestionType,
   type SingleChoiceQuestion,
   type TrueFalseQuestion,
-} from '@/features/lessons/types/editor.types';
-import type { UserQuizAnswer } from '@/features/public-curriculum/strategies/public-curriculum.strategies';
+} from '@/types/quiz.types';
+import type { UserQuizAnswer } from '@/types/quiz.types';
 
 const PUBLIC_QUIZZES_PATH = '/public/quizzes';
 

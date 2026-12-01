@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
-import { AccountTabKey, accountTabRoute } from '@/features/account/components/AccountView';
+import { AccountTabKey, accountTabRoute } from '@/constants/routes';
 import type { FlashcardDeck } from '@/features/flashcards/services/flashcard.service';
 import {
   MINDMAP_RECALL_STRATEGY_OPTIONS,

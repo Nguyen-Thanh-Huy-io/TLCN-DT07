@@ -2,7 +2,7 @@
 
 import React, { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { BadgeCheck, MailWarning, Save, KeyRound, LogOut, BookOpen, ShieldCheck } from 'lucide-react';
+import { BadgeCheck, MailWarning, Save, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import { NoticeTone, AuthProviderType } from '@/constants/enums';
 import { extractErrorMessage } from '@/services/api';
 import { AccountApiService, type MyProfile } from '@/services/entities/content-revision.service';
@@ -42,46 +42,8 @@ export function FieldLabel({ htmlFor, children }: { htmlFor: string; children: R
   );
 }
 
-export function AccountCard({
-  id,
-  icon: Icon,
-  eyebrow,
-  title,
-  action,
-  children,
-}: {
-  id: string;
-  icon?: typeof BookOpen;
-  eyebrow: string;
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      id={id}
-      className="rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] p-6 shadow-sm transition hover:shadow-md sm:p-8"
-    >
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border,#E2D5B8)]/60 pb-4">
-        <div className="flex items-center gap-3">
-          {Icon && (
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-[#F5EEDC] to-[#EAE0CB] border border-[var(--border,#E2D5B8)] text-[var(--primary,#7A1F24)] shadow-xs">
-              <Icon size={20} />
-            </div>
-          )}
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--gold,#B8893F)]">{eyebrow}</span>
-            <h2 className="font-[family-name:var(--font-heading)] text-xl sm:text-2xl font-bold text-[var(--text-body,#2D1A10)]">
-              {title}
-            </h2>
-          </div>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
+import { AccountCard } from '@/components/common/AccountCard';
+export { AccountCard };
 
 /* ==========================================================================
    1. HỒ SƠ CÁ NHÂN (PROFILE SECTION)

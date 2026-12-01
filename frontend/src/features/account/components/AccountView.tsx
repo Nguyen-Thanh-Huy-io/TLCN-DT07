@@ -40,23 +40,14 @@ import { RemoteImage } from '@/components/common/CommonUi';
 import { useLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { useSavedMaterialsSnapshot } from '@/features/saved-materials/services/saved-material.service';
 
-export enum AccountTabKey {
-  PROFILE = 'ho-so',
-  LEARNING = 'hoc-tap',
-  HISTORY = 'lich-su',
-  GAMIFICATION = 'muc-tieu',
-  BOOKMARKS = 'tu-lieu',
-  FLASHCARDS = 'the-ghi-nho',
-  MINDMAPS = 'so-do-tu-duy',
-  SECURITY = 'bao-mat',
-}
+import {
+  AccountTabKey,
+  ACCOUNT_BASE_ROUTE,
+  ACCOUNT_TAB_PARAM,
+  accountTabRoute,
+} from '@/constants/routes';
 
-export const ACCOUNT_BASE_ROUTE = '/tai-khoan';
-export const ACCOUNT_TAB_PARAM = 'tab';
-
-export function accountTabRoute(tab: AccountTabKey): string {
-  return `${ACCOUNT_BASE_ROUTE}?${ACCOUNT_TAB_PARAM}=${tab}`;
-}
+export { AccountTabKey, ACCOUNT_BASE_ROUTE, ACCOUNT_TAB_PARAM, accountTabRoute };
 
 function resolveAccountTab(raw: string | null): AccountTabKey {
   if (raw && Object.values<string>(AccountTabKey).includes(raw)) {

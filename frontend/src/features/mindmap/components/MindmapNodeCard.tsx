@@ -789,6 +789,7 @@ export function MindmapNodeCard({
   isDropTarget,
   descendantCount,
   isStudyMode = false,
+  managedByFlow = false,
   recallMask,
   onRateRecall,
   onRegisterRef,
@@ -817,10 +818,11 @@ export function MindmapNodeCard({
   isDropTarget: boolean;
   descendantCount: number;
   isStudyMode?: boolean;
+  managedByFlow?: boolean;
   recallMask?: NodeRecallMask;
   onRateRecall?: (rating: MindmapRecallRating) => void;
   onRegisterRef: (el: HTMLElement | null) => void;
-  onPointerDown: (e: React.PointerEvent) => void;
+  onPointerDown?: (e: React.PointerEvent) => void;
   onClick: (e: React.MouseEvent) => void;
   onDoubleClick: (e: React.MouseEvent) => void;
   onChangeTitle: (title: string) => void;
@@ -846,14 +848,13 @@ export function MindmapNodeCard({
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       style={{
-        left: placement.x,
-        top: placement.y,
+        ...(managedByFlow ? {} : { left: placement.x, top: placement.y }),
         width: 'max-content',
         maxWidth,
         minWidth: computedMinWidth,
         ...appearance.style,
       }}
-      className={`group pointer-events-auto absolute overflow-visible select-none transition-shadow cursor-pointer ${appearance.className} ${resolveRingClass(
+      className={`group pointer-events-auto ${managedByFlow ? 'relative' : 'absolute'} overflow-visible select-none transition-shadow cursor-pointer ${appearance.className} ${resolveRingClass(
         isDropTarget,
         isLinkSource,
         isSelected,

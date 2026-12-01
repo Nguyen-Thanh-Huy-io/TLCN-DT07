@@ -4,8 +4,7 @@ import {
   DifficultyLevel,
   LearnerHistoryKindEnum,
 } from '@/constants/enums';
-import type { QuizQuestion } from '@/features/lessons/types/editor.types';
-import type { UserQuizAnswer } from '@/features/public-curriculum/strategies/public-curriculum.strategies';
+import type { QuizQuestion, UserQuizAnswer } from '@/types/quiz.types';
 import type { LessonItem } from '@/types/models';
 
 export interface LearnerOverview {

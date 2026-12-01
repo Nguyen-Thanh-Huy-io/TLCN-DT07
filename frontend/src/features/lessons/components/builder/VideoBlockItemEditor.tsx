@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { UploadApiService, extractErrorMessage } from '@/services/api';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
-import { QuestionBankPickerModal } from '@/features/quiz/components/QuestionBankPickerModal';
+import { QuestionBankPickerSlot } from '@/components/common/CmsFeatureSlots';
 import {
   QuizQuestionType,
   createDefaultQuestion,
@@ -756,7 +756,7 @@ export function VideoBlockItemEditor({ data, onChange, topicId }: VideoBlockItem
         className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs italic text-stone-700 focus:border-stone-400 focus:outline-none"
       />
 
-      <QuestionBankPickerModal
+      <QuestionBankPickerSlot
         isOpen={Boolean(bankTargetCpId)}
         onClose={() => setBankTargetCpId(null)}
         onPick={(picked: QuizQuestion[]) => {

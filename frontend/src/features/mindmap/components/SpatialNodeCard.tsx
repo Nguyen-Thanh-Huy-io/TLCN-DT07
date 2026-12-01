@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { Handle, Position } from '@xyflow/react';
 import {
   BookMarked,
   BookOpen,
@@ -488,6 +489,8 @@ function MatchedSourcesFooter({
   );
 }
 
+export const SPATIAL_DRAG_HANDLE_CLASS = 'spatial-drag-handle';
+
 export interface SpatialNodeCardProps {
   index: number;
   node: SpatialCanvasNode;
@@ -496,7 +499,6 @@ export interface SpatialNodeCardProps {
   onRegenerate: (nodeId: string) => void;
   onSwitchVersion: (nodeId: string, nextIndex: number) => void;
   onDeleteSubtree: (nodeId: string) => void;
-  onStartNodeDrag: (nodeId: string, e: React.PointerEvent) => void;
   onOpenArticleInDrawer: (nodeId: string, art: SpatialMatchedArticle) => void;
   onSearchConceptInDrawer: (nodeId: string, conceptQuery: string) => void;
 }
@@ -509,7 +511,6 @@ export function SpatialNodeCard({
   onRegenerate,
   onSwitchVersion,
   onDeleteSubtree,
-  onStartNodeDrag,
   onOpenArticleInDrawer,
   onSearchConceptInDrawer,
 }: SpatialNodeCardProps) {
@@ -522,15 +523,23 @@ export function SpatialNodeCard({
       data-spatial-node="true"
       data-testid={`spatial-node-${node.id}`}
       style={{
-        transform: `translate(${node.x}px, ${node.y}px)`,
         width: `${SPATIAL_LAYOUT.CARD_WIDTH}px`,
       }}
-      onPointerDown={(e) => e.stopPropagation()}
-      className="absolute top-0 left-0 z-10 flex flex-col gap-2 select-text"
+      className="relative flex flex-col gap-2 select-text"
     >
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="!h-2.5 !w-2.5 !border-2 !border-[#1A120B] !bg-[#D4AE67]"
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="!h-2.5 !w-2.5 !border-2 !border-[#1A120B] !bg-[#7A1F24]"
+      />
+
       <div
-        onPointerDown={(e) => onStartNodeDrag(node.id, e)}
-        className="flex w-fit cursor-grab touch-none items-center gap-2.5 rounded-full border-2 border-[#1A120B] bg-[#FFFDF8] px-3 py-1 font-mono text-[11px] text-[#1A120B] shadow-[2px_2px_0px_#1A120B] select-none active:cursor-grabbing"
+        className={`${SPATIAL_DRAG_HANDLE_CLASS} flex w-fit cursor-grab touch-none items-center gap-2.5 rounded-full border-2 border-[#1A120B] bg-[#FFFDF8] px-3 py-1 font-mono text-[11px] text-[#1A120B] shadow-[2px_2px_0px_#1A120B] select-none active:cursor-grabbing`}
       >
         <span className="font-bold">
           NODE {index + 1}.{node.versionIndex}
@@ -601,8 +610,7 @@ export function SpatialNodeCard({
 
           <div className="p-4">
             <h3
-              onPointerDown={(e) => onStartNodeDrag(node.id, e)}
-              className="mb-3 cursor-grab touch-none font-serif text-lg leading-snug font-bold text-[#1A120B] select-none active:cursor-grabbing"
+              className={`${SPATIAL_DRAG_HANDLE_CLASS} mb-3 cursor-grab touch-none font-serif text-lg leading-snug font-bold text-[#1A120B] select-none active:cursor-grabbing`}
             >
               {node.prompt}
             </h3>

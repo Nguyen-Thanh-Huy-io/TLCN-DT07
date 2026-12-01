@@ -8,7 +8,7 @@ import {
   UserRole,
   UserStatus,
 } from '@prisma/client';
-import { BlogGateway } from '../blog/blog.gateway';
+import { BlogGateway } from '../realtime/blog.gateway';
 import { tokenVersionCacheKey } from '../common/constants/cache-keys.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { RedisService } from '../common/services/redis.service';

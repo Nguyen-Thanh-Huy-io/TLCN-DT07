@@ -1,15 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { X } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
 import {
   MINDMAP_CANVAS,
-  MindmapBorderStyle,
   MindmapEdgeStyle,
   MindmapInspectorTab,
   MindmapShortcutKey,
-  MindmapStructure,
   MindmapToolMode,
   ReaderSourceKind,
 } from '../constants/mindmap.constants';
@@ -24,10 +23,7 @@ import {
   type MindmapGraph,
   type MindmapNode,
 } from '../services/mindmap.service';
-import {
-  computeFitViewportFromPlacements,
-  computeMindmapLayout,
-} from '../utils/mindmap-layout.strategy';
+import { computeMindmapLayout } from '../utils/mindmap-layout.strategy';
 import {
   addChildNodeToGraph,
   addSiblingNodeToGraph,
@@ -38,11 +34,12 @@ import {
   reparentNodeInGraph,
   resolveEffectiveStructure,
   resolveEffectiveTheme,
-  resolveNodePalette,
 } from '../utils/mindmap-tree.util';
-import { MindmapLeftToolbar } from './MindmapLeftToolbar';
 import { AiMindmapPromptModal } from './AiMindmapPromptModal';
-import { MindmapNodeCard, nodeArticlesOf } from './MindmapNodeCard';
+import { ExportMindmapFlashcardsModal } from './ExportMindmapFlashcardsModal';
+import { MindmapFlowStage } from './MindmapFlowStage';
+import { MindmapLeftToolbar } from './MindmapLeftToolbar';
+import { nodeArticlesOf } from './MindmapNodeCard';
 import {
   MindmapActiveStudyPill,
   MindmapRecallPopoverTrigger,
@@ -54,31 +51,8 @@ import {
 import { MindmapStyleSidebar } from './MindmapStyleSidebar';
 import { MindmapSaveState, MindmapTopBar } from './MindmapTopBar';
 import { ShareMindmapCommunityModal } from './ShareMindmapCommunityModal';
-import { ExportMindmapFlashcardsModal } from './ExportMindmapFlashcardsModal';
-
-enum DragMode {
-  PAN = 'PAN',
-  FREE_NODE = 'FREE_NODE',
-  REPARENT_NODE = 'REPARENT_NODE',
-}
-
-interface DragState {
-  mode: DragMode;
-  nodeId?: string;
-  startX: number;
-  startY: number;
-  origX: number;
-  origY: number;
-  moved: boolean;
-}
 
 const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
-
-function edgeStrokeDasharray(isCrossLink?: boolean, strokeStyle?: MindmapBorderStyle): string | undefined {
-  if (isCrossLink || strokeStyle === MindmapBorderStyle.DASHED) return '6 4';
-  if (strokeStyle === MindmapBorderStyle.DOTTED) return '2 4';
-  return undefined;
-}
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -95,16 +69,19 @@ function collectUniqueAttachedArticles(nodes: MindmapNode[]): MindmapArticleRef[
   return Array.from(seen.values());
 }
 
-/** Mindmap Studio toàn màn hình (theo chuẩn MindMeister / XMind). */
-export function MindmapCanvas({
-  initialMindmap,
-  initialAiPrompt = null,
-  onBack,
-}: {
+interface MindmapCanvasProps {
   initialMindmap: MindmapDetail;
   initialAiPrompt?: string | null;
   onBack: () => void;
-}) {
+}
+
+/** Mindmap Studio toàn màn hình (lõi viewport bằng @xyflow/react). */
+function MindmapCanvasInner({
+  initialMindmap,
+  initialAiPrompt = null,
+  onBack,
+}: MindmapCanvasProps) {
+  const reactFlow = useReactFlow();
   const hasInitialAiPrompt = Boolean(initialAiPrompt?.trim());
   const [title, setTitle] = useState(initialMindmap.title);
   const [periodLabel, setPeriodLabel] = useState(initialMindmap.periodLabel ?? '');
@@ -123,6 +100,18 @@ export function MindmapCanvas({
   const [copilotOpen, setCopilotOpen] = useState<boolean>(hasInitialAiPrompt);
   const [exportFlashcardsOpen, setExportFlashcardsOpen] = useState(false);
   const prevSidebarOpenRef = useRef<boolean>(false);
+
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [requestedReaderSource, setRequestedReaderSource] = useState<RequestedReaderSource | null>(null);
+  const [activeTab, setActiveTab] = useState<MindmapInspectorTab>(MindmapInspectorTab.STYLE);
+  const [toolMode, setToolMode] = useState<MindmapToolMode>(MindmapToolMode.POINTER);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+
+  const studioRef = useRef<HTMLDivElement>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initialFitDoneRef = useRef(false);
 
   const handleSetCopilotOpen = useCallback((nextOpen: boolean) => {
     if (nextOpen) {
@@ -149,21 +138,6 @@ export function MindmapCanvas({
       return next;
     });
   }, []);
-  const [readerOpen, setReaderOpen] = useState(false);
-  const [requestedReaderSource, setRequestedReaderSource] = useState<RequestedReaderSource | null>(null);
-  const [activeTab, setActiveTab] = useState<MindmapInspectorTab>(MindmapInspectorTab.STYLE);
-  const [toolMode, setToolMode] = useState<MindmapToolMode>(MindmapToolMode.POINTER);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
-
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 480, y: 260 });
-
-  const studioRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dragRef = useRef<DragState | null>(null);
-  const initialFitDoneRef = useRef(false);
 
   const history = useMindmapHistory();
   const structure = resolveEffectiveStructure(graph);
@@ -267,33 +241,23 @@ export function MindmapCanvas({
   );
 
   const fitView = useCallback(() => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const fitted = computeFitViewportFromPlacements(
-      layout.placements.values(),
-      el.clientWidth,
-      el.clientHeight,
-    );
-    setPan(fitted.pan);
-    setZoom(fitted.zoom);
-  }, [layout.placements]);
+    void reactFlow.fitView({ padding: 0.28, duration: 250 });
+  }, [reactFlow]);
 
   const centerOnNode = useCallback(
     (nodeId: string) => {
-      const el = canvasRef.current;
       const p = layout.placements.get(nodeId);
-      if (!el || !p) return;
-      setPan({
-        x: Math.round(el.clientWidth / 2 - (p.x + p.width / 2) * zoom),
-        y: Math.round(el.clientHeight / 2 - (p.y + p.height / 2) * zoom),
+      if (!p) return;
+      void reactFlow.setCenter(p.x + p.width / 2, p.y + p.height / 2, {
+        zoom,
+        duration: 250,
       });
     },
-    [layout.placements, zoom],
+    [layout.placements, reactFlow, zoom],
   );
 
   useEffect(() => {
-    if (initialFitDoneRef.current) return;
-    if (layout.placements.size === 0) return;
+    if (initialFitDoneRef.current || layout.placements.size === 0) return;
     const raf = requestAnimationFrame(() => {
       fitView();
       initialFitDoneRef.current = true;
@@ -470,7 +434,6 @@ export function MindmapCanvas({
     [handleRedo, handleUndo],
   );
 
-  // Phím tắt chuyên nghiệp (Tab, Enter, Space, Del, Ctrl+Z/Y, Escape)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (tryHandleEscapeShortcut(e)) return;
@@ -509,111 +472,103 @@ export function MindmapCanvas({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [commitGraph, handleAddChild, handleAddSibling, handleDeleteNode, recallSession.isStudyMode, selectedNodeId, tree.childrenMap, tree.nodeMap, tree.rootId, tryHandleEscapeShortcut, tryHandleHistoryShortcut]);
+  }, [
+    commitGraph,
+    handleAddChild,
+    handleAddSibling,
+    handleDeleteNode,
+    recallSession.isStudyMode,
+    selectedNodeId,
+    tree.childrenMap,
+    tree.nodeMap,
+    tree.rootId,
+    tryHandleEscapeShortcut,
+    tryHandleHistoryShortcut,
+  ]);
 
-  const updateNode = (nodeId: string, patch: Partial<MindmapNode>) => {
-    commitGraph((prev) => ({
-      ...prev,
-      nodes: prev.nodes.map((n) => (n.id === nodeId ? { ...n, ...patch } : n)),
-    }));
-  };
-
-  const handleNodeClick = (nodeId: string) => {
-    if (linkFromId) {
-      const alreadyLinked = graph.edges.some(
-        (e) =>
-          (e.fromId === linkFromId && e.toId === nodeId) ||
-          (e.fromId === nodeId && e.toId === linkFromId),
-      );
-      if (linkFromId !== nodeId && !alreadyLinked) {
-        const newEdge: MindmapEdge = {
-          id: nextMindmapId('edge'),
-          fromId: linkFromId,
-          toId: nodeId,
-          isCrossLink: true,
-        };
-        commitGraph((prev) => ({ ...prev, edges: [...prev.edges, newEdge] }));
-      }
-      setLinkFromId(null);
-      return;
-    }
-    setSelectedNodeId(nodeId);
-  };
-
-  const detectDropNodeId = (clientX: number, clientY: number, draggedId: string): string | null => {
-    const els = document.elementsFromPoint(clientX, clientY);
-    for (const el of els) {
-      const nodeEl = el.closest<HTMLElement>('[data-mindmap-node-id]');
-      const candidate = nodeEl?.dataset.mindmapNodeId;
-      if (candidate && candidate !== draggedId) return candidate;
-    }
-    return null;
-  };
-
-  const onCanvasPointerDown = (e: React.PointerEvent) => {
-    const insideNode =
-      e.target instanceof HTMLElement && Boolean(e.target.closest('[data-mindmap-node-id]'));
-    if (toolMode !== MindmapToolMode.HAND && insideNode) return;
-    dragRef.current = {
-      mode: DragMode.PAN,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: pan.x,
-      origY: pan.y,
-      moved: false,
-    };
-  };
-
-  const onNodePointerDown = (e: React.PointerEvent, node: MindmapNode) => {
-    if (toolMode === MindmapToolMode.HAND || recallSession.isStudyMode) return;
-    e.stopPropagation();
-    const isFree = structure === MindmapStructure.FREEFORM || Boolean(node.isStickyNote);
-    dragRef.current = {
-      mode: isFree ? DragMode.FREE_NODE : DragMode.REPARENT_NODE,
-      nodeId: node.id,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: node.x,
-      origY: node.y,
-      moved: false,
-    };
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) drag.moved = true;
-
-    if (drag.mode === DragMode.PAN) {
-      setPan({ x: drag.origX + dx, y: drag.origY + dy });
-      return;
-    }
-    if (drag.mode === DragMode.FREE_NODE && drag.nodeId) {
-      const nx = Math.round(drag.origX + dx / zoom);
-      const ny = Math.round(drag.origY + dy / zoom);
-      setGraph((prev) => ({
+  const updateNode = useCallback(
+    (nodeId: string, patch: Partial<MindmapNode>) => {
+      commitGraph((prev) => ({
         ...prev,
-        nodes: prev.nodes.map((n) => (n.id === drag.nodeId ? { ...n, x: nx, y: ny } : n)),
+        nodes: prev.nodes.map((n) => (n.id === nodeId ? { ...n, ...patch } : n)),
       }));
-      return;
-    }
-    if (drag.mode === DragMode.REPARENT_NODE && drag.nodeId && drag.moved) {
-      setDropTargetId(detectDropNodeId(e.clientX, e.clientY, drag.nodeId));
-    }
-  };
+    },
+    [commitGraph],
+  );
 
-  const onPointerUp = () => {
-    const drag = dragRef.current;
-    if (drag?.mode === DragMode.FREE_NODE && drag.moved) {
-      scheduleSave(title, graph);
-    } else if (drag?.mode === DragMode.REPARENT_NODE && drag.nodeId && dropTargetId) {
-      commitGraph((prev) => reparentNodeInGraph(prev, drag.nodeId!, dropTargetId));
-    }
-    dragRef.current = null;
-    setDropTargetId(null);
-  };
+  const handleNodeClick = useCallback(
+    (nodeId: string, e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (recallSession.isStudyMode) {
+        setSelectedNodeId(nodeId);
+        recallSession.revealOrInteractNode(nodeId);
+        return;
+      }
+      if (linkFromId) {
+        const alreadyLinked = graph.edges.some(
+          (edge) =>
+            (edge.fromId === linkFromId && edge.toId === nodeId) ||
+            (edge.fromId === nodeId && edge.toId === linkFromId),
+        );
+        if (linkFromId !== nodeId && !alreadyLinked) {
+          const newEdge: MindmapEdge = {
+            id: nextMindmapId('edge'),
+            fromId: linkFromId,
+            toId: nodeId,
+            isCrossLink: true,
+          };
+          commitGraph((prev) => ({ ...prev, edges: [...prev.edges, newEdge] }));
+        }
+        setLinkFromId(null);
+        return;
+      }
+      setSelectedNodeId(nodeId);
+      if (sidebarOpen && activeTab === MindmapInspectorTab.OUTLINE) {
+        setActiveTab(MindmapInspectorTab.STYLE);
+      }
+    },
+    [activeTab, commitGraph, graph.edges, linkFromId, recallSession, sidebarOpen],
+  );
+
+  const handleNodeDoubleClick = useCallback(
+    (nodeId: string, e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (recallSession.isStudyMode) return;
+      setEditingNodeId(nodeId);
+    },
+    [recallSession.isStudyMode],
+  );
+
+  const handleFreeNodeMove = useCallback(
+    (nodeId: string, x: number, y: number, commit: boolean) => {
+      setGraph((prev) => {
+        const next = {
+          ...prev,
+          nodes: prev.nodes.map((n) => (n.id === nodeId ? { ...n, x, y } : n)),
+        };
+        if (commit) scheduleSave(title, next);
+        return next;
+      });
+    },
+    [scheduleSave, title],
+  );
+
+  const handleReparentNode = useCallback(
+    (draggedId: string, targetId: string) => {
+      commitGraph((prev) => reparentNodeInGraph(prev, draggedId, targetId));
+    },
+    [commitGraph],
+  );
+
+  const handleDeleteCrossLink = useCallback(
+    (edgeId: string) => {
+      commitGraph((prev) => ({
+        ...prev,
+        edges: prev.edges.filter((e) => e.id !== edgeId),
+      }));
+    },
+    [commitGraph],
+  );
 
   const toggleFullscreen = async () => {
     if (!studioRef.current) return;
@@ -703,293 +658,138 @@ export function MindmapCanvas({
         )}
 
         <div className="relative flex-1 overflow-hidden">
-        <div
-          ref={canvasRef}
-          onPointerDown={onCanvasPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerLeave={onPointerUp}
-          onWheel={(e) => {
-            e.preventDefault();
-            const factor = e.deltaY < 0 ? 1 + MINDMAP_CANVAS.ZOOM_STEP : 1 - MINDMAP_CANVAS.ZOOM_STEP;
-            const rect = canvasRef.current?.getBoundingClientRect();
-            setZoom((prevZoom) => {
-              const nextZoom = Math.max(
-                MINDMAP_CANVAS.MIN_ZOOM,
-                Math.min(MINDMAP_CANVAS.MAX_ZOOM, Number((prevZoom * factor).toFixed(3))),
-              );
-              if (rect && nextZoom !== prevZoom) {
-                const cursorX = e.clientX - rect.left;
-                const cursorY = e.clientY - rect.top;
-                const ratio = nextZoom / prevZoom;
-                setPan((p) => ({
-                  x: cursorX - (cursorX - p.x) * ratio,
-                  y: cursorY - (cursorY - p.y) * ratio,
-                }));
+          <MindmapFlowStage
+            activeGraph={activeGraph}
+            tree={tree}
+            layout={layout}
+            structure={structure}
+            theme={theme}
+            canvasBg={canvasBg}
+            showGrid={showGrid}
+            toolMode={toolMode}
+            selectedNodeId={selectedNodeId}
+            editingNodeId={editingNodeId}
+            linkFromId={linkFromId}
+            dropTargetId={dropTargetId}
+            isStudyMode={recallSession.isStudyMode}
+            nodeMasks={recallSession.nodeMasks}
+            registerNodeRef={registerNodeRef}
+            onViewportZoomChange={setZoom}
+            onDropTargetChange={setDropTargetId}
+            onFreeNodeMove={handleFreeNodeMove}
+            onReparentNode={handleReparentNode}
+            onDeleteCrossLink={handleDeleteCrossLink}
+            onNodeClick={handleNodeClick}
+            onNodeDoubleClick={handleNodeDoubleClick}
+            onRateRecall={(nodeId, rating) => recallSession.rateNode(nodeId, rating)}
+            onChangeTitle={(nodeId, nextTitle) => updateNode(nodeId, { title: nextTitle })}
+            onStopEditing={() => setEditingNodeId(null)}
+            onAddChild={handleAddChild}
+            onAddSibling={handleAddSibling}
+            onDeleteNode={handleDeleteNode}
+            onToggleCollapse={(nodeId) => {
+              if (recallSession.isStudyMode) {
+                recallSession.toggleUnfoldInStudy(nodeId);
+              } else {
+                const target = tree.nodeMap.get(nodeId);
+                updateNode(nodeId, { collapsed: !target?.collapsed });
               }
-              return nextZoom;
-            });
-          }}
-          className={`relative h-full w-full overflow-hidden select-none ${
-            toolMode === MindmapToolMode.HAND ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
-          }`}
-          style={{
-            backgroundColor: canvasBg,
-            ...(showGrid
-              ? {
-                  backgroundImage: `radial-gradient(${theme.gridDotColor} 1px, transparent 1px)`,
-                  backgroundSize: '20px 20px',
-                }
-              : undefined),
-          }}
-        >
-          <div
-            style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-              transformOrigin: '0 0',
             }}
-            className="pointer-events-none relative h-full w-full"
-          >
-            {/* Lớp SVG dây nối & gạch chân */}
-            <svg className="pointer-events-none absolute inset-0 overflow-visible" width={1} height={1}>
-              <defs>
-                <marker
-                  id="mindmap-cross-arrow"
-                  viewBox="0 0 10 10"
-                  refX="8.5"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto"
-                >
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="context-stroke" />
-                </marker>
-              </defs>
-
-              {layout.spineLine && (
-                <line
-                  x1={layout.spineLine.x1}
-                  y1={layout.spineLine.y1}
-                  x2={layout.spineLine.x2}
-                  y2={layout.spineLine.y2}
-                  stroke={theme.branchPalette[0].stroke}
-                  strokeWidth={2.5}
-                />
-              )}
-
-              {activeGraph.edges.map((edge) => {
-                const geom = layout.routedEdges.get(edge.id);
-                const fromNode = tree.nodeMap.get(edge.fromId);
-                const toNode = tree.nodeMap.get(edge.toId);
-                if (!geom || !toNode) return null;
-                const parentStyle = fromNode?.style;
-                const stroke = parentStyle?.childStrokeColor || resolveNodePalette(toNode, tree, theme).stroke;
-                const strokeW = parentStyle?.childStrokeWidth ?? (edge.isCrossLink ? 1.8 : 2);
-                const dash = edgeStrokeDasharray(edge.isCrossLink, parentStyle?.childStrokeStyle);
-                return (
-                  <g key={edge.id} className="pointer-events-auto">
-                    <path
-                      d={geom.d}
-                      fill="none"
-                      stroke={stroke}
-                      strokeWidth={strokeW}
-                      strokeDasharray={dash}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      markerEnd={edge.isCrossLink ? 'url(#mindmap-cross-arrow)' : undefined}
-                    />
-                    {edge.isCrossLink && (
-                      <path
-                        d={geom.d}
-                        fill="none"
-                        stroke="transparent"
-                        strokeWidth={12}
-                        className="cursor-pointer"
-                        onClick={() => {
-                          if (recallSession.isStudyMode) return;
-                          commitGraph((prev) => ({
-                            ...prev,
-                            edges: prev.edges.filter((e) => e.id !== edge.id),
-                          }));
-                        }}
-                      >
-                        <title>Bấm để xoá đường nối chéo</title>
-                      </path>
-                    )}
-                    {geom.underlineSegment && (
-                      <path
-                        d={geom.underlineSegment}
-                        fill="none"
-                        stroke={stroke}
-                        strokeWidth={strokeW}
-                        strokeDasharray={dash}
-                        strokeLinecap="round"
-                      />
-                    )}
-                    {edge.label && (
-                      <g transform={`translate(${geom.midX}, ${geom.midY})`}>
-                        <rect x={-36} y={-10} width={72} height={20} rx={6} fill="#FFFFFF" stroke={stroke} strokeWidth={1} />
-                        <text textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight={600} fill="#1E293B">
-                          {edge.label}
-                        </text>
-                      </g>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-
-            {/* Lớp Nodes */}
-            {activeGraph.nodes.map((node) => {
-              const placement = layout.placements.get(node.id);
-              if (!placement) return null;
-              const palette = resolveNodePalette(node, tree, theme);
-              const recallMask = recallSession.nodeMasks.get(node.id);
-              return (
-                <MindmapNodeCard
-                  key={node.id}
-                  node={node}
-                  placement={placement}
-                  structure={structure}
-                  theme={theme}
-                  palette={palette}
-                  isRoot={node.id === tree.rootId}
-                  isSelected={selectedNodeId === node.id}
-                  isEditing={editingNodeId === node.id && !recallSession.isStudyMode}
-                  isLinkSource={linkFromId === node.id}
-                  isDropTarget={dropTargetId === node.id}
-                  descendantCount={tree.descendantCountMap.get(node.id) ?? 0}
-                  isStudyMode={recallSession.isStudyMode}
-                  recallMask={recallMask}
-                  onRateRecall={(rating) => recallSession.rateNode(node.id, rating)}
-                  onRegisterRef={registerNodeRef(node.id)}
-                  onPointerDown={(e) => onNodePointerDown(e, node)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (recallSession.isStudyMode) {
-                      setSelectedNodeId(node.id);
-                      recallSession.revealOrInteractNode(node.id);
-                      return;
-                    }
-                    handleNodeClick(node.id);
-                    if (
-                      sidebarOpen &&
-                      activeTab === MindmapInspectorTab.OUTLINE
-                    ) {
-                      setActiveTab(MindmapInspectorTab.STYLE);
-                    }
-                  }}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    if (recallSession.isStudyMode) return;
-                    setEditingNodeId(node.id);
-                  }}
-                  onChangeTitle={(nextTitle) => updateNode(node.id, { title: nextTitle })}
-                  onStopEditing={() => setEditingNodeId(null)}
-                  onAddChild={() => handleAddChild(node.id)}
-                  onAddSibling={() => handleAddSibling(node.id)}
-                  onDelete={() => handleDeleteNode(node.id)}
-                  onToggleCollapse={() => {
-                    if (recallSession.isStudyMode) {
-                      recallSession.toggleUnfoldInStudy(node.id);
-                    } else {
-                      updateNode(node.id, { collapsed: !node.collapsed });
-                    }
-                  }}
-                  onChangeNote={(note) => updateNode(node.id, { note })}
-                  onOpenInspector={(tab) => {
-                    setSelectedNodeId(node.id);
-                    setActiveTab(tab);
-                    setCopilotOpen(false);
-                    setSidebarOpen(true);
-                  }}
-                  onOpenArticleInReader={openArticleInReader}
-                />
-              );
-            })}
-          </div>
-        </div>
-
-        {recallSession.isStudyMode && (
-          <MindmapActiveStudyPill
-            activeMode={recallSession.activeMode}
-            stats={recallSession.stats}
-            creatingDeck={recallSession.creatingDeck}
-            createdDeck={recallSession.createdDeck}
-            deckError={recallSession.deckError}
-            onOpenStrategyPopover={() => recallSession.setPopoverOpen(true)}
-            onReset={() => {
-              recallSession.resetCurrentSession();
-              setTimeout(() => fitView(), 60);
+            onChangeNote={(nodeId, note) => updateNode(nodeId, { note })}
+            onOpenInspector={(nodeId, tab) => {
+              setSelectedNodeId(nodeId);
+              setActiveTab(tab);
+              setCopilotOpen(false);
+              setSidebarOpen(true);
             }}
-            onRetryWeakOnly={() => {
-              recallSession.retryWeakNodesOnly();
-              setTimeout(() => fitView(), 60);
+            onOpenArticleInReader={openArticleInReader}
+          />
+
+          {recallSession.isStudyMode && (
+            <MindmapActiveStudyPill
+              activeMode={recallSession.activeMode}
+              stats={recallSession.stats}
+              creatingDeck={recallSession.creatingDeck}
+              createdDeck={recallSession.createdDeck}
+              deckError={recallSession.deckError}
+              onOpenStrategyPopover={() => recallSession.setPopoverOpen(true)}
+              onReset={() => {
+                recallSession.resetCurrentSession();
+                setTimeout(() => fitView(), 60);
+              }}
+              onRetryWeakOnly={() => {
+                recallSession.retryWeakNodesOnly();
+                setTimeout(() => fitView(), 60);
+              }}
+              onExportFlashcards={() => void recallSession.exportWeakNodesToFlashcards()}
+              onExit={() => {
+                recallSession.exitStudyMode();
+                setTimeout(() => fitView(), 60);
+              }}
+            />
+          )}
+
+          <MindmapLeftToolbar
+            toolMode={toolMode}
+            isFullscreen={isFullscreen}
+            zoom={zoom}
+            onChangeToolMode={setToolMode}
+            onFitView={fitView}
+            onCenterRoot={() => tree.rootId && centerOnNode(tree.rootId)}
+            onZoomIn={() => {
+              void reactFlow.zoomIn({ duration: 180 });
             }}
-            onExportFlashcards={() => void recallSession.exportWeakNodesToFlashcards()}
-            onExit={() => {
-              recallSession.exitStudyMode();
-              setTimeout(() => fitView(), 60);
+            onZoomOut={() => {
+              void reactFlow.zoomOut({ duration: 180 });
+            }}
+            onResetZoom={() => {
+              void reactFlow.zoomTo(1, { duration: 180 });
+            }}
+            onToggleFullscreen={() => void toggleFullscreen()}
+          />
+
+          <AiMindmapPromptModal
+            open={copilotOpen}
+            onOpenChange={handleSetCopilotOpen}
+            initialPrompt={initialAiPrompt ?? undefined}
+            structure={structure}
+            existingGraph={graph}
+            selectedNodeId={selectedNodeId}
+            onApply={({ title: aiTitle, periodLabel: aiPeriod, preview }) => {
+              const nextPeriod = aiPeriod || periodLabel;
+              setTitle(aiTitle);
+              if (aiPeriod) setPeriodLabel(aiPeriod);
+              const nextGraph = {
+                ...preview.graph,
+                ...(preview.structure ? { structure: preview.structure } : {}),
+              };
+              history.recordSnapshot(graph);
+              setGraph(nextGraph);
+              scheduleSave(aiTitle, nextGraph, nextPeriod);
+              setSelectedNodeId(selectedNodeId ?? preview.graph.nodes[0]?.id ?? null);
+              setTimeout(() => fitView(), 80);
             }}
           />
-        )}
 
-        <MindmapLeftToolbar
-          toolMode={toolMode}
-          isFullscreen={isFullscreen}
-          zoom={zoom}
-          onChangeToolMode={setToolMode}
-          onFitView={fitView}
-          onCenterRoot={() => tree.rootId && centerOnNode(tree.rootId)}
-          onZoomIn={() => setZoom((z) => Math.min(MINDMAP_CANVAS.MAX_ZOOM, Number((z + MINDMAP_CANVAS.ZOOM_STEP).toFixed(2))))}
-          onZoomOut={() => setZoom((z) => Math.max(MINDMAP_CANVAS.MIN_ZOOM, Number((z - MINDMAP_CANVAS.ZOOM_STEP).toFixed(2))))}
-          onResetZoom={() => setZoom(1)}
-          onToggleFullscreen={() => void toggleFullscreen()}
-        />
-
-        <AiMindmapPromptModal
-          open={copilotOpen}
-          onOpenChange={handleSetCopilotOpen}
-          initialPrompt={initialAiPrompt ?? undefined}
-          structure={structure}
-          existingGraph={graph}
-          selectedNodeId={selectedNodeId}
-          onApply={({ title: aiTitle, periodLabel: aiPeriod, preview }) => {
-            const nextPeriod = aiPeriod || periodLabel;
-            setTitle(aiTitle);
-            if (aiPeriod) setPeriodLabel(aiPeriod);
-            const nextGraph = {
-              ...preview.graph,
-              ...(preview.structure ? { structure: preview.structure } : {}),
-            };
-            history.recordSnapshot(graph);
-            setGraph(nextGraph);
-            scheduleSave(aiTitle, nextGraph, nextPeriod);
-            setSelectedNodeId(selectedNodeId ?? preview.graph.nodes[0]?.id ?? null);
-            setTimeout(() => fitView(), 80);
-          }}
-        />
-
-        {/* Banner chỉ báo chế độ nối dây trực quan có thể nhấn Esc hoặc nút Hủy */}
-        {linkFromId && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full border border-blue-200 bg-white/95 px-4 py-2 shadow-lg backdrop-blur-sm animate-in fade-in slide-in-from-top-2">
-            <span className="flex h-2 w-2 rounded-full bg-blue-500 animate-ping" />
-            <span className="text-xs font-semibold text-slate-800">
-              Đang chọn node đích để nối dây liên kết
-            </span>
-            <kbd className="hidden sm:inline-block rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-              Esc
-            </kbd>
-            <button
-              type="button"
-              onClick={() => setLinkFromId(null)}
-              className="ml-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
-              title="Hủy nối dây (Esc)"
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
+          {linkFromId && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full border border-blue-200 bg-white/95 px-4 py-2 shadow-lg backdrop-blur-sm animate-in fade-in slide-in-from-top-2">
+              <span className="flex h-2 w-2 rounded-full bg-blue-500 animate-ping" />
+              <span className="text-xs font-semibold text-slate-800">
+                Đang chọn node đích để nối dây liên kết
+              </span>
+              <kbd className="hidden sm:inline-block rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                Esc
+              </kbd>
+              <button
+                type="button"
+                onClick={() => setLinkFromId(null)}
+                className="ml-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                title="Hủy nối dây (Esc)"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
         </div>
 
         {sidebarOpen && !recallSession.isStudyMode && (
@@ -1059,5 +859,13 @@ export function MindmapCanvas({
         />
       )}
     </div>
+  );
+}
+
+export function MindmapCanvas(props: MindmapCanvasProps) {
+  return (
+    <ReactFlowProvider>
+      <MindmapCanvasInner {...props} />
+    </ReactFlowProvider>
   );
 }

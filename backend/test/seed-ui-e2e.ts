@@ -216,7 +216,6 @@ async function main(): Promise<void> {
               description: 'Hai Bà Trưng phất cờ khởi nghĩa tại Hát Môn.',
               year: 40,
               displayOrder: 0,
-              articleId: article.id,
               articles: {
                 create: [{ articleId: article.id, displayOrder: 0 }],
               },

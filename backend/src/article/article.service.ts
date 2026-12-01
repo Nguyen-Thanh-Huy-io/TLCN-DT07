@@ -204,14 +204,20 @@ export class ArticleService {
       where: { id },
       include: {
         ...ARTICLE_INCLUDE,
-        timelineNodes: {
-          select: NODE_REF_SELECT,
+        timelineNodeLinks: {
           orderBy: { displayOrder: 'asc' },
+          include: {
+            node: { select: NODE_REF_SELECT },
+          },
         },
       },
     });
     if (!row) throw new NotFoundException(ARTICLE_MESSAGES.NOT_FOUND(id));
-    return present(row);
+    const { timelineNodeLinks, ...rest } = row;
+    return present({
+      ...rest,
+      timelineNodes: (timelineNodeLinks ?? []).map((link) => link.node),
+    });
   }
 
   private isSuperAdmin(role?: string): boolean {

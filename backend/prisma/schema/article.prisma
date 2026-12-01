@@ -69,7 +69,6 @@ model Article {
   category          Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   topic             Topic?                @relation(fields: [topicId], references: [id], onDelete: SetNull)
   articleTags       ArticleTag[]
-  timelineNodes     TimelineNode[]
   timelineNodeLinks TimelineNodeArticle[]
 
   @@index([categoryId])

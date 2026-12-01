@@ -479,7 +479,6 @@ export class GoogleOAuthService {
           data: {
             authId: newUser.id,
             failedAttempts: 0,
-            mfaEnabled: false,
           },
         });
 

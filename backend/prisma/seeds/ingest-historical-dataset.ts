@@ -57,7 +57,6 @@ async function main() {
         isFeatured: Boolean(t.isFeatured),
         description: t.description ?? null,
         coverImageUrl: t.coverImageUrl ?? null,
-        isSequential: Boolean(t.isSequential),
         displayOrder: t.displayOrder ?? 0,
         status: (t.status as ContentStatus) ?? ContentStatus.PUBLISHED,
         parentId,
@@ -70,7 +69,6 @@ async function main() {
         isFeatured: Boolean(t.isFeatured),
         description: t.description ?? null,
         coverImageUrl: t.coverImageUrl ?? null,
-        isSequential: Boolean(t.isSequential),
         displayOrder: t.displayOrder ?? 0,
         status: (t.status as ContentStatus) ?? ContentStatus.PUBLISHED,
         parentId,
@@ -222,7 +220,6 @@ async function main() {
         await prisma.timelineNode.create({
           data: {
             timelineId: timeline.id,
-            articleId,
             title: n.title,
             description: n.description ?? null,
             imageUrl: n.imageUrl ?? null,
@@ -232,6 +229,9 @@ async function main() {
             day: n.day ?? null,
             endYear: n.endYear ?? null,
             displayOrder: n.displayOrder ?? order,
+            ...(articleId
+              ? { articles: { create: [{ articleId, displayOrder: 0 }] } }
+              : {}),
           },
         });
       }
@@ -300,7 +300,6 @@ async function main() {
         title: l.title,
         description: l.description ?? null,
         content: l.content ?? [],
-        contentRichText: l.contentRichText ?? null,
         difficulty: (l.difficulty as DifficultyLevel) ?? DifficultyLevel.MEDIUM,
         sourceReferenceNote: l.sourceReferenceNote ?? null,
         status: (l.status as ContentStatus) ?? ContentStatus.PUBLISHED,
@@ -312,7 +311,6 @@ async function main() {
         title: l.title,
         description: l.description ?? null,
         content: l.content ?? [],
-        contentRichText: l.contentRichText ?? null,
         difficulty: (l.difficulty as DifficultyLevel) ?? DifficultyLevel.MEDIUM,
         sourceReferenceNote: l.sourceReferenceNote ?? null,
         status: (l.status as ContentStatus) ?? ContentStatus.PUBLISHED,

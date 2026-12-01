@@ -5,7 +5,6 @@ import {
   fetchTimelines,
   fetchTopics,
   findRootCategory,
-  SYSTEM_CATEGORY_ROOT_SLUGS,
   type ArticleMetadata,
   type PublicArticleSummary,
   type PublicCategory,
@@ -64,9 +63,9 @@ export interface PublicGraph {
   topics: PublicTopicRef[];
   bySlug: Map<string, PublicArticleSummary>;
   byId: Map<string, PublicArticleSummary>;
-  /** Slug chuyên mục gốc của bài viết (`su-kien`, `nhan-vat`, `di-tich`, `trieu-dai`, `tac-pham-tu-lieu`). */
+  /** Slug chuyên mục gốc của bài viết (lấy động từ DB). */
   rootCategorySlugOf: (article: { category: { id: string; slug?: string } | null } | null | undefined) => string;
-  /** Chuyên mục con của "su-kien" mà bài viết thuộc về (= loại sự kiện), nếu có. */
+  /** Chuyên mục trực tiếp của bài viết (nếu có). */
   eventTypeOf: (article: PublicArticleSummary | undefined) => PublicCategory | undefined;
   periodSlugOf: (article: PublicArticleSummary) => string | null;
   rootTopicOf: (topicId: string | null | undefined) => PublicTopicRef | undefined;
@@ -347,10 +346,10 @@ export const loadGraph = cache(async (): Promise<PublicGraph> => {
   const rootCategorySlugOf: PublicGraph['rootCategorySlugOf'] = (a) =>
     findRootCategory(categories, a?.category?.id)?.slug ?? a?.category?.slug ?? '';
 
-  // Loại sự kiện = chuyên mục con (có cha) thuộc nhánh Sự kiện (`su-kien`).
+  // Loại sự kiện = chuyên mục con (có cha) mà bài viết thuộc về.
   const eventTypeOf: PublicGraph['eventTypeOf'] = (a) => {
     const cat = a?.category ? catById.get(a.category.id) : undefined;
-    return cat?.parentId && rootCategorySlugOf(a) === SYSTEM_CATEGORY_ROOT_SLUGS.EVENT ? cat : undefined;
+    return cat?.parentId ? cat : undefined;
   };
 
   const bySlug = new Map(articles.map((a) => [a.slug, a]));

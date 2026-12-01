@@ -9,15 +9,6 @@ import { INTERNAL_API_BASE_URL } from '@/constants/api-url';
 
 const API_URL = INTERNAL_API_BASE_URL;
 
-/** Slug 5 chuyên mục gốc mặc định của hệ thống HISGO. */
-export const SYSTEM_CATEGORY_ROOT_SLUGS = {
-  EVENT: 'su-kien',
-  PERSON: 'nhan-vat',
-  LOCATION: 'di-tich',
-  DYNASTY: 'trieu-dai',
-  DOCUMENT: 'tac-pham-tu-lieu',
-} as const;
-
 export interface CategoryHierarchyNode {
   id: string;
   slug: string;
@@ -55,19 +46,11 @@ export interface EventCategoryRef {
   categoryIds?: string[] | null;
 }
 
-const FALLBACK_EVENT_CATEGORY_LABEL = 'Sự kiện';
+const FALLBACK_EVENT_CATEGORY_LABEL = 'Bài viết';
 const FALLBACK_EVENT_CATEGORY_KEY = 'OTHER';
 const RAW_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const SYSTEM_CATEGORY_LABELS: Record<string, string> = {
-  [SYSTEM_CATEGORY_ROOT_SLUGS.EVENT]: 'Sự kiện',
-  [SYSTEM_CATEGORY_ROOT_SLUGS.PERSON]: 'Nhân vật',
-  [SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION]: 'Di tích',
-  [SYSTEM_CATEGORY_ROOT_SLUGS.DYNASTY]: 'Triều đại',
-  [SYSTEM_CATEGORY_ROOT_SLUGS.DOCUMENT]: 'Tác phẩm & Tư liệu',
-};
-
-/** Rút danh sách chuyên mục con thuộc nhánh Sự kiện (`su-kien`) kèm thông tin chuyên mục cha trực tiếp. */
+/** Rút danh sách chuyên mục kèm thông tin chuyên mục cha trực tiếp (100% động theo DB). */
 export function extractEventCategories<
   T extends CategoryHierarchyNode & {
     parentId: string | null;
@@ -77,22 +60,20 @@ export function extractEventCategories<
   },
 >(categories: T[]): EventCategoryItem[] {
   const byId = new Map(categories.map((c) => [c.id, c]));
-  return categories
-    .filter((c) => c.parentId && findRootCategory(categories, c.id)?.slug === SYSTEM_CATEGORY_ROOT_SLUGS.EVENT)
-    .map((c) => {
-      const parent = c.parentId ? byId.get(c.parentId) : undefined;
-      return {
-        id: c.id,
-        parentId: c.parentId,
-        name: c.name,
-        slug: c.slug,
-        description: c.description ?? null,
-        icon: c.icon ?? null,
-        displayOrder: c.displayOrder ?? 0,
-        parentSlug: parent?.slug ?? null,
-        parentName: parent?.name ?? null,
-      };
-    });
+  return categories.map((c) => {
+    const parent = c.parentId ? byId.get(c.parentId) : undefined;
+    return {
+      id: c.id,
+      parentId: c.parentId,
+      name: c.name,
+      slug: c.slug,
+      description: c.description ?? null,
+      icon: c.icon ?? null,
+      displayOrder: c.displayOrder ?? 0,
+      parentSlug: parent?.slug ?? null,
+      parentName: parent?.name ?? null,
+    };
+  });
 }
 
 /** Khóa để gom / lọc theo loại sự kiện chính: ưu tiên id chuyên mục, sau đó tới slug. */
@@ -104,7 +85,6 @@ export function categoryKeyLabel(categories: EventCategoryItem[], key: string): 
   if (!key || key === FALLBACK_EVENT_CATEGORY_KEY) return FALLBACK_EVENT_CATEGORY_LABEL;
   const matched = categories.find((c) => c.id === key || c.slug === key)?.name;
   if (matched) return matched;
-  if (SYSTEM_CATEGORY_LABELS[key]) return SYSTEM_CATEGORY_LABELS[key];
   if (RAW_UUID_REGEX.test(key)) return FALLBACK_EVENT_CATEGORY_LABEL;
   return key;
 }
@@ -120,7 +100,6 @@ export function eventCategoryLabel(categories: EventCategoryItem[], event: Event
   if (!slug || slug === FALLBACK_EVENT_CATEGORY_KEY) return FALLBACK_EVENT_CATEGORY_LABEL;
   const bySlug = categories.find((c) => c.slug === slug)?.name;
   if (bySlug) return bySlug;
-  if (SYSTEM_CATEGORY_LABELS[slug]) return SYSTEM_CATEGORY_LABELS[slug];
   if (RAW_UUID_REGEX.test(slug)) return FALLBACK_EVENT_CATEGORY_LABEL;
   return slug;
 }

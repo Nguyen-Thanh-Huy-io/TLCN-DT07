@@ -47,9 +47,6 @@ const TIMELINE_NODE_ARTICLE_SELECT = {
 
 /** Mốc kèm thông tin bài viết liên kết (đủ để hiển thị thẻ + link). */
 export const TIMELINE_NODE_INCLUDE = {
-  article: {
-    select: TIMELINE_NODE_ARTICLE_SELECT,
-  },
   articles: {
     orderBy: { displayOrder: 'asc' },
     include: {
@@ -200,7 +197,6 @@ export class TimelineService {
   private toNodeCreateInput(n: TimelineNodeInputDto, index: number) {
     const ids = this.resolveNodeArticleIds(n);
     return {
-      articleId: ids[0] ?? null,
       title: n.title,
       description: n.description ?? null,
       imageUrl: n.imageUrl ?? null,

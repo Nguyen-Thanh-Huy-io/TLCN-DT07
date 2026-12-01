@@ -100,7 +100,13 @@ async function main() {
   const timelines = await prisma.timeline.findMany({
     include: {
       nodes: {
-        include: { article: { select: { coverImageUrl: true } } },
+        include: {
+          articles: {
+            orderBy: { displayOrder: 'asc' },
+            take: 1,
+            include: { article: { select: { coverImageUrl: true } } },
+          },
+        },
       },
     },
   });
@@ -108,15 +114,16 @@ async function main() {
   for (const t of timelines) {
     let timelineCover = t.coverImageUrl;
 
-    // Cập nhật từng node: nếu node chưa có ảnh mà có articleId thì lấy ảnh từ article
+    // Cập nhật từng node: nếu node chưa có ảnh mà có bài viết gắn kèm thì lấy ảnh từ bài viết đầu tiên
     for (const node of t.nodes) {
-      if (!node.imageUrl && node.article?.coverImageUrl) {
+      const firstCover = node.articles[0]?.article?.coverImageUrl;
+      if (!node.imageUrl && firstCover) {
         await prisma.timelineNode.update({
           where: { id: node.id },
-          data: { imageUrl: node.article.coverImageUrl },
+          data: { imageUrl: firstCover },
         });
         if (!timelineCover) {
-          timelineCover = node.article.coverImageUrl;
+          timelineCover = firstCover;
         }
       }
     }

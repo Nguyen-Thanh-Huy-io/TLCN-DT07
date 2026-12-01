@@ -70,12 +70,9 @@ describe('category-navigation.facade', () => {
       expect(result[1].icon).toBe(User);
     });
 
-    it('trả về danh sách fallback mặc định khi danh sách danh mục rỗng', () => {
+    it('trả về danh sách rỗng khi database chưa có danh mục (không hardcode fallback)', () => {
       const result = mapCategoriesToResolvedExplore([]);
-      expect(result.length).toBeGreaterThan(0);
-      const slugs = result.map((c) => c.slug);
-      expect(slugs).toContain('su-kien');
-      expect(slugs).toContain('nhan-vat');
+      expect(result).toEqual([]);
     });
   });
 

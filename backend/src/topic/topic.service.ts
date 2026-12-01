@@ -162,7 +162,6 @@ export class TopicService {
         name: createTopicDto.name.trim(),
         description: createTopicDto.description?.trim(),
         coverImageUrl: createTopicDto.coverImageUrl,
-        isSequential: createTopicDto.isSequential ?? false,
         displayOrder: createTopicDto.displayOrder ?? 0,
         status: createTopicDto.status ?? ContentStatus.DRAFT,
       },

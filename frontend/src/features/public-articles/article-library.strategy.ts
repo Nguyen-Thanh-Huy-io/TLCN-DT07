@@ -2,7 +2,6 @@ import type { PublicArticleLibraryItemDto } from '@/services/entities/landing.se
 import { collectDescendantTopicIds } from '@/services/entities/landing-graph';
 import {
   findRootCategory,
-  SYSTEM_CATEGORY_ROOT_SLUGS,
   type PublicCategory,
   type PublicTopicRef,
 } from '@/services/public/public-content.service';
@@ -184,15 +183,8 @@ const defaultStrategy: IArticleCardMetaStrategy = {
   ctaLabel: 'Đọc bài viết',
 };
 
-const ARTICLE_CARD_META_STRATEGIES: Record<string, IArticleCardMetaStrategy> = {
-  [SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION]: locationStrategy,
-  [SYSTEM_CATEGORY_ROOT_SLUGS.EVENT]: eventStrategy,
-  [SYSTEM_CATEGORY_ROOT_SLUGS.PERSON]: personStrategy,
-  [SYSTEM_CATEGORY_ROOT_SLUGS.DYNASTY]: dynastyStrategy,
-};
-
-export function getArticleCardMetaStrategy(kindOrSlug: string): IArticleCardMetaStrategy {
-  return ARTICLE_CARD_META_STRATEGIES[kindOrSlug] ?? defaultStrategy;
+export function getArticleCardMetaStrategy(_kindOrSlug?: string): IArticleCardMetaStrategy {
+  return defaultStrategy;
 }
 
 export interface ArticleRow {

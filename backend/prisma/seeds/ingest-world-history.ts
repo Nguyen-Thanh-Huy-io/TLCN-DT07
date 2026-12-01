@@ -170,7 +170,6 @@ async function main() {
       await prisma.timelineNode.create({
         data: {
           timelineId: timeline.id,
-          articleId,
           title: n.title,
           description: n.description,
           dateText: n.dateText,
@@ -178,6 +177,9 @@ async function main() {
           month: n.month ?? null,
           day: n.day ?? null,
           displayOrder: order,
+          ...(articleId
+            ? { articles: { create: [{ articleId, displayOrder: 0 }] } }
+            : {}),
         },
       });
     }

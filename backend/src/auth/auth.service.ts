@@ -118,7 +118,6 @@ export class AuthService {
           data: {
             authId: user.id,
             failedAttempts: 0,
-            mfaEnabled: false,
             lastPasswordChange: new Date(),
           },
         });

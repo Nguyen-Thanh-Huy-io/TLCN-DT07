@@ -45,11 +45,6 @@ const nextConfig: NextConfig = {
         source: "/api-proxy/:path*",
         destination: `${BACKEND_INTERNAL_URL}/:path*`,
       },
-      // Trang đọc chung: giữ URL theo lối vào, dồn về 1 trang /bai-viet/[slug] (?nguon= đổi chữ & link quay lại)
-      ...["nhan-vat", "su-kien", "di-tich", "thuc-the"].map((source) => ({
-        source: `/${source}/:slug`,
-        destination: `/bai-viet/:slug?nguon=${source}`,
-      })),
     ];
   },
 };

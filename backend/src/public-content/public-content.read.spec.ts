@@ -165,13 +165,16 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
         contentBlocks: [],
         publishedAt: null,
         updatedAt: null,
-        timelineNodes: [
+        timelineNodeLinks: [
           {
-            title: 'Trận Bạch Đằng',
-            timeline: { slug: 'bac-thuoc', title: 'Bắc thuộc' },
+            node: {
+              id: 'node-1',
+              title: 'Trận Bạch Đằng',
+              timelineId: 'tl-1',
+              timeline: { slug: 'bac-thuoc', title: 'Bắc thuộc' },
+            },
           },
         ],
-        timelineNodeLinks: [],
       });
       prisma.article.findMany
         .mockResolvedValueOnce([summaryRow('lien-quan')])
@@ -277,20 +280,28 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
             year: 1288,
             month: 4,
             day: 9,
-            article: {
-              slug: 'bach-dang-1288',
-              title: 'Bạch Đằng 1288',
-              status: PUBLISHED,
-            },
+            articles: [
+              {
+                article: {
+                  slug: 'bach-dang-1288',
+                  title: 'Bạch Đằng 1288',
+                  status: PUBLISHED,
+                },
+              },
+            ],
           },
           {
             id: 'n2',
             year: -179,
-            article: {
-              slug: 'nhap',
-              title: 'Bản nháp',
-              status: ContentStatus.DRAFT,
-            },
+            articles: [
+              {
+                article: {
+                  slug: 'nhap',
+                  title: 'Bản nháp',
+                  status: ContentStatus.DRAFT,
+                },
+              },
+            ],
           },
         ],
       });

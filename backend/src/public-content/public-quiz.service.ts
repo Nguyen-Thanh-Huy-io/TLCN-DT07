@@ -187,7 +187,6 @@ export class PublicQuizService {
         totalQuestions: graded.totalQuestions,
         timeSpentSeconds: dto.timeSpentSeconds,
         isPassed,
-        answers: dto.answers as Prisma.InputJsonValue,
         questionResults: {
           create: questions.map((q) => ({
             questionId: q.id,

@@ -226,11 +226,7 @@ export function formatLessonMarkdown(
     ['tags', tags],
   ]);
 
-  const blockBody = blocksToMarkdown(lesson.content);
-  const richTextFallback = !blockBody
-    ? htmlToCleanMarkdown(lesson.contentRichText)
-    : '';
-  const body = blockBody || richTextFallback;
+  const body = blocksToMarkdown(lesson.content);
 
   const sections = [
     frontmatter,
@@ -389,7 +385,6 @@ function collectNodeArticles(
     if (!includeDrafts && art.status !== ContentStatus.PUBLISHED) return;
     if (!map.has(art.slug)) map.set(art.slug, art);
   };
-  add(node.article);
   for (const link of node.articles) {
     add(link.article);
   }

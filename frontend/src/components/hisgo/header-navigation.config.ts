@@ -115,11 +115,6 @@ export function isExploreActive(pathname: string | null): boolean {
   if (!pathname) return false;
   return (
     pathname.startsWith('/bai-viet') ||
-    pathname.startsWith('/kham-pha-khai-niem') ||
-    pathname.startsWith('/chuyen-muc') ||
-    pathname.startsWith('/nhan-vat') ||
-    pathname.startsWith('/su-kien') ||
-    pathname.startsWith('/di-tich') ||
-    pathname.startsWith('/thuc-the')
+    pathname.startsWith('/kham-pha-khai-niem')
   );
 }

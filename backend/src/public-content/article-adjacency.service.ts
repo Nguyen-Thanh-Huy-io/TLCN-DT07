@@ -80,7 +80,6 @@ export class ArticleAdjacencyService {
         nodes: {
           orderBy: { displayOrder: 'asc' },
           select: {
-            article: { select: NEIGHBOUR_SELECT },
             articles: {
               orderBy: { displayOrder: 'asc' },
               select: { article: { select: NEIGHBOUR_SELECT } },
@@ -91,11 +90,10 @@ export class ArticleAdjacencyService {
     });
     if (!timeline) return null;
 
-    // Mỗi mốc gồm bài chính + các bài gắn thêm (N-N); bài đại diện của mốc là bài đã xuất bản đầu tiên.
-    const nodeArticles = timeline.nodes.map((node) => [
-      node.article,
-      ...node.articles.map((a) => a.article),
-    ]);
+    // Bài đại diện của mốc là bài đã xuất bản đầu tiên trong danh sách N-N.
+    const nodeArticles = timeline.nodes.map((node) =>
+      node.articles.map((a) => a.article),
+    );
     const index = nodeArticles.findIndex((articles) =>
       articles.some((a) => a?.id === articleId),
     );

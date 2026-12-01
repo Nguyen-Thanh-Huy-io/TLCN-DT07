@@ -12,7 +12,7 @@ import {
   matchesSelectedTags,
 } from "@/components/filters/PublicContentFilterSections";
 import { TocDrawer, type TocNode } from "@/components/common/TocDrawer";
-import { SYSTEM_CATEGORY_ROOT_SLUGS, type PublicCategory } from "@/services/public/public-content.service";
+import { type PublicCategory } from "@/services/public/public-content.service";
 import {
   Button,
   compactPeriod,
@@ -286,7 +286,7 @@ export function TimelineExplorer({
   }, [categories]);
 
   const fallbackEventRootId = useMemo(
-    () => categories.find((c) => c.slug === SYSTEM_CATEGORY_ROOT_SLUGS.EVENT)?.id ?? null,
+    () => categories.find((c) => !c.parentId)?.id ?? null,
     [categories],
   );
 

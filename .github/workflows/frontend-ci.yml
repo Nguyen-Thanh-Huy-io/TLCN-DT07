@@ -30,7 +30,7 @@ concurrency:
 permissions:
   contents: read
 
-env:
+vars:
   NODE_VERSION: ${{ vars.NODE_VERSION || '22' }}
   PYTHON_VERSION: ${{ vars.PYTHON_VERSION || '3.12' }}
   COVERAGE_THRESHOLD: ${{ vars.FRONTEND_COVERAGE_THRESHOLD || '70' }}
@@ -68,7 +68,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ vars.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -111,7 +111,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ vars.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -120,8 +120,8 @@ jobs:
 
       - name: Build frontend
         run: npm run build
-        env:
-          NODE_ENV: production
+        vars:
+          NODE_vars: production
 
   # ─────────────────────────────────────────────
   # JOB 3: Full-Stack Playwright UI E2E Smoke
@@ -134,7 +134,7 @@ jobs:
     services:
       postgres:
         image: pgvector/pgvector:${{ vars.E2E_PGVECTOR_IMAGE_TAG || 'pg17' }}
-        env:
+        vars:
           POSTGRES_USER: ${{ vars.E2E_POSTGRES_USER || 'admin' }}
           POSTGRES_PASSWORD: ${{ vars.E2E_POSTGRES_PASSWORD || 'admin' }}
           POSTGRES_DB: ${{ vars.E2E_POSTGRES_DB || 'tlcn_db' }}
@@ -156,24 +156,24 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
-    env:
-      NODE_ENV: test
-      DATABASE_URL: postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ env.POSTGRES_DB }}
-      E2E_DATABASE_URL: postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ env.E2E_POSTGRES_DB }}
+    vars:
+      NODE_vars: test
+      DATABASE_URL: postgresql://${{ vars.POSTGRES_USER }}:${{ vars.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ vars.POSTGRES_DB }}
+      E2E_DATABASE_URL: postgresql://${{ vars.POSTGRES_USER }}:${{ vars.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ vars.E2E_POSTGRES_DB }}
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
       E2E_REDIS_DB: ${{ vars.E2E_REDIS_DB || '1' }}
       REDIS_CACHE_KEY_PREFIX: ${{ vars.E2E_REDIS_CACHE_PREFIX || 'e2e' }}
-      CORS_ORIGINS: http://localhost:${{ env.FRONTEND_E2E_PORT }},http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}
+      CORS_ORIGINS: http://localhost:${{ vars.FRONTEND_E2E_PORT }},http://127.0.0.1:${{ vars.FRONTEND_E2E_PORT }}
       JWT_SECRET: ${{ secrets.CI_E2E_JWT_SECRET || 'ci-e2e-jwt-secret-tlcn-dt07' }}
       JWT_ACCESS_SECRET: ${{ secrets.CI_E2E_JWT_ACCESS_SECRET || 'ci-e2e-jwt-access-secret-tlcn-dt07' }}
       JWT_REFRESH_SECRET: ${{ secrets.CI_E2E_JWT_REFRESH_SECRET || 'ci-e2e-jwt-refresh-secret-tlcn-dt07' }}
-      BACKEND_INTERNAL_URL: http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}
-      INTERNAL_API_URL: http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}
-      NEXT_PUBLIC_API_URL: http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}
+      BACKEND_INTERNAL_URL: http://127.0.0.1:${{ vars.BACKEND_E2E_PORT }}
+      INTERNAL_API_URL: http://127.0.0.1:${{ vars.BACKEND_E2E_PORT }}
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:${{ vars.BACKEND_E2E_PORT }}
       NEXT_DIST_DIR: .next-e2e
-      E2E_FE_URL: http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}
-      E2E_BE_URL: http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}
+      E2E_FE_URL: http://127.0.0.1:${{ vars.FRONTEND_E2E_PORT }}
+      E2E_BE_URL: http://127.0.0.1:${{ vars.BACKEND_E2E_PORT }}
       E2E_HEADLESS: "1"
       E2E_DISABLE_AUTH_RATE_LIMIT: "1"
 
@@ -184,14 +184,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ vars.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Verify Chrome for Playwright
         run: google-chrome --version
 
-      - name: Install & Prepare Backend E2E Environment
+      - name: Install & Prepare Backend E2E varsironment
         working-directory: ./backend
         run: |
           npm ci
@@ -210,17 +210,17 @@ jobs:
           mkdir -p backend/coverage frontend/coverage
           (
             cd backend
-            PORT=${{ env.BACKEND_E2E_PORT }} \
-            DATABASE_URL="${{ env.E2E_DATABASE_URL }}" \
-            REDIS_DB="${{ env.E2E_REDIS_DB }}" \
-            REDIS_CACHE_KEY_PREFIX="${{ env.REDIS_CACHE_KEY_PREFIX }}" \
+            PORT=${{ vars.BACKEND_E2E_PORT }} \
+            DATABASE_URL="${{ vars.E2E_DATABASE_URL }}" \
+            REDIS_DB="${{ vars.E2E_REDIS_DB }}" \
+            REDIS_CACHE_KEY_PREFIX="${{ vars.REDIS_CACHE_KEY_PREFIX }}" \
             exec node dist/src/main.js
           ) > backend/coverage/be-ui-e2e.log 2>&1 &
           BE_PID=$!
 
           (
             cd frontend
-            exec node node_modules/next/dist/bin/next start -p ${{ env.FRONTEND_E2E_PORT }} -H 127.0.0.1
+            exec node node_modules/next/dist/bin/next start -p ${{ vars.FRONTEND_E2E_PORT }} -H 127.0.0.1
           ) > frontend/coverage/fe-ui-e2e.log 2>&1 &
           FE_PID=$!
 
@@ -231,13 +231,13 @@ jobs:
           trap cleanup EXIT
 
           for i in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}/metrics >/dev/null && curl -fsS http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}/login >/dev/null; then
+            if curl -fsS http://127.0.0.1:${{ vars.BACKEND_E2E_PORT }}/metrics >/dev/null && curl -fsS http://127.0.0.1:${{ vars.FRONTEND_E2E_PORT }}/login >/dev/null; then
               break
             fi
             sleep 1
           done
 
-          if ! curl -fsS http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}/metrics >/dev/null || ! curl -fsS http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}/login >/dev/null; then
+          if ! curl -fsS http://127.0.0.1:${{ vars.BACKEND_E2E_PORT }}/metrics >/dev/null || ! curl -fsS http://127.0.0.1:${{ vars.FRONTEND_E2E_PORT }}/login >/dev/null; then
             cat backend/coverage/be-ui-e2e.log || true
             cat frontend/coverage/fe-ui-e2e.log || true
             exit 1
@@ -267,22 +267,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Docker image
-        run: docker build -f ./frontend/Dockerfile -t ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }} ./frontend
+        run: docker build -f ./frontend/Dockerfile -t ${{ vars.FRONTEND_DOCKER_LOCAL_IMAGE }} ./frontend
 
       - name: Verify Next.js runtime container serves HTTP 200
         run: |
-          docker run -d --name fe-smoke -p ${{ env.FRONTEND_SMOKE_PORT }}:3000 ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }}
+          docker run -d --name fe-smoke -p ${{ vars.FRONTEND_SMOKE_PORT }}:3000 ${{ vars.FRONTEND_DOCKER_LOCAL_IMAGE }}
           trap 'docker rm -f fe-smoke >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:${{ env.FRONTEND_SMOKE_PORT }}${{ env.FRONTEND_HEALTH_PATH }} >/dev/null; then
+            if curl -fsS http://127.0.0.1:${{ vars.FRONTEND_SMOKE_PORT }}${{ vars.FRONTEND_HEALTH_PATH }} >/dev/null; then
               break
             fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:${{ env.FRONTEND_SMOKE_PORT }}${{ env.FRONTEND_HEALTH_PATH }} >/dev/null
+          curl -fsS http://127.0.0.1:${{ vars.FRONTEND_SMOKE_PORT }}${{ vars.FRONTEND_HEALTH_PATH }} >/dev/null
 
       - name: Save Docker image
-        run: docker save ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }} -o hisgo-frontend.tar
+        run: docker save ${{ vars.FRONTEND_DOCKER_LOCAL_IMAGE }} -o hisgo-frontend.tar
 
       - name: Upload Docker image artifact
         uses: actions/upload-artifact@v4
@@ -311,7 +311,7 @@ jobs:
       - name: Run Trivy scan
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }}
+          image-ref: ${{ vars.FRONTEND_DOCKER_LOCAL_IMAGE }}
           format: "table"
           severity: "CRITICAL,HIGH"
           exit-code: "0"
@@ -346,13 +346,13 @@ jobs:
 
       - name: Tag and Push Docker image
         run: |
-          docker tag ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}"
-          docker tag ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
-          docker push "${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}"
-          docker push "${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
+          docker tag ${{ vars.FRONTEND_DOCKER_LOCAL_IMAGE }} "${{ vars.DOCKER_IMAGE }}:${{ github.ref_name }}"
+          docker tag ${{ vars.FRONTEND_DOCKER_LOCAL_IMAGE }} "${{ vars.DOCKER_IMAGE }}:${{ github.sha }}"
+          docker push "${{ vars.DOCKER_IMAGE }}:${{ github.ref_name }}"
+          docker push "${{ vars.DOCKER_IMAGE }}:${{ github.sha }}"
           if [ "${{ github.ref_name }}" = "main" ] || [ "${{ github.ref_name }}" = "master" ]; then
-            docker tag ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:latest"
-            docker push "${{ env.DOCKER_IMAGE }}:latest"
+            docker tag ${{ vars.FRONTEND_DOCKER_LOCAL_IMAGE }} "${{ vars.DOCKER_IMAGE }}:latest"
+            docker push "${{ vars.DOCKER_IMAGE }}:latest"
           fi
 
   # ─────────────────────────────────────────────
@@ -366,12 +366,12 @@ jobs:
       github.repository == 'Nguyen-Thanh-Huy-io/TLCN-DT07' &&
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    environment: production
+    varsironment: production
 
     steps:
       - name: Record approved release artifact
         run: |
           echo "Approved Frontend image for release:"
-          echo " - ${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
-          echo " - ${{ env.DOCKER_IMAGE }}:latest"
+          echo " - ${{ vars.DOCKER_IMAGE }}:${{ github.sha }}"
+          echo " - ${{ vars.DOCKER_IMAGE }}:latest"
           echo "Smoke endpoint target: GET /login (HTTP 200)"

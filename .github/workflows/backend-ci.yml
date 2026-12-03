@@ -27,7 +27,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
+vars:
   NODE_VERSION: ${{ vars.NODE_VERSION || '22' }}
   COVERAGE_THRESHOLD: ${{ vars.BACKEND_COVERAGE_THRESHOLD || '70' }}
   POSTGRES_USER: ${{ vars.E2E_POSTGRES_USER || 'admin' }}
@@ -61,7 +61,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ vars.NODE_VERSION }}
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
@@ -76,8 +76,8 @@ jobs:
 
       - name: Run Unit Tests with Coverage
         run: npm run test:cov
-        env:
-          NODE_ENV: test
+        vars:
+          NODE_vars: test
 
       - name: Enforce Line Coverage Gate (>= 70%)
         run: |
@@ -85,7 +85,7 @@ jobs:
             const fs = require("node:fs");
             const summary = JSON.parse(fs.readFileSync("coverage/coverage-summary.json", "utf8"));
             const linesPct = Number(summary?.total?.lines?.pct ?? 0);
-            const threshold = Number(process.env.COVERAGE_THRESHOLD ?? "70");
+            const threshold = Number(process.vars.COVERAGE_THRESHOLD ?? "70");
             console.log(`Backend unit line coverage: ${linesPct}% (threshold: ${threshold}%)`);
             if (linesPct < threshold) {
               console.error(`Coverage gate failed: ${linesPct}% < ${threshold}%`);
@@ -114,7 +114,7 @@ jobs:
     services:
       postgres:
         image: pgvector/pgvector:${{ vars.E2E_PGVECTOR_IMAGE_TAG || 'pg17' }}
-        env:
+        vars:
           POSTGRES_USER: ${{ vars.E2E_POSTGRES_USER || 'admin' }}
           POSTGRES_PASSWORD: ${{ vars.E2E_POSTGRES_PASSWORD || 'admin' }}
           POSTGRES_DB: ${{ vars.E2E_POSTGRES_DB || 'tlcn_db' }}
@@ -140,10 +140,10 @@ jobs:
       run:
         working-directory: ./backend
 
-    env:
-      NODE_ENV: test
-      DATABASE_URL: postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ env.POSTGRES_DB }}
-      E2E_DATABASE_URL: postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ env.E2E_POSTGRES_DB }}
+    vars:
+      NODE_vars: test
+      DATABASE_URL: postgresql://${{ vars.POSTGRES_USER }}:${{ vars.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ vars.POSTGRES_DB }}
+      E2E_DATABASE_URL: postgresql://${{ vars.POSTGRES_USER }}:${{ vars.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ vars.E2E_POSTGRES_DB }}
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
       E2E_REDIS_DB: ${{ vars.E2E_REDIS_DB || '1' }}
@@ -159,7 +159,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ vars.NODE_VERSION }}
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
@@ -180,27 +180,27 @@ jobs:
           npm run test:e2e:prepare
           npx ts-node test/seed-ui-e2e.ts
           mkdir -p coverage
-          DATABASE_URL="${{ env.E2E_DATABASE_URL }}" \
-          REDIS_DB="${{ env.E2E_REDIS_DB }}" \
-          REDIS_CACHE_KEY_PREFIX="${{ env.REDIS_CACHE_KEY_PREFIX }}" \
-          PORT="${{ env.BACKEND_SMOKE_PORT }}" \
+          DATABASE_URL="${{ vars.E2E_DATABASE_URL }}" \
+          REDIS_DB="${{ vars.E2E_REDIS_DB }}" \
+          REDIS_CACHE_KEY_PREFIX="${{ vars.REDIS_CACHE_KEY_PREFIX }}" \
+          PORT="${{ vars.BACKEND_SMOKE_PORT }}" \
           node dist/src/main.js > coverage/be-perf.log 2>&1 &
           BE_PID=$!
           trap 'kill $BE_PID 2>/dev/null || true' EXIT
 
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }}/metrics >/dev/null; then
+            if curl -fsS http://127.0.0.1:${{ vars.BACKEND_SMOKE_PORT }}/metrics >/dev/null; then
               break
             fi
             sleep 1
           done
 
-          if ! curl -fsS http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }}/metrics >/dev/null; then
+          if ! curl -fsS http://127.0.0.1:${{ vars.BACKEND_SMOKE_PORT }}/metrics >/dev/null; then
             cat coverage/be-perf.log || true
             exit 1
           fi
 
-          PERF_BASE_URL=http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }} node test/perf/load-smoke.mjs
+          PERF_BASE_URL=http://127.0.0.1:${{ vars.BACKEND_SMOKE_PORT }} node test/perf/load-smoke.mjs
           kill $BE_PID && wait $BE_PID || true
           trap - EXIT
 
@@ -231,7 +231,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ vars.NODE_VERSION }}
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
@@ -254,13 +254,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Docker image
-        run: docker build -f ./backend/Dockerfile -t ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} ./backend
+        run: docker build -f ./backend/Dockerfile -t ${{ vars.BACKEND_DOCKER_LOCAL_IMAGE }} ./backend
 
       - name: Verify compiled entrypoint inside container
-        run: docker run --rm --entrypoint node ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} -e "require('fs').statSync('dist/src/main.js')"
+        run: docker run --rm --entrypoint node ${{ vars.BACKEND_DOCKER_LOCAL_IMAGE }} -e "require('fs').statSync('dist/src/main.js')"
 
       - name: Save Docker image
-        run: docker save ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} -o hisgo-backend.tar
+        run: docker save ${{ vars.BACKEND_DOCKER_LOCAL_IMAGE }} -o hisgo-backend.tar
 
       - name: Upload Docker image artifact
         uses: actions/upload-artifact@v4
@@ -289,7 +289,7 @@ jobs:
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }}
+          image-ref: ${{ vars.BACKEND_DOCKER_LOCAL_IMAGE }}
           format: "table"
           exit-code: "0"
           ignore-unfixed: true
@@ -326,13 +326,13 @@ jobs:
 
       - name: Tag and Push Docker image
         run: |
-          docker tag ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}"
-          docker tag ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
-          docker push "${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}"
-          docker push "${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
+          docker tag ${{ vars.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ vars.DOCKER_IMAGE }}:${{ github.ref_name }}"
+          docker tag ${{ vars.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ vars.DOCKER_IMAGE }}:${{ github.sha }}"
+          docker push "${{ vars.DOCKER_IMAGE }}:${{ github.ref_name }}"
+          docker push "${{ vars.DOCKER_IMAGE }}:${{ github.sha }}"
           if [ "${{ github.ref_name }}" = "main" ] || [ "${{ github.ref_name }}" = "master" ]; then
-            docker tag ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:latest"
-            docker push "${{ env.DOCKER_IMAGE }}:latest"
+            docker tag ${{ vars.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ vars.DOCKER_IMAGE }}:latest"
+            docker push "${{ vars.DOCKER_IMAGE }}:latest"
           fi
 
   # ─────────────────────────────────────────────
@@ -346,12 +346,12 @@ jobs:
       github.repository == (vars.CI_ALLOWED_REPOSITORY || 'Nguyen-Thanh-Huy-io/TLCN-DT07') &&
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    environment: production
+    varsironment: production
 
     steps:
       - name: Record approved release artifact
         run: |
           echo "Approved Backend image for release:"
-          echo " - ${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
-          echo " - ${{ env.DOCKER_IMAGE }}:latest"
+          echo " - ${{ vars.DOCKER_IMAGE }}:${{ github.sha }}"
+          echo " - ${{ vars.DOCKER_IMAGE }}:latest"
           echo "Health endpoint verification target: GET /metrics (HTTP 200)"

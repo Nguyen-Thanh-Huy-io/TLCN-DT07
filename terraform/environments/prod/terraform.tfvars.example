@@ -1,0 +1,23 @@
+# terraform/environments/prod/terraform.tfvars.example
+# Sao chép tệp này thành terraform.tfvars và điền thông tin thực tế dự án của bạn:
+
+project_id             = "your-gcp-project-id"
+region                 = "asia-southeast1"
+domain_name            = "hisgo.io.vn"
+enable_ssl_certificate = true
+
+# Docker images sau khi build và push lên Artifact Registry
+backend_image  = "asia-southeast1-docker.pkg.dev/your-gcp-project-id/hisgo-docker/backend:latest"
+frontend_image = "asia-southeast1-docker.pkg.dev/your-gcp-project-id/hisgo-docker/frontend:latest"
+
+# Bí mật Auth & Dịch vụ bên thứ ba
+jwt_secret            = "thay-doi-chuoi-jwt-secret-ngau-nhien-it-nhat-32-ky-tu"
+cloudinary_cloud_name = "hisgo-cloud"
+cloudinary_api_key    = "123456789012345"
+cloudinary_api_secret = "your-cloudinary-secret"
+
+google_oauth_client_id     = "your-client-id.apps.googleusercontent.com"
+google_oauth_client_secret = "your-oauth-secret"
+
+# Nếu bạn muốn chỉ định mật khẩu DB cố định thay vì để Terraform tự sinh ngẫu nhiên:
+# db_password = "MatKhauDatabaseBaoMat2026!"

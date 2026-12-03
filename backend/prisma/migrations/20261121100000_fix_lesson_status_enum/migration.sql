@@ -4,7 +4,7 @@
 DO $$
 BEGIN
   IF EXISTS (
-    SELECT 1 FROM information_schema.columns 
+    SELECT 1 FROM information_schema.columns
     WHERE table_name = 'lessons' AND column_name = 'status' AND udt_name = 'LessonStatus'
   ) THEN
     ALTER TABLE "lessons" ALTER COLUMN "status" DROP DEFAULT;
@@ -18,6 +18,6 @@ BEGIN
 
     ALTER TABLE "lessons" ALTER COLUMN "status" SET DEFAULT 'DRAFT';
   END IF;
-
-  DROP TYPE IF EXISTS "LessonStatus";
 END $$;
+
+DROP TYPE IF EXISTS "LessonStatus";

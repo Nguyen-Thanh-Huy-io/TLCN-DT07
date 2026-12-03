@@ -25,7 +25,6 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   GCP_REGION: asia-southeast1
   ARTIFACT_REPO: hisgo-docker
   BACKEND_SERVICE: hisgo-backend
@@ -123,8 +122,10 @@ jobs:
 
       - name: Generate Image Tags
         id: image_tags
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
         run: |
-          REGISTRY="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REPO }}"
+          REGISTRY="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}"
           SHA_TAG="${GITHUB_SHA::8}"
           echo "backend_tag=${REGISTRY}/backend:${SHA_TAG}" >> $GITHUB_OUTPUT
           echo "backend_latest=${REGISTRY}/backend:latest" >> $GITHUB_OUTPUT

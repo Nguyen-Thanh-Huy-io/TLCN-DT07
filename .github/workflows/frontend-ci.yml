@@ -165,13 +165,9 @@ jobs:
       E2E_REDIS_DB: ${{ vars.E2E_REDIS_DB || '1' }}
       REDIS_CACHE_KEY_PREFIX: ${{ vars.E2E_REDIS_CACHE_PREFIX || 'e2e' }}
       CORS_ORIGINS: http://localhost:${{ env.FRONTEND_E2E_PORT }},http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}
-      JWT_SECRET: ${{ secrets.CI_E2E_JWT_SECRET || 'ci-e2e-jwt-secret-tlcn-dt07' }}
-      JWT_ACCESS_SECRET: ${{ secrets.CI_E2E_JWT_ACCESS_SECRET || 'ci-e2e-jwt-access-secret-tlcn-dt07' }}
-      JWT_REFRESH_SECRET: ${{ secrets.CI_E2E_JWT_REFRESH_SECRET || 'ci-e2e-jwt-refresh-secret-tlcn-dt07' }}
       BACKEND_INTERNAL_URL: http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}
       INTERNAL_API_URL: http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}
       NEXT_PUBLIC_API_URL: http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}
-      NEXT_DIST_DIR: .next-e2e
       E2E_FE_URL: http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}
       E2E_BE_URL: http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}
       E2E_HEADLESS: "1"

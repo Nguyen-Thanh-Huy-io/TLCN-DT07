@@ -346,7 +346,6 @@ jobs:
       github.repository == (vars.CI_ALLOWED_REPOSITORY || 'Nguyen-Thanh-Huy-io/TLCN-DT07') &&
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    environment: production
 
     steps:
       - name: Record approved release artifact

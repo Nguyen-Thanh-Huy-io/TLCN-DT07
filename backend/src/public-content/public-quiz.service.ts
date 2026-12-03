@@ -128,14 +128,30 @@ export class PublicQuizService {
         passingScorePercent: true,
         topics: {
           where: { status: PUBLISHED },
-          select: { id: true, name: true, slug: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            timelines: {
+              where: { status: PUBLISHED },
+              orderBy: { displayOrder: 'asc' },
+              take: 1,
+              select: { slug: true },
+            },
+          },
         },
         ...QUIZ_QUESTIONS_INCLUDE,
       },
     });
-    return quizzes.map(({ quizQuestions, ...quiz }) => ({
+    return quizzes.map(({ quizQuestions, topics, ...quiz }) => ({
       ...quiz,
-      title: quiz.title || `Đề luyện tập: ${quiz.topics[0]?.name ?? ''}`,
+      topics: topics.map((t) => ({
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+        timelineSlug: t.timelines?.[0]?.slug ?? null,
+      })),
+      title: quiz.title || `Đề luyện tập: ${topics[0]?.name ?? ''}`,
       timeLimitMinutes:
         quiz.timeLimitMinutes ?? DEFAULT_QUIZ_TIME_LIMIT_MINUTES,
       passingScorePercent:

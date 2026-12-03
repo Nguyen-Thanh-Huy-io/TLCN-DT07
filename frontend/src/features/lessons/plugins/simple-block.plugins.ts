@@ -1,17 +1,25 @@
-import { LessonBlockType } from '../types/editor.types';
+import { LessonBlockType, createDefaultQuestion, QuizQuestionType } from '../types/editor.types';
 import {
-  CharacterBlockData, ComparisonTableBlockData, DividerBlockData, EventBlockData,
+  CharacterBlockData, ComparisonTableBlockData, DividerBlockData,
   HeadingBlockData, ImageBlockData, LessonBlockItem, MapBlockData, QuizBlockData,
-  QuoteBlockData, RelatedEventsBlockData, RelatedPeopleBlockData, ResourceLinkBlockData,
+  QuoteBlockData, ResourceLinkBlockData,
   RowGapSize, RowLayoutPresetId, RowSectionBlockData, RowVerticalAlign, TextBlockData,
   VideoBlockData,
 } from '../types/block-builder.types';
-import { BlockPlugin, BlockWidth, escapeHtml, safeUrl, renderCollapsibleDetail } from './block-plugin.types';
+import { BlockPlugin, BlockWidth, escapeHtml, safeUrl, normalizeVideoEmbedUrl, renderCollapsibleDetail } from './block-plugin.registry';
 import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
 import { sanitizeRichHtml } from '@/utils/common';
-import { createDefaultQuestion } from '../factories/quiz-question.factory';
-import { QuizQuestionType } from '../types/quiz.types';
+import {
+  INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR,
+  isInteractiveComparisonTableBlock,
+} from '../utils/comparison-table.strategy';
+import {
+  INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
+  INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
+  isUploadedOrInteractiveImageBlock,
+  isUploadedVideoBlock,
+} from '../utils/interactive-media.strategy';
 import {
   LESSON_QUIZ_DEFAULT_TITLE,
   LESSON_QUIZ_PLACEHOLDER_ATTR,
@@ -33,10 +41,9 @@ export const characterBlockPlugin: BlockPlugin<CharacterBlockData> = {
     id,
     type: LessonBlockType.CHARACTER,
     width: defaultWidth,
-    name: 'Đại tướng Võ Nguyên Giáp',
-    years: '1911 – 2013',
-    summary:
-      'Tổng Tư lệnh kiêm Bí thư Đảng ủy Chiến dịch Điện Biên Phủ với quyết định lịch sử chuyển phương châm tác chiến sang "Đánh chắc tiến chắc".',
+    name: '',
+    years: '',
+    summary: '',
     avatarUrl: '',
   }),
   toHtml: (block: CharacterBlockData): string => {
@@ -105,6 +112,9 @@ export const comparisonTableBlockPlugin: BlockPlugin<ComparisonTableBlockData> =
       const safeTitle = escapeHtml(block.title || genericData.title || 'Bảng niên biểu tư liệu');
       return `<div class="hisgo-table-wrap">${safeTitle ? `<p class="hisgo-table-title hisgo-table-title--display">${safeTitle}</p>` : ''}<table class="hisgo-table"><thead><tr>${headersHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
     }
+    if (isInteractiveComparisonTableBlock(block)) {
+      return `<div class="hisgo-interactive-comparison-host" ${INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}"></div>`;
+    }
     const safeTitle = escapeHtml(block.title || 'Bảng so sánh tương quan:');
     const rowsHtml = (block.rows || [])
       .map((r) => `<tr><td><strong>${escapeHtml(r.criteria)}</strong></td><td>${escapeHtml(r.colA)}</td><td>${escapeHtml(r.colB)}</td></tr>`)
@@ -122,32 +132,6 @@ export const dividerBlockPlugin: BlockPlugin<DividerBlockData> = {
     width: defaultWidth,
   }),
   toHtml: (): string => `<hr class="hisgo-divider" />`,
-};
-
-// --- event-block.plugin.ts ---
-export const eventBlockPlugin: BlockPlugin<EventBlockData> = {
-  type: LessonBlockType.EVENT,
-  createDefault: (id: string, defaultWidth: BlockWidth): EventBlockData => ({
-    id,
-    type: LessonBlockType.EVENT,
-    width: defaultWidth,
-    title: 'Chiến thắng Điện Biên Phủ',
-    timeLocation: '07/05/1954 • Điện Biên Phủ',
-    summary:
-      'Chiến thắng vang dội kết thúc 9 năm kháng chiến chống Pháp, làm nên mốc son lừng lẫy năm châu, chấn động địa cầu.',
-    thumbnailUrl: '',
-  }),
-  toHtml: (block: EventBlockData): string => {
-    const safeTimeLoc = escapeHtml(block.timeLocation);
-    return `
-      <div class="hisgo-event-block">
-        <span class="hisgo-event-badge">MỐC LỊCH SỬ</span>
-        <h3 class="hisgo-event-title">${escapeHtml(block.title)}</h3>
-        ${safeTimeLoc ? `<div class="hisgo-event-meta">${safeTimeLoc}</div>` : ''}
-        <p class="hisgo-event-summary">${escapeHtml(block.summary)}</p>
-        ${renderCollapsibleDetail(block.detailContent)}
-      </div>`;
-  },
 };
 
 // --- heading-block.plugin.ts ---
@@ -181,11 +165,15 @@ export const imageBlockPlugin: BlockPlugin<ImageBlockData> = {
   toHtml: (block: ImageBlockData): string => {
     if (!block.src) return '';
     const safeCaption = escapeHtml(block.caption);
-    return `
+    const figureHtml = `
       <figure class="hisgo-image-figure">
         <img src="${safeUrl(block.src)}" alt="${escapeHtml(block.alt)}" class="hisgo-image-img" />
         ${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}
       </figure>`;
+    if (!isUploadedOrInteractiveImageBlock(block)) {
+      return figureHtml;
+    }
+    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host">${figureHtml}</div>`;
   },
 };
 
@@ -258,6 +246,9 @@ export const quoteBlockPlugin: BlockPlugin<QuoteBlockData> = {
   toHtml: (block: QuoteBlockData): string => {
     const normalized = normalizeQuoteFields(block);
     const safeSource = normalized.sourceContext ? escapeHtml(normalized.sourceContext) : '';
+    const audioHtml = block.audioUrl?.trim()
+      ? `<div class="hisgo-block-audio" style="margin-top:0.75rem;padding:0.5rem 0.75rem;border-radius:0.75rem;background:rgba(122,31,36,0.04);border:1px solid rgba(184,137,63,0.28);"><div style="font-size:0.75rem;font-weight:700;margin-bottom:0.35rem;color:#7A1F24;">🔊 ${escapeHtml((block.audioLabel || 'Nghe lời thoại / trích đoạn').trim())}</div><audio controls preload="metadata" src="${safeUrl(block.audioUrl.trim())}" style="width:100%;height:36px;"></audio></div>`
+      : '';
     return `
       <blockquote class="hisgo-quote-block">
         <p class="hisgo-quote-text">“${escapeHtml(normalized.quoteText)}”</p>
@@ -265,81 +256,8 @@ export const quoteBlockPlugin: BlockPlugin<QuoteBlockData> = {
           — <span>${escapeHtml(normalized.author)}</span>
           ${safeSource ? `<span class="hisgo-quote-source"> (${safeSource})</span>` : ''}
         </div>
+        ${audioHtml}
       </blockquote>`;
-  },
-};
-
-// --- related-events-block.plugin.ts ---
-export const relatedEventsBlockPlugin: BlockPlugin<RelatedEventsBlockData> = {
-  type: LessonBlockType.RELATED_EVENTS,
-  createDefault: (id: string, defaultWidth: BlockWidth): RelatedEventsBlockData => ({
-    id,
-    type: LessonBlockType.RELATED_EVENTS,
-    width: defaultWidth,
-    title: 'Sự kiện liên quan',
-    description: 'Các mốc chiến dịch và hội nghị lịch sử tiêu biểu',
-    sourceMode: 'MANUAL',
-    events: [
-      { id: 'e1', title: 'Hội nghị Diên Hồng', year: 1284 },
-      { id: 'e2', title: 'Đại thắng Bạch Đằng', year: 1288 },
-      { id: 'e3', title: 'Hội nghị Bình Than', year: 1282 },
-    ],
-  }),
-  toHtml: (block: RelatedEventsBlockData): string => {
-    const safeDesc = block.description ? escapeHtml(block.description) : '';
-    const eventsHtml = (block.events || [])
-      .map(
-        (e) => `
-        <div class="hisgo-related-event-row">
-          <span class="hisgo-related-event-title">⚔️ ${escapeHtml(e.title)}</span>
-          ${e.year ? `<span class="hisgo-related-event-year">Năm ${escapeHtml(String(e.year))}</span>` : ''}
-        </div>`,
-      )
-      .join('');
-    return `
-      <div class="hisgo-related-card">
-        <div class="hisgo-related-title">⚔️ ${escapeHtml(block.title)}</div>
-        ${safeDesc ? `<p class="hisgo-related-desc">${safeDesc}</p>` : ''}
-        <div class="hisgo-related-events-list">${eventsHtml}</div>
-      </div>`;
-  },
-};
-
-// --- related-people-block.plugin.ts ---
-export const relatedPeopleBlockPlugin: BlockPlugin<RelatedPeopleBlockData> = {
-  type: LessonBlockType.RELATED_PEOPLE,
-  createDefault: (id: string, defaultWidth: BlockWidth): RelatedPeopleBlockData => ({
-    id,
-    type: LessonBlockType.RELATED_PEOPLE,
-    width: defaultWidth,
-    title: 'Nhân vật liên quan',
-    description: 'Các danh tướng, hoàng thân hoặc nhân vật lịch sử đồng hành',
-    sourceMode: 'MANUAL',
-    people: [
-      { id: 'p1', name: 'Trần Thánh Tông', role: 'Hoàng đế thứ 2 nhà Trần' },
-      { id: 'p2', name: 'Trần Nhân Tông', role: 'Phật hoàng, lãnh đạo kháng chiến' },
-      { id: 'p3', name: 'Yết Kiêu', role: 'Tướng cận vệ, danh tướng thủy quân' },
-      { id: 'p4', name: 'Dã Tượng', role: 'Tướng tài chỉ huy tượng binh' },
-    ],
-  }),
-  toHtml: (block: RelatedPeopleBlockData): string => {
-    const safeDesc = block.description ? escapeHtml(block.description) : '';
-    const peopleHtml = (block.people || [])
-      .map((p) => {
-        const safeRole = p.role ? escapeHtml(p.role) : '';
-        return `
-        <div class="hisgo-related-person-chip">
-          <span>👤</span> <span>${escapeHtml(p.name)}</span>
-          ${safeRole ? `<span class="hisgo-related-person-role">• ${safeRole}</span>` : ''}
-        </div>`;
-      })
-      .join('');
-    return `
-      <div class="hisgo-related-card">
-        <div class="hisgo-related-title">👥 ${escapeHtml(block.title)}</div>
-        ${safeDesc ? `<p class="hisgo-related-desc">${safeDesc}</p>` : ''}
-        <div class="hisgo-related-people-list">${peopleHtml}</div>
-      </div>`;
   },
 };
 
@@ -386,21 +304,12 @@ export const sectionRowBlockPlugin: BlockPlugin<RowSectionBlockData> = {
       {
         id: createBlockUUID('col'),
         widthPercent: 50,
-        blocks: [{ id: createBlockUUID('text'), type: LessonBlockType.TEXT, content: '<p>Nội dung trình bày ở cột bên trái...</p>' }],
+        blocks: [],
       },
       {
         id: createBlockUUID('col'),
         widthPercent: 50,
-        blocks: [
-          {
-            id: createBlockUUID('character'),
-            type: LessonBlockType.CHARACTER,
-            name: 'Tên nhân vật lịch sử',
-            years: 'Niên đại hoạt động',
-            summary: 'Tóm tắt vai trò và đóng góp lịch sử của nhân vật.',
-            avatarUrl: '',
-          },
-        ],
+        blocks: [],
       },
     ],
   }),
@@ -427,14 +336,25 @@ export const videoBlockPlugin: BlockPlugin<VideoBlockData> = {
     type: LessonBlockType.VIDEO,
     width: defaultWidth,
     src: '',
-    sourceType: 'URL',
+    sourceType: 'UPLOAD',
     caption: '',
   }),
   toHtml: (block: VideoBlockData): string => {
-    if (!block.src) return '';
+    if (!block.src?.trim()) return '';
+    if (isUploadedVideoBlock(block)) {
+      const safeCaption = escapeHtml(block.caption);
+      return `<div ${INTERACTIVE_VIDEO_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-video-host">
+        <figure class="hisgo-video-figure">
+          <video controls preload="metadata" src="${safeUrl(block.src)}" class="hisgo-video-native"></video>
+          ${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}
+        </figure>
+      </div>`;
+    }
+    const embedUrl = normalizeVideoEmbedUrl(block.src);
+    if (!embedUrl) return '';
     return `
       <div class="hisgo-video-wrap">
-        <iframe src="${safeUrl(block.src)}" class="hisgo-video-iframe" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
+        <iframe src="${safeUrl(embedUrl)}" class="hisgo-video-iframe" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
       </div>`;
   },
 };

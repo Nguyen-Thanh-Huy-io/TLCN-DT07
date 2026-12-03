@@ -119,6 +119,45 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
       const pub = await http().get(`/public/articles/${slug}`);
       expect(pub.status).toBe(200);
       expect(pub.body.data.title).toContain(E2E_MARK);
+      expect(pub.body.data.kind).toBeUndefined();
+      expect(pub.body.data.datePrecision).toBeUndefined();
+      expect(pub.body.data.links).toBeUndefined();
+    });
+
+    it('tạo bài viết gắn categoryId & startYear/endYear, từ chối field cũ kind / datePrecision (400)', async () => {
+      const catRes = await http()
+        .post('/categories')
+        .set('Authorization', reviewer.auth)
+        .send({ name: `${E2E_MARK}cat ${Date.now()}` });
+      expect(catRes.status).toBe(201);
+      const categoryId = catRes.body.data.id as string;
+
+      const validRes = await createArticle(editor, {
+        status: ContentStatus.DRAFT,
+        categoryId,
+        startYear: 938,
+        endYear: 938,
+        dateText: 'Tháng 11 năm 938',
+      });
+      expect(validRes.status).toBe(201);
+      expect(validRes.body.data.category?.id).toBe(categoryId);
+      expect(validRes.body.data.startYear).toBe(938);
+
+      const legacyKindRes = await createArticle(editor, {
+        status: ContentStatus.DRAFT,
+        kind: 'EVENT',
+      });
+      expect(legacyKindRes.status).toBe(400);
+
+      const legacyPrecisionRes = await createArticle(editor, {
+        status: ContentStatus.DRAFT,
+        datePrecision: 'YEAR',
+      });
+      expect(legacyPrecisionRes.status).toBe(400);
+
+      await http()
+        .delete(`/categories/${categoryId}`)
+        .set('Authorization', reviewer.auth);
     });
 
     it('người duyệt không tự duyệt bài của chính mình', async () => {
@@ -241,6 +280,75 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
         .set('Authorization', editor.auth);
       expect(removed.status).toBe(200);
       expect(await tagUsage()).toBe(0);
+    });
+  });
+
+  describe('public articles catalog & ids lookup', () => {
+    it('trả phân trang, lọc chuyên mục cha-con, thống kê facet và tra theo ids', async () => {
+      const parentCat = await http()
+        .post('/categories')
+        .set('Authorization', reviewer.auth)
+        .send({ name: `${E2E_MARK}Cha ${Date.now()}` });
+      expect(parentCat.status).toBe(201);
+      const parentCatId: string = parentCat.body.data.id;
+
+      const childCat = await http()
+        .post('/categories')
+        .set('Authorization', reviewer.auth)
+        .send({
+          name: `${E2E_MARK}Con ${Date.now()}`,
+          parentId: parentCatId,
+        });
+      expect(childCat.status).toBe(201);
+      const childCatId: string = childCat.body.data.id;
+
+      const draft = await createArticle(editor, {
+        status: ContentStatus.DRAFT,
+        categoryId: childCatId,
+        startYear: 1945,
+      });
+      await http()
+        .patch(`/articles/${draft.body.data.id}`)
+        .set('Authorization', editor.auth)
+        .send({ status: ContentStatus.PENDING_REVIEW });
+      await http()
+        .patch(`/articles/${draft.body.data.id}/review`)
+        .set('Authorization', reviewer.auth)
+        .send({ status: ContentStatus.PUBLISHED });
+      const pubArticleId: string = draft.body.data.id;
+
+      try {
+        const catalogRes = await http().get(
+          `/public/articles/catalog?categoryIds=${parentCatId},${childCatId}&page=1&limit=24&sort=year-desc`,
+        );
+        expect(catalogRes.status).toBe(200);
+        expect(catalogRes.body.data.total).toBe(1);
+        expect(catalogRes.body.data.items[0]?.id).toBe(pubArticleId);
+        expect(
+          catalogRes.body.data.facets.categoryCounts[childCatId],
+        ).toBeGreaterThanOrEqual(1);
+
+        const byIdsRes = await http().get(
+          `/public/articles?ids=${pubArticleId}&limit=10`,
+        );
+        expect(byIdsRes.status).toBe(200);
+        expect(
+          itemsOf<{ id: string }>(byIdsRes.body).some(
+            (a) => a.id === pubArticleId,
+          ),
+        ).toBe(true);
+      } finally {
+        await http()
+          .delete(`/articles/${pubArticleId}`)
+          .set('Authorization', reviewer.auth);
+        articleIds.splice(articleIds.indexOf(pubArticleId), 1);
+        await http()
+          .delete(`/categories/${childCatId}`)
+          .set('Authorization', reviewer.auth);
+        await http()
+          .delete(`/categories/${parentCatId}`)
+          .set('Authorization', reviewer.auth);
+      }
     });
   });
 });

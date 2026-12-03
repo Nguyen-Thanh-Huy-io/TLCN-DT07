@@ -1,8 +1,26 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { Database, HelpCircle } from 'lucide-react';
+import { QuestionBankPickerSlot } from '@/components/common/CmsFeatureSlots';
+import { AddQuestionMenu, MoveDirection, QuizQuestionCard } from '../quiz/QuizQuestionEditors';
+import { createDefaultQuestion, type QuizQuestion, type QuizQuestionType } from '../../types/editor.types';
+import {
+  LESSON_QUIZ_DEFAULT_TITLE,
+  LESSON_QUIZ_MAX_QUESTIONS,
+  copyBankQuestion,
+  quizBlockQuestions,
+} from '../../utils/lesson-quiz.util';
 import { TipTapContent } from '../TipTapContent';
-import { MapBlockData, QuoteBlockData, ComparisonTableBlockData, ComparisonTableRow } from '../../types/block-builder.types';
+import {
+  MapBlockData,
+  QuoteBlockData,
+  ComparisonRowEmphasis,
+  ComparisonTableBlockData,
+  ComparisonTableRow,
+  type LessonQuizQuestion,
+  type QuizBlockData,
+} from '../../types/block-builder.types';
 export { CalloutBlockItemEditor } from './CalloutBlockItemEditor';
 
 // --- TextBlockEditor.tsx ---
@@ -72,6 +90,8 @@ export function MapBlockItemEditor({ data, onChange }: MapBlockItemEditorProps) 
   );
 }
 
+import { BlockAudioAttachmentField } from './BlockAudioAttachmentField';
+
 // --- QuoteBlockItemEditor.tsx ---
 interface QuoteBlockItemEditorProps {
   data: QuoteBlockData;
@@ -84,7 +104,7 @@ export function QuoteBlockItemEditor({ data, onChange }: QuoteBlockItemEditorPro
       <div className="flex items-center justify-between border-b border-slate-200 pb-2 gap-2 flex-wrap">
         <span className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
           <span className="text-base leading-none text-amber-700">“</span>
-          <span>Khối trích dẫn lịch sử (Quote)</span>
+          <span>Khối trích dẫn lịch sử</span>
         </span>
         <span className="text-[11px] text-slate-500 font-serif italic">
           Lời hịch, sấm truyền, danh ngôn
@@ -130,6 +150,13 @@ export function QuoteBlockItemEditor({ data, onChange }: QuoteBlockItemEditorPro
           />
         </div>
       </div>
+
+      <BlockAudioAttachmentField
+        audioUrl={data.audioUrl}
+        audioLabel={data.audioLabel}
+        onChange={onChange}
+        defaultPlaceholder="Ví dụ: Nghe lời thoại / trích đoạn ghi âm..."
+      />
     </div>
   );
 }
@@ -164,15 +191,39 @@ export function ComparisonTableBlockItemEditor({ data, onChange }: ComparisonTab
     onChange({ rows: data.rows.filter((_, i) => i !== idx) });
   };
 
+  const showEmphasisControls =
+    Boolean(data.highlightDifferences) ||
+    data.rows.some(
+      (r) =>
+        (r.emphasis && r.emphasis !== ComparisonRowEmphasis.NEUTRAL) ||
+        Boolean(r.note?.trim()),
+    );
+
   return (
     <div className="space-y-2.5" data-testid="comparison-table-block-editor">
-      <input
-        type="text"
-        value={data.title || ''}
-        onChange={(e) => onChange({ title: e.target.value })}
-        placeholder="Tiêu đề bảng so sánh (tùy chọn)..."
-        className="w-full text-xs font-semibold p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          value={data.title || ''}
+          onChange={(e) => onChange({ title: e.target.value })}
+          placeholder="Tiêu đề bảng so sánh (tùy chọn)..."
+          className="min-w-0 flex-1 text-xs font-semibold p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+        />
+        {(data.enableSelfCheck || data.highlightDifferences) && (
+          <div className="flex shrink-0 items-center gap-1 text-[10px] font-bold">
+            {data.enableSelfCheck && (
+              <span className="rounded-full bg-[#7A1F24]/10 px-2 py-0.5 text-[#7A1F24]">
+                Tự kiểm tra
+              </span>
+            )}
+            {data.highlightDifferences && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">
+                Lọc khác biệt
+              </span>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-2 gap-2">
         <input
@@ -206,6 +257,20 @@ export function ComparisonTableBlockItemEditor({ data, onChange }: ComparisonTab
                 placeholder="Tiêu chí..."
                 className="flex-1 min-w-0 text-xs font-semibold p-1.5 border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
               />
+              {showEmphasisControls && (
+                <select
+                  aria-label={`Nhãn nhấn mạnh dòng ${idx + 1}`}
+                  value={row.emphasis ?? ComparisonRowEmphasis.NEUTRAL}
+                  onChange={(e) =>
+                    updateRow(idx, { emphasis: e.target.value as ComparisonRowEmphasis })
+                  }
+                  className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[11px] font-medium text-slate-700"
+                >
+                  <option value={ComparisonRowEmphasis.NEUTRAL}>Trung tính</option>
+                  <option value={ComparisonRowEmphasis.DIFFERENCE}>Khác biệt cốt lõi</option>
+                  <option value={ComparisonRowEmphasis.SIMILARITY}>Điểm tương đồng</option>
+                </select>
+              )}
               <button
                 type="button"
                 onClick={() => removeRow(idx)}
@@ -231,6 +296,15 @@ export function ComparisonTableBlockItemEditor({ data, onChange }: ComparisonTab
                 className="w-full text-xs p-1.5 border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
               />
             </div>
+            {showEmphasisControls && (
+              <input
+                type="text"
+                value={row.note || ''}
+                onChange={(e) => updateRow(idx, { note: e.target.value })}
+                placeholder="Ghi chú phân tích ngắn (tùy chọn — hiện sau khi lật cả 2 ô)..."
+                className="w-full text-[11px] p-1.5 border border-dashed border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-amber-500 bg-slate-50/60"
+              />
+            )}
           </div>
         ))}
       </div>
@@ -242,6 +316,113 @@ export function ComparisonTableBlockItemEditor({ data, onChange }: ComparisonTab
       >
         + Thêm dòng tiêu chí
       </button>
+    </div>
+  );
+}
+
+// === Merged from QuizBlockEditor.tsx ===
+export interface QuizBlockEditorProps {
+  data: QuizBlockData;
+  onChange: (updates: Partial<QuizBlockData>) => void;
+  topicId?: string;
+}
+
+export function QuizBlockEditor({ data, onChange, topicId }: QuizBlockEditorProps) {
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const questions = quizBlockQuestions(data);
+  const remaining = LESSON_QUIZ_MAX_QUESTIONS - questions.length;
+
+  const saveQuestions = (next: LessonQuizQuestion[]) =>
+    onChange({ questions: next, question: undefined, options: undefined, explanation: undefined });
+
+  const updateQuestion = (index: number, updates: Partial<QuizQuestion>) =>
+    saveQuestions(questions.map((q, i) => (i === index ? ({ ...q, ...updates } as LessonQuizQuestion) : q)));
+
+  const moveQuestion = (index: number, direction: 'UP' | 'DOWN') => {
+    const target = direction === MoveDirection.UP ? index - 1 : index + 1;
+    if (target < 0 || target >= questions.length) return;
+    const next = [...questions];
+    [next[index], next[target]] = [next[target], next[index]];
+    saveQuestions(next);
+  };
+
+  const addQuestion = (type: QuizQuestionType) => {
+    if (remaining <= 0) return;
+    saveQuestions([...questions, createDefaultQuestion(type)]);
+  };
+
+  const pickFromBank = (picked: QuizQuestion[]) => {
+    const taken = picked.slice(0, Math.max(remaining, 0));
+    saveQuestions([...questions, ...taken.map(copyBankQuestion)]);
+    setNotice(
+      taken.length < picked.length
+        ? `Chỉ thêm ${taken.length}/${picked.length} câu — mỗi khối Ôn tập tối đa ${LESSON_QUIZ_MAX_QUESTIONS} câu.`
+        : null,
+    );
+  };
+
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-2">
+        <HelpCircle size={16} className="shrink-0 text-amber-700" />
+        <input
+          value={data.title ?? ''}
+          onChange={(e) => onChange({ title: e.target.value })}
+          placeholder={LESSON_QUIZ_DEFAULT_TITLE}
+          className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-800 outline-none focus:border-slate-400"
+        />
+        <span className="shrink-0 text-xs text-slate-500">
+          {questions.length}/{LESSON_QUIZ_MAX_QUESTIONS} câu
+        </span>
+      </div>
+      <p className="text-xs text-slate-500">
+        Người học tự làm và bấm &quot;Kiểm tra&quot; để xem đúng/sai và giải thích — không chấm điểm, không lưu kết quả.
+      </p>
+
+      {questions.length === 0 && (
+        <p className="rounded-lg border border-dashed border-amber-300 bg-white p-4 text-center text-xs text-slate-500">
+          Khối chưa có câu hỏi nào.
+        </p>
+      )}
+      {questions.map((question, index) => (
+        <QuizQuestionCard
+          key={question.id}
+          index={index}
+          total={questions.length}
+          question={question}
+          onChange={(updates) => updateQuestion(index, updates)}
+          onRemove={() => saveQuestions(questions.filter((_, i) => i !== index))}
+          onMove={(direction) => moveQuestion(index, direction)}
+        />
+      ))}
+
+      {notice && <p className="text-xs font-medium text-amber-800">{notice}</p>}
+
+      {remaining > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <AddQuestionMenu onPick={addQuestion} />
+          <button
+            type="button"
+            onClick={() => setIsPickerOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Database size={13} /> Lấy từ Ngân hàng
+          </button>
+        </div>
+      ) : (
+        <p className="text-xs text-slate-500">
+          Đã đủ {LESSON_QUIZ_MAX_QUESTIONS} câu. Cần nhiều câu hơn thì thêm khối Ôn tập khác hoặc tạo Đề thi theo chủ đề.
+        </p>
+      )}
+
+      <QuestionBankPickerSlot
+        isOpen={isPickerOpen}
+        onClose={() => setIsPickerOpen(false)}
+        onPick={pickFromBank}
+        alreadySelectedIds={questions.flatMap((q) => (q.sourceQuestionId ? [q.sourceQuestionId] : []))}
+        topicId={topicId}
+      />
     </div>
   );
 }

@@ -12,7 +12,7 @@ export class GoogleOAuthInitDto {
       'Frontend URL to redirect to after successful Google authentication',
   })
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   @IsString()
   redirectUrl?: string;
 }

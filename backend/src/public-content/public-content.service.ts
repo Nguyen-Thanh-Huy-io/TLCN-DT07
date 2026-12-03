@@ -30,11 +30,11 @@ export interface PublicArticleQuery {
   category?: string;
   tag?: string;
   q?: string;
+  topicIds?: string[];
+  ids?: string[];
   featured?: boolean;
   limit?: number;
 }
-
-type PublicEntityKind = 'PERSON' | 'EVENT' | 'LOCATION' | 'DYNASTY' | 'OTHER';
 
 @Injectable()
 export class PublicContentService {
@@ -72,9 +72,32 @@ export class PublicContentService {
     });
     if (!category)
       throw new NotFoundException(PUBLIC_MESSAGES.CATEGORY_NOT_FOUND(slug));
-    const categoryIds = [category.id, ...category.children.map((c) => c.id)];
+    const allCategories = await this.prisma.category.findMany({
+      where: { isActive: true },
+      select: { id: true, parentId: true },
+    });
+    const expandedIds = new Set<string>([
+      category.id,
+      ...category.children.map((c) => c.id),
+    ]);
+    if (Array.isArray(allCategories) && allCategories.length > 0) {
+      let added = true;
+      while (added) {
+        added = false;
+        for (const c of allCategories) {
+          if (
+            c.parentId &&
+            expandedIds.has(c.parentId) &&
+            !expandedIds.has(c.id)
+          ) {
+            expandedIds.add(c.id);
+            added = true;
+          }
+        }
+      }
+    }
     const articles = await this.prisma.article.findMany({
-      where: { status: PUBLISHED, categoryId: { in: categoryIds } },
+      where: { status: PUBLISHED, categoryId: { in: [...expandedIds] } },
       orderBy: BY_YEAR,
       select: PUBLIC_ARTICLE_SUMMARY_SELECT,
     });
@@ -82,17 +105,58 @@ export class PublicContentService {
   }
 
   async getArticles(query: PublicArticleQuery) {
+    const tagQuery = query.tag?.trim();
+    const q = query.q?.trim();
+    const parsedYear =
+      q && /^-?\d{1,4}$/.test(q) ? Number.parseInt(q, 10) : null;
     const rows = await this.prisma.article.findMany({
       where: {
         status: PUBLISHED,
+        ...(query.ids && query.ids.length > 0 ? { id: { in: query.ids } } : {}),
         ...(query.category ? { category: { slug: query.category } } : {}),
-        ...(query.tag ? { articleTags: { some: { tagId: query.tag } } } : {}),
+        ...(query.topicIds && query.topicIds.length > 0
+          ? { topicId: { in: query.topicIds } }
+          : {}),
+        ...(tagQuery
+          ? {
+              articleTags: {
+                some: {
+                  OR: [
+                    { tagId: tagQuery },
+                    {
+                      tag: { name: { equals: tagQuery, mode: 'insensitive' } },
+                    },
+                  ],
+                },
+              },
+            }
+          : {}),
         ...(query.featured ? { isFeatured: true } : {}),
-        ...(query.q
+        ...(q
           ? {
               OR: [
-                { title: { contains: query.q, mode: 'insensitive' } },
-                { summary: { contains: query.q, mode: 'insensitive' } },
+                { title: { contains: q, mode: 'insensitive' } },
+                { summary: { contains: q, mode: 'insensitive' } },
+                { dateText: { contains: q, mode: 'insensitive' } },
+                ...(parsedYear !== null && !Number.isNaN(parsedYear)
+                  ? [
+                      { startYear: parsedYear },
+                      { endYear: parsedYear },
+                      {
+                        AND: [
+                          { startYear: { lte: parsedYear } },
+                          { endYear: { gte: parsedYear } },
+                        ],
+                      },
+                    ]
+                  : []),
+                {
+                  articleTags: {
+                    some: {
+                      tag: { name: { contains: q, mode: 'insensitive' } },
+                    },
+                  },
+                },
               ],
             }
           : {}),
@@ -111,7 +175,6 @@ export class PublicContentService {
         ...PUBLIC_ARTICLE_SUMMARY_SELECT,
         coverCaption: true,
         contentBlocks: true,
-        datePrecision: true,
         categoryId: true,
         createdBy: true,
         publishedAt: true,
@@ -201,7 +264,6 @@ export class PublicContentService {
       ...toArticleSummary(rest),
       coverCaption: article.coverCaption,
       contentBlocks: article.contentBlocks,
-      datePrecision: article.datePrecision,
       author: authorOf(createdBy),
       publishedAt: article.publishedAt,
       updatedAt: article.updatedAt,
@@ -245,6 +307,7 @@ export class PublicContentService {
     contentBlocks: unknown;
     status: ContentStatus;
     isFeatured: boolean;
+    viewCount?: number | null;
     publishedAt: Date | null;
     updatedAt: Date;
     createdAt: Date;
@@ -259,6 +322,7 @@ export class PublicContentService {
       contentBlocks: post.contentBlocks ?? [],
       status: post.status,
       isFeatured: post.isFeatured,
+      viewCount: post.viewCount ?? 0,
       publishedAt: post.publishedAt,
       updatedAt: post.updatedAt,
       createdAt: post.createdAt,
@@ -276,41 +340,19 @@ export class PublicContentService {
     return this.publicTimeline.getTimelineBySlug(slug);
   }
 
-  getPeriods() {
-    return this.publicTimeline.getPeriods();
-  }
-
-  getPeriodBySlug(slug: string) {
-    return this.publicTimeline.getPeriodBySlug(slug);
-  }
-
-  async getEvents() {
-    return this.getPublishedArticleListByKind('EVENT');
-  }
-
-  async getEventBySlug(slug: string) {
-    return this.getPublishedArticleByKindAndSlug('EVENT', slug);
-  }
-
-  async getFigureDirectory() {
-    return this.getPublishedArticleListByKind('PERSON');
-  }
-
-  async getFigureBySlug(slug: string) {
-    return this.getPublishedArticleByKindAndSlug('PERSON', slug);
-  }
-
-  async getLocations() {
-    return this.getPublishedArticleListByKind('LOCATION');
-  }
-
-  async getLocationBySlug(slug: string) {
-    return this.getPublishedArticleByKindAndSlug('LOCATION', slug);
-  }
-
-  async getTags() {
+  async getTags(query?: { q?: string; limit?: number }) {
+    const q = query?.q?.trim();
     const tags = await this.prisma.tag.findMany({
-      orderBy: { name: 'asc' },
+      where: q
+        ? {
+            OR: [
+              { name: { contains: q, mode: 'insensitive' } },
+              { description: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+        : undefined,
+      orderBy: [{ articleTags: { _count: 'desc' } }, { name: 'asc' }],
+      take: query?.limit,
       select: {
         id: true,
         name: true,
@@ -350,125 +392,5 @@ export class PublicContentService {
     userId?: string,
   ): Promise<QuizAttemptResult> {
     return this.publicQuiz.submitQuizAttempt(quizId, dto, userId);
-  }
-
-  private resolveCategoryKind(
-    category: {
-      id: string;
-      kind?: string | null;
-      parentId?: string | null;
-      parent?: {
-        id: string;
-        kind?: string | null;
-        parentId?: string | null;
-      } | null;
-    } | null,
-    byId: Map<
-      string,
-      { id: string; kind?: string | null; parentId?: string | null }
-    >,
-  ): PublicEntityKind {
-    let current = category;
-    const seen = new Set<string>();
-    while (current && !seen.has(current.id)) {
-      if (current.kind) return current.kind as PublicEntityKind;
-      seen.add(current.id);
-      current = current.parentId ? (byId.get(current.parentId) ?? null) : null;
-    }
-    return 'OTHER';
-  }
-
-  private async getPublishedArticleByKindAndSlug(
-    kind: PublicEntityKind,
-    slug: string,
-  ) {
-    const article = await this.prisma.article.findFirst({
-      where: { slug, status: PUBLISHED },
-      include: {
-        category: { include: { parent: true } },
-        timelineNodes: {
-          where: { timeline: { status: PUBLISHED } },
-          orderBy: { displayOrder: 'asc' },
-          include: { timeline: true },
-        },
-      },
-    });
-    if (!article) {
-      throw new NotFoundException(PUBLIC_MESSAGES.ARTICLE_NOT_FOUND(slug));
-    }
-    const categories = await this.prisma.category.findMany({
-      include: { parent: true },
-    });
-    const byId = new Map(categories.map((category) => [category.id, category]));
-    if (this.resolveCategoryKind(article.category, byId) !== kind) {
-      throw new NotFoundException(PUBLIC_MESSAGES.ARTICLE_NOT_FOUND(slug));
-    }
-    const items = await this.getPublishedArticleListByKind(kind);
-    return items.find((item) => item.slug === slug) ?? article;
-  }
-
-  private async getPublishedArticleListByKind(kind: PublicEntityKind) {
-    const [categories, articles] = await Promise.all([
-      this.prisma.category.findMany({ include: { parent: true } }),
-      this.prisma.article.findMany({
-        where: { status: PUBLISHED },
-        orderBy: BY_YEAR,
-        include: {
-          category: { include: { parent: true } },
-          timelineNodes: {
-            where: { timeline: { status: PUBLISHED } },
-            orderBy: { displayOrder: 'asc' },
-            include: { timeline: true },
-          },
-        },
-      }),
-    ]);
-
-    const byId = new Map(categories.map((category) => [category.id, category]));
-    return articles
-      .filter(
-        (article) => this.resolveCategoryKind(article.category, byId) === kind,
-      )
-      .map((article) => {
-        const timeline = article.timelineNodes[0]?.timeline ?? null;
-        const categoryName = article.category?.name ?? 'Khác';
-        const metadata =
-          typeof article.metadata === 'object' && article.metadata
-            ? (article.metadata as Record<string, any>)
-            : {};
-        const person =
-          typeof metadata.person === 'object' && metadata.person
-            ? (metadata.person as Record<string, any>)
-            : {};
-        const site =
-          typeof metadata.site === 'object' && metadata.site
-            ? (metadata.site as Record<string, any>)
-            : {};
-        return {
-          id: article.id,
-          slug: article.slug,
-          title: article.title,
-          name: article.title,
-          startYear: article.startYear,
-          endYear: article.endYear,
-          dateText: article.dateText,
-          description: article.summary,
-          summary: article.summary,
-          imageUrl: article.coverImageUrl,
-          coverImageUrl: article.coverImageUrl,
-          location: null,
-          category: categoryName,
-          categoryId: article.categoryId,
-          periodSlug: timeline?.slug ?? null,
-          eventDateNote: article.dateText,
-          figures: [],
-          locations: [],
-          role: (person?.titles as unknown[] | undefined)?.[0] ?? null,
-          siteType: site?.siteType ?? null,
-          siteTypeLabel: site?.siteType ?? null,
-          address: site?.address ?? null,
-          metadata,
-        };
-      });
   }
 }

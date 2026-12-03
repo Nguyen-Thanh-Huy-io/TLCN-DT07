@@ -1,19 +1,17 @@
 'use client';
 
 import React, { useState } from 'react';
+import { sanitizeRichHtml } from '@/utils/common';
 import {
   CalloutBlockData,
   CharacterBlockData,
   ComparisonTableBlockData,
-  EventBlockData,
   HeadingBlockData,
   ImageBlockData,
   LessonBlockItem,
   MapBlockData,
   QuizBlockData,
   QuoteBlockData,
-  RelatedEventsBlockData,
-  RelatedPeopleBlockData,
   RowSectionBlockData,
   TextBlockData,
   TimelineBlockData,
@@ -21,24 +19,26 @@ import {
 } from '../../types/block-builder.types';
 import { LessonBlockType } from '../../types/editor.types';
 import { LESSON_BLOCK_DRAG_MIME } from '../../constants/lesson.constants';
+import { LessonBlockRegistry } from '../../plugins/block-plugin.registry';
 import { BlockWidthStrategy } from '../../strategies/row-layout.strategy';
-import { AddBlockDivider } from './AddBlockDivider';
-import { BlockCardWrapper } from './BlockCardWrapper';
+import { BlockCardWrapper, AddBlockDivider } from './BlockCardWrapper';
 import {
   CalloutBlockItemEditor,
   ComparisonTableBlockItemEditor,
   MapBlockItemEditor,
+  QuizBlockEditor,
   QuoteBlockItemEditor,
   TextBlockEditor,
 } from './BasicBlockItemEditors';
-import { TimelineBlockItemEditor } from './TimelineBlockItemEditor';
+import {
+  RowSectionBlockEditor,
+  TimelineBlockItemEditor,
+} from './StructuredBlockEditors';
 import {
   CharacterBlockItemEditor,
-  EventBlockItemEditor,
   ImageBlockItemEditor,
 } from './RichBlockItemEditors';
-import { RowSectionBlockEditor } from './RowSectionBlockEditor';
-import { QuizBlockEditor } from './QuizBlockEditor';
+import { VideoBlockItemEditor } from './VideoBlockItemEditor';
 
 type SharedBlockRenderer = (
   block: LessonBlockItem,
@@ -76,37 +76,15 @@ const SHARED_BLOCK_RENDERERS: Partial<Record<LessonBlockType, SharedBlockRendere
       <hr className="border-t border-stone-200" />
     </div>
   ),
-  [LessonBlockType.TIMELINE]: (block, onChange) => (
-    <TimelineBlockItemEditor data={block as TimelineBlockData} onChange={onChange} />
-  ),
   [LessonBlockType.CHARACTER]: (block, onChange) => (
     <CharacterBlockItemEditor data={block as CharacterBlockData} onChange={onChange} />
-  ),
-  [LessonBlockType.EVENT]: (block, onChange) => (
-    <EventBlockItemEditor data={block as EventBlockData} onChange={onChange} />
   ),
   [LessonBlockType.IMAGE]: (block, onChange) => (
     <ImageBlockItemEditor data={block as ImageBlockData} onChange={onChange} />
   ),
-  [LessonBlockType.VIDEO]: (block, onChange) => {
-    const video = block as VideoBlockData;
-    return (
-      <div className="space-y-3">
-        <input
-          type="text"
-          value={video.src || ''}
-          onChange={(e) => onChange({ src: e.target.value })}
-          placeholder="Nhập URL video YouTube / tư liệu..."
-          className="w-full text-sm px-3 py-2 border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
-        />
-        {video.src && (
-          <div className="aspect-video bg-black rounded-lg overflow-hidden max-w-xl mx-auto">
-            <iframe src={video.src} title="Video" className="w-full h-full border-0" allowFullScreen />
-          </div>
-        )}
-      </div>
-    );
-  },
+  [LessonBlockType.VIDEO]: (block, onChange) => (
+    <VideoBlockItemEditor data={block as VideoBlockData} onChange={onChange} />
+  ),
   [LessonBlockType.MAP]: (block, onChange) => (
     <MapBlockItemEditor data={block as MapBlockData} onChange={onChange} />
   ),
@@ -150,8 +128,6 @@ export function BlockBuilderCanvas({
   onRemoveBlock,
   onMoveBlock,
   onMoveByDirection,
-  onUpdateRowRatio,
-  onChangeRowColumnCount,
   onAddBlockToColumn,
   onUpdateBlockInColumn,
   onRemoveBlockFromColumn,
@@ -169,67 +145,22 @@ export function BlockBuilderCanvas({
     onAddBlock(type, atIndex);
   };
 
-  const renderChildBlockContent = (rowId: string, colId: string, childBlock: LessonBlockItem) => {
-    const renderer = SHARED_BLOCK_RENDERERS[childBlock.type];
-    if (renderer) {
-      return renderer(childBlock, (updates) =>
-        onUpdateBlockInColumn?.(rowId, colId, childBlock.id, updates)
+  const renderBlockContent = (block: LessonBlockItem) => {
+    if (block.type === LessonBlockType.VIDEO) {
+      return (
+        <VideoBlockItemEditor
+          data={block as VideoBlockData}
+          onChange={(updates) => onUpdateBlock(block.id, updates)}
+          topicId={quizTopicId}
+        />
       );
     }
-    return (
-      <div className="text-xs text-stone-500 italic p-2 bg-stone-50 rounded">
-        Khối {childBlock.type}
-      </div>
-    );
-  };
-
-  const renderBlockContent = (block: LessonBlockItem) => {
     const sharedRenderer = SHARED_BLOCK_RENDERERS[block.type];
     if (sharedRenderer) {
       return sharedRenderer(block, (updates) => onUpdateBlock(block.id, updates));
     }
 
     switch (block.type) {
-      case LessonBlockType.RELATED_PEOPLE: {
-        const rel = block as RelatedPeopleBlockData;
-        return (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5">
-              <h3 className="text-xl font-serif font-bold text-stone-900">
-                {rel.title || 'Nhân vật liên quan'}
-              </h3>
-              <span className="text-xs font-bold tracking-wider uppercase px-2.5 py-0.5 rounded bg-blue-50 text-blue-800">
-                DỮ LIỆU ĐỘNG
-              </span>
-            </div>
-            <p className="text-sm text-stone-600 max-w-[65ch]">
-              {rel.people?.length
-                ? rel.people.map((p) => p.name).join(', ')
-                : 'Tự động trích xuất danh sách nhân vật lịch sử liên kết từ đồ thị tri thức.'}
-            </p>
-          </div>
-        );
-      }
-      case LessonBlockType.RELATED_EVENTS: {
-        const relEv = block as RelatedEventsBlockData;
-        return (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5">
-              <h3 className="text-xl font-serif font-bold text-stone-900">
-                {relEv.title || 'Sự kiện liên quan'}
-              </h3>
-              <span className="text-xs font-bold tracking-wider uppercase px-2.5 py-0.5 rounded bg-blue-50 text-blue-800">
-                DỮ LIỆU ĐỘNG
-              </span>
-            </div>
-            <p className="text-sm text-stone-600 max-w-[65ch]">
-              {relEv.events?.length
-                ? relEv.events.map((ev) => `${ev.title} (${ev.year || ''})`).join(' · ')
-                : 'Tự động hiển thị các sự kiện lịch sử có liên kết với thực thể này.'}
-            </p>
-          </div>
-        );
-      }
       case LessonBlockType.QUIZ:
         return (
           <QuizBlockEditor
@@ -238,24 +169,35 @@ export function BlockBuilderCanvas({
             topicId={quizTopicId}
           />
         );
+      case LessonBlockType.TIMELINE:
+        return (
+          <TimelineBlockItemEditor
+            data={block as TimelineBlockData}
+            onChange={(updates) => onUpdateBlock(block.id, updates)}
+          />
+        );
       case LessonBlockType.SECTION_ROW:
         return (
           <RowSectionBlockEditor
             data={block as RowSectionBlockData}
-            onUpdateRowRatio={(widths) => onUpdateRowRatio?.(block.id, widths)}
-            onChangeColumnCount={(count) => onChangeRowColumnCount?.(block.id, count)}
-            onAddBlockToColumn={(colId, type, atIndex) =>
-              onAddBlockToColumn?.(block.id, colId, type, atIndex)
+            onAddBlockToColumn={(colId, type) => onAddBlockToColumn?.(block.id, colId, type)}
+            onUpdateBlockInColumn={(colId, childId, updates) =>
+              onUpdateBlockInColumn?.(block.id, colId, childId, updates)
             }
-            onUpdateBlockInColumn={(colId, childBlockId, updates) =>
-              onUpdateBlockInColumn?.(block.id, colId, childBlockId, updates)
+            onRemoveBlockFromColumn={(colId, childId) =>
+              onRemoveBlockFromColumn?.(block.id, colId, childId)
             }
-            onRemoveBlockFromColumn={(colId, childBlockId) =>
-              onRemoveBlockFromColumn?.(block.id, colId, childBlockId)
-            }
-            renderChildBlock={(childBlock, colId) =>
-              renderChildBlockContent(block.id, colId, childBlock)
-            }
+            renderChildBlock={(child, onChildChange) => {
+              const childRenderer = SHARED_BLOCK_RENDERERS[child.type];
+              if (childRenderer) return childRenderer(child, onChildChange);
+              const previewHtml = LessonBlockRegistry.blockToHtml(child);
+              return (
+                <div
+                  className="tiptap-content-box !p-0 text-sm text-slate-800"
+                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(previewHtml) }}
+                />
+              );
+            }}
           />
         );
       default:

@@ -4,16 +4,20 @@ import React, { useRef } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { EntityReaderModel } from './entity-reader-adapter';
-import { EntityKnowledgeGraph, EntityRelatedByTag } from './EntityKnowledgeGraph';
+import { EntityRelatedByTag } from './EntityReaderParts';
 import { useNoteFacade } from '@/features/notes/facades/useNoteFacade';
 import { NoteReaderLayer } from '@/features/notes/components/NoteReaderLayer';
 import { ReadingAidsPanel } from '@/features/reading-aids/components/ReadingAidsPanel';
-import { useReadingControls } from '@/features/reading-aids/hooks/useReadingControls';
+import { useReadingControls } from '@/features/reading-aids/components/ReadingAidsParts';
 import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotations';
+import {
+  useInteractiveBlockIslands,
+  useLessonMedia,
+} from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { NOTE_TARGET_TYPE } from '@/features/notes/services/note.service';
 import { ArticleReadCompleteButton } from '@/features/gamification/components/ArticleReadCompleteButton';
+import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
 import { sanitizeRichHtml } from '@/utils/common';
-import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 
 interface EntityReaderProps {
   model: EntityReaderModel;
@@ -22,18 +26,35 @@ interface EntityReaderProps {
 export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
   const noteFacade = useNoteFacade(NOTE_TARGET_TYPE.ARTICLE, model.id || model.slug);
   const contentRef = useRef<HTMLDivElement>(null);
+  useLessonMedia(contentRef, model.html);
+  const interactiveIslands = useInteractiveBlockIslands(
+    contentRef,
+    model.html,
+    model.interactiveBlocks ?? [],
+    `article:${model.id || model.slug}`,
+  );
   const annotationTooltip = useLessonAnnotations(contentRef, model.html);
   const { prefs, focusMode, setFocusMode, readingControls } = useReadingControls();
+
+  React.useEffect(() => {
+    document.body.dataset.readingTheme = prefs.theme;
+    return () => {
+      delete document.body.dataset.readingTheme;
+    };
+  }, [prefs.theme]);
 
   return (
     <div className={`ue-reader-theme-wrap ue-theme-${prefs.theme} ${focusMode ? 'ue-focus-mode-active' : ''}`}>
       <div className="ue-container ue-container-focus pb-24">
         <div className="ue-layout ue-layout-single">
-          <main
+          <article
             className={`ue-article-col ue-text-size-${prefs.textSize} ue-line-spacing-${prefs.lineSpacing} ue-content-width-${prefs.contentWidth}`}
           >
             {focusMode && (
-              <header className="mb-8 border-b border-stone-200/80 pb-5 pt-8">
+              <header
+                data-focus-reader-header="true"
+                className="mb-8 border-b border-stone-200/80 pb-5 pt-8"
+              >
                 <div className="flex items-center justify-between gap-4">
                   <span className="text-xs font-bold uppercase tracking-widest text-[#8C6239]">
                     {model.strategy.badgeLabel} {model.hasKnownDate ? `· ${model.dateLabel}` : ''}
@@ -88,10 +109,7 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
             )}
 
             {!focusMode && (
-              <>
-                <EntityKnowledgeGraph statements={model.statements} />
-                <EntityRelatedByTag articles={model.relatedByTag} />
-              </>
+              <EntityRelatedByTag articles={model.relatedByTag} />
             )}
 
             {!focusMode && (model.previous || model.next) && (
@@ -129,26 +147,39 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
             )}
 
             {!focusMode && (
-              <p className="mt-10 text-center text-sm text-stone-500">
-                Có thắc mắc về nội dung này?{' '}
-                <Link href={PUBLIC_ROUTES.COMMUNITY} className="font-semibold text-[#8B261E] hover:underline">
-                  Hỏi trên Cộng đồng
-                </Link>
-              </p>
+              <StudyNextStepsCard
+                title={model.name}
+                currentPath={`/bai-viet/${model.slug}`}
+                topicId={model.topicId}
+                periodHref={model.periodHref}
+                periodName={model.periodName}
+                primaryTag={model.tags[0]?.name ?? null}
+                sourceKind="article"
+              />
             )}
 
             {!focusMode && model.periodName && (
               <div className="my-10 flex items-center justify-center gap-3 text-center font-serif text-stone-400">
                 <span>✦</span>
-                <small className="font-sans text-xs font-bold uppercase tracking-widest text-stone-500">
-                  {model.periodName}
-                </small>
+                {model.periodHref ? (
+                  <Link
+                    href={model.periodHref}
+                    className="font-sans text-xs font-bold uppercase tracking-widest text-stone-500 transition hover:text-[#8B261E] hover:underline"
+                  >
+                    {model.periodName}
+                  </Link>
+                ) : (
+                  <small className="font-sans text-xs font-bold uppercase tracking-widest text-stone-500">
+                    {model.periodName}
+                  </small>
+                )}
                 <span>✦</span>
               </div>
             )}
-          </main>
+          </article>
         </div>
 
+        {interactiveIslands}
         {annotationTooltip}
         <ReadingAidsPanel
           contentRef={contentRef}

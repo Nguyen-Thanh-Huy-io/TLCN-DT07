@@ -1,3 +1,10 @@
+import dagre from '@dagrejs/dagre';
+import {
+  Position,
+  getBezierPath,
+  getSmoothStepPath,
+  getStraightPath,
+} from '@xyflow/react';
 import {
   MINDMAP_CANVAS,
   MindmapBranchSide,
@@ -74,9 +81,17 @@ export function estimateNodeSize(
   if (measured && measured.width > 10 && measured.height > 10) {
     return measured;
   }
-  const maxW = node.size ? NODE_SIZE_MAX_WIDTH[node.size] : MINDMAP_CANVAS.DEFAULT_NODE_WIDTH;
-  const estW = Math.min(maxW, Math.max(96, node.title.length * 8.5 + 36));
-  const estH = node.imageUrl ? 170 : MINDMAP_CANVAS.DEFAULT_NODE_HEIGHT;
+  const maxW = node.size
+    ? NODE_SIZE_MAX_WIDTH[node.size]
+    : node.imageUrl
+      ? NODE_SIZE_MAX_WIDTH.MD
+      : NODE_SIZE_MAX_WIDTH.LG;
+  const rawW = node.title.length * 8.5 + 40;
+  const estW = Math.min(maxW, Math.max(110, rawW));
+  const estimatedLines = Math.max(1, Math.ceil(rawW / maxW));
+  const estH = node.imageUrl
+    ? 170
+    : Math.max(MINDMAP_CANVAS.DEFAULT_NODE_HEIGHT, estimatedLines * 22 + 18);
   return { width: estW, height: estH };
 }
 
@@ -99,7 +114,8 @@ export function resolveNodeVisualVariant(
   const isHorizontalBranch =
     structure === MindmapStructure.MIND_MAP ||
     structure === MindmapStructure.LOGIC_CHART ||
-    structure === MindmapStructure.FISHBONE;
+    structure === MindmapStructure.FISHBONE ||
+    structure === MindmapStructure.TIMELINE;
   if (level >= 2 && isHorizontalBranch) {
     return NodeVisualVariant.UNDERLINE;
   }
@@ -232,6 +248,29 @@ function splitSideBranches(
   return { leftIds, rightIds };
 }
 
+function computeFlowEdgePath(
+  sourceX: number,
+  sourceY: number,
+  sourcePosition: Position,
+  targetX: number,
+  targetY: number,
+  targetPosition: Position,
+  edgeStyle: MindmapEdgeStyle,
+  defaultStep = false,
+): { d: string; midX: number; midY: number } {
+  const params = { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition };
+  if (edgeStyle === MindmapEdgeStyle.STRAIGHT) {
+    const [d, midX, midY] = getStraightPath(params);
+    return { d, midX, midY };
+  }
+  if (edgeStyle === MindmapEdgeStyle.STEP || (defaultStep && edgeStyle === MindmapEdgeStyle.AUTO)) {
+    const [d, midX, midY] = getSmoothStepPath({ ...params, borderRadius: 6 });
+    return { d, midX, midY };
+  }
+  const [d, midX, midY] = getBezierPath(params);
+  return { d, midX, midY };
+}
+
 function buildHorizontalEdgeGeometry(
   from: NodeLayoutPlacement,
   to: NodeLayoutPlacement,
@@ -245,20 +284,16 @@ function buildHorizontalEdgeGeometry(
   const sy = fromUnderline ? from.y + from.height : from.y + from.height / 2;
   const tx = isLeft ? to.x + to.width : to.x;
   const ty = toUnderline ? to.y + to.height : to.y + to.height / 2;
-  const midX = (sx + tx) / 2;
-  const midY = (sy + ty) / 2;
 
-  let d: string;
-  if (edgeStyle === MindmapEdgeStyle.STRAIGHT) {
-    d = `M ${sx} ${sy} L ${tx} ${ty}`;
-  } else if (edgeStyle === MindmapEdgeStyle.STEP) {
-    d = `M ${sx} ${sy} L ${midX} ${sy} L ${midX} ${ty} L ${tx} ${ty}`;
-  } else {
-    const dx = Math.abs(tx - sx) * 0.55;
-    const c1x = isLeft ? sx - dx : sx + dx;
-    const c2x = isLeft ? tx + dx : tx - dx;
-    d = `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}`;
-  }
+  const { d, midX, midY } = computeFlowEdgePath(
+    sx,
+    sy,
+    isLeft ? Position.Left : Position.Right,
+    tx,
+    ty,
+    isLeft ? Position.Right : Position.Left,
+    edgeStyle,
+  );
 
   const underlineSegment = toUnderline
     ? `M ${tx} ${ty} L ${isLeft ? to.x : to.x + to.width} ${ty}`
@@ -271,26 +306,16 @@ function buildVerticalEdgeGeometry(
   to: NodeLayoutPlacement,
   edgeStyle: MindmapEdgeStyle,
 ): RoutedEdgeGeometry {
-  const sx = from.x + from.width / 2;
-  const sy = from.y + from.height;
-  const tx = to.x + to.width / 2;
-  const ty = to.y;
-  const elbowY = sy + Math.max(16, (ty - sy) * 0.48);
-  const midX = (sx + tx) / 2;
-  const midY = elbowY;
-
-  if (edgeStyle === MindmapEdgeStyle.BEZIER) {
-    const dy = (ty - sy) * 0.5;
-    return { d: `M ${sx} ${sy} C ${sx} ${sy + dy}, ${tx} ${ty - dy}, ${tx} ${ty}`, midX, midY };
-  }
-  if (edgeStyle === MindmapEdgeStyle.STRAIGHT) {
-    return { d: `M ${sx} ${sy} L ${tx} ${ty}`, midX, midY };
-  }
-  return {
-    d: `M ${sx} ${sy} L ${sx} ${elbowY} L ${tx} ${elbowY} L ${tx} ${ty}`,
-    midX,
-    midY,
-  };
+  return computeFlowEdgePath(
+    from.x + from.width / 2,
+    from.y + from.height,
+    Position.Bottom,
+    to.x + to.width / 2,
+    to.y,
+    Position.Top,
+    edgeStyle,
+    true,
+  );
 }
 
 interface BoxAnchor {
@@ -298,29 +323,26 @@ interface BoxAnchor {
   y: number;
   nx: number;
   ny: number;
+  pos: Position;
 }
 
 function boxAnchors(box: NodeLayoutPlacement): BoxAnchor[] {
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   return [
-    { x: cx, y: box.y, nx: 0, ny: -1 },
-    { x: box.x + box.width, y: cy, nx: 1, ny: 0 },
-    { x: cx, y: box.y + box.height, nx: 0, ny: 1 },
-    { x: box.x, y: cy, nx: -1, ny: 0 },
+    { x: cx, y: box.y, nx: 0, ny: -1, pos: Position.Top },
+    { x: box.x + box.width, y: cy, nx: 1, ny: 0, pos: Position.Right },
+    { x: cx, y: box.y + box.height, nx: 0, ny: 1, pos: Position.Bottom },
+    { x: box.x, y: cy, nx: -1, ny: 0, pos: Position.Left },
   ];
 }
 
 function pickNearestAnchorPair(
   from: NodeLayoutPlacement,
   to: NodeLayoutPlacement,
-): { a: BoxAnchor; b: BoxAnchor; dist: number } {
-  const fcx = from.x + from.width / 2;
-  const fcy = from.y + from.height / 2;
-  const tcx = to.x + to.width / 2;
-  const tcy = to.y + to.height / 2;
-  const dirX = tcx - fcx;
-  const dirY = tcy - fcy;
+): { a: BoxAnchor; b: BoxAnchor } {
+  const dirX = to.x + to.width / 2 - (from.x + from.width / 2);
+  const dirY = to.y + to.height / 2 - (from.y + from.height / 2);
 
   const fromCandidates = boxAnchors(from).filter((a) => dirX * a.nx + dirY * a.ny >= -20);
   const toCandidates = boxAnchors(to).filter((b) => -dirX * b.nx - dirY * b.ny >= -20);
@@ -341,7 +363,7 @@ function pickNearestAnchorPair(
       }
     }
   }
-  return { a: bestA, b: bestB, dist: bestDist };
+  return { a: bestA, b: bestB };
 }
 
 function buildNearestEdgeGeometry(
@@ -349,34 +371,8 @@ function buildNearestEdgeGeometry(
   to: NodeLayoutPlacement,
   edgeStyle: MindmapEdgeStyle,
 ): RoutedEdgeGeometry {
-  const { a, b, dist } = pickNearestAnchorPair(from, to);
-
-  if (edgeStyle === MindmapEdgeStyle.STRAIGHT) {
-    return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2 };
-  }
-  if (edgeStyle === MindmapEdgeStyle.STEP) {
-    const mx = (a.x + b.x) / 2;
-    const my = (a.y + b.y) / 2;
-    const d = Math.abs(a.nx) > 0
-      ? `M ${a.x} ${a.y} L ${mx} ${a.y} L ${mx} ${b.y} L ${b.x} ${b.y}`
-      : `M ${a.x} ${a.y} L ${a.x} ${my} L ${b.x} ${my} L ${b.x} ${b.y}`;
-    return { d, midX: mx, midY: my };
-  }
-
-  const handle = Math.min(120, Math.max(40, dist * 0.42));
-  const c1x = a.x + a.nx * handle;
-  const c1y = a.y + a.ny * handle;
-  const c2x = b.x + b.nx * handle;
-  const c2y = b.y + b.ny * handle;
-
-  // Điểm giữa thực sự trên đường cong Cubic Bezier (t = 0.5)
-  const midX = 0.125 * a.x + 0.375 * c1x + 0.375 * c2x + 0.125 * b.x;
-  const midY = 0.125 * a.y + 0.375 * c1y + 0.375 * c2y + 0.125 * b.y;
-  return {
-    d: `M ${a.x} ${a.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.x} ${b.y}`,
-    midX,
-    midY,
-  };
+  const { a, b } = pickNearestAnchorPair(from, to);
+  return computeFlowEdgePath(a.x, a.y, a.pos, b.x, b.y, b.pos, edgeStyle);
 }
 
 function resolveEdgeStyleForParent(
@@ -514,33 +510,37 @@ class MindMapSideLayoutStrategy implements MindmapLayoutStrategy {
   }
 }
 
-function placeOrgSubtree(
-  nodeId: string,
-  centerX: number,
-  topY: number,
+function buildDagreOrgPlacements(
   ctx: LayoutStrategyContext,
-  widthCache: Map<string, number>,
   placements: Map<string, NodeLayoutPlacement>,
 ): void {
-  const node = ctx.tree.nodeMap.get(nodeId)!;
-  const preSize = estimateNodeSize(node, ctx.sizes);
-  const size = putPlacement(nodeId, centerX - preSize.width / 2, topY, MindmapBranchSide.AUTO, ctx, placements);
+  if (!ctx.tree.rootId) return;
+  const g = new dagre.graphlib.Graph();
+  g.setDefaultEdgeLabel(() => ({}));
+  g.setGraph({ rankdir: 'TB', nodesep: GAP.ORG_X, ranksep: GAP.ORG_Y });
 
-  const children = visibleChildren(ctx.tree, nodeId);
-  if (children.length === 0) return;
+  const visited = new Set<string>();
+  const queue = [ctx.tree.rootId];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const node = ctx.tree.nodeMap.get(id);
+    if (!node) continue;
+    const size = estimateNodeSize(node, ctx.sizes);
+    g.setNode(id, { width: size.width, height: size.height });
+    for (const childId of visibleChildren(ctx.tree, id)) {
+      g.setEdge(id, childId);
+      queue.push(childId);
+    }
+  }
 
-  const totalW = children.reduce(
-    (acc, id, idx) =>
-      acc + computeSubtreeSpan(id, ctx, SpanAxis.WIDTH, GAP.ORG_X, widthCache) + (idx > 0 ? GAP.ORG_X : 0),
-    0,
-  );
-  let cursorX = centerX - totalW / 2;
-  const childY = topY + size.height + GAP.ORG_Y;
-
-  for (const childId of children) {
-    const childW = computeSubtreeSpan(childId, ctx, SpanAxis.WIDTH, GAP.ORG_X, widthCache);
-    placeOrgSubtree(childId, cursorX + childW / 2, childY, ctx, widthCache, placements);
-    cursorX += childW + GAP.ORG_X;
+  dagre.layout(g);
+  for (const id of visited) {
+    const pos = g.node(id);
+    if (pos) {
+      putPlacement(id, pos.x - pos.width / 2, pos.y - pos.height / 2, MindmapBranchSide.AUTO, ctx, placements);
+    }
   }
 }
 
@@ -548,28 +548,36 @@ class OrgChartLayoutStrategy implements MindmapLayoutStrategy {
   compute(ctx: LayoutStrategyContext): MindmapLayoutResult {
     const placements = new Map<string, NodeLayoutPlacement>();
     const routedEdges = new Map<string, RoutedEdgeGeometry>();
-    if (ctx.tree.rootId) {
-      const widthCache = new Map<string, number>();
-      placeOrgSubtree(ctx.tree.rootId, 0, 0, ctx, widthCache, placements);
-    }
-    placeStickyAndOrphans(ctx, placements);
 
-    routeTreeEdges(
-      ctx.tree.treeEdges,
-      placements,
-      ctx,
-      buildVerticalEdgeGeometry,
-      routedEdges,
-    );
-    routeTreeEdges(
-      ctx.tree.crossEdges,
-      placements,
-      ctx,
-      buildNearestEdgeGeometry,
-      routedEdges,
-    );
+    buildDagreOrgPlacements(ctx, placements);
+    placeStickyAndOrphans(ctx, placements);
+    routeTreeEdges(ctx.tree.treeEdges, placements, ctx, buildVerticalEdgeGeometry, routedEdges);
+    routeTreeEdges(ctx.tree.crossEdges, placements, ctx, buildNearestEdgeGeometry, routedEdges);
     return { placements, routedEdges };
   }
+}
+
+function computeHorizontalSubtreeWidth(
+  nodeId: string,
+  ctx: LayoutStrategyContext,
+  cache: Map<string, number>,
+): number {
+  const cached = cache.get(nodeId);
+  if (cached !== undefined) return cached;
+  const node = ctx.tree.nodeMap.get(nodeId);
+  const ownWidth = node ? estimateNodeSize(node, ctx.sizes).width : 120;
+  const children = visibleChildren(ctx.tree, nodeId);
+  if (children.length === 0) {
+    cache.set(nodeId, ownWidth);
+    return ownWidth;
+  }
+  const deepestChildWidth = children.reduce(
+    (maxW, childId) => Math.max(maxW, computeHorizontalSubtreeWidth(childId, ctx, cache)),
+    0,
+  );
+  const total = ownWidth + GAP.MIND_X + deepestChildWidth;
+  cache.set(nodeId, total);
+  return total;
 }
 
 class FishboneLayoutStrategy implements MindmapLayoutStrategy {
@@ -594,15 +602,33 @@ class FishboneLayoutStrategy implements MindmapLayoutStrategy {
 
       const rootChildren = visibleChildren(tree, tree.rootId);
       const heightCache = new Map<string, number>();
+      const horizWidthCache = new Map<string, number>();
+      const colWidths: number[] = [];
+
+      rootChildren.forEach((childId, idx) => {
+        const col = Math.floor(idx / 2);
+        const childNode = tree.nodeMap.get(childId)!;
+        const cSize = estimateNodeSize(childNode, ctx.sizes);
+        const subW = computeHorizontalSubtreeWidth(childId, ctx, horizWidthCache);
+        const neededW = Math.max(GAP.FISH_COL, cSize.width + 88, subW + 88);
+        colWidths[col] = Math.max(colWidths[col] ?? 0, neededW);
+      });
+
+      const colOffsets: number[] = [];
+      let cursorX = rootSize.width + 130;
+      for (let col = 0; col < colWidths.length; col += 1) {
+        colOffsets[col] = cursorX;
+        cursorX += colWidths[col];
+      }
+
       rootChildren.forEach((childId, idx) => {
         const col = Math.floor(idx / 2);
         const isTop = idx % 2 === 0;
-        const childNode = tree.nodeMap.get(childId)!;
-        const cSize = estimateNodeSize(childNode, ctx.sizes);
-        const branchX = rootSize.width + 130 + col * GAP.FISH_COL;
+        const branchX = colOffsets[col] ?? rootSize.width + 130 + col * GAP.FISH_COL;
         const subH = computeSubtreeSpan(childId, ctx, SpanAxis.HEIGHT, GAP.MIND_Y, heightCache);
+        const subW = computeHorizontalSubtreeWidth(childId, ctx, horizWidthCache);
         const targetY = isTop ? -(150 + subH / 2) : 150 + subH / 2;
-        spineMaxX = Math.max(spineMaxX, branchX + cSize.width + 80);
+        spineMaxX = Math.max(spineMaxX, branchX + subW + 60);
 
         placeHorizontalSubtree(childId, branchX, targetY, MindmapBranchSide.RIGHT, ctx, heightCache, placements);
       });
@@ -645,6 +671,116 @@ class FishboneLayoutStrategy implements MindmapLayoutStrategy {
   }
 }
 
+function parseTimelineYear(node?: MindmapNode): number | null {
+  if (!node) return null;
+  const raw = `${node.dateLabel ?? ''} ${node.title}`;
+  const tcnMatch = raw.match(/(\d{1,4})\s*(?:TCN|trước công nguyên)/i);
+  if (tcnMatch) {
+    return -parseInt(tcnMatch[1], 10);
+  }
+  const yearMatch = raw.match(/\b(\d{3,4})\b/);
+  if (yearMatch) {
+    return parseInt(yearMatch[1], 10);
+  }
+  return null;
+}
+
+class TimelineLayoutStrategy implements MindmapLayoutStrategy {
+  compute(ctx: LayoutStrategyContext): MindmapLayoutResult {
+    const placements = new Map<string, NodeLayoutPlacement>();
+    const routedEdges = new Map<string, RoutedEdgeGeometry>();
+    const { tree } = ctx;
+    let spineMaxX = 520;
+
+    if (tree.rootId) {
+      const rootNode = tree.nodeMap.get(tree.rootId)!;
+      const rootSize = estimateNodeSize(rootNode, ctx.sizes);
+      placements.set(tree.rootId, {
+        x: 0,
+        y: -Math.round(rootSize.height / 2),
+        width: rootSize.width,
+        height: rootSize.height,
+        side: MindmapBranchSide.RIGHT,
+        level: 0,
+        variant: resolveNodeVisualVariant(ctx.structure, 0, rootNode),
+      });
+
+      const rootChildren = visibleChildren(tree, tree.rootId);
+      const sortedChildren = [...rootChildren].sort((aId, bId) => {
+        const yA = parseTimelineYear(tree.nodeMap.get(aId));
+        const yB = parseTimelineYear(tree.nodeMap.get(bId));
+        if (yA !== null && yB !== null) return yA - yB;
+        if (yA !== null) return -1;
+        if (yB !== null) return 1;
+        return 0;
+      });
+
+      const heightCache = new Map<string, number>();
+      const widthCache = new Map<string, number>();
+      let currentX = rootSize.width + 120;
+
+      sortedChildren.forEach((childId, idx) => {
+        const isTop = idx % 2 === 0;
+        const childNode = tree.nodeMap.get(childId)!;
+        const cSize = estimateNodeSize(childNode, ctx.sizes);
+        const subH = computeSubtreeSpan(childId, ctx, SpanAxis.HEIGHT, GAP.MIND_Y, heightCache);
+        const subW = computeSubtreeSpan(childId, ctx, SpanAxis.WIDTH, GAP.MIND_X, widthCache);
+
+        const targetY = isTop ? -(110 + subH / 2) : 110 + subH / 2;
+        const branchX = currentX;
+
+        placeHorizontalSubtree(
+          childId,
+          branchX,
+          targetY,
+          MindmapBranchSide.RIGHT,
+          ctx,
+          heightCache,
+          placements,
+        );
+
+        const colSpan = Math.max(cSize.width, subW);
+        currentX += colSpan + 80;
+        spineMaxX = Math.max(spineMaxX, currentX);
+      });
+    }
+
+    placeStickyAndOrphans(ctx, placements);
+
+    for (const edge of tree.treeEdges) {
+      const from = placements.get(edge.fromId);
+      const to = placements.get(edge.toId);
+      if (!from || !to) continue;
+      if (edge.fromId === tree.rootId) {
+        const anchorX = to.x + Math.min(24, Math.round(to.width / 2));
+        const endY = to.y < 0 ? to.y + to.height : to.y;
+        routedEdges.set(edge.id, {
+          d: `M ${anchorX} 0 L ${anchorX} ${endY}`,
+          midX: anchorX,
+          midY: endY / 2,
+        });
+      } else {
+        routedEdges.set(edge.id, buildHorizontalEdgeGeometry(from, to, MindmapEdgeStyle.STEP));
+      }
+    }
+
+    routeTreeEdges(
+      tree.crossEdges,
+      placements,
+      ctx,
+      buildNearestEdgeGeometry,
+      routedEdges,
+    );
+
+    const rootPlace = tree.rootId ? placements.get(tree.rootId) : undefined;
+    const spineLine = rootPlace
+      ? { x1: rootPlace.x + rootPlace.width, y1: 0, x2: spineMaxX + 40, y2: 0 }
+      : undefined;
+
+    return { placements, routedEdges, spineLine };
+  }
+}
+
 class FreeformLayoutStrategy implements MindmapLayoutStrategy {
   compute(ctx: LayoutStrategyContext): MindmapLayoutResult {
     const placements = new Map<string, NodeLayoutPlacement>();
@@ -681,6 +817,7 @@ const LAYOUT_STRATEGIES: Record<MindmapStructure, MindmapLayoutStrategy> = {
   [MindmapStructure.ORG_CHART]: new OrgChartLayoutStrategy(),
   [MindmapStructure.LOGIC_CHART]: new MindMapSideLayoutStrategy(false),
   [MindmapStructure.FISHBONE]: new FishboneLayoutStrategy(),
+  [MindmapStructure.TIMELINE]: new TimelineLayoutStrategy(),
   [MindmapStructure.FREEFORM]: new FreeformLayoutStrategy(),
 };
 
@@ -705,16 +842,22 @@ export function computeFitViewportFromPlacements(
 
   const contentW = Math.max(1, maxX - minX);
   const contentH = Math.max(1, maxY - minY);
-  const pad = 72;
+  const padTop = 56;
+  const padRight = 56;
+  const padBottom = 132;
+  const padLeft = 84;
 
-  const scaleX = (viewportWidth - pad * 2) / contentW;
-  const scaleY = (viewportHeight - pad * 2) / contentH;
+  const availW = Math.max(120, viewportWidth - padLeft - padRight);
+  const availH = Math.max(120, viewportHeight - padTop - padBottom);
+
+  const scaleX = availW / contentW;
+  const scaleY = availH / contentH;
   const zoom = Math.max(
     MINDMAP_CANVAS.MIN_ZOOM,
     Math.min(1, Number(Math.min(scaleX, scaleY).toFixed(2))),
   );
 
-  const panX = Math.round((viewportWidth - contentW * zoom) / 2 - minX * zoom);
-  const panY = Math.round((viewportHeight - contentH * zoom) / 2 - minY * zoom);
+  const panX = Math.round(padLeft + (availW - contentW * zoom) / 2 - minX * zoom);
+  const panY = Math.round(padTop + (availH - contentH * zoom) / 2 - minY * zoom);
   return { pan: { x: panX, y: panY }, zoom };
 }

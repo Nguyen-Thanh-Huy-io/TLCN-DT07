@@ -1,16 +1,19 @@
 
-import type { PublicAuthorInfo } from '../public/public-content.service';
+import type { PublicAuthorInfo, PublicTag } from '../public/public-content.service';
 
 export interface PublicPeriodDto {
   id: string;
   parentId: string | null;
+  topicId?: string | null;
   slug: string;
   name: string;
   timeLabel: string;
+  displayOrder?: number;
   startYear: number;
   endYear: number | null;
   description: string | null;
   coverImageUrl: string | null;
+  totalArticleCount?: number;
 }
 
 export interface PublicTopicDto {
@@ -88,24 +91,15 @@ export interface PublicEventSummaryDto {
   relations?: PublicEventLinkDto[];
   periodSlug: string | null;
   topicId?: string | null;
+  /** Id giai đoạn con trực tiếp (`children`) của thời kỳ đang xem mà mục này thuộc về. */
+  stageId?: string | null;
   figures: PublicFigureDto[];
   locations: PublicLocationSummaryDto[];
-}
-
-export interface PublicLessonSummaryDto {
-  id: string;
-  title: string;
-  contentRichText: string | null;
-  sourceReferenceNote: string | null;
-  estimatedReadMinutes: number;
-  events: PublicEventSummaryDto[];
-  entities: PublicFigureDto[];
-  locations: PublicLocationSummaryDto[];
-}
-
-export interface PublicChildTopicDto extends PublicTopicDto {
-  events: PublicEventSummaryDto[];
-  lessons: PublicLessonSummaryDto[];
+  tagItems?: PublicTag[];
+  siteType?: string | null;
+  preservationCategory?: string | null;
+  /** Đánh dấu mốc biên niên chính thức được biên tập trong CMS (`TimelineNode`), tách biệt với bài viết thường. */
+  isCuratedNode?: boolean;
 }
 
 export interface PublicSubPeriodDto extends PublicPeriodDto {
@@ -124,19 +118,6 @@ export interface PublicPeriodDetailDto extends PublicPeriodDto {
   locations: PublicLocationSummaryDto[];
   concurrentPeriods: PublicPeriodDto[];
   concurrentEvents: PublicEventSummaryDto[];
-}
-
-export interface PublicTopicDetailDto extends PublicTopicDto {
-  period: PublicPeriodDto | null;
-  children: PublicChildTopicDto[];
-  events: PublicEventSummaryDto[];
-  lessons: PublicLessonSummaryDto[];
-}
-
-export interface PublicFigureDetailDto extends PublicFigureDto {
-  period: PublicPeriodDto | null;
-  events: PublicEventSummaryDto[];
-  lessons: PublicLessonSummaryDto[];
 }
 
 export interface PublicEventLinkDto {
@@ -245,12 +226,15 @@ export interface PublicEntityDetailDto {
   id: string;
   slug: string;
   name: string;
-  type: 'PERSON' | 'ORGANIZATION' | 'DYNASTY' | 'MILITARY_FORCE' | 'ARTIFACT' | 'LOCATION' | 'EVENT' | string;
+  type: string;
+  topicId?: string | null;
+  categoryName?: string | null;
   tagline: string | null;
   description: string | null;
   imageUrl: string | null;
   imageCaption: string | null;
   aliases: string[];
+  tags?: Array<{ id: string; name: string; colorHex?: string | null }>;
   dateText: string | null;
   startYear: number | null;
   endYear: number | null;

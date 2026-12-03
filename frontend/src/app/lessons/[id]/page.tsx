@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react';
+import { CmsFeatureSlotsRegistrar } from '@/app/CmsFeatureSlotsRegistrar';
 import { LessonEditor } from '@/features/lessons/components/LessonEditor';
 
 export const metadata = {
@@ -20,6 +21,7 @@ export default async function LessonEditPage({ params }: LessonEditPageProps) {
         </div>
       }
     >
+      <CmsFeatureSlotsRegistrar />
       <LessonEditor lessonId={id} />
     </Suspense>
   );

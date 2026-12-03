@@ -261,6 +261,14 @@ resource "google_cloud_run_v2_service" "frontend" {
       max_instance_count = 10
     }
 
+    vpc_access {
+      network_interfaces {
+        network    = var.vpc_network_name
+        subnetwork = var.vpc_subnet_id
+      }
+      egress = "ALL_TRAFFIC"
+    }
+
     containers {
       image = var.frontend_image
 
@@ -287,6 +295,10 @@ resource "google_cloud_run_v2_service" "frontend" {
       }
       env {
         name  = "BACKEND_INTERNAL_URL"
+        value = google_cloud_run_v2_service.backend.uri
+      }
+      env {
+        name  = "INTERNAL_API_URL"
         value = google_cloud_run_v2_service.backend.uri
       }
 
@@ -324,7 +336,7 @@ resource "google_cloud_run_v2_job" "db_migrate" {
 
       containers {
         image   = var.backend_image
-        command = ["prisma"]
+        command = ["./node_modules/.bin/prisma"]
         args    = ["migrate", "deploy", "--config=/app/prisma.config.ts"]
 
         resources {

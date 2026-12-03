@@ -8,14 +8,15 @@ import { BlockBuilderCanvas } from '@/features/lessons/components/builder/BlockB
 import { LessonEditorSubHeader } from '@/features/lessons/components/LessonEditorHeader';
 import { LessonLeftToolSidebar } from '@/features/lessons/components/LessonLeftToolSidebar';
 import { LessonPreviewContent } from '@/features/lessons/components/LessonPreviewContent';
-import { LessonPropertiesPanel } from '@/features/lessons/components/properties/LessonPropertiesPanel';
-import { ActiveEditorProvider } from '@/features/lessons/context/ActiveEditorContext';
+import { LessonPropertiesPanel } from '@/features/lessons/components/builder/BlockPropertyInspector';
+import { ActiveEditorProvider } from '@/features/lessons/hooks/useLessonAnnotations';
 import {
   EditorViewMode,
   LeftSidebarMode,
   LessonBlockType,
 } from '@/features/lessons/types/editor.types';
 import { buildLessonTocAndHtml } from '@/features/lessons/utils/lesson-toc.util';
+import { collectInteractiveBlocks } from '@/features/lessons/utils/interactive-media.strategy';
 import { collectQuizBlocks } from '@/features/lessons/utils/lesson-quiz.util';
 
 export interface ContentSkeleton {
@@ -59,10 +60,14 @@ export function ContentBlockEditor({
   const lastEmitted = useRef<string>('');
 
   const [activeTab, setActiveTab] = useState<EditorViewMode>(EditorViewMode.EDIT);
-  const [showLeftToc, setShowLeftToc] = useState(true);
+  const [showLeftToc, setShowLeftToc] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= 1024,
+  );
   const [isLeftSidebarCollapsed, setIsLeftSidebarCollapsed] = useState(false);
   const [leftSidebarMode, setLeftSidebarMode] = useState<LeftSidebarMode>(LeftSidebarMode.BLOCKS);
-  const [showSidebar, setShowSidebar] = useState(true);
+  // Focus Editor: mặc định đóng cột Thuộc tính phải để vùng viết bài thoáng rộng (~810px+);
+  // biên tập viên bấm nút "Thuộc tính" bất kỳ lúc nào để mở panel tinh chỉnh sâu.
+  const [showSidebar, setShowSidebar] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isTocCollapsed, setIsTocCollapsed] = useState(false);
 
@@ -74,14 +79,6 @@ export function ContentBlockEditor({
     onChange(json);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manager.blocks]);
-
-  useEffect(() => {
-    if (manager.activeBlockId) {
-      void Promise.resolve().then(() => {
-        setShowSidebar(true);
-      });
-    }
-  }, [manager.activeBlockId]);
 
   const insertSkeleton = (html: string) => {
     const id = manager.addBlock(LessonBlockType.TEXT);
@@ -105,6 +102,10 @@ export function ContentBlockEditor({
   );
 
   const quizBlocks = useMemo(() => collectQuizBlocks(manager.blocks), [manager.blocks]);
+  const interactiveBlocks = useMemo(
+    () => collectInteractiveBlocks(manager.blocks),
+    [manager.blocks],
+  );
 
   const { wordCount, estimatedReadMinutes } = useMemo(() => {
     const plain = enrichedPreviewHtml.replace(/<[^>]+>/g, ' ').trim();
@@ -136,9 +137,13 @@ export function ContentBlockEditor({
       selectedTags={selectedTags}
       enrichedPreviewHtml={enrichedPreviewHtml}
       quizBlocks={quizBlocks}
+      interactiveBlocks={interactiveBlocks}
       visualMediaItems={[]}
       documentMediaItems={[]}
       sourceReferenceNote={sourceReferenceNote}
+      previewBadgeLabel="Xem trước bài viết"
+      hideDifficulty
+      emptyTitleFallback="Chưa có tiêu đề bài viết"
     />
   );
 
@@ -178,10 +183,10 @@ export function ContentBlockEditor({
             />
           )}
 
-          <main className="flex-1 min-w-0 flex flex-col bg-white rounded-xl border border-slate-200 p-4 md:p-6 shadow-xs overflow-y-auto h-full">
+          <section className="flex-1 min-w-0 flex flex-col bg-white rounded-xl border border-slate-200 p-5 md:p-8 shadow-xs overflow-y-auto h-full">
             <div
-              className={`w-full mx-auto flex flex-col gap-3 flex-1 min-h-0 transition-all duration-200 ${
-                !showSidebar ? 'max-w-5xl' : 'max-w-[820px]'
+              className={`w-full mx-auto flex flex-col gap-4 flex-1 min-h-0 transition-all duration-200 ${
+                !showSidebar ? 'max-w-4xl' : 'max-w-[780px]'
               }`}
             >
               <LessonEditorSubHeader
@@ -247,7 +252,7 @@ export function ContentBlockEditor({
                 </div>
               </div>
             </div>
-          </main>
+          </section>
 
           {activeTab === EditorViewMode.SPLIT && (
             <div className="flex-1 min-w-0 h-full">{renderPreview(true)}</div>

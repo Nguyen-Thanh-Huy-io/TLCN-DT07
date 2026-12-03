@@ -5,12 +5,79 @@ import {
   LearningPathApiService,
   LearningPathItem,
   ChapterItem,
-} from '@/services/entities/learning-path.service';
-import { LearnerApiService, type LibraryLesson } from '@/services/entities/learner.service';
+  LearnerApiService,
+  NOT_ENROLLED_CODE,
+  LEARNER_ERROR_CODES,
+  type LibraryLesson,
+} from '@/services/entities/learner.service';
 import { TopicApiService } from '@/services/entities/topic.service';
-import type { TopicItem } from '@/types/models';
-import { LearningPathFilterType } from '../constants/public-curriculum.constants';
+import type { LessonItem, TopicItem } from '@/types/models';
+import { useAuthSession } from '@/services/auth/use-auth-session';
+import { ResourceLinkBlockData, type QuizBlockData } from '@/features/lessons/types/block-builder.types';
+import { buildLessonTocAndHtml, LessonTocEntry, normalizeContentToBlocks } from '@/features/lessons/utils/lesson-toc.util';
+import {
+  collectInteractiveBlocks,
+  type InteractiveBlockItem,
+} from '@/features/lessons/utils/interactive-media.strategy';
+import { collectQuizBlocks } from '@/features/lessons/utils/lesson-quiz.util';
+import { ContentStatus, DifficultyLevel, LearningPathType } from '@/constants/enums';
+import { PRACTICE_TOPIC_PARAM } from '@/constants/routes';
 import { PathFilterStrategyRegistry } from '../strategies/public-curriculum.strategies';
+import type { EnrichedTopicItem } from '../components/TopicSelectorPopover';
+export type { EnrichedTopicItem };
+
+export const PUBLIC_CURRICULUM_ROUTES = {
+  CURRICULUM: '/chuong-trinh-hoc',
+  PRACTICE: (topicId?: string | null) =>
+    topicId ? `/luyen-tap?${PRACTICE_TOPIC_PARAM}=${encodeURIComponent(topicId)}` : '/luyen-tap',
+  LESSON_DETAIL: (slug: string, pathId?: string) =>
+    pathId ? `/bai-hoc/${slug}?pathId=${encodeURIComponent(pathId)}` : `/bai-hoc/${slug}`,
+} as const;
+
+export const PATH_TYPE_META: Record<
+  'CHRONOLOGICAL' | 'THEMATIC',
+  { label: string; badgeBg: string; badgeText: string; badgeBorder: string; description: string }
+> = {
+  CHRONOLOGICAL: {
+    label: 'Tiến trình lịch sử',
+    badgeBg: 'bg-[#6e181b]/10',
+    badgeText: 'text-[#6e181b]',
+    badgeBorder: 'border-[#6e181b]/30',
+    description: 'Học tuần tự theo dòng chảy niên biểu từ buổi đầu dựng nước đến hiện đại',
+  },
+  THEMATIC: {
+    label: 'Chuyên đề chuyên sâu',
+    badgeBg: 'bg-[#8a6828]/12',
+    badgeText: 'text-[#8a6828]',
+    badgeBorder: 'border-[#8a6828]/35',
+    description: 'Khám phá theo từng chủ đề quân sự, văn hóa, ngoại giao và danh nhân',
+  },
+};
+
+export const PUBLIC_DIFFICULTY_META: Record<
+  DifficultyLevel | string,
+  { label: string; className: string }
+> = {
+  [DifficultyLevel.EASY]: {
+    label: 'Cơ bản',
+    className: 'border-emerald-700/30 bg-emerald-900/10 text-emerald-900',
+  },
+  [DifficultyLevel.MEDIUM]: {
+    label: 'Trung bình',
+    className: 'border-amber-700/30 bg-amber-900/10 text-amber-900',
+  },
+  [DifficultyLevel.HARD]: {
+    label: 'Chuyên sâu',
+    className: 'border-[#6e181b]/30 bg-[#6e181b]/10 text-[#6e181b]',
+  },
+};
+
+export const DEFAULT_COVER_IMAGES = [
+  '/assets/hero.jpg',
+  '/assets/citadel.jpg',
+  '/assets/temple.jpg',
+  '/assets/mountain.jpg',
+] as const;
 
 const PUBLISHED_STATUS = 'PUBLISHED';
 
@@ -27,17 +94,37 @@ function collectSubtreeTopicIds(topic: TopicItem, set: Set<string>) {
   }
 }
 
-export function usePublicCurriculumFacade(initialPathId?: string | null) {
+function findTopicInTree(items: TopicItem[], targetId: string): TopicItem | null {
+  for (const item of items) {
+    if (item.id === targetId) return item;
+    if (item.children && item.children.length > 0) {
+      const found = findTopicInTree(item.children, targetId);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+export function usePublicCurriculumFacade(
+  initialPathId?: string | null,
+  initialTopicId?: string | null,
+) {
   const [paths, setPaths] = useState<LearningPathItem[]>([]);
   const [libraryLessons, setLibraryLessons] = useState<LibraryLesson[]>([]);
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
-  const [filterType, setFilterType] = useState<LearningPathFilterType>(
-    LearningPathFilterType.ALL,
+  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(initialTopicId ?? null);
+  const [prevInitialTopicId, setPrevInitialTopicId] = useState<string | null>(
+    initialTopicId ?? null,
   );
+  if ((initialTopicId ?? null) !== prevInitialTopicId) {
+    setPrevInitialTopicId(initialTopicId ?? null);
+    if (initialTopicId) {
+      setSelectedTopicId(initialTopicId);
+    }
+  }
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedPathId, setSelectedPathId] = useState<string | null>(
     initialPathId || null,
@@ -62,8 +149,12 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
       setTopics(Array.isArray(topicsRes) ? topicsRes : []);
 
       if (safePaths.length > 0) {
+        const chronologicalPaths = safePaths.filter((p) => p.pathType === LearningPathType.CHRONOLOGICAL);
+        const defaultChronological =
+          chronologicalPaths.find((p) => !p.prerequisitePathId) || chronologicalPaths[0];
         const defaultPath =
           (initialPathId && safePaths.find((p) => p.id === initialPathId)) ||
+          defaultChronological ||
           safePaths[0];
         setSelectedPathId(defaultPath.id);
         setExpandedChapterIds(
@@ -89,7 +180,7 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
 
   const selectedTopicSubtreeIds = useMemo(() => {
     if (!selectedTopicId) return new Set<string>();
-    const target = topics.find((t) => t.id === selectedTopicId);
+    const target = findTopicInTree(topics, selectedTopicId);
     const set = new Set<string>();
     if (target) {
       collectSubtreeTopicIds(target, set);
@@ -103,12 +194,11 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
     () =>
       PathFilterStrategyRegistry.filter(
         paths,
-        selectedTopicId ? 'TOPIC' : filterType,
         searchKeyword,
         selectedTopicId,
         selectedTopicSubtreeIds,
       ),
-    [paths, filterType, searchKeyword, selectedTopicId, selectedTopicSubtreeIds],
+    [paths, searchKeyword, selectedTopicId, selectedTopicSubtreeIds],
   );
 
   const activePath = useMemo(() => {
@@ -187,6 +277,60 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
     return { totalPaths, totalChapters, totalLessons };
   }, [paths, libraryLessons]);
 
+  // Lọc và làm giàu danh sách chủ đề: Chỉ giữ lại các chủ đề thực sự có lộ trình hoặc bài học
+  const activeTopics = useMemo<EnrichedTopicItem[]>(() => {
+    const flatTopics: TopicItem[] = [];
+    const traverse = (items: TopicItem[], parentName?: string) => {
+      for (const item of items) {
+        flatTopics.push({
+          ...item,
+          parent: item.parent || (parentName ? { id: item.parentId || '', name: parentName } : null),
+        });
+        if (item.children && item.children.length > 0) {
+          traverse(item.children, item.name);
+        }
+      }
+    };
+    traverse(topics);
+
+    const enriched: EnrichedTopicItem[] = [];
+    const seenIds = new Set<string>();
+
+    for (const topic of flatTopics) {
+      if (seenIds.has(topic.id)) continue;
+      seenIds.add(topic.id);
+
+      const subtreeIds = new Set<string>();
+      collectSubtreeTopicIds(topic, subtreeIds);
+
+      // Đếm số lộ trình thuộc chủ đề này (hoặc chủ đề con)
+      const curriculumPathCount = paths.filter(
+        (p) => p.topicId && subtreeIds.has(p.topicId),
+      ).length;
+
+      // Đếm số bài học thuộc chủ đề này (hoặc chủ đề con)
+      const curriculumLessonCount = libraryLessons.filter(
+        (l) => l.topicId && subtreeIds.has(l.topicId),
+      ).length;
+
+      // Giữ chủ đề có ít nhất 1 lộ trình/bài học, hoặc chính chủ đề đang lọc từ URL để hiển thị đúng nhãn
+      if (
+        curriculumPathCount > 0 ||
+        curriculumLessonCount > 0 ||
+        topic.id === selectedTopicId
+      ) {
+        enriched.push({
+          ...topic,
+          curriculumPathCount,
+          curriculumLessonCount,
+          eyebrow: topic.parent?.name,
+        });
+      }
+    }
+
+    return enriched;
+  }, [topics, paths, libraryLessons, selectedTopicId]);
+
   return {
     paths,
     filteredPaths,
@@ -198,10 +342,9 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
     error,
     stats,
     topics,
+    activeTopics,
     selectedTopicId,
     setSelectedTopicId,
-    filterType,
-    setFilterType,
     searchKeyword,
     setSearchKeyword,
     selectedTagId,
@@ -212,5 +355,198 @@ export function usePublicCurriculumFacade(initialPathId?: string | null) {
     expandAllChapters,
     collapseAllChapters,
     reload: loadCurriculum,
+  };
+}
+
+// === Merged from usePublicLessonReaderFacade.ts ===
+export enum LessonAccessState {
+  GRANTED = 'GRANTED',
+  LOGIN_REQUIRED = 'LOGIN_REQUIRED',
+  NOT_ENROLLED = 'NOT_ENROLLED',
+  LOCKED_SEQUENTIAL = 'LOCKED_SEQUENTIAL',
+}
+
+export type LessonAccess = LessonAccessState | 'GRANTED' | 'LOGIN_REQUIRED' | 'NOT_ENROLLED' | 'LOCKED_SEQUENTIAL';
+
+export interface AdjacentLessonLink {
+  id: string;
+  title: string;
+  slug: string;
+  chapterTitle: string;
+}
+
+export function usePublicLessonReaderFacade(slug: string, pathId?: string | null) {
+  const [lesson, setLesson] = useState<LessonItem | null>(null);
+  const [learningPath, setLearningPath] = useState<LearningPathItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [lockedReason, setLockedReason] = useState<string | null>(null);
+
+  const [access, setAccess] = useState<LessonAccess>('GRANTED');
+  const user = useAuthSession();
+  const userId = user === undefined ? undefined : (user?.id ?? null);
+
+  const loadData = useCallback(async () => {
+    if (!slug || userId === undefined) return;
+    setLoading(true);
+    setError(null);
+    setLockedReason(null);
+    setLesson(null);
+
+    const allPaths = await LearningPathApiService.getLearningPaths().catch(() => []);
+    const publishedPaths = (Array.isArray(allPaths) ? allPaths : []).filter(
+      (p) => p.status === ContentStatus.PUBLISHED,
+    );
+    const containsLesson = (p: LearningPathItem) =>
+      (p.chapters || []).some((ch) => (ch.chapterLessons || []).some((cl) => cl.lesson?.slug === slug));
+    setLearningPath(
+      (pathId && publishedPaths.find((p) => p.id === pathId && containsLesson(p))) ||
+        publishedPaths.find(containsLesson) ||
+        null,
+    );
+
+    if (!userId) {
+      setAccess(LessonAccessState.LOGIN_REQUIRED);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const { lesson: lessonData } = await LearnerApiService.getLesson(slug, pathId || undefined);
+      setAccess(LessonAccessState.GRANTED);
+      setLesson(lessonData);
+    } catch (err: unknown) {
+      const axiosErr = err as {
+        response?: { status?: number; data?: { code?: string; message?: string } };
+      };
+      if (
+        axiosErr?.response?.status === 403 &&
+        axiosErr?.response?.data?.code === NOT_ENROLLED_CODE
+      ) {
+        setAccess(LessonAccessState.NOT_ENROLLED);
+      } else if (
+        axiosErr?.response?.status === 403 &&
+        (axiosErr?.response?.data?.code === LEARNER_ERROR_CODES.LESSON_LOCKED_SEQUENTIAL ||
+          axiosErr?.response?.data?.code === LEARNER_ERROR_CODES.CHAPTER_QUIZ_LOCKED)
+      ) {
+        setAccess(LessonAccessState.LOCKED_SEQUENTIAL);
+        setLockedReason(
+          axiosErr.response.data.message ||
+            'Bài học này đang bị khóa. Bạn cần hoàn thành bài học trước đó trong lộ trình trước khi tiếp tục.',
+        );
+      } else {
+        setError(
+          axiosErr?.response?.data?.message ||
+            'Không tìm thấy bài học hoặc bài học chưa được xuất bản.',
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [slug, pathId, userId]);
+
+  const lockedPreview = useMemo(() => {
+    for (const ch of learningPath?.chapters || []) {
+      const found = (ch.chapterLessons || []).find((cl) => cl.lesson?.slug === slug);
+      if (found) return found.lesson;
+    }
+    return null;
+  }, [learningPath, slug]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      void loadData();
+    });
+  }, [loadData]);
+
+  const { tocItems, compiledHtml, resourceLinks, quizBlocks, interactiveBlocks } = useMemo<{
+    tocItems: LessonTocEntry[];
+    compiledHtml: string;
+    resourceLinks: ResourceLinkBlockData[];
+    quizBlocks: Map<string, QuizBlockData>;
+    interactiveBlocks: InteractiveBlockItem[];
+  }>(() => {
+    if (!lesson) {
+      return {
+        tocItems: [],
+        compiledHtml: '',
+        resourceLinks: [],
+        quizBlocks: new Map(),
+        interactiveBlocks: [],
+      };
+    }
+    const { blocks, resourceLinks: links } = normalizeContentToBlocks(
+      lesson.content ?? lesson.contentRichText,
+    );
+    const { tocItems: toc, html } = buildLessonTocAndHtml(blocks);
+    return {
+      tocItems: toc,
+      compiledHtml: html,
+      resourceLinks: links,
+      quizBlocks: collectQuizBlocks(blocks),
+      interactiveBlocks: collectInteractiveBlocks(blocks),
+    };
+  }, [lesson]);
+
+  const navigationContext = useMemo(() => {
+    if (!learningPath || !lesson) {
+      return {
+        currentChapter: null,
+        prevLesson: null as AdjacentLessonLink | null,
+        nextLesson: null as AdjacentLessonLink | null,
+        flatLessons: [] as AdjacentLessonLink[],
+        currentIndex: -1,
+      };
+    }
+
+    const flatLessons: AdjacentLessonLink[] = [];
+    let currentChapter: { id: string; title: string; index: number } | null = null;
+
+    for (const [chIdx, ch] of (learningPath.chapters || []).entries()) {
+      for (const cl of ch.chapterLessons || []) {
+        if (!cl.lesson || cl.lesson.status !== ContentStatus.PUBLISHED) continue;
+        if (cl.lesson.id === lesson.id || cl.lesson.slug === lesson.slug) {
+          currentChapter = { id: ch.id, title: ch.title, index: chIdx + 1 };
+        }
+        flatLessons.push({
+          id: cl.lesson.id,
+          title: cl.lesson.title,
+          slug: cl.lesson.slug,
+          chapterTitle: ch.title,
+        });
+      }
+    }
+
+    const currentIndex = flatLessons.findIndex(
+      (item) => item.id === lesson.id || item.slug === lesson.slug,
+    );
+
+    return {
+      currentChapter,
+      prevLesson: currentIndex > 0 ? flatLessons[currentIndex - 1] : null,
+      nextLesson:
+        currentIndex >= 0 && currentIndex < flatLessons.length - 1
+          ? flatLessons[currentIndex + 1]
+          : null,
+      flatLessons,
+      currentIndex,
+    };
+  }, [learningPath, lesson]);
+
+  return {
+    access,
+    lockedReason,
+    lockedPreview,
+    reload: loadData,
+    lesson,
+    learningPath,
+    loading,
+    error,
+    tocItems,
+    compiledHtml,
+    resourceLinks,
+    quizBlocks,
+    interactiveBlocks,
+    navigationContext,
   };
 }

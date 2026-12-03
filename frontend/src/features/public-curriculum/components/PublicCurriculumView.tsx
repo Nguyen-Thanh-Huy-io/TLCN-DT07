@@ -1,47 +1,93 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
-  BookmarkPlus,
   BookOpen,
   CheckCircle2,
-  ChevronRight,
+  Compass,
   Layers,
   ListTree,
-  LogIn,
   RotateCcw,
-  Search,
   Sparkles,
 } from 'lucide-react';
-import { extractErrorMessage } from '@/services/api';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
-import type { LearningPathItem } from '@/services/entities/learning-path.service';
+import type { LearningPathItem, LibraryLesson } from '@/services/entities/learner.service';
+import type { TagItem } from '@/types/models';
 import { LearningPathType } from '@/constants/enums';
 import {
-  DEFAULT_COVER_IMAGES,
-  PATH_TYPE_META,
   PUBLIC_CURRICULUM_ROUTES,
-  PUBLIC_DIFFICULTY_META,
-} from '../constants/public-curriculum.constants';
-import { usePublicCurriculumFacade } from '../facades/usePublicCurriculumFacade';
-import { HUB_BUTTON_BASE, HUB_BUTTON_VARIANTS, HubBadge, HubButton, HubProgress } from './hub/HubReaderParts';
-import { HubSyllabus, chapterLabel, pathLessons } from './hub/HubReaderParts';
-import { useLessonProgress } from './hub/useLessonReaderHooks';
+  usePublicCurriculumFacade,
+} from '../facades/usePublicCurriculumFacade';
+import {
+  HubButton,
+  HubSyllabus,
+  chapterLabel,
+  pathLessons,
+  pathTopics,
+} from './hub/HubReaderParts';
+import { useLessonProgress } from './hub/LessonQuizIslands';
+import { LearningJourneyRoadmap } from './journey/LearningJourneyRoadmap';
+import {
+  CurriculumNavigationTabs,
+  CURRICULUM_TAB_KEYS,
+  type CurriculumTabKey,
+} from './CurriculumNavigationTabs';
+import { CurriculumFilterBar } from './CurriculumFilterBar';
+import { CurriculumTrackRoadmap } from './CurriculumTrackRoadmap';
+import { CurriculumTrackShowcase } from './CurriculumTrackShowcase';
+import { groupPathsIntoTracks, type CurriculumTrackGroup } from '../utils/curriculum-track.util';
+import { CurriculumThematicGrid } from './CurriculumThematicGrid';
+import { CurriculumLibraryBrowser } from './CurriculumLibraryBrowser';
+
+enum CurriculumDetailViewMode {
+  JOURNEY = 'journey',
+  SYLLABUS = 'syllabus',
+}
 
 interface PublicCurriculumViewProps {
   initialPathId?: string | null;
 }
 
-function nextLessonOf(path: LearningPathItem, isCompleted: (id: string) => boolean) {
-  const lessons = pathLessons(path);
-  return lessons.find((l) => !isCompleted(l.id)) ?? lessons[0] ?? null;
+function resolveInitialCurriculumTab(
+  urlTabRaw: string | null,
+  urlTopicId: string | null,
+): CurriculumTabKey {
+  const validTabs = Object.values(CURRICULUM_TAB_KEYS) as string[];
+  if (urlTabRaw && validTabs.includes(urlTabRaw)) {
+    return urlTabRaw as CurriculumTabKey;
+  }
+  return urlTopicId ? CURRICULUM_TAB_KEYS.LIBRARY : CURRICULUM_TAB_KEYS.CORE_TRACKS;
 }
 
-function CurriculumStatsHeader({
+function resolveCurriculumCta(
+  loggedIn: boolean,
+  filteredPaths: LearningPathItem[],
+  isEnrolled: (id: string) => boolean,
+  isCompleted: (id: string) => boolean,
+): { href: string; label: string } {
+  if (!loggedIn) {
+    return {
+      href: `/dang-ky?redirect=${encodeURIComponent(PUBLIC_CURRICULUM_ROUTES.CURRICULUM)}`,
+      label: 'Đăng ký tài khoản',
+    };
+  }
+  const enrolledPaths = filteredPaths.filter((p) => isEnrolled(p.id));
+  const path =
+    enrolledPaths.find((p) => pathLessons(p).some((l) => isCompleted(l.id))) ??
+    enrolledPaths[0];
+  const lessons = path ? pathLessons(path) : [];
+  const next = lessons.find((l) => !isCompleted(l.id)) ?? lessons[0] ?? null;
+
+  return path && next
+    ? { href: PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(next.slug, path.id), label: 'Học tiếp ngay' }
+    : { href: '#danh-muc-khoa-hoc', label: 'Bắt đầu lộ trình học' };
+}
+
+function CompactCurriculumHeader({
   stats,
   completedCount,
   cta,
@@ -50,205 +96,335 @@ function CurriculumStatsHeader({
   completedCount: number;
   cta: { href: string; label: string };
 }) {
-  const tiles = [
-    { icon: Layers, value: stats.totalPaths, label: 'lộ trình', color: 'text-amber-200' },
-    { icon: ListTree, value: stats.totalChapters, label: 'chương', color: 'text-sky-200' },
-    { icon: BookOpen, value: stats.totalLessons, label: 'bài học', color: 'text-emerald-200' },
-    { icon: CheckCircle2, value: completedCount, label: 'bài đã học', color: 'text-yellow-200' },
-  ];
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-lh-brand p-6 text-white shadow-xl shadow-lh-brand/10 sm:p-8">
-      <div className="lh-paper-pattern absolute inset-0 opacity-15" />
-      <div className="relative grid gap-7 lg:grid-cols-[1.2fr_1fr] lg:items-center">
-        <div>
-          <HubBadge tone="gold">
-            <Sparkles className="size-3" /> Chương trình học lịch sử
-          </HubBadge>
-          <h1 className="mt-4 max-w-2xl font-[family-name:var(--font-heading)] text-3xl font-bold leading-tight sm:text-4xl">
-            Học sử theo lộ trình, từng chương một.
-          </h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-white/90 sm:text-base">
-            Mỗi lộ trình gồm các chương và bài đọc có đề ôn tập cuối bài. Đăng ký miễn phí một lộ trình để đọc bài và lưu tiến độ vào tài khoản của bạn.
-          </p>
-          <Link href={cta.href} className={`${HUB_BUTTON_BASE} mt-5 bg-white text-lh-brand hover:bg-white/90`}>
-            {cta.label} <ArrowRight className="size-4" />
-          </Link>
+    <section className="flex flex-col justify-between gap-4 border-b border-lh-line/80 pb-6 md:flex-row md:items-center">
+      <div>
+        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lh-brand">
+          <Sparkles className="size-3.5 text-lh-gold" /> Chương trình học lịch sử
         </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-4 lg:grid-cols-2">
-          {tiles.map((item) => (
-            <div key={item.label} className="border-l-2 border-white/30 py-1 pl-3.5 sm:pl-4">
-              <div className="flex items-center gap-2">
-                <item.icon className={`size-5 ${item.color}`} />
-                <div className="text-xl font-extrabold sm:text-2xl">{item.value}</div>
-              </div>
-              <div className="mt-1 text-sm font-medium text-white/90">{item.label}</div>
-            </div>
-          ))}
+        <h1 className="mt-1 font-[family-name:var(--font-heading)] text-2xl font-extrabold text-lh-ink sm:text-3xl">
+          Lộ trình &amp; Chuyên đề Lịch sử
+        </h1>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="inline-flex items-center gap-1.5 rounded-xl border border-lh-line bg-lh-surface px-3 py-1.5 text-xs text-lh-ink shadow-xs">
+          <Layers className="size-3.5 text-amber-600" />
+          <span className="font-bold">{stats.totalPaths}</span>
+          <span className="text-lh-muted">lộ trình</span>
         </div>
+        <div className="inline-flex items-center gap-1.5 rounded-xl border border-lh-line bg-lh-surface px-3 py-1.5 text-xs text-lh-ink shadow-xs">
+          <ListTree className="size-3.5 text-sky-600" />
+          <span className="font-bold">{stats.totalChapters}</span>
+          <span className="text-lh-muted">chương</span>
+        </div>
+        <div className="inline-flex items-center gap-1.5 rounded-xl border border-lh-line bg-lh-surface px-3 py-1.5 text-xs text-lh-ink shadow-xs">
+          <BookOpen className="size-3.5 text-emerald-600" />
+          <span className="font-bold">{stats.totalLessons}</span>
+          <span className="text-lh-muted">bài học</span>
+        </div>
+        {completedCount > 0 && (
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800 shadow-xs">
+            <CheckCircle2 className="size-3.5 text-emerald-600" />
+            <span className="font-bold">{completedCount}</span>
+            <span className="text-emerald-700">đã học</span>
+          </div>
+        )}
+        <Link
+          href={cta.href}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-lh-brand px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-lh-brand/90"
+        >
+          {cta.label} <ArrowRight className="size-3.5" />
+        </Link>
       </div>
     </section>
   );
 }
 
-interface CourseCardActionsProps {
-  path: LearningPathItem;
-  next: { slug: string } | null;
-  loggedIn: boolean;
-  enrolled: boolean;
-  complete: boolean;
-  enrolling: boolean;
-  onEnroll: () => void;
-}
-
-function CourseCardActions({
-  path,
-  next,
+function CurriculumTabPanel({
+  loading,
+  error,
+  activeTab,
+  trackGroups,
+  activeTrackId,
+  activeTrackPaths,
+  thematicCourses,
+  filteredLibraryLessons,
+  availableTags,
+  selectedTagId,
+  selectedPathId,
+  selectedTopicId,
   loggedIn,
-  enrolled,
-  complete,
-  enrolling,
+  onReload,
+  onSelectTrack,
+  onSelectPathAndScroll,
+  onSelectTag,
+  isCompleted,
+  isEnrolled,
+  isQuizPassed,
+  bestQuizScores,
   onEnroll,
-}: CourseCardActionsProps) {
-  if (!next) {
+}: {
+  loading: boolean;
+  error: string | null;
+  activeTab: CurriculumTabKey;
+  trackGroups: CurriculumTrackGroup[];
+  activeTrackId: string | null;
+  activeTrackPaths: LearningPathItem[];
+  thematicCourses: LearningPathItem[];
+  filteredLibraryLessons: LibraryLesson[];
+  availableTags: Array<{ id: string; name: string; colorHex: string | null }>;
+  selectedTagId: string | null;
+  selectedPathId: string | null;
+  selectedTopicId: string | null;
+  loggedIn: boolean;
+  onReload: () => void;
+  onSelectTrack: (id: string) => void;
+  onSelectPathAndScroll: (path: LearningPathItem) => void;
+  onSelectTag: (id: string | null) => void;
+  isCompleted: (id: string) => boolean;
+  isEnrolled: (id: string) => boolean;
+  isQuizPassed: (id: string) => boolean;
+  bestQuizScores: Record<string, number>;
+  onEnroll: (pathId: string) => Promise<void>;
+}) {
+  if (loading) {
     return (
-      <span className="rounded-xl bg-lh-surface-2 px-4 py-2.5 text-center text-sm text-lh-muted">
-        Lộ trình chưa có bài học được xuất bản
-      </span>
+      <div className="grid gap-6 md:grid-cols-2">
+        {[0, 1].map((i) => (
+          <div key={i} className="h-80 animate-pulse rounded-2xl border border-lh-line bg-lh-surface-2" />
+        ))}
+      </div>
     );
   }
-  if (!loggedIn) {
+  if (error) {
     return (
-      <Link
-        href={`/login?redirect=${encodeURIComponent(`${PUBLIC_CURRICULUM_ROUTES.CURRICULUM}?pathId=${path.id}`)}`}
-        className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.outline}`}
-      >
-        <LogIn className="size-4" /> Đăng nhập để đăng ký học
-      </Link>
+      <div className="rounded-2xl border border-lh-red/30 bg-lh-red-soft p-8 text-center">
+        <p className="font-[family-name:var(--font-heading)] text-lg font-bold text-lh-red">{error}</p>
+        <HubButton variant="outline" className="mt-4" onClick={onReload}>
+          <RotateCcw className="size-4" /> Thử lại
+        </HubButton>
+      </div>
     );
   }
-  if (!enrolled) {
+  if (activeTab === CURRICULUM_TAB_KEYS.CORE_TRACKS) {
     return (
-      <HubButton onClick={onEnroll} disabled={enrolling}>
-        <BookmarkPlus className="size-4" /> {enrolling ? 'Đang đăng ký...' : 'Đăng ký học (miễn phí)'}
-      </HubButton>
+      <div className="space-y-6">
+        <CurriculumTrackShowcase
+          tracks={trackGroups}
+          selectedTrackId={activeTrackId}
+          onSelectTrack={onSelectTrack}
+        />
+        <div id="truc-thoi-gian-mach" className="scroll-mt-24 pt-2">
+          <CurriculumTrackRoadmap
+            paths={activeTrackPaths}
+            selectedPathId={selectedPathId}
+            selectedTopicId={selectedTopicId}
+            onSelectPath={onSelectPathAndScroll}
+            isCompleted={isCompleted}
+            isEnrolled={isEnrolled}
+            isQuizPassed={isQuizPassed}
+            bestQuizScores={bestQuizScores}
+            onEnroll={onEnroll}
+            loggedIn={loggedIn}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (activeTab === CURRICULUM_TAB_KEYS.THEMATIC) {
+    return (
+      <CurriculumThematicGrid
+        paths={thematicCourses}
+        selectedPathId={selectedPathId}
+        selectedTopicId={selectedTopicId}
+        onSelectPath={onSelectPathAndScroll}
+        isCompleted={isCompleted}
+        isEnrolled={isEnrolled}
+        onEnroll={onEnroll}
+        loggedIn={loggedIn}
+      />
     );
   }
   return (
-    <Link
-      href={PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(next.slug, path.id)}
-      className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.primary}`}
-    >
-      {complete ? 'Tiếp tục học' : 'Vào bài đầu tiên'} <ChevronRight className="size-4" />
-    </Link>
+    <CurriculumLibraryBrowser
+      lessons={filteredLibraryLessons}
+      availableTags={availableTags.map((t) => ({ id: t.id, name: t.name, colorHex: t.colorHex ?? null }))}
+      selectedTagId={selectedTagId}
+      onSelectTag={onSelectTag}
+      isCompleted={isCompleted}
+    />
   );
 }
 
-function CourseCard({
-  path,
-  index,
-  selected,
+function CurriculumActivePathSection({
+  activePath,
+  selectedTopicId,
+  detailViewMode,
+  onChangeDetailViewMode,
+  expandedChapterIds,
+  onToggleChapter,
+  onExpandAll,
+  onCollapseAll,
   isCompleted,
-  onShowSyllabus,
-  loggedIn,
-  enrolled,
+  isQuizPassed,
+  bestQuizScores,
+  isEnrolled,
   onEnroll,
 }: {
-  path: LearningPathItem;
-  index: number;
-  selected: boolean;
+  activePath: LearningPathItem;
+  selectedTopicId: string | null;
+  detailViewMode: CurriculumDetailViewMode;
+  onChangeDetailViewMode: (mode: CurriculumDetailViewMode) => void;
+  expandedChapterIds: string[];
+  onToggleChapter: (id: string) => void;
+  onExpandAll: () => void;
+  onCollapseAll: () => void;
   isCompleted: (id: string) => boolean;
-  onShowSyllabus: () => void;
-  loggedIn: boolean;
-  enrolled: boolean;
+  isQuizPassed: (id: string) => boolean;
+  bestQuizScores: Record<string, number>;
+  isEnrolled: boolean;
   onEnroll: () => Promise<void>;
 }) {
-  const [enrolling, setEnrolling] = useState(false);
-  const [enrollError, setEnrollError] = useState<string | null>(null);
-  const handleEnroll = async () => {
-    setEnrolling(true);
-    setEnrollError(null);
-    try {
-      await onEnroll();
-    } catch (err) {
-      setEnrollError(extractErrorMessage(err, 'Không thể đăng ký lộ trình. Vui lòng thử lại.'));
-    } finally {
-      setEnrolling(false);
-    }
-  };
-  const lessons = pathLessons(path);
-  const complete = lessons.filter((l) => isCompleted(l.id)).length;
-  const percent = lessons.length ? Math.round((complete / lessons.length) * 100) : 0;
-  const next = nextLessonOf(path, isCompleted);
-  const meta = PATH_TYPE_META[path.pathType];
+  const isJourneyMode = detailViewMode === CurriculumDetailViewMode.JOURNEY;
   return (
-    <motion.article
-      layout
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -5 }}
-      className={`group overflow-hidden rounded-2xl border bg-lh-surface shadow-lh-card transition-shadow hover:shadow-lh-card-hover ${
-        selected ? 'border-lh-brand/50 ring-2 ring-lh-brand/15' : 'border-lh-line'
-      }`}
-    >
-      <div className="relative aspect-[16/9] overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={path.coverImageUrl || DEFAULT_COVER_IMAGES[index % DEFAULT_COVER_IMAGES.length]}
-          alt=""
-          className="h-full w-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/5 to-transparent" />
-        <div className="absolute left-4 top-4 flex gap-2">
-          <HubBadge tone={path.pathType === LearningPathType.THEMATIC ? 'gold' : 'brand'}>{meta?.label ?? path.pathType}</HubBadge>
-          {path.isSequential && <HubBadge tone="neutral">Học tuần tự</HubBadge>}
-        </div>
-        <div className="absolute bottom-4 left-4 flex items-center gap-2 text-sm font-semibold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">
-          <ListTree className="size-3.5" /> {(path.chapters || []).length} chương
-          <span className="text-white/75">•</span>
-          <BookOpen className="size-3.5" /> {lessons.length} bài
-        </div>
-      </div>
-      <div className="p-5">
-        <h2 className="font-[family-name:var(--font-heading)] text-xl font-bold leading-snug text-lh-ink">{path.title}</h2>
-        {(path.description || meta?.description) && (
-          <p className="mt-2 line-clamp-2 text-sm leading-6 text-lh-muted">{path.description || meta?.description}</p>
-        )}
-        <div className="mt-5">
-          <div className="mb-2 flex justify-between text-sm">
-            <span className="font-semibold text-lh-ink">
-              {!enrolled ? 'Chưa đăng ký' : complete ? `Đã học ${complete}/${lessons.length} bài` : 'Đã đăng ký · chưa bắt đầu'}
+    <section id="de-cuong-chi-tiet" className="scroll-mt-24 border-t border-lh-line py-10">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-lh-brand">
+              Đang xem chi tiết khóa học
             </span>
-            <span className="font-bold text-lh-brand">{percent}%</span>
+            {pathTopics(activePath).map((top) => (
+              <span
+                key={top.id}
+                className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium border ${
+                  selectedTopicId === top.id
+                    ? 'border-lh-brand bg-lh-brand/10 text-lh-brand font-semibold'
+                    : 'border-lh-line bg-lh-surface text-lh-muted'
+                }`}
+              >
+                #{top.name}
+              </span>
+            ))}
           </div>
-          <HubProgress value={percent} />
+          <h2 className="mt-1 font-[family-name:var(--font-heading)] text-2xl font-bold text-lh-ink sm:text-3xl">
+            {activePath.title}
+          </h2>
+          <p className="mt-1 text-sm text-lh-muted">
+            {isJourneyMode
+              ? 'Bản đồ hành trình học tập trực quan từng bài học'
+              : 'Đề cương chi tiết các chương và bài đọc'}
+          </p>
         </div>
-        <div className="mt-5 grid gap-2 sm:grid-cols-[1fr_auto]">
-          <CourseCardActions
-            path={path}
-            next={next}
-            loggedIn={loggedIn}
-            enrolled={enrolled}
-            complete={complete > 0}
-            enrolling={enrolling}
-            onEnroll={handleEnroll}
-          />
-          <HubButton variant={selected ? 'secondary' : 'ghost'} onClick={onShowSyllabus}>
-            <ListTree className="size-4" /> Đề cương
-          </HubButton>
+
+        <div className="inline-flex rounded-xl border border-lh-line bg-lh-surface-2 p-1">
+          <button
+            type="button"
+            onClick={() => onChangeDetailViewMode(CurriculumDetailViewMode.JOURNEY)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              isJourneyMode ? 'bg-lh-surface text-lh-brand shadow-sm' : 'text-lh-muted hover:text-lh-ink'
+            }`}
+          >
+            <Compass className="size-3.5" /> Bản đồ hành trình
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeDetailViewMode(CurriculumDetailViewMode.SYLLABUS)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              !isJourneyMode ? 'bg-lh-surface text-lh-brand shadow-sm' : 'text-lh-muted hover:text-lh-ink'
+            }`}
+          >
+            <ListTree className="size-3.5" /> Đề cương chi tiết
+          </button>
         </div>
-        {enrollError && <p className="mt-2 text-sm text-lh-red">{enrollError}</p>}
       </div>
-    </motion.article>
+
+      {isJourneyMode ? (
+        <div className="mt-8">
+          <LearningJourneyRoadmap
+            path={activePath}
+            isCompleted={isCompleted}
+            isQuizPassed={isQuizPassed}
+            bestQuizScores={bestQuizScores}
+            isEnrolled={isEnrolled}
+            onEnroll={onEnroll}
+          />
+        </div>
+      ) : (
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div>
+            {activePath.description && (
+              <p className="max-w-prose text-sm leading-7 text-lh-muted">{activePath.description}</p>
+            )}
+            <div className="mt-6 divide-y divide-lh-line rounded-2xl border border-lh-line bg-lh-surface">
+              {(activePath.chapters || []).map((chapter, i) => (
+                <div key={chapter.id} className="p-4">
+                  <div className="text-xs font-bold uppercase tracking-wider text-lh-gold">
+                    Chương {i + 1}
+                  </div>
+                  <div className="mt-1 font-semibold text-lh-ink">{chapterLabel(chapter.title)}</div>
+                  {chapter.description && (
+                    <p className="mt-1 max-w-prose text-sm leading-6 text-lh-muted">
+                      {chapter.description}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 flex gap-2">
+              <HubButton variant="ghost" onClick={onExpandAll}>
+                Mở tất cả
+              </HubButton>
+              <HubButton variant="ghost" onClick={onCollapseAll}>
+                Thu gọn
+              </HubButton>
+            </div>
+          </div>
+          <HubSyllabus
+            path={activePath}
+            isCompleted={isCompleted}
+            openChapterIds={expandedChapterIds}
+            onToggleChapter={onToggleChapter}
+          />
+        </div>
+      )}
+    </section>
   );
 }
 
 export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlPathId = searchParams.get('pathId') || initialPathId;
+  const urlTopicId = searchParams.get('topic');
+  const initialTab = resolveInitialCurriculumTab(searchParams.get('tab'), urlTopicId);
+
+  const updateQueryParams = useCallback(
+    (updates: { tab?: CurriculumTabKey; trackId?: string | null; pathId?: string | null }) => {
+      const next = new URLSearchParams(searchParams.toString());
+      if (updates.tab !== undefined) next.set('tab', updates.tab);
+      if (updates.trackId !== undefined) {
+        if (updates.trackId) next.set('trackId', updates.trackId);
+        else next.delete('trackId');
+      }
+      if (updates.pathId !== undefined) {
+        if (updates.pathId) next.set('pathId', updates.pathId);
+        else next.delete('pathId');
+      }
+      const query = next.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
+
   const {
     filteredPaths,
     activePath,
     filteredLibraryLessons,
     availableTags,
-    topics,
+    activeTopics,
     selectedTopicId,
     setSelectedTopicId,
     loading,
@@ -264,236 +440,167 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
     expandAllChapters,
     collapseAllChapters,
     reload,
-  } = usePublicCurriculumFacade(initialPathId);
-  const { completedIds, isCompleted, isEnrolled, enroll, loggedIn } = useLessonProgress();
+  } = usePublicCurriculumFacade(urlPathId, urlTopicId);
 
-  const cta = useMemo(() => {
-    if (!loggedIn) return { href: `/dang-ky?redirect=${encodeURIComponent(PUBLIC_CURRICULUM_ROUTES.CURRICULUM)}`, label: 'Đăng ký tài khoản' };
-    const enrolledPaths = filteredPaths.filter((p) => isEnrolled(p.id));
-    const path = enrolledPaths.find((p) => pathLessons(p).some((l) => isCompleted(l.id))) ?? enrolledPaths[0];
-    const next = path ? nextLessonOf(path, isCompleted) : null;
-    return path && next
-      ? { href: PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(next.slug, path.id), label: 'Học tiếp ngay' }
-      : { href: '#lo-trinh', label: 'Chọn lộ trình để bắt đầu' };
-  }, [filteredPaths, isCompleted, isEnrolled, loggedIn]);
+  const {
+    completedIds,
+    isCompleted,
+    isEnrolled,
+    isQuizPassed,
+    bestQuizScores,
+    enroll,
+    loggedIn,
+  } = useLessonProgress();
+  const [activeTab, setActiveTab] = useState<CurriculumTabKey>(initialTab);
+  const [detailViewMode, setDetailViewMode] = useState<CurriculumDetailViewMode>(
+    CurriculumDetailViewMode.JOURNEY,
+  );
 
-  const showSyllabus = (path: LearningPathItem) => {
-    handleSelectPath(path);
-    requestAnimationFrame(() => document.getElementById('de-cuong')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  const handleTabChange = (nextTab: CurriculumTabKey) => {
+    setActiveTab(nextTab);
+    updateQueryParams({ tab: nextTab });
   };
+
+  const coreTracks = useMemo(
+    () => filteredPaths.filter((p) => p.pathType === LearningPathType.CHRONOLOGICAL),
+    [filteredPaths],
+  );
+  const trackGroups = useMemo(
+    () => groupPathsIntoTracks(coreTracks, { isCompleted, isEnrolled }),
+    [coreTracks, isCompleted, isEnrolled],
+  );
+
+  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(
+    () => searchParams.get('trackId'),
+  );
+
+  const activeTrack = useMemo(() => {
+    if (!trackGroups.length) return null;
+    if (selectedTrackId) {
+      const explicit = trackGroups.find((t) => t.id === selectedTrackId);
+      if (explicit) return explicit;
+    }
+    const matchedByPath = activePath
+      ? trackGroups.find((t) => t.paths.some((p) => p.id === activePath.id))
+      : null;
+    return matchedByPath ?? trackGroups[0];
+  }, [activePath, selectedTrackId, trackGroups]);
+
+  const activeTrackPaths = useMemo(() => activeTrack?.paths || [], [activeTrack]);
+  const thematicCourses = useMemo(
+    () => filteredPaths.filter((p) => p.pathType === LearningPathType.THEMATIC),
+    [filteredPaths],
+  );
+  const cta = useMemo(
+    () => resolveCurriculumCta(loggedIn, filteredPaths, isEnrolled, isCompleted),
+    [filteredPaths, isCompleted, isEnrolled, loggedIn],
+  );
+
+  const handleSelectTrack = (trackId: string) => {
+    setSelectedTrackId(trackId);
+    const targetTrack = trackGroups.find((t) => t.id === trackId);
+    const firstPath = targetTrack?.paths[0];
+    let nextPathId: string | null = activePath?.id ?? null;
+    if (firstPath && (!activePath || !targetTrack.paths.some((p) => p.id === activePath.id))) {
+      handleSelectPath(firstPath);
+      nextPathId = firstPath.id;
+    }
+    updateQueryParams({ tab: CURRICULUM_TAB_KEYS.CORE_TRACKS, trackId, pathId: nextPathId });
+    requestAnimationFrame(() => {
+      document.getElementById('truc-thoi-gian-mach')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const onSelectPathAndScroll = (path: LearningPathItem) => {
+    handleSelectPath(path);
+    updateQueryParams({ pathId: path.id });
+    requestAnimationFrame(() => {
+      document.getElementById('de-cuong-chi-tiet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const resultCount =
+    activeTab === CURRICULUM_TAB_KEYS.CORE_TRACKS
+      ? coreTracks.length
+      : activeTab === CURRICULUM_TAB_KEYS.THEMATIC
+        ? thematicCourses.length
+        : filteredLibraryLessons.length;
+  const showActivePathDetail =
+    Boolean(activePath) &&
+    (activeTab === CURRICULUM_TAB_KEYS.CORE_TRACKS || activeTab === CURRICULUM_TAB_KEYS.THEMATIC);
 
   return (
     <div className="lh-app">
       <Header activeTab="curriculum" />
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-9 lg:px-8">
-        <CurriculumStatsHeader stats={stats} completedCount={completedIds?.length || 0} cta={cta} />
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 space-y-6">
+        <CompactCurriculumHeader stats={stats} completedCount={completedIds?.length || 0} cta={cta} />
 
-        <section id="lo-trinh" className="scroll-mt-24 py-10">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-            <div>
-              <h2 className="font-[family-name:var(--font-heading)] text-3xl font-bold text-lh-ink">Lộ trình khám phá lịch sử</h2>
-              <p className="mt-2 text-sm text-lh-muted">Chương trình chọn lọc — Học theo mạch giai đoạn, sự kiện và nhân vật của dân tộc.</p>
-            </div>
-            <div className="relative w-full md:w-80">
-              <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-lh-muted" />
-              <input
-                value={searchKeyword}
-                onChange={(event) => setSearchKeyword(event.target.value)}
-                placeholder="Tìm lộ trình, chương, bài học..."
-                className="h-11 w-full rounded-xl border border-lh-line bg-lh-surface pl-10 pr-4 text-sm text-lh-ink outline-none transition focus:border-lh-brand/50 focus:ring-2 focus:ring-lh-brand/10"
-              />
-            </div>
-          </div>
-          <div className="mt-6 flex flex-wrap items-center gap-2 border-y border-lh-line py-4">
-            <HubButton
-              variant={selectedTopicId === null ? 'secondary' : 'ghost'}
-              onClick={() => setSelectedTopicId(null)}
-              className="px-3 py-2 font-medium"
-            >
-              Tất cả chủ đề
-            </HubButton>
-            {topics.map((t) => (
-              <HubButton
-                key={t.id}
-                variant={selectedTopicId === t.id ? 'secondary' : 'ghost'}
-                onClick={() => setSelectedTopicId(selectedTopicId === t.id ? null : t.id)}
-                className="px-3 py-2"
-              >
-                {t.name}
-              </HubButton>
-            ))}
+        <section id="danh-muc-khoa-hoc" className="scroll-mt-24">
+          <div className="space-y-5">
+            <CurriculumNavigationTabs
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              counts={{
+                coreTracks: coreTracks.length,
+                thematic: thematicCourses.length,
+                library: filteredLibraryLessons.length,
+              }}
+            />
+
+            <CurriculumFilterBar
+              searchKeyword={searchKeyword}
+              onSearchChange={setSearchKeyword}
+              topics={activeTopics}
+              selectedTopicId={selectedTopicId}
+              onSelectTopic={setSelectedTopicId}
+              resultCount={resultCount}
+            />
           </div>
 
-          {loading ? (
-            <div className="grid gap-6 pt-7 md:grid-cols-2">
-              {[0, 1].map((i) => (
-                <div key={i} className="h-96 animate-pulse rounded-2xl border border-lh-line bg-lh-surface-2" />
-              ))}
-            </div>
-          ) : error ? (
-            <div className="mt-7 rounded-2xl border border-lh-red/30 bg-lh-red-soft p-8 text-center">
-              <p className="font-[family-name:var(--font-heading)] text-lg font-bold text-lh-red">{error}</p>
-              <HubButton variant="outline" className="mt-4" onClick={reload}>
-                <RotateCcw className="size-4" /> Thử lại
-              </HubButton>
-            </div>
-          ) : (
-            <>
-              <div className="mt-7 grid gap-6 md:grid-cols-2">
-                <AnimatePresence>
-                  {filteredPaths.map((path, index) => (
-                    <CourseCard
-                      key={path.id}
-                      path={path}
-                      index={index}
-                      selected={activePath?.id === path.id}
-                      isCompleted={isCompleted}
-                      onShowSyllabus={() => showSyllabus(path)}
-                      loggedIn={loggedIn}
-                      enrolled={isEnrolled(path.id)}
-                      onEnroll={() => enroll(path.id)}
-                    />
-                  ))}
-                </AnimatePresence>
-              </div>
-              {!filteredPaths.length && (
-                <div className="py-20 text-center">
-                  <BookOpen className="mx-auto size-8 text-lh-muted" />
-                  <div className="mt-3 font-[family-name:var(--font-heading)] text-xl font-bold text-lh-ink">
-                    Chưa tìm thấy lộ trình phù hợp
-                  </div>
-                  <p className="mt-1 text-sm text-lh-muted">Thử thay đổi từ khóa hoặc bộ lọc của bạn.</p>
-                </div>
-              )}
-            </>
-          )}
+          <div className="mt-8">
+            <CurriculumTabPanel
+              loading={loading}
+              error={error}
+              activeTab={activeTab}
+              trackGroups={trackGroups}
+              activeTrackId={activeTrack?.id || null}
+              activeTrackPaths={activeTrackPaths}
+              thematicCourses={thematicCourses}
+              filteredLibraryLessons={filteredLibraryLessons}
+              availableTags={availableTags.map((t) => ({ id: t.id, name: t.name, colorHex: t.colorHex ?? null }))}
+              selectedTagId={selectedTagId}
+              selectedPathId={activePath?.id || null}
+              selectedTopicId={selectedTopicId}
+              loggedIn={loggedIn}
+              onReload={reload}
+              onSelectTrack={handleSelectTrack}
+              onSelectPathAndScroll={onSelectPathAndScroll}
+              onSelectTag={setSelectedTagId}
+              isCompleted={isCompleted}
+              isEnrolled={isEnrolled}
+              isQuizPassed={isQuizPassed}
+              bestQuizScores={bestQuizScores ?? {}}
+              onEnroll={enroll}
+            />
+          </div>
         </section>
 
-        {activePath && (
-          <section id="de-cuong" className="scroll-mt-24 border-t border-lh-line py-10">
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
-              <div>
-                <h2 className="font-[family-name:var(--font-heading)] text-3xl font-bold text-lh-ink">{activePath.title}</h2>
-                <p className="mt-1 text-sm text-lh-muted">Đề cương chi tiết lộ trình học tập</p>
-                {activePath.description && (
-                  <p className="mt-3 max-w-prose text-sm leading-7 text-lh-muted">{activePath.description}</p>
-                )}
-                <div className="mt-6 divide-y divide-lh-line rounded-2xl border border-lh-line bg-lh-surface">
-                  {(activePath.chapters || []).map((chapter, i) => (
-                    <div key={chapter.id} className="p-4">
-                      <div className="text-xs font-bold uppercase tracking-wider text-lh-gold">Chương {i + 1}</div>
-                      <div className="mt-1 font-semibold text-lh-ink">{chapterLabel(chapter.title)}</div>
-                      {chapter.description && (
-                        <p className="mt-1 max-w-prose text-sm leading-6 text-lh-muted">{chapter.description}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-5 flex gap-2">
-                  <HubButton variant="ghost" onClick={expandAllChapters}>
-                    Mở tất cả
-                  </HubButton>
-                  <HubButton variant="ghost" onClick={collapseAllChapters}>
-                    Thu gọn
-                  </HubButton>
-                </div>
-              </div>
-              <HubSyllabus
-                path={activePath}
-                isCompleted={isCompleted}
-                openChapterIds={expandedChapterIds}
-                onToggleChapter={toggleChapterAccordion}
-              />
-            </div>
-          </section>
-        )}
-
-        {!loading && !error && (
-          <section id="thu-vien" className="scroll-mt-24 border-t border-lh-line py-10">
-            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-              <div>
-                <h2 className="font-[family-name:var(--font-heading)] text-3xl font-bold text-lh-ink">
-                  Thư viện bài học ({filteredLibraryLessons.length})
-                </h2>
-                <p className="mt-1 text-sm text-lh-muted">Kho tri thức mở với các bài đọc và tài liệu ôn tập trọng tâm</p>
-              </div>
-              {availableTags.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  <HubButton
-                    variant={selectedTagId === null ? 'secondary' : 'ghost'}
-                    className="px-3 py-1.5"
-                    onClick={() => setSelectedTagId(null)}
-                  >
-                    Tất cả chủ đề
-                  </HubButton>
-                  {availableTags.map((tag) => (
-                    <HubButton
-                      key={tag.id}
-                      variant={selectedTagId === tag.id ? 'secondary' : 'ghost'}
-                      className="px-3 py-1.5"
-                      onClick={() => setSelectedTagId(selectedTagId === tag.id ? null : tag.id)}
-                    >
-                      #{tag.name}
-                    </HubButton>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredLibraryLessons.map((lesson, idx) => {
-                const difficulty = lesson.difficulty ? PUBLIC_DIFFICULTY_META[lesson.difficulty] : null;
-                const tags = lesson.tags;
-                return (
-                  <Link
-                    key={lesson.id}
-                    href={PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(lesson.slug)}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-lh-line bg-lh-surface shadow-lh-card transition hover:-translate-y-1 hover:shadow-lh-card-hover"
-                  >
-                    <div className="relative aspect-[16/9] overflow-hidden">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={lesson.thumbnailUrl || DEFAULT_COVER_IMAGES[idx % DEFAULT_COVER_IMAGES.length]}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                      {isCompleted(lesson.id) && (
-                        <span className="absolute right-3 top-3">
-                          <HubBadge tone="brand">
-                            <CheckCircle2 className="size-3" /> Đã học
-                          </HubBadge>
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-1 flex-col p-4">
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-lh-muted">
-                        <BookOpen className="size-3.5" /> ~{lesson.estimatedReadMinutes || 3} phút đọc
-                        {difficulty && <HubBadge tone="gold">{difficulty.label}</HubBadge>}
-                      </div>
-                      <h3 className="mt-2 font-[family-name:var(--font-heading)] text-lg font-bold leading-snug text-lh-ink group-hover:text-lh-brand">
-                        {lesson.title}
-                      </h3>
-                      {lesson.description && <p className="mt-2 line-clamp-2 text-sm leading-6 text-lh-muted">{lesson.description}</p>}
-                      <div className="mt-auto flex items-center justify-between pt-4">
-                        <div className="flex flex-wrap gap-1">
-                          {tags.slice(0, 2).map((tag) =>
-                            tag ? (
-                              <span key={tag.id} className="rounded-full bg-lh-surface-2 px-2.5 py-1 text-xs font-semibold text-lh-ink/80">
-                                #{tag.name}
-                              </span>
-                            ) : null,
-                          )}
-                        </div>
-                        <span className="text-sm font-semibold text-lh-brand">Vào học →</span>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-            {!filteredLibraryLessons.length && (
-              <p className="py-12 text-center text-sm text-lh-muted">Không có bài học nào khớp với bộ lọc hiện tại.</p>
-            )}
-          </section>
+        {showActivePathDetail && activePath && (
+          <CurriculumActivePathSection
+            activePath={activePath}
+            selectedTopicId={selectedTopicId}
+            detailViewMode={detailViewMode}
+            onChangeDetailViewMode={setDetailViewMode}
+            expandedChapterIds={expandedChapterIds}
+            onToggleChapter={toggleChapterAccordion}
+            onExpandAll={expandAllChapters}
+            onCollapseAll={collapseAllChapters}
+            isCompleted={isCompleted}
+            isQuizPassed={isQuizPassed}
+            bestQuizScores={bestQuizScores ?? {}}
+            isEnrolled={isEnrolled(activePath.id)}
+            onEnroll={() => enroll(activePath.id)}
+          />
         )}
       </main>
       <Footer />

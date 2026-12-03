@@ -1,25 +1,31 @@
 "use client";
 
-import {
-  TimelineFocusContext,
-  computeRelated,
-  type RelatedReason,
-  type TimelineFocusState,
-} from "./TimelineNodes";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
-import { ArrowDownUp, ArrowRight, Landmark, Network, Search, X } from "lucide-react";
-import { Button, Heading, compactPeriod } from "./TimelineChrome";
-import { EMPTY_FILTERS, FilterBar, type TimelineFilters } from "./TimelineChrome";
-import { FilterSheet } from "./TimelineChrome";
-import { Minimap } from "./TimelineChrome";
-import { EraSection } from "./TimelineSections";
-import { SubEraSection } from "./TimelineSections";
-import { HorizontalExplorer } from "./TimelineSections";
-import { EventDetailModal } from "./TimelineChrome";
+import { ArrowDownUp, ArrowRight, BookOpen, Landmark, Search, X } from "lucide-react";
+import {
+  computeRecursiveCategoryBranchCounts,
+  resolveEffectiveCategorySelectionIds,
+} from "@/components/filters/CategoryHierarchyFilterSection";
+import {
+  computeTagFacetsFromItems,
+  matchesSelectedTags,
+} from "@/components/filters/PublicContentFilterSections";
 import { TocDrawer, type TocNode } from "@/components/common/TocDrawer";
-import { SK_SELECTED_CLASS } from "./sk-types";
-import type { Era, TimeNode, TimelineEvent } from "./sk-types";
+import { SYSTEM_CATEGORY_ROOT_SLUGS, type PublicCategory } from "@/services/public/public-content.service";
+import {
+  Button,
+  compactPeriod,
+  EMPTY_FILTERS,
+  EventDetailModal,
+  FilterBar,
+  FilterSheet,
+  Heading,
+  Minimap,
+  type TimelineFilters,
+} from "./TimelineChrome";
+import { EraSection, HorizontalExplorer, LazySubEraList, SubEraSection } from "./TimelineSections";
+import { SK_SELECTED_CLASS, type Era, type SubEra, type TimeNode, type TimelineEvent } from "./sk-adapter";
 
 const SAVED_STORAGE_KEY = "hisgo:timeline:saved-events";
 
@@ -32,27 +38,67 @@ function readSaved(): string[] {
   }
 }
 
-type FilterScope = { query: string; bookmarksOnly: boolean; saved: string[]; onlyIds?: Set<string> | null };
-
-function matchesEvent(event: TimelineEvent, node: TimeNode, f: TimelineFilters, scope: FilterScope): boolean {
-  const q = scope.query.toLocaleLowerCase("vi");
-  return (
-    (f.categories.length === 0 || f.categories.includes(event.category)) &&
-    (!scope.bookmarksOnly || scope.saved.includes(event.id)) &&
-    (!scope.onlyIds || scope.onlyIds.has(event.id)) &&
-    (!q ||
-      [event.title, event.summary, ...event.tags, ...node.figures.map((x) => x.name), ...node.locations.map((l) => l.name)]
-        .join(" ")
-        .toLocaleLowerCase("vi")
-        .includes(q))
-  );
+interface FilterScope {
+  query: string;
+  bookmarksOnly: boolean;
+  saved: string[];
+  allowedCategoryIds: Set<string>;
+  selectedTags: string[];
+  fallbackEventRootId: string | null;
 }
 
-function filterEras(baseEras: Era[], f: TimelineFilters, scope: FilterScope): Era[] {
+function resolveTimelineEventCategoryId(
+  event: TimelineEvent,
+  categoriesByNameOrSlug: ReadonlyMap<string, string>,
+  fallbackEventRootId: string | null,
+): string | null {
+  if (event.categoryId) return event.categoryId;
+  const fromCode = event.categoryCode
+    ? categoriesByNameOrSlug.get(event.categoryCode.toLocaleLowerCase("vi"))
+    : undefined;
+  if (fromCode) return fromCode;
+  const fromLabel = event.category
+    ? categoriesByNameOrSlug.get(event.category.toLocaleLowerCase("vi"))
+    : undefined;
+  return fromLabel ?? fallbackEventRootId;
+}
+
+function matchesEvent(
+  event: TimelineEvent,
+  scope: FilterScope,
+  categoriesByNameOrSlug: ReadonlyMap<string, string>,
+): boolean {
+  if (scope.allowedCategoryIds.size > 0) {
+    const catId = resolveTimelineEventCategoryId(
+      event,
+      categoriesByNameOrSlug,
+      scope.fallbackEventRootId,
+    );
+    if (!catId || !scope.allowedCategoryIds.has(catId)) return false;
+  }
+  if (!matchesSelectedTags(event, scope.selectedTags)) {
+    return false;
+  }
+  if (scope.bookmarksOnly && !scope.saved.includes(event.id)) {
+    return false;
+  }
+  const q = scope.query.trim().toLocaleLowerCase("vi");
+  if (!q) return true;
+  return [event.title, event.summary, event.category, ...event.tags]
+    .join(" ")
+    .toLocaleLowerCase("vi")
+    .includes(q);
+}
+
+function filterEras(
+  baseEras: Era[],
+  f: TimelineFilters,
+  scope: FilterScope,
+  categoriesByNameOrSlug: ReadonlyMap<string, string>,
+): Era[] {
   return baseEras
     .filter((e) => f.eras.length === 0 || f.eras.includes(e.id))
     .map((e) => {
-      // Giai đoạn chỉ thu hẹp thời kỳ chứa nó; thời kỳ không chọn giai đoạn nào thì giữ nguyên.
       const pickedSubs = e.subEras.filter((s) => f.subs.includes(s.id));
       return { e, pickedSubs };
     })
@@ -62,121 +108,144 @@ function filterEras(baseEras: Era[], f: TimelineFilters, scope: FilterScope): Er
         .map((s) => ({
           ...s,
           timeNodes: s.timeNodes
-            .map((n) => ({ ...n, events: n.events.filter((ev) => matchesEvent(ev, n, f, scope)) }))
-            // Mốc chỉ gồm mốc kết thúc vẫn giữ (trừ khi đang lọc "chỉ liên quan" mà không dính sự kiện nào).
-            .filter((n) => n.events.length || (n.endings.length && (!scope.onlyIds || n.endings.some((x) => scope.onlyIds!.has(x.eventId))))),
+            .map((n) => ({
+              ...n,
+              events: n.events.filter((ev) => matchesEvent(ev, scope, categoriesByNameOrSlug)),
+            }))
+            .filter((n) => n.events.length > 0),
         }))
-        .filter((s) => s.timeNodes.length),
+        .filter((s) => s.timeNodes.length > 0),
     }))
-    .filter((e) => e.subEras.length);
+    .filter((e) => e.subEras.length > 0);
 }
 
 function countEvents(eras: Era[]): number {
   return eras.reduce(
-    (sum, e) => sum + e.subEras.reduce((s, sb) => s + sb.timeNodes.reduce((n, node) => n + node.events.length, 0), 0),
+    (sum, e) =>
+      sum + e.subEras.reduce((s, sb) => s + sb.timeNodes.reduce((n, node) => n + node.events.length, 0), 0),
     0,
   );
 }
 
-function relatedEvents(focus: TimelineEvent | null, allEvents: TimelineEvent[]): Map<string, RelatedReason[]> {
-  return focus ? computeRelated(focus, allEvents) : new Map();
-}
+const TOC_ERA_PREFIX = "era:";
+const TOC_SUB_PREFIX = "sub:";
 
-/** Khi bật "chỉ hiện sự kiện liên quan": tập id được giữ lại; null = không lọc. */
-function onlyRelatedIds(
-  focus: TimelineEvent | null,
-  onlyRelated: boolean,
-  related: Map<string, RelatedReason[]>,
-): Set<string> | null {
-  if (!focus || !onlyRelated) return null;
-  return new Set([focus.id, ...related.keys()]);
-}
-
-function collectCategories(nodes: TimeNode[]): string[] {
-  const seen = new Set<string>();
-  for (const n of nodes) for (const ev of n.events) seen.add(ev.category);
-  return Array.from(seen);
-}
-
-/** Nhảy tới era = nhảy sang giai đoạn con đầu tiên của nó. */
-function toTocNodes(eras: Era[]): TocNode[] {
-  return eras.map((e) => ({
-    id: e.subEras[0]?.id ?? e.id,
-    title: e.title,
-    subtitle: compactPeriod(e.periodLabel),
-    count: e.subEras.reduce((n, s) => n + s.timeNodes.length, 0),
-    children: e.subEras.map((s) => ({
-      id: s.id,
+function buildSubEraTocBranch(
+  subs: SubEra[],
+  parentId: string,
+  byId: Set<string>,
+  visited: Set<string>,
+): TocNode[] {
+  const direct = subs.filter((s) => {
+    if (visited.has(s.id)) return false;
+    if (s.parentId === parentId) return true;
+    return parentId === s.eraId && (!s.parentId || !byId.has(s.parentId)) && s.id !== s.eraId;
+  });
+  return direct.map((s) => {
+    visited.add(s.id);
+    const children = buildSubEraTocBranch(subs, s.id, byId, visited);
+    const childSum = children.reduce((sum, c) => sum + c.count, 0);
+    return {
+      id: `${TOC_SUB_PREFIX}${s.id}`,
       title: s.title,
-      subtitle: compactPeriod(s.periodLabel),
-      count: s.timeNodes.length,
-    })),
-  }));
+      subtitle: s.periodLabel ? compactPeriod(s.periodLabel) : undefined,
+      count: s.timeNodes.length + childSum,
+      ...(children.length > 0 ? { children } : {}),
+    };
+  });
 }
 
-/** Bật/tắt dấu mốc đã lưu và ghi lại vào trình duyệt (lỗi storage thì chỉ giữ trong phiên này). */
+function toTocNodes(eras: Era[]): TocNode[] {
+  return eras.map((e) => {
+    const sourceSubs = e.tocSubEras ?? e.subEras;
+    const byId = new Set(sourceSubs.map((s) => s.id));
+    const children = buildSubEraTocBranch(sourceSubs, e.id, byId, new Set([e.id]));
+    const count = children.reduce((n, c) => n + c.count, 0);
+    return {
+      id: `${TOC_ERA_PREFIX}${e.id}`,
+      title: e.title,
+      subtitle: e.periodLabel ? compactPeriod(e.periodLabel) : undefined,
+      count: count || e.subEras.reduce((n, s) => n + s.timeNodes.length, 0),
+      children,
+    };
+  });
+}
+
+function collectDescendantSubIds(subs: SubEra[], rootSubId: string): string[] {
+  const result = new Set<string>([rootSubId]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const s of subs) {
+      if (s.parentId && result.has(s.parentId) && !result.has(s.id)) {
+        result.add(s.id);
+        added = true;
+      }
+    }
+  }
+  return [...result];
+}
+
+function resolveTocSelection(
+  baseEras: Era[],
+  focusedTocId: string | null,
+): { eras: string[]; subs: string[]; label: string | null } {
+  if (!focusedTocId) return { eras: [], subs: [], label: null };
+  if (focusedTocId.startsWith(TOC_ERA_PREFIX)) {
+    const eraId = focusedTocId.slice(TOC_ERA_PREFIX.length);
+    const era = baseEras.find((e) => e.id === eraId);
+    return { eras: era ? [era.id] : [], subs: [], label: era?.title ?? null };
+  }
+  if (focusedTocId.startsWith(TOC_SUB_PREFIX)) {
+    const subId = focusedTocId.slice(TOC_SUB_PREFIX.length);
+    const ownerEra = baseEras.find((e) =>
+      (e.tocSubEras ?? e.subEras).some((s) => s.id === subId),
+    );
+    const sourceSubs = ownerEra ? ownerEra.tocSubEras ?? ownerEra.subEras : [];
+    const pickedSub = sourceSubs.find((s) => s.id === subId);
+    const targetSubIds = ownerEra ? collectDescendantSubIds(sourceSubs, subId) : [subId];
+    return {
+      eras: ownerEra ? [ownerEra.id] : [],
+      subs: targetSubIds,
+      label: pickedSub?.title ?? null,
+    };
+  }
+  return { eras: [], subs: [], label: null };
+}
+
 function toggleSavedId(saved: string[], id: string): string[] {
   const next = saved.includes(id) ? saved.filter((x) => x !== id) : [...saved, id];
   try {
     localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // Storage can be unavailable (private mode); bookmarks then last for this visit only.
+    // Storage can be unavailable in private mode
   }
   return next;
 }
 
-/** Sự kiện liền trước/liền sau (vòng tròn) trên toàn trục, dùng cho nút chuyển trong hộp chi tiết. */
 function neighborEvent(nodes: TimeNode[], eventId: string, direction: 1 | -1) {
   const entries = nodes.flatMap((n) => n.events.map((event) => ({ event, node: n })));
   const i = entries.findIndex((x) => x.event.id === eventId);
   return i === -1 ? null : entries[(i + direction + entries.length) % entries.length];
 }
 
-/** Mốc đang chọn ở trục ngang; mốc chỉ có điểm kết thúc (không có sự kiện) thì lấy mốc có sự kiện đầu tiên. */
 function pickSelectedNode(nodes: TimeNode[], selectedId: string): TimeNode | undefined {
   const chosen = nodes.find((n) => n.id === selectedId) ?? nodes[0];
   return chosen?.events.length ? chosen : nodes.find((n) => n.events.length > 0);
 }
 
-function FocusBar({
-  title,
-  summary,
-  onlyLabel,
-  onlyRelated,
-  onOnlyRelatedChange,
-  children,
+export function TimelineExplorer({
+  eras: baseEras,
+  categories = [],
+  hero,
 }: {
-  title: string;
-  summary: string;
-  onlyLabel: string;
-  onlyRelated: boolean;
-  onOnlyRelatedChange: (value: boolean) => void;
-  children: ReactNode;
+  eras: Era[];
+  categories?: PublicCategory[];
+  hero?: ReactNode;
 }) {
-  return (
-    <div className="sk-focus-bar" role="status">
-      <Network size={16} />
-      <div>
-        <strong>{title}</strong>
-        <small>{summary}</small>
-      </div>
-      <label className="sk-focus-only">
-        <input type="checkbox" checked={onlyRelated} onChange={(e) => onOnlyRelatedChange(e.target.checked)} />
-        {onlyLabel}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-function focusSummary(focus: TimelineEvent, count: number): string {
-  const base = `${count} sự kiện liên kết trực tiếp`;
-  return focus.spanLabel ? `${base} · kéo dài ${focus.spanLabel}` : base;
-}
-
-export function TimelineExplorer({ eras: baseEras, hero }: { eras: Era[]; hero?: ReactNode }) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<TimelineFilters>(EMPTY_FILTERS);
+  const [focusedTocId, setFocusedTocId] = useState<string | null>(null);
   const [horizontal, setHorizontal] = useState(false);
   const [compact, setCompact] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -184,72 +253,177 @@ export function TimelineExplorer({ eras: baseEras, hero }: { eras: Era[]; hero?:
   const [detail, setDetail] = useState<{ event: TimelineEvent; node: TimeNode } | null>(null);
   const [selected, setSelected] = useState("");
   const [saved, setSaved] = useState<string[]>([]);
-  // Cho phép chuyển đổi giữa toàn màn hình thoáng đãng và ghim sidebar cố định
   const [dockSidebar, setDockSidebar] = useState(false);
-  // Drawer mục lục trượt từ mép phải ra (chịu tải hàng trăm thời kỳ có tìm kiếm)
   const [tocOpen, setTocOpen] = useState(false);
+  const [bookmarksOnly, setBookmarksOnly] = useState(false);
 
-  // Bookmarks are a per-browser convenience; read after mount so server and client render the same.
   useEffect(() => {
     void Promise.resolve().then(() => {
       setSaved(readSaved());
     });
   }, []);
-  const [bookmarksOnly, setBookmarksOnly] = useState(false);
-  const [focus, setFocus] = useState<TimelineEvent | null>(null);
-  const [onlyRelated, setOnlyRelated] = useState(false);
-  const [flashId, setFlashId] = useState<string | null>(null);
+
   const canvas = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: canvas, offset: ["start end", "end start"] });
   const progress = useSpring(scrollYProgress, { stiffness: 70, damping: 25 });
 
-  const allSubs = useMemo(() => baseEras.flatMap((e) => e.subEras), [baseEras]);
-  const allNodes = useMemo(() => allSubs.flatMap((s) => s.timeNodes), [allSubs]);
-  const allCategories = useMemo(() => collectCategories(allNodes), [allNodes]);
+  const allSubs = useMemo(
+    () => baseEras.flatMap((e) => e.tocSubEras ?? e.subEras),
+    [baseEras],
+  );
+  const allNodes = useMemo(
+    () => baseEras.flatMap((e) => e.subEras.flatMap((s) => s.timeNodes)),
+    [baseEras],
+  );
+
+  const categoriesByNameOrSlug = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of categories) {
+      map.set(c.slug.toLocaleLowerCase("vi"), c.id);
+      map.set(c.name.toLocaleLowerCase("vi"), c.id);
+    }
+    return map;
+  }, [categories]);
+
+  const fallbackEventRootId = useMemo(
+    () => categories.find((c) => c.slug === SYSTEM_CATEGORY_ROOT_SLUGS.EVENT)?.id ?? null,
+    [categories],
+  );
 
   const reset = () => {
     setQuery("");
     setFilters(EMPTY_FILTERS);
+    setFocusedTocId(null);
     setBookmarksOnly(false);
   };
 
-  const allEvents = useMemo(() => allNodes.flatMap((n) => n.events), [allNodes]);
-  const related = useMemo(() => relatedEvents(focus, allEvents), [focus, allEvents]);
-  const onlyIds = useMemo(
-    () => onlyRelatedIds(focus, onlyRelated, related),
-    [focus, onlyRelated, related],
+  const tocSelection = useMemo(
+    () => resolveTocSelection(baseEras, focusedTocId),
+    [baseEras, focusedTocId],
   );
-  const reveal = (domId: string) => {
-    // Đang lọc "chỉ liên quan" có thể ẩn mốc cần tới — bỏ lọc trước khi cuộn.
-    if (!document.getElementById(domId) && onlyRelated) setOnlyRelated(false);
-    window.setTimeout(() => {
-      document.getElementById(domId)?.scrollIntoView({ behavior: "smooth", block: "center" });
-      setFlashId(domId);
-      window.setTimeout(() => setFlashId((v) => (v === domId ? null : v)), 2200);
-    }, 60);
-  };
-  const focusState: TimelineFocusState = {
-    focus,
-    related,
-    setFocus: (ev) => {
-      setFocus(ev);
-      setOnlyRelated((v) => v && ev !== null);
-    },
-    reveal,
-    flashId,
+
+  const effectiveFilters = useMemo<TimelineFilters>(
+    () =>
+      focusedTocId
+        ? { ...filters, eras: tocSelection.eras, subs: tocSelection.subs }
+        : filters,
+    [filters, focusedTocId, tocSelection],
+  );
+
+  // Tính số dấu mốc theo từng categoryId trên phạm vi Thời kỳ, Chủ điểm & Tìm kiếm hiện tại
+  const branchCategoryCounts = useMemo(() => {
+    const erasWithoutCatFilter = filterEras(
+      baseEras,
+      { ...effectiveFilters, rootCategoryId: null, subCategoryIds: [] },
+      {
+        query,
+        bookmarksOnly,
+        saved,
+        allowedCategoryIds: new Set(),
+        selectedTags: effectiveFilters.tags,
+        fallbackEventRootId,
+      },
+      categoriesByNameOrSlug,
+    );
+    const directCounts: Record<string, number> = {};
+    for (const era of erasWithoutCatFilter) {
+      for (const sub of era.subEras) {
+        for (const node of sub.timeNodes) {
+          for (const ev of node.events) {
+            const cid = resolveTimelineEventCategoryId(ev, categoriesByNameOrSlug, fallbackEventRootId);
+            if (cid) directCounts[cid] = (directCounts[cid] ?? 0) + 1;
+          }
+        }
+      }
+    }
+    return computeRecursiveCategoryBranchCounts(categories, directCounts);
+  }, [baseEras, effectiveFilters, query, bookmarksOnly, saved, fallbackEventRootId, categoriesByNameOrSlug, categories]);
+
+  const tagOptions = useMemo(() => {
+    const allowedCategoryIds = new Set(resolveEffectiveCategorySelectionIds(effectiveFilters, categories));
+    const erasWithoutTagFilter = filterEras(
+      baseEras,
+      { ...effectiveFilters, tags: [] },
+      {
+        query,
+        bookmarksOnly,
+        saved,
+        allowedCategoryIds,
+        selectedTags: [],
+        fallbackEventRootId,
+      },
+      categoriesByNameOrSlug,
+    );
+    const eventsForTags = erasWithoutTagFilter.flatMap((e) =>
+      e.subEras.flatMap((s) => s.timeNodes.flatMap((n) => n.events)),
+    );
+    return computeTagFacetsFromItems(eventsForTags);
+  }, [baseEras, effectiveFilters, categories, query, bookmarksOnly, saved, fallbackEventRootId, categoriesByNameOrSlug]);
+
+  const tagNamesById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const n of allNodes) {
+      for (const ev of n.events) {
+        for (const t of ev.tagItems) map.set(t.id, t.name);
+      }
+    }
+    return map;
+  }, [allNodes]);
+
+  const eras = useMemo(() => {
+    const allowedCategoryIds = new Set(resolveEffectiveCategorySelectionIds(effectiveFilters, categories));
+    return filterEras(
+      baseEras,
+      effectiveFilters,
+      {
+        query,
+        bookmarksOnly,
+        saved,
+        allowedCategoryIds,
+        selectedTags: effectiveFilters.tags,
+        fallbackEventRootId,
+      },
+      categoriesByNameOrSlug,
+    );
+  }, [baseEras, effectiveFilters, categories, query, bookmarksOnly, saved, fallbackEventRootId, categoriesByNameOrSlug]);
+
+  const countFor = (draft: TimelineFilters) => {
+    const mergedDraft = focusedTocId
+      ? { ...draft, eras: tocSelection.eras, subs: tocSelection.subs }
+      : draft;
+    const allowedCategoryIds = new Set(resolveEffectiveCategorySelectionIds(mergedDraft, categories));
+    return countEvents(
+      filterEras(
+        baseEras,
+        mergedDraft,
+        {
+          query,
+          bookmarksOnly,
+          saved,
+          allowedCategoryIds,
+          selectedTags: mergedDraft.tags,
+          fallbackEventRootId,
+        },
+        categoriesByNameOrSlug,
+      ),
+    );
   };
 
-  const scope = { query, bookmarksOnly, saved, onlyIds };
-  const eras = useMemo(
-    () => filterEras(baseEras, filters, { query, bookmarksOnly, saved, onlyIds }),
-    [baseEras, filters, bookmarksOnly, query, saved, onlyIds],
-  );
-  const countFor = (f: TimelineFilters) => countEvents(filterEras(baseEras, f, scope));
-  const filterKey = JSON.stringify(filters);
-
+  const filterKey = `${JSON.stringify(filters)}-${focusedTocId ?? ""}`;
   const visibleNodes = useMemo(() => eras.flatMap((e) => e.subEras.flatMap((s) => s.timeNodes)), [eras]);
   const selectedNode = pickSelectedNode(visibleNodes, selected);
-  const tocNodes = useMemo(() => toTocNodes(eras), [eras]);
+  const tocNodes = useMemo(() => toTocNodes(baseEras), [baseEras]);
+
+  const activeTocId = focusedTocId ?? undefined;
+
+  const handleFocusFromToc = (tocId: string) => {
+    setFocusedTocId(tocId);
+    canvas.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const clearTocFocus = () => {
+    setFocusedTocId(null);
+  };
 
   const jump = (id: string) => {
     setActive(id);
@@ -262,14 +436,22 @@ export function TimelineExplorer({ eras: baseEras, hero }: { eras: Era[]; hero?:
     if (next) setDetail(next);
   };
 
+  const hasAnyFacetFilter = Boolean(
+    filters.rootCategoryId || filters.subCategoryIds.length > 0 || filters.tags.length > 0,
+  );
+
   return (
-    <TimelineFocusContext.Provider value={focusState}>
     <div className="sk-app">
       {hero}
       <div className="sk-explorer">
         <div className="sk-explorer-intro">
           <div>
-            <Heading level={2}>{bookmarksOnly ? "Dấu mốc đã lưu" : "Dòng chảy lịch sử ngàn năm"}</Heading>
+            <Heading
+              level={1}
+              className="font-[family-name:var(--font-heading)] text-2xl sm:text-3xl font-extrabold text-[var(--text-body)] tracking-tight"
+            >
+              {bookmarksOnly ? "Dấu mốc đã lưu" : "Dòng chảy lịch sử ngàn năm"}
+            </Heading>
             <p>Mỗi thời kỳ là một chương. Mỗi dấu mốc là một câu chuyện.</p>
           </div>
           <div className="sk-view-toggle">
@@ -290,13 +472,15 @@ export function TimelineExplorer({ eras: baseEras, hero }: { eras: Era[]; hero?:
           onOpenSheet={() => setSheetOpen(true)}
           eras={baseEras}
           subs={allSubs}
+          categories={categories}
+          tagNamesById={tagNamesById}
           compact={compact}
           onCompact={() => setCompact(!compact)}
           bookmarksOnly={bookmarksOnly}
           onBookmarksOnly={() => setBookmarksOnly(!bookmarksOnly)}
           savedCount={saved.length}
-          onOpenToc={() => setTocOpen(true)}
-          eraCount={eras.length}
+          focusedTocLabel={tocSelection.label}
+          onClearTocFocus={clearTocFocus}
         />
         <FilterSheet
           open={sheetOpen}
@@ -307,27 +491,12 @@ export function TimelineExplorer({ eras: baseEras, hero }: { eras: Era[]; hero?:
           }}
           onClose={() => setSheetOpen(false)}
           countFor={countFor}
-          eras={baseEras}
-          categories={allCategories}
+          categories={categories}
+          branchCategoryCounts={branchCategoryCounts}
+          tagOptions={tagOptions}
         />
 
-        {focus && (
-          <FocusBar
-            title={`Đang xem liên kết của: ${focus.title}`}
-            summary={focusSummary(focus, related.size)}
-            onlyLabel="Chỉ hiện sự kiện liên quan"
-            onlyRelated={onlyRelated}
-            onOnlyRelatedChange={setOnlyRelated}
-          >
-            <Button onClick={() => reveal(`ev-${focus.id}`)}>Tới sự kiện</Button>
-            <Button aria-label="Tắt chế độ liên kết" onClick={() => focusState.setFocus(null)}>
-              <X size={15} />
-            </Button>
-          </FocusBar>
-        )}
-
         <div className={`sk-workspace ${!dockSidebar ? "sk-workspace-full" : ""}`}>
-          {/* Khi ghim sidebar: hiển thị Minimap cố định bên trái */}
           {dockSidebar && (
             <div className="sk-minimap-dock-wrap">
               <div className="sk-minimap-dock-header">
@@ -387,24 +556,46 @@ export function TimelineExplorer({ eras: baseEras, hero }: { eras: Era[]; hero?:
                   ) : (
                     eras.map((e, ei) => {
                       const isSingleSub = e.subEras.length === 1;
+                      const hasActiveFilter = Boolean(
+                        query ||
+                          Boolean(focusedTocId) ||
+                          filters.eras.length ||
+                          filters.subs.length ||
+                          hasAnyFacetFilter ||
+                          bookmarksOnly,
+                      );
+                      const eraResetKey = `${e.id}-${query}-${filterKey}-${bookmarksOnly}`;
                       return (
-                        <EraSection key={e.id} title={e.title} slug={e.slug} period={e.periodLabel} index={ei} overview={e.overview}>
+                        <EraSection
+                          key={`${e.id}-${hasActiveFilter ? "filtered" : "all"}`}
+                          title={e.title}
+                          slug={e.slug}
+                          period={e.periodLabel}
+                          index={ei}
+                          overview={e.overview}
+                          defaultOpen={ei === 0 || eras.length === 1 || hasActiveFilter}
+                        >
                           <motion.div key="spine-progress" className="sk-spine-progress" style={{ scaleY: progress }} />
-                          {e.subEras.map((s) => {
-                            const isDuplicateTitle = isSingleSub || s.title.trim().toLowerCase() === e.title.trim().toLowerCase();
-                            return (
-                              <SubEraSection
-                                key={`${s.id}-${query}-${filterKey}-${bookmarksOnly}`}
-                                subEra={s}
-                                compact={compact}
-                                onDetail={setDetail}
-                                onSave={toggleSaved}
-                                saved={saved}
-                                onActive={setActive}
-                                hideSubHeading={isDuplicateTitle}
-                              />
-                            );
-                          })}
+                          <LazySubEraList
+                            subEras={e.subEras}
+                            resetKey={eraResetKey}
+                            renderSubEra={(s) => {
+                              const isDuplicateTitle =
+                                isSingleSub || s.title.trim().toLowerCase() === e.title.trim().toLowerCase();
+                              return (
+                                <SubEraSection
+                                  key={`${s.id}-${query}-${filterKey}-${bookmarksOnly}`}
+                                  subEra={s}
+                                  compact={compact}
+                                  onDetail={setDetail}
+                                  onSave={toggleSaved}
+                                  saved={saved}
+                                  onActive={setActive}
+                                  hideSubHeading={isDuplicateTitle}
+                                />
+                              );
+                            }}
+                          />
                         </EraSection>
                       );
                     })
@@ -422,20 +613,45 @@ export function TimelineExplorer({ eras: baseEras, hero }: { eras: Era[]; hero?:
         </div>
       </div>
 
-      <EventDetailModal detail={detail} onClose={() => setDetail(null)} onSelect={setDetail} onStep={moveEvent} />
+      <EventDetailModal
+        detail={detail}
+        onClose={() => setDetail(null)}
+        onSelect={setDetail}
+        onStep={moveEvent}
+        saved={detail ? saved.includes(detail.event.id) : false}
+        onSave={toggleSaved}
+      />
 
-      {/* Drawer Mục lục trượt từ mép phải ra (có ô tìm kiếm, chịu tải hàng trăm thời kỳ) */}
+      {!tocOpen && !detail && !sheetOpen && (
+        <button
+          type="button"
+          className="fixed bottom-4 left-3 z-40 flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2D5B8] bg-[#FFFCF5]/95 px-3.5 py-2 text-xs font-bold text-[#7A1F24] shadow-lg backdrop-blur-xs transition hover:bg-[#F5EEDC] md:top-1/2 md:right-0 md:bottom-auto md:left-auto md:-translate-y-1/2 md:rounded-l-xl md:rounded-r-none md:border-r-0 md:px-3 md:py-2.5 md:hover:pr-4"
+          onClick={() => setTocOpen(true)}
+          title="Mục lục thời kỳ lịch sử"
+          aria-label="Mở mục lục thời kỳ"
+        >
+          <BookOpen size={15} />
+          <span>Mục lục</span>
+          {eras.length > 0 && (
+            <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#7A1F24] px-1 text-[10px] font-extrabold text-white">
+              {eras.length}
+            </span>
+          )}
+        </button>
+      )}
+
       <TocDrawer
         open={tocOpen}
         onClose={() => setTocOpen(false)}
         heading="Mục lục thời kỳ"
         itemLabel="mốc sự kiện"
         nodes={tocNodes}
-        activeId={active}
-        totalCount={countEvents(eras)}
-        onJump={jump}
+        activeId={activeTocId}
+        totalCount={countEvents(baseEras)}
+        onJump={handleFocusFromToc}
+        onClearActive={clearTocFocus}
+        allLabel="Tất cả thời kỳ"
       />
     </div>
-    </TimelineFocusContext.Provider>
   );
 }

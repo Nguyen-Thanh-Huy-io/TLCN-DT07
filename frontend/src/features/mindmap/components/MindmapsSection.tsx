@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Network, Plus, Trash2 } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
-import { AccountCard } from '@/features/account/components/AccountSections';
+import { AccountCard } from '@/components/common/AccountCard';
 import {
   MindmapTemplateType,
   TEMPLATE_OPTIONS,
@@ -13,15 +14,26 @@ import {
   type MindmapDetail,
   type MindmapSummary,
 } from '../services/mindmap.service';
+import {
+  BridgeAccountTabValue,
+  BridgeQueryParam,
+} from '@/services/navigation/ecosystem-bridge.facade';
 import { MindmapCanvas } from './MindmapCanvas';
 
-/** Tab "Sơ đồ tư duy" trên trang /tai-khoan: danh sách, tạo theo mẫu và mở Studio. */
+export const MINDMAP_OPEN_ID_PARAM = 'mindmapId';
+
+/** Tab "Sơ đồ tư duy" trên trang /tai-khoan: danh sách, tạo theo mẫu và mở Studio (có hộp thoại AI nổi song song ngay trên Canvas). */
 export function MindmapsSection({ onCountChange }: { onCountChange?: (count: number) => void }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const autoOpenedIdRef = useRef<string | null>(null);
+  const autoCreatedPromptRef = useRef<string | null>(null);
   const [mindmaps, setMindmaps] = useState<MindmapSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [activeMindmap, setActiveMindmap] = useState<MindmapDetail | null>(null);
+  const [pendingAiPrompt, setPendingAiPrompt] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
@@ -58,17 +70,61 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     };
   }, [onCountChange]);
 
-  const openMindmap = async (id: string) => {
-    setOpeningId(id);
-    setError(null);
-    try {
-      setActiveMindmap(await MindmapApiService.get(id));
-    } catch (err) {
-      setError(extractErrorMessage(err, 'Không mở được sơ đồ này.'));
-    } finally {
-      setOpeningId(null);
+  const syncMindmapUrl = useCallback(
+    (id: string | null) => {
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete(BridgeQueryParam.AI_PROMPT);
+      if (id) next.set(MINDMAP_OPEN_ID_PARAM, id);
+      else next.delete(MINDMAP_OPEN_ID_PARAM);
+      router.replace(`/tai-khoan?${next.toString()}`, { scroll: false });
+    },
+    [router, searchParams],
+  );
+
+  const openMindmap = useCallback(
+    async (id: string) => {
+      setOpeningId(id);
+      setError(null);
+      try {
+        const detail = await MindmapApiService.get(id);
+        setActiveMindmap(detail);
+        autoOpenedIdRef.current = id;
+        syncMindmapUrl(id);
+      } catch (err) {
+        setError(extractErrorMessage(err, 'Không mở được sơ đồ này.'));
+      } finally {
+        setOpeningId(null);
+      }
+    },
+    [syncMindmapUrl],
+  );
+
+  useEffect(() => {
+    const requestedId = searchParams.get(MINDMAP_OPEN_ID_PARAM);
+    if (requestedId && autoOpenedIdRef.current !== requestedId) {
+      autoOpenedIdRef.current = requestedId;
+      void Promise.resolve().then(() => openMindmap(requestedId));
+      return;
     }
-  };
+
+    const aiPrompt = searchParams.get(BridgeQueryParam.AI_PROMPT)?.trim();
+    if (!aiPrompt || autoCreatedPromptRef.current === aiPrompt) return;
+    autoCreatedPromptRef.current = aiPrompt;
+    void MindmapApiService.create({
+      title: aiPrompt.slice(0, 140),
+      template: MindmapTemplateType.TREE,
+    })
+      .then((created) => {
+        setPendingAiPrompt(aiPrompt);
+        setActiveMindmap(created);
+        autoOpenedIdRef.current = created.id;
+        syncMindmapUrl(created.id);
+        void reloadList();
+      })
+      .catch((err) => {
+        setError(extractErrorMessage(err, 'Không khởi tạo được sơ đồ tư duy AI.'));
+      });
+  }, [openMindmap, reloadList, searchParams, syncMindmapUrl]);
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -82,7 +138,10 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
       });
       setTitle('');
       setShowCreate(false);
+      setPendingAiPrompt(null);
       setActiveMindmap(created);
+      autoOpenedIdRef.current = created.id;
+      syncMindmapUrl(created.id);
       await reloadList();
     } catch (err) {
       setError(extractErrorMessage(err, 'Không tạo được sơ đồ mới.'));
@@ -105,8 +164,14 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     return (
       <MindmapCanvas
         initialMindmap={activeMindmap}
+        initialAiPrompt={pendingAiPrompt}
         onBack={() => {
           setActiveMindmap(null);
+          setPendingAiPrompt(null);
+          autoOpenedIdRef.current = null;
+          router.replace(`/tai-khoan?${BridgeQueryParam.TAB}=${BridgeAccountTabValue.MINDMAPS}`, {
+            scroll: false,
+          });
           void reloadList();
         }}
       />
@@ -189,7 +254,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
             Chưa có sơ đồ tư duy nào
           </h3>
           <p className="mt-1 mx-auto max-w-md text-xs text-[var(--text-muted,#7A6B57)]">
-            Bấm <strong>Tạo sơ đồ mới</strong> để chọn Sơ đồ tư duy 2 bên, Sơ đồ tổ chức, Cây logic hoặc Đối chiếu và tự do kéo thả, gắn tư liệu đã lưu trong Studio.
+            Bấm <strong>Tạo sơ đồ mới</strong> để chọn Sơ đồ tư duy 2 bên, Sơ đồ tổ chức, Cây logic hoặc Đối chiếu và tự do kéo thả, hoặc dùng hộp thoại AI ngay trên Canvas.
           </p>
         </div>
       ) : (

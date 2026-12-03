@@ -64,6 +64,9 @@ export interface UseLessonEditorFacadeReturn {
 
   // Actions
   submitLesson: (nextStatus: ContentStatus, overrideContent?: unknown) => Promise<void>;
+  /** Lỗi validation / lưu bài học hiển thị inline (thay cho window.alert). */
+  formError: string | null;
+  clearFormError: () => void;
   /** Bản sửa chờ duyệt đang mở của bài đang xuất bản (form đang hiện bản sửa này). */
   pendingRevision: ContentRevisionItem | null;
   revisionNotice: string | null;
@@ -97,14 +100,6 @@ export enum EditorViewMode {
 export enum LeftSidebarMode {
   BLOCKS = 'BLOCKS',
   OUTLINE = 'OUTLINE',
-}
-
-/** Tab của Panel Thuộc tính bên phải — lý do đặt ở đây giống trên. */
-export enum SidebarTab {
-  BLOCK = 'BLOCK',
-  CLASSIFICATION = 'CLASSIFICATION',
-  MEDIA = 'MEDIA',
-  PUBLISHING = 'PUBLISHING',
 }
 
 export interface TocItem {
@@ -151,15 +146,12 @@ export enum LessonBlockType {
   TIMELINE = 'TIMELINE',
   MAP = 'MAP',
   CHARACTER = 'CHARACTER',
-  EVENT = 'EVENT',
   COMPARISON_TABLE = 'COMPARISON_TABLE',
   QUIZ = 'QUIZ',
   SECTION_ROW = 'SECTION_ROW',
   CALLOUT = 'CALLOUT',
   QUOTE = 'QUOTE',
   DIVIDER = 'DIVIDER',
-  RELATED_PEOPLE = 'RELATED_PEOPLE',
-  RELATED_EVENTS = 'RELATED_EVENTS',
 }
 
 export enum LessonBlockGroup {
@@ -177,92 +169,24 @@ export interface BlockPaletteItem {
   lessonOnly?: boolean;
 }
 
-export enum EntitySourceType {
-  HISGO = 'HISGO',
-  WIKIPEDIA = 'WIKIPEDIA',
-}
-
-export interface IEntitySearchResult {
-  id: string;
-  title: string;
-  description?: string;
-  thumbnailUrl?: string;
-  sourceType: EntitySourceType;
-  rawKey?: string;
-  wikidataId?: string;
-}
-
-export interface IEntityDetailPreview {
-  name: string;
-  years: string;
-  summary: string;
-  avatarUrl: string;
-  tagline?: string;
-  sourceUrl?: string;
-  sourceType: EntitySourceType;
-  entityId?: string;
-  wikidataId?: string;
-  birthDate?: string;
-  deathDate?: string;
-  occupation?: string;
-  nationality?: string;
-  coordinates?: {
-    latitude: number;
-    longitude: number;
-  };
-  imageLicense?: string;
-  imageArtist?: string;
-}
-
-export interface IWikipediaSearchResponse {
-  pages?: Array<{
-    id: number;
-    key: string;
-    title: string;
-    excerpt?: string;
-    description?: string;
-    thumbnail?: {
-      url: string;
-      width: number;
-      height: number;
-    };
-  }>;
-}
-
-export interface IWikipediaSummaryResponse {
-  type?: string;
-  title: string;
-  displaytitle?: string;
-  description?: string;
-  extract?: string;
-  extract_html?: string;
-  wikibase_item?: string;
-  thumbnail?: {
-    source: string;
-    width: number;
-    height: number;
-  };
-  originalimage?: {
-    source: string;
-    width: number;
-    height: number;
-  };
-  content_urls?: {
-    desktop?: {
-      page: string;
-    };
-  };
-}
-
-export interface IWikidataClaimsResponse {
-  entities?: Record<
-    string,
-    {
-      id: string;
-      claims?: Record<string, unknown[]>;
-      labels?: Record<string, { value: string }>;
-      descriptions?: Record<string, { value: string }>;
-    }
-  >;
-}
+// === Re-exported from shared '@/types/quiz.types' (keeps feature imports working without reverse layer dependency) ===
+export {
+  QuizQuestionType,
+  QUIZ_QUESTION_TYPE_META,
+  generateQuizId,
+  createDefaultQuestion,
+  type MultipleChoiceOption,
+  type SingleChoiceQuestion,
+  type MultipleChoiceQuestion,
+  type TrueFalseQuestion,
+  type OrderingItem,
+  type OrderingQuestion,
+  type MatchingItem,
+  type MatchingPair,
+  type MatchingQuestion,
+  type FillInBlankQuestion,
+  type QuizQuestion,
+  type QuizItem,
+  type UserQuizAnswer,
+} from '@/types/quiz.types';
 

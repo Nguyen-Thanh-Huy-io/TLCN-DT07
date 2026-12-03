@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   BadgeCheck,
   BookOpen,
   Bookmark,
   Calendar,
+  History,
   KeyRound,
   Layers,
   LayoutDashboard,
@@ -24,28 +25,35 @@ import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { PublicAuthService, USER_ROLE_LABELS, isStaffRole } from '@/services/auth/public-auth.service';
-import { AccountApiService, type MyProfile } from '@/services/auth/account.service';
+import { AccountApiService, type MyProfile } from '@/services/entities/content-revision.service';
 import { extractErrorMessage } from '@/services/api';
 import { ProfileSection, SecuritySection } from './AccountSections';
 import { LearningSection, SavedBookmarksSection } from './AccountLearningSections';
+import { LearnerActivityHistoryPanel } from './LearnerActivityHistoryPanel';
 import { FlashcardsSection } from '@/features/flashcards/components/FlashcardsSection';
 import { MindmapsSection } from '@/features/mindmap/components/MindmapsSection';
-import { GamificationKpiBar } from '@/features/gamification/components/GamificationKpiBar';
+import { GamificationKpiBar } from '@/features/gamification/components/ArticleReadCompleteButton';
 import { GamificationSection } from '@/features/gamification/components/GamificationSection';
 import { GoalAimModal } from '@/features/gamification/components/GoalAimModal';
 import { useGamificationOverview } from '@/features/gamification/services/gamification.service';
-import { RemoteImage } from '@/components/common/RemoteImage';
-import { useLessonProgress } from '@/features/public-curriculum/components/hub/useLessonReaderHooks';
+import { RemoteImage } from '@/components/common/CommonUi';
+import { useLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { useSavedMaterialsSnapshot } from '@/features/saved-materials/services/saved-material.service';
 
-export enum AccountTabKey {
-  PROFILE = 'ho-so',
-  LEARNING = 'hoc-tap',
-  GAMIFICATION = 'muc-tieu',
-  BOOKMARKS = 'tu-lieu',
-  FLASHCARDS = 'the-ghi-nho',
-  MINDMAPS = 'so-do-tu-duy',
-  SECURITY = 'bao-mat',
+import {
+  AccountTabKey,
+  ACCOUNT_BASE_ROUTE,
+  ACCOUNT_TAB_PARAM,
+  accountTabRoute,
+} from '@/constants/routes';
+
+export { AccountTabKey, ACCOUNT_BASE_ROUTE, ACCOUNT_TAB_PARAM, accountTabRoute };
+
+function resolveAccountTab(raw: string | null): AccountTabKey {
+  if (raw && Object.values<string>(AccountTabKey).includes(raw)) {
+    return raw as AccountTabKey;
+  }
+  return AccountTabKey.PROFILE;
 }
 
 interface AccountTab {
@@ -63,9 +71,11 @@ function displayName(profile: MyProfile): string {
 export function AccountView() {
   const user = useAuthSession();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get(ACCOUNT_TAB_PARAM);
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<AccountTabKey>(AccountTabKey.PROFILE);
+  const [activeTab, setActiveTab] = useState<AccountTabKey>(() => resolveAccountTab(urlTab));
   const [flashcardDueCount, setFlashcardDueCount] = useState<number>(0);
   const [mindmapCount, setMindmapCount] = useState<number>(0);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
@@ -81,15 +91,18 @@ export function AccountView() {
   const { enrolledPathIds, completedIds } = useLessonProgress();
   const { overview: gamificationOverview, reload: reloadGamification } = useGamificationOverview(Boolean(user?.id));
 
+  const handleSelectTab = useCallback(
+    (nextTab: AccountTabKey) => {
+      setActiveTab(nextTab);
+      router.replace(accountTabRoute(nextTab), { scroll: false });
+    },
+    [router],
+  );
+
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const tabParam = new URLSearchParams(window.location.search).get('tab');
-      if (tabParam && Object.values<string>(AccountTabKey).includes(tabParam)) {
-        setActiveTab(tabParam as AccountTabKey);
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+    const resolved = resolveAccountTab(urlTab);
+    void Promise.resolve().then(() => setActiveTab(resolved));
+  }, [urlTab]);
 
   useEffect(() => {
     if (user === null) router.replace('/login?redirect=%2Ftai-khoan');
@@ -118,6 +131,7 @@ export function AccountView() {
   const tabs: AccountTab[] = [
     { id: AccountTabKey.PROFILE, label: 'Hồ sơ sử học', icon: UserRound },
     { id: AccountTabKey.LEARNING, label: 'Lộ trình của tôi', icon: BookOpen, badge: enrolledPathIds.length },
+    { id: AccountTabKey.HISTORY, label: 'Lịch sử học tập', icon: History },
     { id: AccountTabKey.GAMIFICATION, label: 'Mục tiêu & Thành tựu', icon: Target },
     { id: AccountTabKey.BOOKMARKS, label: 'Tư liệu đã lưu', icon: Bookmark, badge: savedCount },
     { id: AccountTabKey.FLASHCARDS, label: 'Thẻ ghi nhớ', icon: Layers, badge: flashcardDueCount },
@@ -178,11 +192,11 @@ export function AccountView() {
               <h1 className="font-[family-name:var(--font-heading)] text-2xl sm:text-3xl font-extrabold text-[#FFF6E3] tracking-wide drop-shadow-sm">
                 {profile ? displayName(profile) : 'Đang tải hồ sơ...'}
               </h1>
-              <p className="text-xs sm:text-sm text-[#F5EEDC]/80 mt-1 flex items-center justify-center md:justify-start gap-3 flex-wrap">
+              <p className="text-xs sm:text-sm text-[#F5EEDC]/80 mt-1 flex items-center justify-center md:justify-start gap-x-3 gap-y-1 flex-wrap">
                 <span>{profile?.email}</span>
                 {profile?.createdAt && (
                   <>
-                    <span>·</span>
+                    <span className="hidden sm:inline">·</span>
                     <span className="inline-flex items-center gap-1">
                       <Calendar size={13} className="text-[#D4AE67]" />
                       Hội viên từ {new Date(profile.createdAt).toLocaleDateString('vi-VN')}
@@ -282,7 +296,7 @@ export function AccountView() {
             setGoalModalPrimary(true);
             setGoalModalOpen(true);
           }}
-          onOpenGamificationTab={() => setActiveTab(AccountTabKey.GAMIFICATION)}
+          onOpenGamificationTab={() => handleSelectTab(AccountTabKey.GAMIFICATION)}
         />
       </section>
 
@@ -298,9 +312,12 @@ export function AccountView() {
             <div className="h-96 animate-pulse rounded-2xl bg-[#EAE0CB]" />
           </div>
         ) : (
-          <div className="space-y-8">
-            {/* Thanh điều hướng Tab phong cách Viên thuốc Capsule hoàng gia */}
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] shadow-xs">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
+            {/* Điều hướng Mobile (< lg): thanh cuộn ngang gọn */}
+            <nav
+              aria-label="Điều hướng tài khoản"
+              className="flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] p-1.5 shadow-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:hidden"
+            >
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -308,18 +325,18 @@ export function AccountView() {
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all duration-200 cursor-pointer ${
+                    onClick={() => handleSelectTab(tab.id)}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer ${
                       isActive
                         ? 'bg-gradient-to-r from-[#7A1F24] to-[#91252B] text-white shadow-sm'
                         : 'text-[var(--text-muted,#7A6B57)] hover:bg-[#F5EEDC] hover:text-[var(--text-body,#2D1A10)]'
                     }`}
                   >
-                    <Icon size={16} className={isActive ? 'text-[#D4AE67]' : ''} />
+                    <Icon size={15} className={isActive ? 'text-[#D4AE67]' : ''} />
                     <span>{tab.label}</span>
                     {typeof tab.badge === 'number' && tab.badge > 0 && (
                       <span
-                        className={`grid min-w-5 h-5 place-items-center rounded-full px-1 text-[10px] font-extrabold ${
+                        className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-extrabold ${
                           isActive ? 'bg-white/20 text-white' : 'bg-[var(--gold,#B8893F)]/15 text-[var(--gold,#B8893F)]'
                         }`}
                       >
@@ -329,12 +346,75 @@ export function AccountView() {
                   </button>
                 );
               })}
-            </div>
+            </nav>
+
+            {/* Điều hướng Desktop (lg+): Sidebar dọc 2 nhóm (Học tập & Tài khoản), không bao giờ bị cắt chữ */}
+            <aside
+              aria-label="Điều hướng tài khoản"
+              className="hidden lg:block sticky top-24 rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] p-3 shadow-xs space-y-4"
+            >
+              {[
+                {
+                  heading: 'Học tập',
+                  ids: [
+                    AccountTabKey.LEARNING,
+                    AccountTabKey.HISTORY,
+                    AccountTabKey.GAMIFICATION,
+                    AccountTabKey.BOOKMARKS,
+                    AccountTabKey.FLASHCARDS,
+                    AccountTabKey.MINDMAPS,
+                  ],
+                },
+                {
+                  heading: 'Tài khoản',
+                  ids: [AccountTabKey.PROFILE, AccountTabKey.SECURITY],
+                },
+              ].map((group) => (
+                <div key={group.heading} className="space-y-1">
+                  <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted,#7A6B57)]">
+                    {group.heading}
+                  </div>
+                  {tabs
+                    .filter((t) => group.ids.includes(t.id))
+                    .map((tab) => {
+                      const Icon = tab.icon;
+                      const isActive = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => handleSelectTab(tab.id)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[13px] font-bold transition-all duration-200 cursor-pointer ${
+                            isActive
+                              ? 'bg-gradient-to-r from-[#7A1F24] to-[#91252B] text-white shadow-sm'
+                              : 'text-[var(--text-muted,#7A6B57)] hover:bg-[#F5EEDC] hover:text-[var(--text-body,#2D1A10)]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon size={16} className={`shrink-0 ${isActive ? 'text-[#D4AE67]' : ''}`} />
+                            <span className="truncate">{tab.label}</span>
+                          </span>
+                          {typeof tab.badge === 'number' && tab.badge > 0 && (
+                            <span
+                              className={`grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[10px] font-extrabold ${
+                                isActive ? 'bg-white/20 text-white' : 'bg-[var(--gold,#B8893F)]/15 text-[var(--gold,#B8893F)]'
+                              }`}
+                            >
+                              {tab.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                </div>
+              ))}
+            </aside>
 
             {/* Nội dung Tab kích hoạt */}
-            <div className="transition-all duration-300">
+            <div className="min-w-0 transition-all duration-300">
               {activeTab === AccountTabKey.PROFILE && <ProfileSection profile={profile} onChange={setProfile} />}
               {activeTab === AccountTabKey.LEARNING && <LearningSection />}
+              {activeTab === AccountTabKey.HISTORY && <LearnerActivityHistoryPanel />}
               {activeTab === AccountTabKey.GAMIFICATION && (
                 <GamificationSection
                   overview={gamificationOverview}

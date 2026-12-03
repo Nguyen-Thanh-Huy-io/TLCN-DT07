@@ -8,19 +8,33 @@ import "@/components/timeline/sk-timeline.css";
 
 export const dynamic = "force-dynamic";
 
-export default async function DongThoiGianPage() {
-  const [events, periods, categories] = await Promise.all([
+interface DongThoiGianPageProps {
+  readonly searchParams?: Promise<{ focus?: string | string[] }>;
+}
+
+export default async function DongThoiGianPage({ searchParams }: DongThoiGianPageProps) {
+  const [resolvedParams, events, periods, categories] = await Promise.all([
+    searchParams ?? Promise.resolve<{ focus?: string | string[] }>({}),
     fetchEvents(),
     fetchPeriods(),
     fetchCategories(),
   ]);
+
+  const rawFocus = Array.isArray(resolvedParams.focus)
+    ? resolvedParams.focus[0]
+    : resolvedParams.focus;
+  const initialFocusTocId = rawFocus?.trim() || null;
 
   const eras = buildEraDataset(periods, events, extractEventCategories(categories));
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-body)]">
       <Header activeSectionId="timeline" />
-      <TimelineExplorer eras={eras} categories={categories} />
+      <TimelineExplorer
+        eras={eras}
+        categories={categories}
+        initialFocusTocId={initialFocusTocId}
+      />
       <Footer />
     </div>
   );

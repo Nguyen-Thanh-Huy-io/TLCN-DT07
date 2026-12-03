@@ -10,6 +10,7 @@ import {
 import { type LearningPathItem, type LibraryLesson } from '@/services/entities/learner.service';
 import { formatYear, shortPeriodName } from '@/features/search/search-index';
 import { ContentStatus } from '@/constants/enums';
+import { buildEraDataset, type Era } from '@/components/timeline/sk-adapter';
 
 // === landing.types.ts ===
 export interface LandingSpotlight {
@@ -93,6 +94,7 @@ export interface LandingData {
   spotlights: LandingSpotlight[];
   eras: LandingEra[];
   timeline: LandingTimelineNode[];
+  timelineEras: Era[];
   categoryShowcases: LandingCategoryShowcase[];
   courses: LandingCourse[];
   quiz: LandingQuiz | null;
@@ -337,6 +339,7 @@ export function buildLandingData(source: LandingSource, today: Date = new Date()
     spotlights: buildSpotlights(source.events, source.periods, rootOf),
     eras: buildEras(source.periods, source.events, source.categoryShowcases, rootOf),
     timeline: buildTimeline(source.events),
+    timelineEras: buildEraDataset(source.periods, source.events),
     categoryShowcases: buildCategoryShowcases(source.categoryShowcases),
     courses,
     quiz: buildDailyQuiz(source.events, today),

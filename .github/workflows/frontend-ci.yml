@@ -133,21 +133,21 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:${{ env.PGVECTOR_VERSION }}
+        image: pgvector/pgvector:${{ vars.E2E_PGVECTOR_IMAGE_TAG || 'pg17' }}
         env:
-          POSTGRES_USER: ${{ env.POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
-          POSTGRES_DB: ${{ env.POSTGRES_DB }}
+          POSTGRES_USER: ${{ vars.E2E_POSTGRES_USER || 'admin' }}
+          POSTGRES_PASSWORD: ${{ vars.E2E_POSTGRES_PASSWORD || 'admin' }}
+          POSTGRES_DB: ${{ vars.E2E_POSTGRES_DB || 'tlcn_db' }}
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ${{ env.POSTGRES_USER }} -d ${{ env.POSTGRES_DB }}"
+          --health-cmd "pg_isready -U ${{ vars.E2E_POSTGRES_USER || 'admin' }} -d ${{ vars.E2E_POSTGRES_DB || 'tlcn_db' }}"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
 
       redis:
-        image: redis:${{ env.REDIS_VERSION }}
+        image: redis:${{ vars.E2E_REDIS_IMAGE_TAG || '7.2-alpine' }}
         ports:
           - 6379:6379
         options: >-

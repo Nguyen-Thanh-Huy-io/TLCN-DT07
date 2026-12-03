@@ -142,8 +142,8 @@ jobs:
 
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ env.POSTGRES_DB }}
-      E2E_DATABASE_URL: postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ env.E2E_POSTGRES_DB }}
+      DATABASE_URL: postgresql://${{ vars.E2E_POSTGRES_USER || 'admin' }}:${{ vars.E2E_POSTGRES_PASSWORD || 'admin' }}@127.0.0.1:5432/${{ vars.E2E_POSTGRES_DB || 'tlcn_db' }}
+      E2E_DATABASE_URL: postgresql://${{ vars.E2E_POSTGRES_USER || 'admin' }}:${{ vars.E2E_POSTGRES_PASSWORD || 'admin' }}@127.0.0.1:5432/${{ vars.E2E_POSTGRES_DB_NAME || 'tlcn_db_e2e' }}
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
       E2E_REDIS_DB: ${{ vars.E2E_REDIS_DB || '1' }}

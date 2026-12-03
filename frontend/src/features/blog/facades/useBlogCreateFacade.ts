@@ -2,15 +2,30 @@
 
 import { useState } from 'react';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import { BlogApiService, type BlogPostItem } from '@/services/entities/blog.service';
-import { UploadApiService } from '@/services/entities/upload.service';
+import { BlogApiService, type BlogPostItem } from '@/services/entities/dashboard.service';
+import { UploadApiService } from '@/services/api';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
 import {
-  BlogPostTypeEnum,
   StoryBlockTypeEnum,
-  BlogStatusEnum,
+  ContentStatus,
 } from '@/constants/enums';
-import { StoryBlock, ReferenceItem } from '../utils/blog-metadata.util';
+import {
+  type StoryBlock,
+  type ReferenceItem,
+  type BlogMetadataReference,
+  type ExtractedBlogMetadata,
+  BLOG_ACCENT_PALETTE,
+  extractMetadataFromBlocks,
+} from '@/features/blog/utils/blog-metadata.util';
+
+export {
+  type StoryBlock,
+  type ReferenceItem,
+  type BlogMetadataReference,
+  type ExtractedBlogMetadata,
+  BLOG_ACCENT_PALETTE,
+  extractMetadataFromBlocks,
+};
 
 const normalizeImageUrl = (url?: string | null) => resolveBackendAssetUrl(url);
 
@@ -50,7 +65,6 @@ const parseListInput = (value: string) =>
 
 export function useBlogCreateFacade() {
   const currentUser = useAuthSession();
-  const [postType, setPostType] = useState<BlogPostTypeEnum>(BlogPostTypeEnum.LONG_FORM);
   const [title, setTitle] = useState('');
   const [excerpt, setExcerpt] = useState('');
   const [tagInput, setTagInput] = useState('');
@@ -229,13 +243,12 @@ export function useBlogCreateFacade() {
       ];
 
       const payload: Partial<BlogPostItem> = {
-        postType,
         title: normalizedTitle,
         slug: `${slugify(normalizedTitle)}-${Date.now().toString(36)}`,
         excerpt: normalizedExcerpt,
         coverImageUrl: coverImageUrl || null,
         contentBlocks,
-        status: BlogStatusEnum.PENDING_REVIEW,
+        status: ContentStatus.PENDING_REVIEW,
         isFeatured: false,
       };
 
@@ -256,8 +269,6 @@ export function useBlogCreateFacade() {
   };
 
   return {
-    postType,
-    setPostType,
     title,
     setTitle,
     excerpt,

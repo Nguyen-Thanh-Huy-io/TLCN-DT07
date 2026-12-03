@@ -1,6 +1,5 @@
 import { StoryBlockTypeEnum } from '@/constants/enums';
 
-// === blog-create.types.ts ===
 export interface StoryBlock {
   id: string;
   type: StoryBlockTypeEnum;
@@ -17,7 +16,6 @@ export interface ReferenceItem {
   url: string;
 }
 
-// === blog-metadata.util.ts ===
 export interface BlogMetadataReference {
   title: string;
   source: string;

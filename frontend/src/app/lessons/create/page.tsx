@@ -2,6 +2,7 @@
 
 import React from 'react';
 import dynamic from 'next/dynamic';
+import { CmsFeatureSlotsRegistrar } from '@/app/CmsFeatureSlotsRegistrar';
 
 const LessonEditor = dynamic(
   () =>
@@ -25,5 +26,10 @@ const LessonEditor = dynamic(
 );
 
 export default function LessonCreatePage() {
-  return <LessonEditor />;
+  return (
+    <>
+      <CmsFeatureSlotsRegistrar />
+      <LessonEditor />
+    </>
+  );
 }

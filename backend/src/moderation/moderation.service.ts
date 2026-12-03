@@ -10,7 +10,7 @@ import {
   ReportTargetType,
 } from '@prisma/client';
 import { Queue } from 'bullmq';
-import { BlogGateway } from '../blog/blog.gateway';
+import { BlogGateway } from '../realtime/blog.gateway';
 import { PrismaService } from '../common/services/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import {

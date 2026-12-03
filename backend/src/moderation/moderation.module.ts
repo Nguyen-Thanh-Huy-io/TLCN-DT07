@@ -1,6 +1,6 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { BlogGatewayModule } from '../blog/blog-gateway.module';
+import { BlogGatewayModule } from '../realtime/blog-gateway.module';
 import { RolesGuard } from '../common/access/roles.guard';
 import { AuthGuard } from '../common/guards/auth.guard';
 import { PrismaService } from '../common/services/prisma.service';

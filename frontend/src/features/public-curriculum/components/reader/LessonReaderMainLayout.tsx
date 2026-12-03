@@ -3,18 +3,18 @@
 import React from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { DEFAULT_COVER_IMAGES, PUBLIC_DIFFICULTY_META, PUBLIC_CURRICULUM_ROUTES } from '../../constants/public-curriculum.constants';
+import { DEFAULT_COVER_IMAGES, PUBLIC_DIFFICULTY_META, PUBLIC_CURRICULUM_ROUTES, LessonAccessState } from '../../facades/usePublicCurriculumFacade';
 import { LessonToc } from '../hub/HubReaderParts';
 import { LessonRelated, type RelatedEntities } from '../hub/HubReaderParts';
 import { DiscussionSection } from '@/features/discussions/components/DiscussionSection';
 import { HubSyllabus, chapterLabel } from '../hub/HubReaderParts';
 import { LessonItem } from '@/types/models';
-import { LearningPathItem } from '@/services/entities/learning-path.service';
+import { LearningPathItem } from '@/services/entities/learner.service';
 import { LessonTocEntry } from '@/features/lessons/utils/lesson-toc.util';
 import type { QuizBlockData, ResourceLinkBlockData } from '@/features/lessons/types/block-builder.types';
-import { useLessonQuizIslands } from '../hub/LessonQuizIslands';
+import type { InteractiveBlockItem } from '@/features/lessons/utils/interactive-media.strategy';
+import { useInteractiveBlockIslands } from '../hub/LessonQuizIslands';
 import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotations';
-import { LessonAccessState } from '../../facades/usePublicLessonReaderFacade';
 import { HubLessonGate } from '../hub/HubReaderParts';
 import { X, ExternalLink, BookOpen, CheckCircle2, Clock3, ArrowRight, ChevronLeft, ArrowLeft, PenLine } from 'lucide-react';
 import { HubButton, HubBadge, HUB_BUTTON_BASE, HUB_BUTTON_VARIANTS } from '../hub/HubReaderParts';
@@ -23,6 +23,7 @@ import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { AuthorFollowButton } from '@/components/common/AuthorFollowButton';
 import type { ReadingPreferences } from '@/features/reading-aids/components/ReadingAidsPanel';
 import { READER_RIGHT_SIDEBAR_ATTR } from '@/features/notes/utils/note-cluster.util';
+import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
 
 interface LessonReaderMainLayoutProps {
   readerColumns: string;
@@ -40,6 +41,7 @@ interface LessonReaderMainLayoutProps {
   compiledHtml: string;
   resourceLinks: ResourceLinkBlockData[];
   quizBlocks: Map<string, QuizBlockData>;
+  interactiveBlocks?: readonly InteractiveBlockItem[];
   prevLessonHref?: string | null;
   nextLesson?: boolean;
   onCompleteAndContinue: () => void;
@@ -73,6 +75,7 @@ export function LessonReaderMainLayout({
   compiledHtml,
   resourceLinks,
   quizBlocks,
+  interactiveBlocks,
   prevLessonHref,
   nextLesson,
   onCompleteAndContinue,
@@ -151,6 +154,8 @@ export function LessonReaderMainLayout({
               compiledHtml={compiledHtml}
               resourceLinks={resourceLinks}
               quizBlocks={quizBlocks}
+              interactiveBlocks={interactiveBlocks}
+              lessonId={lesson.id}
             />
           </div>
 
@@ -160,21 +165,13 @@ export function LessonReaderMainLayout({
             </div>
           )}
 
-          {!focusMode && lesson.topicId && (
-            <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-4">
-              <div>
-                <p className="text-sm font-bold text-stone-900">Ôn tập theo chủ đề</p>
-                <p className="text-xs text-stone-600">
-                  Làm đề luyện tập có chấm điểm của chủ đề {lesson.topic?.name ?? 'này'}.
-                </p>
-              </div>
-              <Link
-                href={PUBLIC_CURRICULUM_ROUTES.PRACTICE(lesson.topicId)}
-                className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.outline}`}
-              >
-                Làm đề luyện tập <ArrowRight size={16} />
-              </Link>
-            </div>
+          {!focusMode && (
+            <StudyNextStepsCard
+              title={lesson.title}
+              currentPath={`/bai-hoc/${lesson.slug}`}
+              topicId={lesson.topicId}
+              sourceKind="lesson"
+            />
           )}
 
           <LessonReaderNavigationFooter
@@ -217,6 +214,7 @@ interface LessonGateSectionProps {
   onToggleSyllabus: () => void;
   isCompleted: (id: string) => boolean;
   lockedPreview: LessonGatePreview | null;
+  lockedReason?: string | null;
   onEnroll: (pathId: string) => Promise<void>;
   onReload: () => Promise<void>;
   SyllabusColumnComponent: React.ComponentType<{
@@ -233,6 +231,7 @@ export function LessonGateSection({
   onToggleSyllabus,
   isCompleted,
   lockedPreview,
+  lockedReason,
   onEnroll,
   onReload,
   SyllabusColumnComponent,
@@ -254,6 +253,7 @@ export function LessonGateSection({
         access={access}
         preview={lockedPreview}
         learningPath={learningPath}
+        lockedReason={lockedReason}
         onEnroll={async (pathId) => {
           await onEnroll(pathId);
           await onReload();
@@ -332,6 +332,8 @@ interface LessonReaderArticleProps {
   compiledHtml: string;
   resourceLinks: ResourceLinkBlockData[];
   quizBlocks: Map<string, QuizBlockData>;
+  interactiveBlocks?: readonly InteractiveBlockItem[];
+  lessonId?: string;
 }
 
 export function LessonReaderArticle({
@@ -339,8 +341,16 @@ export function LessonReaderArticle({
   compiledHtml,
   resourceLinks,
   quizBlocks,
+  interactiveBlocks,
+  lessonId,
 }: LessonReaderArticleProps) {
-  const quizIslands = useLessonQuizIslands(contentRef, compiledHtml, quizBlocks);
+  const resolvedInteractive = interactiveBlocks ?? [...quizBlocks.values()];
+  const quizIslands = useInteractiveBlockIslands(
+    contentRef,
+    compiledHtml,
+    resolvedInteractive,
+    lessonId ? `lesson:${lessonId}` : 'lesson',
+  );
   const annotationTooltip = useLessonAnnotations(contentRef, compiledHtml);
   return (
     <article className="lh-lesson-article rounded-2xl border border-lh-line bg-lh-surface p-6 md:p-9 transition-colors duration-200">

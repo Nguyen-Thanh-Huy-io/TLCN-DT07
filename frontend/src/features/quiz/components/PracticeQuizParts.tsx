@@ -4,11 +4,12 @@ import React from 'react';
 import { Search, X, ArrowRight, BookOpen, HelpCircle, Clock, SearchX, Trophy, ShieldCheck, Play, User, Info, CheckCircle2, XCircle, Filter } from 'lucide-react';
 import { ALL_TOPICS_ID, QuizTopicOption, formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
 import type { PracticeQuizItem } from '@/services/entities/quiz.service';
-import { QUIZ_QUESTION_TYPE_META, type QuizQuestion } from '@/features/lessons/types/quiz.types';
+import { QUIZ_QUESTION_TYPE_META, type QuizQuestion } from '@/features/lessons/types/editor.types';
 import { QuestionBody } from '@/features/public-curriculum/components/hub/HubLessonQuiz';
 import type { UserQuizAnswer } from '@/features/public-curriculum/strategies/public-curriculum.strategies';
 import type { ExamDialog } from '../facades/usePracticeExam';
 import { KeyboardKey } from '@/constants/enums';
+import { sanitizeRichHtml } from '@/utils/common';
 
 // --- QuizFilterBar ---
 /** Ô <select> gốc không lùi lề được bằng CSS, nên thụt bằng khoảng trắng không ngắt theo cấp. */
@@ -69,7 +70,7 @@ export function QuizFilterBar({
           disabled={disabled}
           onChange={(e) => onSelectTopic(e.target.value)}
           aria-label="Lọc theo chủ đề"
-          className="w-full appearance-none pl-10 pr-9 py-2.5 bg-white text-stone-900 text-sm rounded-xl border border-stone-200 focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none cursor-pointer disabled:opacity-60"
+          className="w-full pl-10 pr-4 py-2.5 bg-white text-stone-900 text-sm rounded-xl border border-stone-200 focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none cursor-pointer disabled:opacity-60"
         >
           <option value={ALL_TOPICS_ID}>Tất cả chủ đề ({totalCount})</option>
           {topics.map((topic) => (
@@ -78,7 +79,6 @@ export function QuizFilterBar({
             </option>
           ))}
         </select>
-        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none text-xs">▾</span>
       </div>
 
       {!disabled && filteredCount !== totalCount && (
@@ -289,7 +289,11 @@ export function ExamMobileBar({
   onToggleWrongOnly,
 }: ExamMobileBarProps) {
   return (
-    <div className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur border-t border-stone-200 px-4 py-3 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+    <div
+      data-exam-mobile-bar="true"
+      data-exam-active={!submitted ? 'true' : undefined}
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur border-t border-stone-200 px-4 py-3 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]"
+    >
       {submitted ? (
         <>
           <div className="flex-1 text-sm">
@@ -379,7 +383,10 @@ export function PracticeQuestionCard({
         )}
       </div>
 
-      <h4 className="text-sm md:text-base font-medium text-stone-900 leading-snug">{question.prompt}</h4>
+      <div
+        className="text-sm md:text-base font-medium text-stone-900 leading-snug [&_p]:m-0"
+        dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(question.prompt) }}
+      />
 
       <QuestionBody
         question={question}

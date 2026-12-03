@@ -2,12 +2,13 @@
 
 import { useState, useMemo, type ReactNode } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
-import { RemoteImage } from '@/components/common/RemoteImage';
+import { RemoteImage } from '@/components/common/CommonUi';
 import { ArrowRight, ChevronLeft, ChevronRight, Compass, Play, Search, Sparkles, BookOpen, CheckCircle2, Clock3, UserRound, Zap, Crown, ExternalLink, MapPin } from 'lucide-react';
 import { LANDING_ROUTES, spreadEvenly, type LandingSpotlight, type LandingStats, type LandingCourse, type LandingTimelineNode } from '../landing.adapter';
-import { useLessonProgress } from '@/features/public-curriculum/components/hub/useLessonReaderHooks';
-import { PUBLIC_CURRICULUM_ROUTES } from '@/features/public-curriculum/constants/public-curriculum.constants';
+import { useLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
+import { PUBLIC_CURRICULUM_ROUTES } from '@/features/public-curriculum/facades/usePublicCurriculumFacade';
 
 // === LandingUi.tsx ===
 export const cn = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(' ');
@@ -110,6 +111,50 @@ export function HlCover({ src, alt, fallbackText }: { src: string | null; alt: s
   );
 }
 
+// === LandingHeroCover.tsx ===
+const HERO_COVER_BADGES = [
+  { year: '938', label: 'Chiến thắng Bạch Đằng', className: 'hl-hero-cover-badge--a' },
+  { year: '1010', label: 'Chiếu dời đô', className: 'hl-hero-cover-badge--b' },
+  { year: '1428', label: 'Bình Ngô đại cáo', className: 'hl-hero-cover-badge--c' },
+] as const;
+
+/** Ảnh bìa động hiển thị khi chưa có dữ liệu "Tâm điểm lịch sử", giúp Hero không bị trống. */
+function LandingHeroCover() {
+  return (
+    <motion.div
+      className="hl-hero-cover"
+      initial={{ opacity: 0, scale: 0.96, x: 30 }}
+      animate={{ opacity: 1, scale: 1, x: 0 }}
+      transition={{ duration: 0.8, delay: 0.1 }}
+      aria-hidden="true"
+    >
+      <div className="hl-hero-cover-frame">
+        <Image
+          src="/assets/hero-cover.jpg"
+          alt=""
+          fill
+          priority
+          sizes="(max-width: 1024px) 100vw, 50vw"
+          className="hl-hero-cover-img"
+        />
+        <div className="hl-hero-cover-shade" />
+        <div className="hl-hero-cover-rays" />
+        <Compass className="hl-hero-cover-compass" />
+        <div className="hl-hero-cover-caption">
+          <span>Hành trình nghìn năm</span>
+          <strong>Dựng nước &amp; Giữ nước</strong>
+        </div>
+      </div>
+      {HERO_COVER_BADGES.map((b) => (
+        <div key={b.year} className={cn('hl-hero-cover-badge', b.className)}>
+          <strong>{b.year}</strong>
+          <span>{b.label}</span>
+        </div>
+      ))}
+    </motion.div>
+  );
+}
+
 // === LandingHero.tsx ===
 export function LandingHero({
   spotlights,
@@ -136,9 +181,8 @@ export function LandingHero({
           transition={{ duration: 0.65 }}
         >
           <p className="hl-hero-lead">Nền tảng khám phá lịch sử tương tác</p>
-          <h1>
-            Chạm vào quá khứ.
-            <br />
+          <h1 className="hl-hero-title">
+            <span>Chạm vào quá khứ.</span>
             <em>Hiểu sâu hiện tại.</em>
           </h1>
           <p>
@@ -182,6 +226,7 @@ export function LandingHero({
           </div>
         </motion.div>
 
+        {!item && <LandingHeroCover />}
         {item && (
           <motion.div
             className="hl-spotlight-shell"
@@ -454,5 +499,44 @@ export function InteractivePreview({ nodes }: { nodes: LandingTimelineNode[] }) 
         Muốn xem đầy đủ? <Link href={LANDING_ROUTES.TIMELINE}>Mở trang Dòng thời gian</Link> để khám phá toàn bộ niên biểu.
       </p>
     </section>
+  );
+}
+
+// === Merged from LandingView.tsx ===
+import { openGlobalSearch } from '@/features/search/GlobalSearch';
+import { Header } from '@/components/hisgo/Header';
+import { Footer } from '@/components/hisgo/Footer';
+import type { LandingData } from '../landing.adapter';
+import { CorePillars, EraBento, EntitiesSection, LearningQuiz, JoinBanner, StatsStrip } from './LandingBottomSections';
+import '../landing.css';
+
+export function LandingView({ data }: { data: LandingData }) {
+  const suggestions = useMemo(() => {
+    const eras = data.eras.slice(0, 3).map((era) => ({ label: era.name, href: era.href }));
+    const figures = data.figures.slice(0, 2).map((f) => ({ label: f.name, href: f.href }));
+    return [...eras, ...figures].slice(0, 5);
+  }, [data.eras, data.figures]);
+
+  return (
+    <div className="hl-app">
+      <Header activeSectionId="explore" />
+      <main>
+        <LandingHero
+          spotlights={data.spotlights}
+          stats={data.stats}
+          suggestions={suggestions}
+          openSearch={openGlobalSearch}
+        />
+        <ResumeBar courses={data.courses} />
+        <CorePillars stats={data.stats} />
+        <EraBento eras={data.eras} />
+        <InteractivePreview nodes={data.timeline} />
+        <EntitiesSection figures={data.figures} locations={data.locations} />
+        <LearningQuiz courses={data.courses} quiz={data.quiz} />
+        <JoinBanner />
+      </main>
+      <StatsStrip stats={data.stats} />
+      <Footer />
+    </div>
   );
 }

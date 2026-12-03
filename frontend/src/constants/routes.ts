@@ -47,16 +47,15 @@ export const APP_ROUTES = {
   TAGS: {
     LIST: '/tags',
   },
-  MEDIA: '/media',
   QUIZZES: '/quizzes',
-  ANALYTICS: '/analytics',
-  SETTINGS: '/settings',
   REVIEW: '/review',
   BLOG_REVIEW: '/blog-review',
   MODERATION: '/moderation',
   USERS: '/users',
   GAMIFICATION: '/gamification',
   LOGIN: '/login',
+  REGISTER: '/dang-ky',
+  GOOGLE_CALLBACK: '/auth/google/callback',
 } as const;
 
 /** Trang Đề thi & Ngân hàng câu hỏi gộp chung `/quizzes`, chọn tab qua `?tab=`. */
@@ -65,6 +64,7 @@ export enum QuizWorkspaceTab {
   QUESTIONS = 'questions',
 }
 export const QUIZ_WORKSPACE_TAB_PARAM = 'tab';
+export const PRACTICE_TOPIC_PARAM = 'chu-de';
 export const quizWorkspaceRoute = (tab: QuizWorkspaceTab): string =>
   `${APP_ROUTES.QUIZZES}?${QUIZ_WORKSPACE_TAB_PARAM}=${tab}`;
 
@@ -75,6 +75,33 @@ export const quizWorkspaceRoute = (tab: QuizWorkspaceTab): string =>
 export const REVIEW_HUB_TAB_PARAM = 'tab';
 export const REVIEW_HUB_ALL_TAB = 'ALL';
 export const reviewHubRoute = (tab: string): string => `${APP_ROUTES.REVIEW}?${REVIEW_HUB_TAB_PARAM}=${tab}`;
+
+/** Đường dẫn công khai thuộc không gian Cộng đồng HISGO. */
+export const COMMUNITY_ROUTES = {
+  FEED: '/cong-dong',
+  MEMBERS: '/cong-dong/thanh-vien',
+  MEMBER: (username: string): string =>
+    `/cong-dong/thanh-vien/${encodeURIComponent(username)}`,
+} as const;
+
+/** Các tab trong trang Tài khoản cá nhân `/tai-khoan?tab=`. */
+export enum AccountTabKey {
+  PROFILE = 'ho-so',
+  LEARNING = 'hoc-tap',
+  HISTORY = 'lich-su',
+  GAMIFICATION = 'muc-tieu',
+  BOOKMARKS = 'tu-lieu',
+  FLASHCARDS = 'the-ghi-nho',
+  MINDMAPS = 'so-do-tu-duy',
+  SECURITY = 'bao-mat',
+}
+
+export const ACCOUNT_BASE_ROUTE = '/tai-khoan';
+export const ACCOUNT_TAB_PARAM = 'tab';
+
+export function accountTabRoute(tab: AccountTabKey): string {
+  return `${ACCOUNT_BASE_ROUTE}?${ACCOUNT_TAB_PARAM}=${tab}`;
+}
 
 /* eslint-disable no-restricted-syntax -- Nơi định nghĩa tập trung các URL remote mẫu và protocol theo quy chuẩn ESLint */
 export const URL_PROTOCOLS = {
@@ -99,12 +126,6 @@ export const SAMPLE_REMOTE_LINKS = {
   WIKIPEDIA_BASE_EN: 'https://en.wikipedia.org/wiki/',
 } as const;
 
-/** REST API Wikipedia tiếng Việt — công cụ tra cứu thực thể trong trình soạn bài học. */
-export const WIKIPEDIA_VI_API = {
-  SEARCH_TITLE: 'https://vi.wikipedia.org/w/rest.php/v1/search/title',
-  PAGE_SUMMARY: 'https://vi.wikipedia.org/api/rest_v1/page/summary',
-} as const;
-
 /* eslint-enable no-restricted-syntax */
 
 export enum NavigationPageKey {
@@ -117,10 +138,7 @@ export enum NavigationPageKey {
   CATEGORIES = 'categories',
   TIMELINES = 'timelines',
   TAGS = 'tags',
-  MEDIA = 'media',
   QUIZZES = 'quizzes',
-  ANALYTICS = 'analytics',
-  SETTINGS = 'settings',
   REVIEW = 'review',
   BLOG_REVIEW = 'blog-review',
   MODERATION = 'moderation',

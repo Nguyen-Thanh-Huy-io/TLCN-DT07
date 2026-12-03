@@ -10,11 +10,13 @@
     "lint:fix": "eslint --fix",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
+    "test:e2e": "playwright test",
     "audit:dup": "jscpd src",
     "audit:knip": "knip",
     "audit": "npm run lint && npm run audit:dup && npm run audit:knip"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^3.1.4",
     "@tiptap/extension-image": "^3.31.4",
     "@tiptap/extension-link": "^3.31.4",
     "@tiptap/extension-placeholder": "^3.31.4",
@@ -22,10 +24,12 @@
     "@tiptap/pm": "^3.31.4",
     "@tiptap/react": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
+    "@xyflow/react": "^13.0.3",
     "axios": "^1.18.1",
     "clsx": "^2.1.1",
     "emoji-picker-react": "^5.1.4",
     "framer-motion": "^14.5.0",
+    "html-to-image": "^1.11.13",
     "lucide-react": "^1.56.0",
     "next": "16.3.6",
     "react": "19.2.8",
@@ -34,6 +38,7 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",

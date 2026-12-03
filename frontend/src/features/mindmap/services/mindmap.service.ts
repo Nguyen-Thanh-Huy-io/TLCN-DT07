@@ -7,6 +7,7 @@ import type {
 } from '@/services/public/public-content.service';
 import {
   MINDMAP_API,
+  MindmapAiEngine,
   MindmapBorderStyle,
   MindmapBranchColor,
   MindmapBranchSide,
@@ -109,12 +110,42 @@ export interface MindmapDetail {
   updatedAt: string;
 }
 
+export enum MindmapDetailLevel {
+  CONCISE = 'CONCISE',
+  DETAILED = 'DETAILED',
+}
+
+export interface GeneratedMindmapPreview {
+  title: string;
+  periodLabel?: string;
+  template: MindmapTemplateType;
+  structure?: MindmapStructure;
+  graph: MindmapGraph;
+  engine: MindmapAiEngine;
+  noteCount: number;
+  articleCount: number;
+  usedGoogleSearch?: boolean;
+}
+
 export const MindmapApiService = {
   async list(): Promise<MindmapSummary[]> {
     return unwrap(await api.get(MINDMAP_API.ROOT));
   },
   async get(id: string): Promise<MindmapDetail> {
     return unwrap(await api.get(MINDMAP_API.BY_ID(id)));
+  },
+  async generatePreview(input: {
+    prompt?: string;
+    structure?: MindmapStructure;
+    autoDetectStructure?: boolean;
+    useGoogleSearch?: boolean;
+    detailLevel?: MindmapDetailLevel;
+    includeNotes?: boolean;
+    articleIds?: string[];
+    existingGraph?: MindmapGraph;
+    selectedNodeId?: string | null;
+  }): Promise<GeneratedMindmapPreview> {
+    return unwrap(await api.post(MINDMAP_API.GENERATE_PREVIEW, input));
   },
   async create(input: {
     title: string;

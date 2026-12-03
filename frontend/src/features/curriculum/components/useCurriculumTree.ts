@@ -2,7 +2,14 @@
 
 import { CurriculumTreeFilter } from '@/constants/enums';
 import React, { useState, useMemo } from 'react';
-import { CurriculumTopicNode, CurriculumLessonNode, AnyCurriculumNode } from '@/types/models';
+import {
+  CurriculumTopicNode,
+  CurriculumLessonNode,
+  AnyCurriculumNode,
+} from '@/types/models';
+import { mapBackendTopicTreeToCurriculum } from '@/types/curriculum-tree.mapper';
+
+export { mapBackendTopicTreeToCurriculum };
 
 export interface CurriculumTreeProps {
   data: CurriculumTopicNode[];

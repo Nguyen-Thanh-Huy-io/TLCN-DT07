@@ -1,0 +1,4 @@
+# terraform/modules/secrets/outputs.tf
+output "secret_ids" {
+  value = { for k, v in google_secret_manager_secret.secret : k => v.secret_id }
+}

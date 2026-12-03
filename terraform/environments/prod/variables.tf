@@ -1,0 +1,140 @@
+# terraform/environments/prod/variables.tf
+
+variable "project_id" {
+  description = "Google Cloud Project ID (bắt buộc)"
+  type        = string
+}
+
+variable "region" {
+  description = "Google Cloud Region gần Việt Nam nhất"
+  type        = string
+  default     = "asia-southeast1"
+}
+
+variable "domain_name" {
+  description = "Tên miền triển khai chính thức của dự án"
+  type        = string
+  default     = "hisgo.io.vn"
+}
+
+variable "enable_ssl_certificate" {
+  description = "Bật tạo chứng chỉ SSL Google Managed (Tắt nếu chưa trỏ DNS)"
+  type        = bool
+  default     = true
+}
+
+variable "backend_image" {
+  description = "Docker image URI của Backend"
+  type        = string
+  default     = "asia-southeast1-docker.pkg.dev/placeholder/hisgo-docker/backend:latest"
+}
+
+variable "frontend_image" {
+  description = "Docker image URI của Frontend"
+  type        = string
+  default     = "asia-southeast1-docker.pkg.dev/placeholder/hisgo-docker/frontend:latest"
+}
+
+variable "db_password" {
+  description = "Mật khẩu database PostgreSQL (để trống sẽ tự sinh)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "jwt_secret" {
+  description = "Khóa bí mật JWT Secret cho Auth"
+  type        = string
+  default     = "hisgo-super-secret-jwt-token-2026-tlcn"
+  sensitive   = true
+}
+
+variable "cloudinary_cloud_name" {
+  description = "Cloudinary Cloud Name"
+  type        = string
+  default     = "hisgo-cloud"
+}
+
+variable "cloudinary_api_key" {
+  description = "Cloudinary API Key"
+  type        = string
+  default     = "placeholder"
+}
+
+variable "cloudinary_api_secret" {
+  description = "Cloudinary API Secret"
+  type        = string
+  default     = "placeholder"
+  sensitive   = true
+}
+
+variable "google_oauth_client_id" {
+  description = "Google OAuth Client ID"
+  type        = string
+  default     = "placeholder.apps.googleusercontent.com"
+}
+
+variable "google_oauth_client_secret" {
+  description = "Google OAuth Client Secret"
+  type        = string
+  default     = "placeholder"
+  sensitive   = true
+}
+
+variable "google_cloud_service_account_json" {
+  description = "Nội dung JSON Service Account (để trống nếu dùng mặc định Cloud Run SA)"
+  type        = string
+  default     = "{}"
+  sensitive   = true
+}
+
+variable "db_instance_tier" {
+  description = "Cloud SQL machine tier"
+  type        = string
+  default     = "db-f1-micro"
+}
+
+variable "db_availability_type" {
+  description = "ZONAL hoặc REGIONAL"
+  type        = string
+  default     = "ZONAL"
+
+  validation {
+    condition     = contains(["ZONAL", "REGIONAL"], var.db_availability_type)
+    error_message = "db_availability_type chỉ nhận ZONAL hoặc REGIONAL."
+  }
+}
+
+variable "db_disk_type" {
+  description = "Loại ổ đĩa Cloud SQL"
+  type        = string
+  default     = "PD_SSD"
+}
+
+variable "db_disk_size" {
+  description = "Dung lượng ổ đĩa Cloud SQL tính bằng GB"
+  type        = number
+  default     = 20
+}
+
+variable "db_activation_policy" {
+  description = "ALWAYS để chạy DB, NEVER để dừng compute khi không dùng"
+  type        = string
+  default     = "ALWAYS"
+
+  validation {
+    condition     = contains(["ALWAYS", "NEVER"], var.db_activation_policy)
+    error_message = "db_activation_policy chỉ nhận ALWAYS hoặc NEVER."
+  }
+}
+
+variable "alert_email" {
+  description = "Email nhận cảnh báo Google Monitoring; để trống để tắt notification channel"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.alert_email == "" || can(regex("^[^@]+@[^@]+\\.[^@]+$", var.alert_email))
+    error_message = "alert_email phải là email hợp lệ hoặc để trống."
+  }
+}

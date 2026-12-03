@@ -28,8 +28,19 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "22"
-  DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/hisgo
+  NODE_VERSION: ${{ vars.NODE_VERSION || '22' }}
+  COVERAGE_THRESHOLD: ${{ vars.BACKEND_COVERAGE_THRESHOLD || '70' }}
+  POSTGRES_USER: ${{ vars.E2E_POSTGRES_USER || 'admin' }}
+  POSTGRES_PASSWORD: ${{ vars.E2E_POSTGRES_PASSWORD || 'admin' }}
+  POSTGRES_DB: ${{ vars.E2E_POSTGRES_DB || 'tlcn_db' }}
+  E2E_POSTGRES_DB: ${{ vars.E2E_POSTGRES_DB_NAME || 'tlcn_db_e2e' }}
+  REDIS_VERSION: ${{ vars.E2E_REDIS_IMAGE_TAG || '7.2-alpine' }}
+  PGVECTOR_VERSION: ${{ vars.E2E_PGVECTOR_IMAGE_TAG || 'pg17' }}
+  BACKEND_SMOKE_PORT: ${{ vars.BACKEND_SMOKE_PORT || '5000' }}
+  BACKEND_HEALTH_PATH: ${{ vars.BACKEND_HEALTH_PATH || '/metrics' }}
+  BACKEND_DOCKER_LOCAL_IMAGE: ${{ vars.BACKEND_DOCKER_LOCAL_IMAGE || 'hisgo-backend:ci' }}
+  CI_ALLOWED_REPOSITORY: ${{ vars.CI_ALLOWED_REPOSITORY || 'Nguyen-Thanh-Huy-io/TLCN-DT07' }}
+  DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.BACKEND_DOCKER_REPOSITORY || 'hisgo' }}
 
 jobs:
   # ─────────────────────────────────────────────
@@ -74,9 +85,10 @@ jobs:
             const fs = require("node:fs");
             const summary = JSON.parse(fs.readFileSync("coverage/coverage-summary.json", "utf8"));
             const linesPct = Number(summary?.total?.lines?.pct ?? 0);
-            console.log(`Backend unit line coverage: ${linesPct}%`);
-            if (linesPct < 70) {
-              console.error(`Coverage gate failed: ${linesPct}% < 70%`);
+            const threshold = Number(process.env.COVERAGE_THRESHOLD ?? "70");
+            console.log(`Backend unit line coverage: ${linesPct}% (threshold: ${threshold}%)`);
+            if (linesPct < threshold) {
+              console.error(`Coverage gate failed: ${linesPct}% < ${threshold}%`);
               process.exit(1);
             }
           '
@@ -101,21 +113,21 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg17
+        image: pgvector/pgvector:${{ env.PGVECTOR_VERSION }}
         env:
-          POSTGRES_USER: admin
-          POSTGRES_PASSWORD: admin
-          POSTGRES_DB: tlcn_db
+          POSTGRES_USER: ${{ env.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.POSTGRES_DB }}
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U admin -d tlcn_db"
+          --health-cmd "pg_isready -U ${{ env.POSTGRES_USER }} -d ${{ env.POSTGRES_DB }}"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
 
       redis:
-        image: redis:7.2-alpine
+        image: redis:${{ env.REDIS_VERSION }}
         ports:
           - 6379:6379
         options: >-
@@ -130,14 +142,15 @@ jobs:
 
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://admin:admin@127.0.0.1:5432/tlcn_db
-      E2E_DATABASE_URL: postgresql://admin:admin@127.0.0.1:5432/tlcn_db_e2e
+      DATABASE_URL: postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ env.POSTGRES_DB }}
+      E2E_DATABASE_URL: postgresql://${{ env.POSTGRES_USER }}:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/${{ env.E2E_POSTGRES_DB }}
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: "6379"
-      E2E_REDIS_DB: "1"
-      JWT_SECRET: ci-e2e-jwt-secret-tlcn-dt07
-      JWT_ACCESS_SECRET: ci-e2e-jwt-access-secret-tlcn-dt07
-      JWT_REFRESH_SECRET: ci-e2e-jwt-refresh-secret-tlcn-dt07
+      E2E_REDIS_DB: ${{ vars.E2E_REDIS_DB || '1' }}
+      REDIS_CACHE_KEY_PREFIX: ${{ vars.E2E_REDIS_CACHE_PREFIX || 'e2e' }}
+      JWT_SECRET: ${{ secrets.CI_E2E_JWT_SECRET || 'ci-e2e-jwt-secret-tlcn-dt07' }}
+      JWT_ACCESS_SECRET: ${{ secrets.CI_E2E_JWT_ACCESS_SECRET || 'ci-e2e-jwt-access-secret-tlcn-dt07' }}
+      JWT_REFRESH_SECRET: ${{ secrets.CI_E2E_JWT_REFRESH_SECRET || 'ci-e2e-jwt-refresh-secret-tlcn-dt07' }}
 
     steps:
       - name: Checkout code
@@ -169,25 +182,25 @@ jobs:
           mkdir -p coverage
           DATABASE_URL="${{ env.E2E_DATABASE_URL }}" \
           REDIS_DB="${{ env.E2E_REDIS_DB }}" \
-          REDIS_CACHE_KEY_PREFIX="e2e" \
-          PORT=5000 \
+          REDIS_CACHE_KEY_PREFIX="${{ env.REDIS_CACHE_KEY_PREFIX }}" \
+          PORT="${{ env.BACKEND_SMOKE_PORT }}" \
           node dist/src/main.js > coverage/be-perf.log 2>&1 &
           BE_PID=$!
           trap 'kill $BE_PID 2>/dev/null || true' EXIT
 
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:5000/metrics >/dev/null; then
+            if curl -fsS http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }}/metrics >/dev/null; then
               break
             fi
             sleep 1
           done
 
-          if ! curl -fsS http://127.0.0.1:5000/metrics >/dev/null; then
+          if ! curl -fsS http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }}/metrics >/dev/null; then
             cat coverage/be-perf.log || true
             exit 1
           fi
 
-          PERF_BASE_URL=http://127.0.0.1:5000 node test/perf/load-smoke.mjs
+          PERF_BASE_URL=http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }} node test/perf/load-smoke.mjs
           kill $BE_PID && wait $BE_PID || true
           trap - EXIT
 
@@ -241,13 +254,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Docker image
-        run: docker build -f ./backend/Dockerfile -t hisgo-backend:ci ./backend
+        run: docker build -f ./backend/Dockerfile -t ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} ./backend
 
       - name: Verify compiled entrypoint inside container
-        run: docker run --rm --entrypoint node hisgo-backend:ci -e "require('fs').statSync('dist/src/main.js')"
+        run: docker run --rm --entrypoint node ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} -e "require('fs').statSync('dist/src/main.js')"
 
       - name: Save Docker image
-        run: docker save hisgo-backend:ci -o hisgo-backend.tar
+        run: docker save ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} -o hisgo-backend.tar
 
       - name: Upload Docker image artifact
         uses: actions/upload-artifact@v4
@@ -276,7 +289,7 @@ jobs:
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: "hisgo-backend:ci"
+          image-ref: ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }}
           format: "table"
           exit-code: "0"
           ignore-unfixed: true
@@ -290,7 +303,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: trivy
     if: >-
-      github.repository == 'Nguyen-Thanh-Huy-io/TLCN-DT07' &&
+      github.repository == (vars.CI_ALLOWED_REPOSITORY || 'Nguyen-Thanh-Huy-io/TLCN-DT07') &&
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' ||
        github.ref == 'refs/heads/master' ||
@@ -313,12 +326,12 @@ jobs:
 
       - name: Tag and Push Docker image
         run: |
-          docker tag hisgo-backend:ci "${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}"
-          docker tag hisgo-backend:ci "${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
+          docker tag ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}"
+          docker tag ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
           docker push "${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}"
           docker push "${{ env.DOCKER_IMAGE }}:${{ github.sha }}"
           if [ "${{ github.ref_name }}" = "main" ] || [ "${{ github.ref_name }}" = "master" ]; then
-            docker tag hisgo-backend:ci "${{ env.DOCKER_IMAGE }}:latest"
+            docker tag ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} "${{ env.DOCKER_IMAGE }}:latest"
             docker push "${{ env.DOCKER_IMAGE }}:latest"
           fi
 
@@ -330,7 +343,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: docker-push
     if: >-
-      github.repository == 'Nguyen-Thanh-Huy-io/TLCN-DT07' &&
+      github.repository == (vars.CI_ALLOWED_REPOSITORY || 'Nguyen-Thanh-Huy-io/TLCN-DT07') &&
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     environment: production

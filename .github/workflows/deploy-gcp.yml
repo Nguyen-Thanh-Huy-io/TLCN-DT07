@@ -21,6 +21,9 @@ concurrency:
   group: deploy-gcp-production
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 env:
   PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   GCP_REGION: asia-southeast1
@@ -32,10 +35,44 @@ env:
 
 jobs:
   # ─────────────────────────────────────────────────────────────
+  # JOB 0: Kiểm tra secret GCP trước khi gọi google-github-actions/auth
+  # ─────────────────────────────────────────────────────────────
+  validate-gcp-secrets:
+    name: Validate GCP Secrets
+    runs-on: ubuntu-latest
+    env:
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+    steps:
+      - name: Validate required repository secrets
+        run: |
+          if [[ -z "$GCP_PROJECT_ID" ]]; then
+            echo "::error::Thiếu repository secret GCP_PROJECT_ID"
+            exit 1
+          fi
+
+          if [[ -z "$GCP_SA_KEY" ]]; then
+            echo "::error::Thiếu repository secret GCP_SA_KEY. Dán toàn bộ nội dung JSON service account vào GitHub Actions secret."
+            exit 1
+          fi
+
+          if ! printf '%s' "$GCP_SA_KEY" | jq -e '.type == "service_account" and (.project_id | type == "string") and (.private_key | type == "string")' >/dev/null; then
+            echo "::error::GCP_SA_KEY không phải JSON service-account hợp lệ"
+            exit 1
+          fi
+
+          PROJECT_ID_FROM_KEY=$(echo "$GCP_SA_KEY" | jq -r '.project_id')
+          if [[ "$PROJECT_ID_FROM_KEY" != "$GCP_PROJECT_ID" ]]; then
+            echo "::error::project_id trong service-account JSON không khớp với GCP_PROJECT_ID"
+            exit 1
+          fi
+
+  # ─────────────────────────────────────────────────────────────
   # JOB 1: Kiểm thử và Kiểm tra chất lượng mã nguồn
   # ─────────────────────────────────────────────────────────────
   test:
     name: Test & Quality Gate
+    needs: validate-gcp-secrets
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

@@ -1,0 +1,199 @@
+name: Deploy to GCP (HISGO Production)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "terraform/**"
+      - ".github/workflows/deploy-gcp.yml"
+  workflow_dispatch:
+    inputs:
+      run_migration:
+        description: "Chạy Cloud Run Job Prisma Database Migration?"
+        required: true
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-gcp-production
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  GCP_REGION: asia-southeast1
+  ARTIFACT_REPO: hisgo-docker
+  BACKEND_SERVICE: hisgo-backend
+  WORKER_SERVICE: hisgo-worker
+  FRONTEND_SERVICE: hisgo-frontend
+  MIGRATION_JOB: hisgo-db-migrate
+
+jobs:
+  # ─────────────────────────────────────────────────────────────
+  # JOB 1: Kiểm thử và Kiểm tra chất lượng mã nguồn
+  # ─────────────────────────────────────────────────────────────
+  test:
+    name: Test & Quality Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install Backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run Backend Unit Tests
+        working-directory: backend
+        run: npm run test:cov
+        env:
+          NODE_ENV: test
+
+  # ─────────────────────────────────────────────────────────────
+  # JOB 2: Build & Push Docker Images lên Google Artifact Registry
+  # ─────────────────────────────────────────────────────────────
+  build-and-push:
+    name: Build & Push Container Images
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      backend_tag: ${{ steps.image_tags.outputs.backend_tag }}
+      frontend_tag: ${{ steps.image_tags.outputs.frontend_tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: |
+          gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Generate Image Tags
+        id: image_tags
+        run: |
+          REGISTRY="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REPO }}"
+          SHA_TAG="${GITHUB_SHA::8}"
+          echo "backend_tag=${REGISTRY}/backend:${SHA_TAG}" >> $GITHUB_OUTPUT
+          echo "backend_latest=${REGISTRY}/backend:latest" >> $GITHUB_OUTPUT
+          echo "frontend_tag=${REGISTRY}/frontend:${SHA_TAG}" >> $GITHUB_OUTPUT
+          echo "frontend_latest=${REGISTRY}/frontend:latest" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and Push Backend Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.image_tags.outputs.backend_tag }}
+            ${{ steps.image_tags.outputs.backend_latest }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and Push Frontend Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.image_tags.outputs.frontend_tag }}
+            ${{ steps.image_tags.outputs.frontend_latest }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://${{ secrets.HISGO_DOMAIN || 'hisgo.vn' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ─────────────────────────────────────────────────────────────
+  # JOB 3: Thực thi Prisma Database Migration qua Cloud Run Job
+  # ─────────────────────────────────────────────────────────────
+  migrate:
+    name: Run Database Migrations
+    needs: build-and-push
+    if: github.event_name != 'workflow_dispatch' || inputs.run_migration == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Update Migration Job Image
+        run: |
+          gcloud run jobs update ${{ env.MIGRATION_JOB }} \
+            --image=${{ needs.build-and-push.outputs.backend_tag }} \
+            --region=${{ env.GCP_REGION }}
+
+      - name: Execute Prisma Migration Job in VPC
+        run: |
+          echo "Đang thực thi lệnh npx prisma migrate deploy trong Cloud SQL thông qua Cloud Run Job..."
+          gcloud run jobs execute ${{ env.MIGRATION_JOB }} \
+            --region=${{ env.GCP_REGION }} \
+            --wait
+
+  # ─────────────────────────────────────────────────────────────
+  # JOB 4: Triển khai Rolling Update Zero-Downtime lên Cloud Run
+  # ─────────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy to Cloud Run Services
+    needs: [build-and-push, migrate]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy Backend RESTful API
+        run: |
+          echo "Triển khai phiên bản mới cho ${{ env.BACKEND_SERVICE }}..."
+          gcloud run services update ${{ env.BACKEND_SERVICE }} \
+            --image=${{ needs.build-and-push.outputs.backend_tag }} \
+            --region=${{ env.GCP_REGION }}
+
+      - name: Deploy BullMQ Worker
+        run: |
+          echo "Triển khai phiên bản mới cho ${{ env.WORKER_SERVICE }}..."
+          gcloud run services update ${{ env.WORKER_SERVICE }} \
+            --image=${{ needs.build-and-push.outputs.backend_tag }} \
+            --region=${{ env.GCP_REGION }}
+
+      - name: Deploy Frontend Next.js Web
+        run: |
+          echo "Triển khai phiên bản mới cho ${{ env.FRONTEND_SERVICE }}..."
+          gcloud run services update ${{ env.FRONTEND_SERVICE }} \
+            --image=${{ needs.build-and-push.outputs.frontend_tag }} \
+            --region=${{ env.GCP_REGION }}
+
+      - name: Print Deployment Status
+        run: |
+          echo "=========================================================="
+          echo "Triển khai thành công hệ thống HISGO lên Google Cloud Run!"
+          echo "Backend Image:  ${{ needs.build-and-push.outputs.backend_tag }}"
+          echo "Frontend Image: ${{ needs.build-and-push.outputs.frontend_tag }}"
+          echo "=========================================================="

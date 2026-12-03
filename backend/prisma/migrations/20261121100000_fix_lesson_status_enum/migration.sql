@@ -12,4 +12,4 @@ ALTER TABLE "lessons" ALTER COLUMN "status" TYPE "ContentStatus" USING (
 
 ALTER TABLE "lessons" ALTER COLUMN "status" SET DEFAULT 'DRAFT';
 
-DROP TYPE "LessonStatus";
+DROP TYPE IF EXISTS "LessonStatus";

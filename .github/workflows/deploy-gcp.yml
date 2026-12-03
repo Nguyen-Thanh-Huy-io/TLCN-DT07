@@ -101,9 +101,6 @@ jobs:
     name: Build & Push Container Images
     needs: test
     runs-on: ubuntu-latest
-    outputs:
-      backend_tag: ${{ steps.image_tags.outputs.backend_tag }}
-      frontend_tag: ${{ steps.image_tags.outputs.frontend_tag }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -169,6 +166,8 @@ jobs:
     needs: build-and-push
     if: github.event_name != 'workflow_dispatch' || inputs.run_migration == true
     runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
     steps:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
@@ -180,15 +179,18 @@ jobs:
 
       - name: Update Migration Job Image
         run: |
-          gcloud run jobs update ${{ env.MIGRATION_JOB }} \
-            --image=${{ needs.build-and-push.outputs.backend_tag }} \
-            --region=${{ env.GCP_REGION }}
+          BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
+          gcloud run jobs update "${MIGRATION_JOB}" \
+            --image="${BACKEND_IMAGE}" \
+            --command="./node_modules/.bin/prisma" \
+            --args="migrate,deploy,--config=/app/prisma.config.ts" \
+            --region="${GCP_REGION}"
 
       - name: Execute Prisma Migration Job in VPC
         run: |
-          echo "Đang thực thi lệnh npx prisma migrate deploy trong Cloud SQL thông qua Cloud Run Job..."
-          gcloud run jobs execute ${{ env.MIGRATION_JOB }} \
-            --region=${{ env.GCP_REGION }} \
+          echo "Đang thực thi lệnh prisma migrate deploy trong Cloud SQL thông qua Cloud Run Job..."
+          gcloud run jobs execute "${MIGRATION_JOB}" \
+            --region="${GCP_REGION}" \
             --wait
 
   # ─────────────────────────────────────────────────────────────
@@ -197,7 +199,13 @@ jobs:
   deploy:
     name: Deploy to Cloud Run Services
     needs: [build-and-push, migrate]
+    if: >-
+      always() &&
+      needs.build-and-push.result == 'success' &&
+      (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
     steps:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
@@ -209,29 +217,33 @@ jobs:
 
       - name: Deploy Backend RESTful API
         run: |
-          echo "Triển khai phiên bản mới cho ${{ env.BACKEND_SERVICE }}..."
-          gcloud run services update ${{ env.BACKEND_SERVICE }} \
-            --image=${{ needs.build-and-push.outputs.backend_tag }} \
-            --region=${{ env.GCP_REGION }}
+          BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
+          echo "Triển khai phiên bản mới cho ${BACKEND_SERVICE}..."
+          gcloud run services update "${BACKEND_SERVICE}" \
+            --image="${BACKEND_IMAGE}" \
+            --region="${GCP_REGION}"
 
       - name: Deploy BullMQ Worker
         run: |
-          echo "Triển khai phiên bản mới cho ${{ env.WORKER_SERVICE }}..."
-          gcloud run services update ${{ env.WORKER_SERVICE }} \
-            --image=${{ needs.build-and-push.outputs.backend_tag }} \
-            --region=${{ env.GCP_REGION }}
+          BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
+          echo "Triển khai phiên bản mới cho ${WORKER_SERVICE}..."
+          gcloud run services update "${WORKER_SERVICE}" \
+            --image="${BACKEND_IMAGE}" \
+            --region="${GCP_REGION}"
 
       - name: Deploy Frontend Next.js Web
         run: |
-          echo "Triển khai phiên bản mới cho ${{ env.FRONTEND_SERVICE }}..."
-          gcloud run services update ${{ env.FRONTEND_SERVICE }} \
-            --image=${{ needs.build-and-push.outputs.frontend_tag }} \
-            --region=${{ env.GCP_REGION }}
+          FRONTEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/frontend:${GITHUB_SHA::8}"
+          echo "Triển khai phiên bản mới cho ${FRONTEND_SERVICE}..."
+          gcloud run services update "${FRONTEND_SERVICE}" \
+            --image="${FRONTEND_IMAGE}" \
+            --region="${GCP_REGION}"
 
       - name: Print Deployment Status
         run: |
+          SHA_TAG="${GITHUB_SHA::8}"
           echo "=========================================================="
           echo "Triển khai thành công hệ thống HISGO lên Google Cloud Run!"
-          echo "Backend Image:  ${{ needs.build-and-push.outputs.backend_tag }}"
-          echo "Frontend Image: ${{ needs.build-and-push.outputs.frontend_tag }}"
+          echo "Backend Image Tag:  backend:${SHA_TAG}"
+          echo "Frontend Image Tag: frontend:${SHA_TAG}"
           echo "=========================================================="

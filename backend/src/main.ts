@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exception.filter';
 import { LoggerService, ValidationPipe } from '@nestjs/common';
@@ -16,9 +17,12 @@ import { CORS_ORIGINS } from './common/config/cors.config';
 // import { AllExceptionFilter } from './common/filters/all-exception.filter';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
+
+  // Tin cậy reverse proxy (GCP Load Balancer + Next.js /api-proxy) để đọc đúng IP thật từ X-Forwarded-For
+  app.set('trust proxy', true);
 
   // Use Winston logger
   const nestLogger = app.get<LoggerService>(WINSTON_MODULE_NEST_PROVIDER);

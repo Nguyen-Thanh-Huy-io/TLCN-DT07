@@ -5,29 +5,48 @@
  * This ensures consistent rate limits across multiple app instances.
  */
 
+function parsePositiveInt(raw: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(raw ?? '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+const DEFAULT_AUTH_THROTTLE_TTL_MS = 5 * 60 * 1000; // 5 phút
+const DEFAULT_AUTH_THROTTLE_LIMIT = 20; // 20 lượt / 5 phút theo cặp (IP thật + email)
+
+export const THROTTLER_HEADERS = {
+  FORWARDED_FOR: 'x-forwarded-for',
+  REAL_IP: 'x-real-ip',
+} as const;
+
 export const THROTTLER_CONFIG = {
   // Default rate limit (applies to all routes unless overridden)
   DEFAULT: {
     ttl: 60000, // 60 seconds (1 minute)
-    limit: 1000, // 1000 requests per minute in local development
+    limit: 1000, // 1000 requests per minute
   },
 
-  // Strict rate limit for sensitive endpoints (login, signup, password reset)
+  // Strict rate limit for sensitive endpoints (signup, password reset)
   STRICT: {
     ttl: 60000, // 60 seconds
-    limit: 10, // 10 requests per minute
+    limit: 20, // 20 requests per minute
   },
 
-  // Very strict for auth attempts (prevents brute force)
+  // Rate limit cho Auth (chống brute-force nhưng không chặn nhầm người dùng dùng chung Wi-Fi)
   AUTH: {
-    ttl: 900000, // 15 minutes
-    limit: 5, // 5 attempts per 15 minutes
+    ttl: parsePositiveInt(
+      process.env.AUTH_THROTTLE_TTL_MS,
+      DEFAULT_AUTH_THROTTLE_TTL_MS,
+    ),
+    limit: parsePositiveInt(
+      process.env.AUTH_THROTTLE_LIMIT,
+      DEFAULT_AUTH_THROTTLE_LIMIT,
+    ),
   },
 
   // Relaxed for read-heavy endpoints
   RELAXED: {
     ttl: 60000, // 60 seconds
-    limit: 1000, // 1000 requests per minute in local development
+    limit: 1000, // 1000 requests per minute
   },
 } as const;
 
@@ -42,7 +61,7 @@ export const GUARD_RATE_LIMIT_EXEMPT_ENVS: readonly string[] = [
  * Error messages for rate limiting
  */
 export const THROTTLER_MESSAGES = {
-  DEFAULT: 'Too many requests. Please try again later.',
-  AUTH: 'Too many login attempts. Please try again in 15 minutes.',
-  SIGNUP: 'Too many registration attempts. Please try again later.',
+  DEFAULT: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.',
+  AUTH: 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng đợi 5 phút rồi thử lại.',
+  SIGNUP: 'Quá nhiều yêu cầu đăng ký từ thiết bị này. Vui lòng thử lại sau.',
 } as const;

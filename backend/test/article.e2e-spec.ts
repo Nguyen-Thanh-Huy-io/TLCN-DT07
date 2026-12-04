@@ -6,6 +6,7 @@ import {
   E2eUser,
   createE2eApp,
   createE2eUser,
+  createPublishedArticle,
   itemsOf,
   removeE2eUsers,
 } from './e2e-app';
@@ -188,11 +189,15 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
     let slug: string;
 
     beforeAll(async () => {
-      const res = await createArticle(reviewer, {
-        status: ContentStatus.PUBLISHED,
-      });
-      articleId = res.body.data.id;
-      slug = res.body.data.slug;
+      const created = await createPublishedArticle(
+        app,
+        editor,
+        reviewer,
+        `${E2E_MARK}bai ${Date.now()}`,
+      );
+      articleId = created.id;
+      slug = created.slug;
+      articleIds.push(articleId);
     });
 
     const setStatus = (user: E2eUser, status: ContentStatus) =>

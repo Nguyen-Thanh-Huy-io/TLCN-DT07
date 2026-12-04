@@ -14,10 +14,10 @@ async function installMockConceptCanvasApi(page: Page): Promise<void> {
     }
     const body = route.request().postDataJSON() as {
       prompt?: string;
-      parentPrompt?: string;
+      parentTitle?: string;
     } | null;
     const prompt = body?.prompt?.trim() || ROOT_PROMPT;
-    const isChildNode = Boolean(body?.parentPrompt);
+    const isChildNode = Boolean(body?.parentTitle);
 
     await route.fulfill({
       status: 200,
@@ -31,7 +31,7 @@ async function installMockConceptCanvasApi(page: Page): Promise<void> {
           entityLabel: isChildNode ? 'Sự kiện' : 'Triều đại',
           relationLabel: isChildNode ? 'Khởi phát' : null,
           relationNote: isChildNode
-            ? `Từ bối cảnh ${body?.parentPrompt ?? ROOT_PROMPT}, sự kiện ${prompt} khẳng định vị thế tự chủ Đại Việt.`
+            ? `Từ bối cảnh ${body?.parentTitle ?? ROOT_PROMPT}, sự kiện ${prompt} khẳng định vị thế tự chủ Đại Việt.`
             : null,
           text: isChildNode
             ? `**[${prompt}](${prompt})** gắn liền với [Hưng Đạo Vương Trần Quốc Tuấn](Hưng Đạo Vương Trần Quốc Tuấn) và chiến lược bảo vệ giang sơn Đại Việt.`

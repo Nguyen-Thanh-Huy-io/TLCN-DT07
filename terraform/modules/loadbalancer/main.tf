@@ -88,7 +88,7 @@ resource "google_compute_url_map" "url_map" {
     default_service = google_compute_backend_service.frontend_backend.id
 
     path_rule {
-      paths   = ["/api", "/api/*"]
+      paths   = ["/api", "/api/*", "/socket.io", "/socket.io/*"]
       service = google_compute_backend_service.api_backend.id
     }
   }

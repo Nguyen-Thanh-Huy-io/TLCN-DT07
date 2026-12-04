@@ -88,7 +88,11 @@ resource "google_cloud_run_v2_service" "backend" {
       }
       env {
         name  = "GOOGLE_CLOUD_LOCATION"
-        value = var.region
+        value = "global"
+      }
+      env {
+        name  = "GOOGLE_REDIRECT_URI"
+        value = "https://${var.domain_name}/auth/google/callback"
       }
 
       # Mount Secrets an toàn từ Secret Manager
@@ -231,6 +235,14 @@ resource "google_cloud_run_v2_service" "worker" {
       env {
         name  = "REDIS_PORT"
         value = tostring(var.redis_port)
+      }
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT_ID"
+        value = var.project_id
+      }
+      env {
+        name  = "GOOGLE_CLOUD_LOCATION"
+        value = "global"
       }
 
       env {

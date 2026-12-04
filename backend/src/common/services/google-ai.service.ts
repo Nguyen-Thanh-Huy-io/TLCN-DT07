@@ -8,7 +8,9 @@ import {
   buildVertexGenerateEndpoint,
   extractCandidateText,
   extractGroundingMetadata,
+  GCP_METADATA_HEADERS,
   GOOGLE_AI_ENDPOINTS,
+  isCloudRunMetadataRuntime,
   parseAiJsonText,
   parseServiceAccountJsonText,
 } from './google-ai.helper';
@@ -21,6 +23,8 @@ import {
   GroundedJsonResult,
   RagGroundingChunk,
   ResolvedEndpointRequest,
+  VertexAuthSource,
+  VertexResolvedConfig,
 } from './google-ai.types';
 
 export { GOOGLE_AI_ENDPOINTS } from './google-ai.helper';
@@ -75,10 +79,7 @@ export class GoogleAiService {
   } | null> {
     const vertex = this.resolveVertexConfig();
     if (!vertex) return null;
-    const accessToken = await this.getVertexAccessToken(
-      vertex.projectId,
-      vertex.credentials,
-    );
+    const accessToken = await this.getVertexAccessToken(vertex);
     return accessToken ? { accessToken, projectId: vertex.projectId } : null;
   }
 
@@ -277,28 +278,37 @@ export class GoogleAiService {
     }
   }
 
-  private resolveVertexConfig(): {
-    projectId: string;
-    location: string;
-    credentials: GoogleServiceAccountCredentials;
-  } | null {
+  private resolveVertexConfig(): VertexResolvedConfig | null {
     const credentials = this.loadServiceAccountCredentials();
-    if (!credentials) return null;
+    const location = config.google_cloud_location || DEFAULT_VERTEX_LOCATION;
 
-    const projectId =
-      config.google_cloud_project_id || credentials.project_id || '';
-    if (!projectId) {
-      this.logger.warn(
-        'Đã cấu hình Service Account nhưng thiếu GOOGLE_CLOUD_PROJECT_ID (và file JSON không có project_id).',
-      );
-      return null;
+    if (credentials) {
+      const projectId =
+        config.google_cloud_project_id || credentials.project_id || '';
+      if (!projectId) {
+        this.logger.warn(
+          'Đã cấu hình Service Account nhưng thiếu GOOGLE_CLOUD_PROJECT_ID (và file JSON không có project_id).',
+        );
+        return null;
+      }
+
+      return {
+        authSource: VertexAuthSource.SERVICE_ACCOUNT_KEY,
+        projectId,
+        location,
+        credentials,
+      };
     }
 
-    return {
-      projectId,
-      location: config.google_cloud_location || DEFAULT_VERTEX_LOCATION,
-      credentials,
-    };
+    if (isCloudRunMetadataRuntime() && config.google_cloud_project_id) {
+      return {
+        authSource: VertexAuthSource.METADATA_SERVER,
+        projectId: config.google_cloud_project_id,
+        location,
+      };
+    }
+
+    return null;
   }
 
   private loadServiceAccountCredentials(): GoogleServiceAccountCredentials | null {
@@ -353,10 +363,7 @@ export class GoogleAiService {
     const vertex = this.resolveVertexConfig();
 
     if (vertex) {
-      const accessToken = await this.getVertexAccessToken(
-        vertex.projectId,
-        vertex.credentials,
-      );
+      const accessToken = await this.getVertexAccessToken(vertex);
       if (!accessToken) return null;
 
       return {
@@ -385,11 +392,17 @@ export class GoogleAiService {
     return null;
   }
 
+  private buildTokenCacheKey(vertex: VertexResolvedConfig): string {
+    if (vertex.authSource === VertexAuthSource.METADATA_SERVER) {
+      return `${vertex.projectId}:${VertexAuthSource.METADATA_SERVER}`;
+    }
+    return `${vertex.projectId}:${vertex.credentials.client_email}:${vertex.credentials.private_key_id ?? ''}`;
+  }
+
   private async getVertexAccessToken(
-    projectId: string,
-    credentials: GoogleServiceAccountCredentials,
+    vertex: VertexResolvedConfig,
   ): Promise<string | null> {
-    const cacheKey = `${projectId}:${credentials.client_email}:${credentials.private_key_id ?? ''}`;
+    const cacheKey = this.buildTokenCacheKey(vertex);
     if (
       this.cachedToken &&
       this.cachedToken.cacheKey === cacheKey &&
@@ -402,14 +415,82 @@ export class GoogleAiService {
       return this.inFlightToken;
     }
 
-    this.inFlightToken = this.fetchFreshAccessToken(
-      cacheKey,
-      credentials,
-    ).finally(() => {
+    const tokenPromise =
+      vertex.authSource === VertexAuthSource.METADATA_SERVER
+        ? this.fetchMetadataServerToken(cacheKey)
+        : this.fetchFreshAccessToken(cacheKey, vertex.credentials);
+
+    this.inFlightToken = tokenPromise.finally(() => {
       this.inFlightToken = null;
     });
 
     return this.inFlightToken;
+  }
+
+  private cacheAccessToken(
+    cacheKey: string,
+    data: { access_token?: unknown; expires_in?: unknown },
+  ): string | null {
+    const accessToken =
+      typeof data.access_token === 'string' ? data.access_token.trim() : '';
+    if (!accessToken) return null;
+
+    const expiresInSec =
+      typeof data.expires_in === 'number' && data.expires_in > 0
+        ? data.expires_in
+        : JWT_LIFETIME_SEC;
+    const ttlMs = Math.max(
+      expiresInSec * 1000 - TOKEN_REFRESH_BUFFER_MS,
+      60_000,
+    );
+
+    this.cachedToken = {
+      cacheKey,
+      accessToken,
+      expiresAtMs: Date.now() + ttlMs,
+    };
+    return accessToken;
+  }
+
+  private async fetchMetadataServerToken(
+    cacheKey: string,
+  ): Promise<string | null> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), OAUTH_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(GOOGLE_AI_ENDPOINTS.METADATA_TOKEN_URL, {
+        method: 'GET',
+        headers: {
+          [GCP_METADATA_HEADERS.FLAVOR_KEY]: GCP_METADATA_HEADERS.FLAVOR_VALUE,
+        },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errBody =
+          typeof response.text === 'function'
+            ? (await response.text()).slice(0, ERROR_SNIPPET_MAX_CHARS)
+            : '';
+        this.logger.warn(
+          `GCP Metadata Server token error HTTP ${response.status}${errBody ? `: ${errBody}` : ''}`,
+        );
+        return null;
+      }
+
+      const data = (await response.json()) as {
+        access_token?: unknown;
+        expires_in?: unknown;
+      };
+      return this.cacheAccessToken(cacheKey, data);
+    } catch (error) {
+      this.logger.warn(
+        `GCP Metadata Server token fetch failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   private async fetchFreshAccessToken(
@@ -466,25 +547,7 @@ export class GoogleAiService {
         access_token?: unknown;
         expires_in?: unknown;
       };
-      const accessToken =
-        typeof data.access_token === 'string' ? data.access_token.trim() : '';
-      if (!accessToken) return null;
-
-      const expiresInSec =
-        typeof data.expires_in === 'number' && data.expires_in > 0
-          ? data.expires_in
-          : JWT_LIFETIME_SEC;
-      const ttlMs = Math.max(
-        expiresInSec * 1000 - TOKEN_REFRESH_BUFFER_MS,
-        60_000,
-      );
-
-      this.cachedToken = {
-        cacheKey,
-        accessToken,
-        expiresAtMs: Date.now() + ttlMs,
-      };
-      return accessToken;
+      return this.cacheAccessToken(cacheKey, data);
     } catch (error) {
       this.logger.warn(
         `Vertex OAuth2 token exchange failed: ${error instanceof Error ? error.message : String(error)}`,

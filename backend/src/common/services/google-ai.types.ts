@@ -4,6 +4,11 @@ export enum GoogleAiProviderMode {
   NONE = 'NONE',
 }
 
+export enum VertexAuthSource {
+  SERVICE_ACCOUNT_KEY = 'SERVICE_ACCOUNT_KEY',
+  METADATA_SERVER = 'METADATA_SERVER',
+}
+
 export interface GenerateAiJsonOptions {
   systemPrompt: string;
   userPrompt: string;
@@ -53,6 +58,19 @@ export interface GoogleServiceAccountCredentials {
   project_id?: string;
   token_uri?: string;
 }
+
+export type VertexResolvedConfig =
+  | {
+      readonly authSource: VertexAuthSource.SERVICE_ACCOUNT_KEY;
+      readonly projectId: string;
+      readonly location: string;
+      readonly credentials: GoogleServiceAccountCredentials;
+    }
+  | {
+      readonly authSource: VertexAuthSource.METADATA_SERVER;
+      readonly projectId: string;
+      readonly location: string;
+    };
 
 export interface CachedAccessToken {
   cacheKey: string;

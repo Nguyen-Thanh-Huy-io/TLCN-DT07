@@ -371,4 +371,91 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
     expect(grounded?.groundingChunks).toEqual([]);
     expect(grounded?.data).toEqual({ reply: 'Trả lời trực tiếp' });
   });
+
+  it('tự động lấy access token qua GCP Metadata Server khi chạy trên Cloud Run (K_SERVICE) và cache token', async () => {
+    const prevKService = process.env.K_SERVICE;
+    process.env.K_SERVICE = 'hisgo-backend';
+    config.google_cloud_project_id = 'convo-f768e';
+    config.google_cloud_location = 'global';
+    config.gemini_model = 'gemini-3-flash-preview';
+
+    try {
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'ya29.cloudrun-metadata-token',
+            expires_in: 1800,
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: { parts: [{ text: '{"reply":"Từ Cloud Run ADC"}' }] },
+              },
+            ],
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: { parts: [{ text: '{"reply":"Lượt 2 dùng cache"}' }] },
+              },
+            ],
+          }),
+        });
+      global.fetch = fetchMock as typeof fetch;
+
+      const service = new GoogleAiService();
+      expect(service.getProviderMode()).toBe(
+        GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+      );
+
+      const first = await service.generateGroundedJson<{ reply: string }>({
+        systemPrompt: 'sys',
+        userPrompt: 'usr',
+        enableGoogleSearch: true,
+      });
+      const second = await service.generateJson<{ reply: string }>({
+        systemPrompt: 'sys',
+        userPrompt: 'usr 2',
+      });
+
+      expect(first?.data).toEqual({ reply: 'Từ Cloud Run ADC' });
+      expect(first?.usedGoogleSearch).toBe(true);
+      expect(second).toEqual({ reply: 'Lượt 2 dùng cache' });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+
+      const [metadataUrl, metadataInit] = fetchMock.mock.calls[0] as [
+        string,
+        RequestInit,
+      ];
+      expect(metadataUrl).toBe(GOOGLE_AI_ENDPOINTS.METADATA_TOKEN_URL);
+      expect(
+        (metadataInit.headers as Record<string, string>)['Metadata-Flavor'],
+      ).toBe('Google');
+
+      const [vertexUrl, vertexInit] = fetchMock.mock.calls[1] as [
+        string,
+        RequestInit,
+      ];
+      expect(new URL(vertexUrl).pathname).toBe(
+        '/v1beta1/projects/convo-f768e/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent',
+      );
+      expect((vertexInit.headers as Record<string, string>).Authorization).toBe(
+        'Bearer ya29.cloudrun-metadata-token',
+      );
+    } finally {
+      if (prevKService === undefined) {
+        delete process.env.K_SERVICE;
+      } else {
+        process.env.K_SERVICE = prevKService;
+      }
+    }
+  });
 });

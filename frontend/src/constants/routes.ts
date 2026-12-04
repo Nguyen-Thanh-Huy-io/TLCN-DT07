@@ -101,7 +101,7 @@ export const URL_PROTOCOLS = {
 export const SOCIAL_LINKS = {
   FACEBOOK: 'https://facebook.com',
   YOUTUBE: 'https://youtube.com',
-  HOMEPAGE: 'https://hisgo.vn',
+  HOMEPAGE: 'https://hisgo.io.vn',
 } as const;
 
 export const SAMPLE_REMOTE_LINKS = {

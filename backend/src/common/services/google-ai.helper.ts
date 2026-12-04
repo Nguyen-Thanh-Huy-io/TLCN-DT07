@@ -9,11 +9,35 @@ const GOOGLE_APIS_HOST = 'www.googleapis.com';
 const VERTEX_API_DOMAIN = 'aiplatform.googleapis.com';
 const GEMINI_API_HOST = 'generativelanguage.googleapis.com';
 const VERTEX_GLOBAL_LOCATION = 'global';
+const GCP_METADATA_HOST = 'metadata.google.internal';
+const GCP_METADATA_TOKEN_PATH =
+  '/computeMetadata/v1/instance/service-accounts/default/token';
+const METADATA_ENABLE_FLAG = 'true';
+
+export const GCP_METADATA_HEADERS = {
+  FLAVOR_KEY: 'Metadata-Flavor',
+  FLAVOR_VALUE: 'Google',
+} as const;
 
 export const GOOGLE_AI_ENDPOINTS = {
   OAUTH2_TOKEN_URL: `https://${GOOGLE_OAUTH2_HOST}/token`,
   CLOUD_PLATFORM_SCOPE: `https://${GOOGLE_APIS_HOST}/auth/cloud-platform`,
+  METADATA_TOKEN_URL:
+    process.env.GCP_METADATA_TOKEN_URL ||
+    `http://${GCP_METADATA_HOST}${GCP_METADATA_TOKEN_PATH}`,
 } as const;
+
+/**
+ * Phát hiện môi trường Cloud Run / GCE có attached Service Account qua GCP Metadata Server.
+ * Cloud Run tự động nạp biến môi trường `K_SERVICE`; có thể bật chủ động bằng `GOOGLE_CLOUD_USE_METADATA_SERVER=true`.
+ */
+export function isCloudRunMetadataRuntime(): boolean {
+  return Boolean(
+    process.env.K_SERVICE?.trim() ||
+    process.env.GOOGLE_CLOUD_USE_METADATA_SERVER?.trim().toLowerCase() ===
+      METADATA_ENABLE_FLAG,
+  );
+}
 
 export function stripMarkdownJsonFence(raw: string): string {
   return raw

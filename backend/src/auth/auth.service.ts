@@ -207,7 +207,8 @@ export class AuthService {
     const { email, password } = payload;
     const { ip, userAgent, device } = meta;
 
-    const { LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS } = AUTH_CONFIG.RATE_LIMIT;
+    const { LOGIN_MAX_ATTEMPTS, LOGIN_IP_MAX_ATTEMPTS, LOGIN_WINDOW_MS } =
+      AUTH_CONFIG.RATE_LIMIT;
     const { MAX_FAILED_ATTEMPTS, LOCKOUT_DURATION_MS } =
       AUTH_CONFIG.ACCOUNT_LOCKOUT;
 
@@ -219,7 +220,7 @@ export class AuthService {
       ),
       this.authUtilsService.checkRateLimit(
         `login:ip:${ip}`,
-        LOGIN_MAX_ATTEMPTS,
+        LOGIN_IP_MAX_ATTEMPTS,
         LOGIN_WINDOW_MS,
       ),
     ]);

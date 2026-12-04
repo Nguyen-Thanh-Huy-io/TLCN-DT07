@@ -26,9 +26,7 @@ export interface ContentReviewEmailJob {
 }
 
 export type EmailJob =
-  | VerificationEmailJob
-  | WelcomeEmailJob
-  | ContentReviewEmailJob;
+  VerificationEmailJob | WelcomeEmailJob | ContentReviewEmailJob;
 
 @Injectable()
 export class EmailQueueService {

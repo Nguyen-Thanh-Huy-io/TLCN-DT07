@@ -356,10 +356,17 @@ export interface PublicArticleCatalogResponse {
   };
 }
 
+export enum PublicArticleCatalogSort {
+  YEAR_ASC = 'year-asc',
+  YEAR_DESC = 'year-desc',
+  NEWEST = 'newest',
+  TITLE_ASC = 'title-asc',
+}
+
 export interface PublicArticleCatalogParams {
   page?: number;
   limit?: number;
-  sort?: string;
+  sort?: PublicArticleCatalogSort | string;
   q?: string;
   categoryIds?: string[];
   topicIds?: string[];

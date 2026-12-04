@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronRight, Compass, Loader2, Plus } from 'lucide-react';
 import api from '@/services/api';
 import {
   buildArticleCatalogSearchParams,
+  PublicArticleCatalogSort,
   type PublicArticleCatalogResponse,
   type PublicArticleSummary,
 } from '@/services/public/public-content.service';
@@ -28,7 +29,7 @@ import {
 
 const CARD_STRIDE_PX = 340;
 const CATALOG_PAGE_SIZE = 24;
-const CATALOG_SORT_YEAR_ASC = 'YEAR_ASC';
+const CATALOG_SORT_YEAR_ASC = PublicArticleCatalogSort.YEAR_ASC;
 const AXIS_SEGMENT_BASE_CLASS =
   'pointer-events-none absolute top-1/2 h-[1.5px] -translate-y-1/2 bg-[#7A1F24]/30';
 
@@ -450,7 +451,11 @@ export function TimelineTreeOverview({
       className="relative overflow-hidden rounded-xl border border-[#DFD3BC] bg-[#F7EFE0] text-[#1E140D] shadow-[0_12px_36px_rgba(78,48,22,0.09)]"
     >
       {/* Thanh tiêu đề tạp chí & Chọn nhánh Topic gốc động */}
-      <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b border-[#E1D4BB] bg-[#FAF4E8]/95 px-4 py-3 sm:px-6">
+      <div
+        role="region"
+        aria-label="Điều hướng toàn cảnh biên niên sử"
+        className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b border-[#E1D4BB] bg-[#FAF4E8]/95 px-4 py-3 sm:px-6"
+      >
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#7A1F24]/25 bg-[#7A1F24] text-[#FFFDF8]">
             <Compass size={16} />
@@ -554,7 +559,7 @@ export function TimelineTreeOverview({
             );
           })}
         </div>
-      </header>
+      </div>
 
       {/* Sân khấu giấy ngà — trục nâu đỏ đồng bộ 1-1 trên đỉnh từng thẻ */}
       <div

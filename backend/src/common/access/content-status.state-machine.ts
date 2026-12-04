@@ -3,18 +3,11 @@ import { ContentStatus } from '@prisma/client';
 import { ACCESS_MESSAGES } from './access.constant';
 
 export type ManagedContentModel =
-  | 'lesson'
-  | 'article'
-  | 'timeline'
-  | 'topic'
-  | 'learningPath'
-  | 'chapter';
+  'lesson' | 'article' | 'timeline' | 'topic' | 'learningPath' | 'chapter';
 
 /** Nội dung biên tập dài bắt buộc đi qua quy trình gửi duyệt -> endpoint Review. */
-export const EDITORIAL_REVIEW_MODELS: ReadonlySet<ManagedContentModel> = new Set([
-  'lesson',
-  'article',
-]);
+export const EDITORIAL_REVIEW_MODELS: ReadonlySet<ManagedContentModel> =
+  new Set(['lesson', 'article']);
 
 export interface TransitionRule {
   readonly to: ContentStatus;
@@ -114,7 +107,11 @@ export function assertContentStatusTransition(
     if (to === ContentStatus.ARCHIVED) {
       throw new BadRequestException(ACCESS_MESSAGES.ARCHIVE_ONLY_PUBLISHED);
     }
-    if (!isReviewer && to !== ContentStatus.DRAFT && to !== ContentStatus.PENDING_REVIEW) {
+    if (
+      !isReviewer &&
+      to !== ContentStatus.DRAFT &&
+      to !== ContentStatus.PENDING_REVIEW
+    ) {
       throw new ForbiddenException(ACCESS_MESSAGES.EDITOR_CANNOT_PUBLISH);
     }
     return;
@@ -141,7 +138,11 @@ export function assertContentStatusTransition(
     throw new ForbiddenException(ACCESS_MESSAGES.EDITOR_CANNOT_PUBLISH);
   }
 
-  if (isEditorial && rule.reviewEndpointOnlyForEditorial && !viaReviewEndpoint) {
+  if (
+    isEditorial &&
+    rule.reviewEndpointOnlyForEditorial &&
+    !viaReviewEndpoint
+  ) {
     throw new ForbiddenException(ACCESS_MESSAGES.EDITORIAL_PUBLISH_VIA_REVIEW);
   }
 }

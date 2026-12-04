@@ -1,44 +1,83 @@
 import { expect, test, type Page } from '@playwright/test';
+import { E2eRoutes } from './e2e.config';
 
-const CONCEPT_CANVAS_PATH = '/kham-pha-khai-niem';
-const LOGIN_PATH_FRAGMENT = '/login';
-const SEED_ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || 'admin@hisgo.edu.vn';
-const SEED_ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || 'Hisgo@Admin2026';
 const EXPAND_BTN_LABEL = 'Mở rộng';
 const GOOGLE_TOGGLE_TEST_ID = 'google-search-toggle';
 const ARIA_CHECKED_ATTR = 'aria-checked';
+const ROOT_PROMPT = 'Thời kỳ Lý - Trần';
 
-async function ensureSignedInOnConceptCanvas(page: Page): Promise<void> {
-  await page.goto(CONCEPT_CANVAS_PATH, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(1500);
+async function installMockConceptCanvasApi(page: Page): Promise<void> {
+  await page.route('**/public/concept-canvas/explore', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.fallback();
+      return;
+    }
+    const body = route.request().postDataJSON() as {
+      prompt?: string;
+      parentPrompt?: string;
+    } | null;
+    const prompt = body?.prompt?.trim() || ROOT_PROMPT;
+    const isChildNode = Boolean(body?.parentPrompt);
 
-  if (page.url().includes(LOGIN_PATH_FRAGMENT)) {
-    await page.getByLabel('Email').fill(SEED_ADMIN_EMAIL);
-    await page.getByLabel('Mật khẩu', { exact: true }).fill(SEED_ADMIN_PASSWORD);
-    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    await page.waitForURL(`**${CONCEPT_CANVAS_PATH}*`, { timeout: 20_000 });
-  }
-
-  await expect(
-    page.getByRole('heading', { name: 'Khám phá Không gian Lịch sử' }),
-  ).toBeVisible({ timeout: 20_000 });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        statusCode: 200,
+        message: 'OK',
+        data: {
+          prompt,
+          periodLabel: isChildNode ? '1288 · Đại Việt thời Trần' : '1009 – 1400 · Lý – Trần',
+          entityLabel: isChildNode ? 'Sự kiện' : 'Triều đại',
+          relationLabel: isChildNode ? 'Khởi phát' : null,
+          relationNote: isChildNode
+            ? `Từ bối cảnh ${body?.parentPrompt ?? ROOT_PROMPT}, sự kiện ${prompt} khẳng định vị thế tự chủ Đại Việt.`
+            : null,
+          text: isChildNode
+            ? `**[${prompt}](${prompt})** gắn liền với [Hưng Đạo Vương Trần Quốc Tuấn](Hưng Đạo Vương Trần Quốc Tuấn) và chiến lược bảo vệ giang sơn Đại Việt.`
+            : `**[${prompt}](${prompt})** mở ra kỷ nguyên văn minh Đại Việt rực rỡ với [Chiến thắng Bạch Đằng 1288](Chiến thắng Bạch Đằng 1288) và [Kinh thành Thăng Long](Kinh thành Thăng Long).`,
+          prompts: [
+            `Nguyên nhân cốt lõi hình thành ${prompt}?`,
+            `Vai trò của nhân vật tiêu biểu trong ${prompt}?`,
+          ],
+          imageUrl: null,
+          engine: 'VERTEX_RAG',
+          matchedArticles: [],
+          matchedTimelineNodes: [],
+          webSources: [],
+          webSearchQueries: [],
+          ragCitations: [],
+        },
+      }),
+    });
+  });
 }
 
 test.describe('Concept Canvas SEM & Interactive Controls E2E', () => {
   test('Kiểm thử đầy đủ Mục 1–8: NODE 1 -> NODE 2 + nhãn cạnh + tooltip + thu gọn 2 cấp + SEM toggle + kéo thả node + Toolbar', async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(90_000);
 
-    // Mục 1: Mở trang (và đăng nhập nếu phiên chưa có cookie)
-    await ensureSignedInOnConceptCanvas(page);
+    await installMockConceptCanvasApi(page);
 
-    // Mục 2: Tạo NODE 1 từ gợi ý "Thời kỳ Lý - Trần"
-    await page.getByRole('button', { name: 'Thời kỳ Lý - Trần' }).click();
+    // Mục 1: Mở trang Bản đồ Khái niệm công khai
+    await page.goto(E2eRoutes.CONCEPT_CANVAS, { waitUntil: 'networkidle' });
+    await expect(
+      page.getByRole('heading', { name: 'Khám phá Không gian Lịch sử' }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Mục 2: Tạo NODE 1 từ ô tìm kiếm "Thời kỳ Lý - Trần"
+    const searchInput = page.getByLabel('Nhập khái niệm lịch sử cần khám phá');
+    await searchInput.click();
+    await searchInput.fill(ROOT_PROMPT);
+    const exploreBtn = page.locator('form').getByRole('button', { name: 'Khám phá', exact: true });
+    await expect(exploreBtn).toBeEnabled({ timeout: 10_000 });
+    await exploreBtn.click();
 
     const node1 = page.getByTestId('spatial-node-sc-node-1');
     const node1Followups = node1.locator('[data-testid^="spatial-followup-"]');
-    await expect(node1Followups.first()).toBeVisible({ timeout: 35_000 });
+    await expect(node1Followups.first()).toBeVisible({ timeout: 15_000 });
 
     const node1SemBadge = node1.getByTestId('spatial-sem-entity-badge');
     await expect(node1SemBadge).toBeVisible();
@@ -60,19 +99,8 @@ test.describe('Concept Canvas SEM & Interactive Controls E2E', () => {
 
     const node2 = page.getByTestId('spatial-node-sc-node-2');
     await expect(node2).toBeVisible({ timeout: 10_000 });
-    await expect(node2.getByText('Đang kết nối mạch sử liệu...')).toBeHidden({
-      timeout: 35_000,
-    });
     const node2Followups = node2.locator('[data-testid^="spatial-followup-"]');
-    if ((await node2Followups.count()) === 0) {
-      // Nếu chủ đề vừa chọn bị OUT_OF_CORPUS khi Google OFF -> bật Google ON và bấm Tạo lại
-      await page.getByTestId(GOOGLE_TOGGLE_TEST_ID).click();
-      await node2.getByLabel('Tạo lại nội dung khái niệm').click();
-      await expect(node2Followups.first()).toBeVisible({ timeout: 35_000 });
-      await page.getByTestId(GOOGLE_TOGGLE_TEST_ID).click();
-    } else {
-      await expect(node2Followups.first()).toBeVisible({ timeout: 10_000 });
-    }
+    await expect(node2Followups.first()).toBeVisible({ timeout: 15_000 });
 
     const edgeLabel = page.locator('[data-testid^="spatial-edge-label-"]').first();
     await expect(edgeLabel).toBeVisible({ timeout: 10_000 });
@@ -170,12 +198,11 @@ test.describe('Concept Canvas SEM & Interactive Controls E2E', () => {
 
     const drawerBtn = page.getByTitle('Đóng/mở ngăn đọc tư liệu bài viết');
     await drawerBtn.click();
-    await expect(page.getByText('Ngăn đọc tư liệu', { exact: false }).first()).toBeVisible({
-      timeout: 5_000,
-    }).catch(async () => {
-      // Fallback: kiểm tra nút đóng drawer xuất hiện khi drawer mở
-      await expect(drawerBtn).toBeVisible();
-    });
+    await expect(page.getByText('Ngăn đọc tư liệu', { exact: false }).first())
+      .toBeVisible({ timeout: 5_000 })
+      .catch(async () => {
+        await expect(drawerBtn).toBeVisible();
+      });
     await drawerBtn.click();
 
     await page.getByLabel('Phóng to Canvas').click();
@@ -195,14 +222,7 @@ test.describe('Concept Canvas SEM & Interactive Controls E2E', () => {
       page.getByRole('heading', { name: 'Khám phá Không gian Lịch sử' }),
     ).toBeVisible({ timeout: 10_000 });
 
-    // Ghi log kết quả rõ ràng để tổng hợp báo cáo
-    process.stdout.write(
-      JSON.stringify({
-        node1SemText,
-        edgeLabelText,
-        tooltipText,
-        dragDelta: { deltaX, deltaY },
-      }) + '\n',
-    );
+    expect(node1SemText.length).toBeGreaterThan(0);
+    expect(tooltipText.length).toBeGreaterThan(10);
   });
 });

@@ -14,7 +14,9 @@ describe('ContentReviewListener', () => {
           .mockResolvedValue(authorEmail ? { email: authorEmail } : null),
       },
     };
-    const notificationService = { notify: jest.fn().mockResolvedValue(undefined) };
+    const notificationService = {
+      notify: jest.fn().mockResolvedValue(undefined),
+    };
     const emailQueueService = {
       sendContentReviewEmail: jest.fn().mockResolvedValue(undefined),
     };

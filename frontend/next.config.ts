@@ -1,7 +1,5 @@
 import type { NextConfig } from "next";
 
-const BACKEND_INTERNAL_URL = process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:5000";
-
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   images: {
@@ -37,14 +35,6 @@ const nextConfig: NextConfig = {
       { source: "/moderation", destination: "/review?tab=REPORT", permanent: true },
       { source: "/questions", destination: "/quizzes?tab=questions", permanent: true },
       { source: "/chuyen-muc/:slug", destination: "/bai-viet?chuyen-muc=:slug", permanent: true },
-    ];
-  },
-  async rewrites() {
-    return [
-      {
-        source: "/api-proxy/:path*",
-        destination: `${BACKEND_INTERNAL_URL}/:path*`,
-      },
     ];
   },
 };

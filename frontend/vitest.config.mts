@@ -2,6 +2,8 @@ import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+const coverageThreshold = Number(process.env.COVERAGE_THRESHOLD ?? '70');
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -37,7 +39,7 @@ export default defineConfig({
         'src/features/saved-materials/utils/saved-material.normalizer.ts',
       ],
       thresholds: {
-        lines: 70,
+        lines: coverageThreshold,
       },
     },
   },

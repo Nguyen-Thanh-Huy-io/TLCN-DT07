@@ -5,8 +5,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RemoteImage } from '@/components/common/CommonUi';
-import { ArrowRight, ChevronLeft, ChevronRight, Compass, Play, Search, Sparkles, BookOpen, CheckCircle2, Clock3, UserRound, Zap, Crown, ExternalLink, MapPin } from 'lucide-react';
-import { LANDING_ROUTES, spreadEvenly, type LandingSpotlight, type LandingStats, type LandingCourse, type LandingTimelineNode } from '../landing.adapter';
+import { ArrowRight, ChevronLeft, ChevronRight, Compass, Play, Search, Sparkles, BookOpen, CheckCircle2, Clock3, UserRound, Zap } from 'lucide-react';
+import { LANDING_ROUTES, type LandingSpotlight, type LandingStats, type LandingCourse } from '../landing.adapter';
 import { useLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { PUBLIC_CURRICULUM_ROUTES } from '@/features/public-curriculum/facades/usePublicCurriculumFacade';
 
@@ -218,7 +218,7 @@ export function LandingHero({
           <div className="hl-trust-row">
             <span>
               <strong>
-                {stats.events} sự kiện · {stats.figures} nhân vật · {stats.locations} địa danh
+                {stats.events} mốc sự kiện · {stats.articles} bài viết · {stats.categories} chuyên mục
               </strong>
               <br />
               được hệ thống hóa và liên kết trực quan
@@ -258,11 +258,11 @@ export function LandingHero({
                 <div className="hl-spotlight-content">
                   <h3>{item.title}</h3>
                   <p>{item.summary}</p>
-                  {item.figures.length > 0 && (
+                  {item.relatedTitles.length > 0 && (
                     <div className="hl-spotlight-figures">
-                      <span>Nhân vật:</span>
-                      {item.figures.map((f) => (
-                        <HlBadge key={f}>{f}</HlBadge>
+                      <span>Liên quan:</span>
+                      {item.relatedTitles.map((title) => (
+                        <HlBadge key={title}>{title}</HlBadge>
                       ))}
                     </div>
                   )}
@@ -434,88 +434,24 @@ export function ResumeBar({ courses }: { courses: LandingCourse[] }) {
   );
 }
 
-// === InteractivePreview.tsx ===
-const MAX_NODES = 8;
-
-function MiniTimeline({ nodes }: { nodes: LandingTimelineNode[] }) {
-  const visible = useMemo(() => spreadEvenly(nodes, MAX_NODES), [nodes]);
-  const [index, setIndex] = useState(0);
-  const selected = visible[Math.min(index, visible.length - 1)];
-
-  if (!selected) return <p className="hl-preview-empty">Chưa có sự kiện để hiển thị.</p>;
-
-  return (
-    <div className="hl-timeline-preview">
-      <div className="hl-timeline-track">
-        <div className="hl-timeline-line" />
-        {visible.map((n, i) => (
-          <button type="button" key={n.id} onClick={() => setIndex(i)} className={n.id === selected.id ? 'active' : ''}>
-            <span>{n.yearLabel}</span>
-            <i />
-            <small>{n.title}</small>
-          </button>
-        ))}
-      </div>
-      <motion.div key={selected.id} className="hl-timeline-detail" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-        <div className="hl-big-year">{selected.yearLabel}</div>
-        <div>
-          <h3>{selected.title}</h3>
-          <p>{selected.summary}</p>
-          <div className="hl-detail-meta">
-            {selected.figure && (
-              <span>
-                <Crown />
-                {selected.figure}
-              </span>
-            )}
-            {selected.location && (
-              <span>
-                <MapPin />
-                {selected.location}
-              </span>
-            )}
-          </div>
-        </div>
-        <HlButton href={selected.href}>
-          Đọc sự kiện
-          <ExternalLink />
-        </HlButton>
-      </motion.div>
-    </div>
-  );
-}
-
-export function InteractivePreview({ nodes }: { nodes: LandingTimelineNode[] }) {
-  return (
-    <section className="hl-section hl-container">
-      <SectionHead
-        title="Lịch sử không chỉ để đọc, mà để trải nghiệm"
-        description="Tương tác trực quan cùng niên biểu đa tầng và những dấu mốc quan trọng theo dòng thời gian."
-      />
-      <div className="hl-preview-shell">
-        <MiniTimeline nodes={nodes} />
-      </div>
-      <p className="hl-preview-note">
-        Muốn xem đầy đủ? <Link href={LANDING_ROUTES.TIMELINE}>Mở trang Dòng thời gian</Link> để khám phá toàn bộ niên biểu.
-      </p>
-    </section>
-  );
-}
-
 // === Merged from LandingView.tsx ===
 import { openGlobalSearch } from '@/features/search/GlobalSearch';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
 import type { LandingData } from '../landing.adapter';
-import { CorePillars, EraBento, EntitiesSection, LearningQuiz, JoinBanner, StatsStrip } from './LandingBottomSections';
+import { CorePillars, EraBento, CategoryShowcaseSection, LearningQuiz, JoinBanner, StatsStrip } from './LandingBottomSections';
+import { LandingTimelineOverview } from './LandingTimelineOverview';
 import '../landing.css';
 
 export function LandingView({ data }: { data: LandingData }) {
   const suggestions = useMemo(() => {
     const eras = data.eras.slice(0, 3).map((era) => ({ label: era.name, href: era.href }));
-    const figures = data.figures.slice(0, 2).map((f) => ({ label: f.name, href: f.href }));
-    return [...eras, ...figures].slice(0, 5);
-  }, [data.eras, data.figures]);
+    const featured = data.categoryShowcases
+      .flatMap((c) => c.articles)
+      .slice(0, 2)
+      .map((a) => ({ label: a.title, href: a.href }));
+    return [...eras, ...featured].slice(0, 5);
+  }, [data.eras, data.categoryShowcases]);
 
   return (
     <div className="hl-app">
@@ -528,10 +464,10 @@ export function LandingView({ data }: { data: LandingData }) {
           openSearch={openGlobalSearch}
         />
         <ResumeBar courses={data.courses} />
-        <CorePillars stats={data.stats} />
+        <CorePillars stats={data.stats} showcases={data.categoryShowcases} />
         <EraBento eras={data.eras} />
-        <InteractivePreview nodes={data.timeline} />
-        <EntitiesSection figures={data.figures} locations={data.locations} />
+        <LandingTimelineOverview eras={data.timelineEras} />
+        <CategoryShowcaseSection showcases={data.categoryShowcases} />
         <LearningQuiz courses={data.courses} quiz={data.quiz} />
         <JoinBanner />
       </main>

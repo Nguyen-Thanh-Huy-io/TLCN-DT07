@@ -35,7 +35,7 @@ export class TopicController {
   @ContentWrite({ model: 'topic' })
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
-    summary: 'Tạo mới một chủ đề lịch sử thuộc Giai đoạn',
+    summary: 'Tạo mới một chủ đề lịch sử',
     description:
       'Yêu cầu quyền quản trị (Admin/Moderator). Thêm mới một Topic.',
   })
@@ -46,7 +46,7 @@ export class TopicController {
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
-    description: 'PeriodId không tồn tại',
+    description: 'Chủ đề cha không tồn tại',
   })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,
@@ -87,7 +87,7 @@ export class TopicController {
   @ApiOperation({
     summary: 'Lấy chi tiết một chủ đề lịch sử theo ID',
     description:
-      'Trả về thông tin chi tiết của một Topic cụ thể kèm thông tin Period.',
+      'Trả về thông tin chi tiết của một Topic cụ thể kèm thông tin chủ đề cha.',
   })
   @ApiParam({ name: 'id', description: 'UUID của chủ đề', type: String })
   @ApiResponse({
@@ -139,7 +139,7 @@ export class TopicController {
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
-    description: 'Không tìm thấy chủ đề hoặc Period mới',
+    description: 'Không tìm thấy chủ đề hoặc chủ đề cha mới',
   })
   async update(
     @Param('id') id: string,

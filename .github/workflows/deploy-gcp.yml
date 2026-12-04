@@ -221,6 +221,7 @@ jobs:
           echo "Triển khai phiên bản mới cho ${BACKEND_SERVICE}..."
           gcloud run services update "${BACKEND_SERVICE}" \
             --image="${BACKEND_IMAGE}" \
+            --update-env-vars="ENABLE_SWAGGER=false" \
             --region="${GCP_REGION}"
 
       - name: Deploy BullMQ Worker
@@ -237,6 +238,9 @@ jobs:
           echo "Triển khai phiên bản mới cho ${FRONTEND_SERVICE}..."
           gcloud run services update "${FRONTEND_SERVICE}" \
             --image="${FRONTEND_IMAGE}" \
+            --network="hisgo-prod-vpc" \
+            --subnet="hisgo-prod-vpc-subnet" \
+            --vpc-egress="all-traffic" \
             --region="${GCP_REGION}"
 
       - name: Print Deployment Status

@@ -45,7 +45,7 @@ function loadEventCategories(): Promise<EventCategoryItem[]> {
   return cachedEventCategoriesPromise;
 }
 
-/** Danh sách các chuyên mục con thuộc nhánh Sự kiện (`su-kien`, cache theo phiên trang). */
+/** Danh sách chuyên mục từ DB (cache theo phiên trang). */
 export function useEventCategories(): EventCategoryItem[] {
   const [categories, setCategories] = useState<EventCategoryItem[]>([]);
   useEffect(() => {

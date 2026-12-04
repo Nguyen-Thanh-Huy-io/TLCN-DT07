@@ -11,6 +11,7 @@ import {
   ReactFlowProvider,
   useReactFlow,
   type Edge,
+  type EdgeTypes,
   type Node,
   type NodeProps,
   type NodeTypes,
@@ -52,11 +53,16 @@ import {
   SpatialNodeCard,
   type SpatialNodeCardProps,
 } from './SpatialNodeCard';
+import { SpatialRelationEdge } from './SpatialRelationEdge';
+import {
+  SPATIAL_RELATION_EDGE_TYPE,
+  buildSpatialEdgeConfig,
+  resolveSemTone,
+} from '../utils/concept-sem.strategy';
 
 const SPATIAL_NODE_TYPE = 'spatialConcept';
 const DEFAULT_DESKTOP_ZOOM = 0.88;
 const DEFAULT_MOBILE_ZOOM = 0.72;
-const EDGE_GOLD_COLOR = '#B89352';
 const NODE_ROOT_COLOR = '#7A1F24';
 const NODE_BRANCH_COLOR = '#8A6828';
 const NODE_CHANGE_POSITION = 'position';
@@ -73,6 +79,8 @@ function SpatialFlowNodeRenderer({ data }: NodeProps<SpatialFlowNode>) {
       index={data.index}
       node={data.spatialNode}
       canDelete={data.canDelete}
+      showSemLayer={data.showSemLayer}
+      onToggleCollapse={data.onToggleCollapse}
       onBranchPrompt={data.onBranchPrompt}
       onRegenerate={data.onRegenerate}
       onSwitchVersion={data.onSwitchVersion}
@@ -87,11 +95,18 @@ const NODE_TYPES: NodeTypes = {
   [SPATIAL_NODE_TYPE]: SpatialFlowNodeRenderer,
 };
 
+const EDGE_TYPES: EdgeTypes = {
+  [SPATIAL_RELATION_EDGE_TYPE]: SpatialRelationEdge,
+};
+
 function toNodeVersion(
   res: Awaited<ReturnType<typeof ConceptCanvasApiService.explore>>,
 ): SpatialNodeVersion {
   return {
     periodLabel: res.periodLabel,
+    entityLabel: res.entityLabel ?? null,
+    relationLabel: res.relationLabel ?? null,
+    relationNote: res.relationNote ?? null,
     text: res.text,
     prompts: res.prompts,
     imageUrl: res.imageUrl,
@@ -146,6 +161,7 @@ function SpatialConceptCanvasInner({
   const [zoom, setZoom] = useState<number>(DEFAULT_DESKTOP_ZOOM);
   const [quickPrompt, setQuickPrompt] = useState<string>('');
   const [useGoogleSearch, setUseGoogleSearch] = useState<boolean>(false);
+  const [showSemLayer, setShowSemLayer] = useState<boolean>(true);
   const [savingMindmap, setSavingMindmap] = useState<boolean>(false);
   const [exportingPng, setExportingPng] = useState<boolean>(false);
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
@@ -373,6 +389,19 @@ function SpatialConceptCanvasInner({
     setNodes((prev) => removeSpatialSubtree(prev, id));
   }, []);
 
+  const handleToggleCollapseNode = useCallback((nodeId: string) => {
+    setNodes((prev) =>
+      prev.map((n) => (n.id === nodeId ? { ...n, collapsed: !n.collapsed } : n)),
+    );
+  }, []);
+
+  const handleToggleCollapseAll = useCallback(() => {
+    setNodes((prev) => {
+      const shouldExpand = prev.length > 0 && prev.every((n) => Boolean(n.collapsed));
+      return prev.map((n) => ({ ...n, collapsed: !shouldExpand }));
+    });
+  }, []);
+
   const handleFlowNodesChange = useCallback<OnNodesChange<SpatialFlowNode>>((changes) => {
     const movedMap = new Map<string, { x: number; y: number }>();
     for (const change of changes) {
@@ -416,6 +445,8 @@ function SpatialConceptCanvasInner({
           index,
           spatialNode: node,
           canDelete: nodes.length > 1,
+          showSemLayer,
+          onToggleCollapse: handleToggleCollapseNode,
           onBranchPrompt: handleBranchPrompt,
           onRegenerate: (id: string) => void handleRegenerate(id),
           onSwitchVersion: handleSwitchVersion,
@@ -431,28 +462,24 @@ function SpatialConceptCanvasInner({
       handleRegenerate,
       handleSearchConceptInDrawer,
       handleSwitchVersion,
+      handleToggleCollapseNode,
       nodes,
+      showSemLayer,
     ],
   );
 
-  const flowEdges = useMemo<Edge[]>(
-    () =>
-      nodes
-        .filter((child) => Boolean(child.parentId))
-        .map((child) => ({
-          id: `${child.parentId}->${child.id}`,
-          source: child.parentId as string,
-          target: child.id,
-          type: 'default',
-          animated: child.loading,
-          style: {
-            stroke: EDGE_GOLD_COLOR,
-            strokeWidth: 2.2,
-            strokeDasharray: '6 4',
-          },
-        })),
-    [nodes],
-  );
+  const flowEdges = useMemo<Edge[]>(() => {
+    const titleById = new Map(nodes.map((n) => [n.id, n.prompt]));
+    return nodes
+      .filter((child) => Boolean(child.parentId))
+      .map((child) =>
+        buildSpatialEdgeConfig(
+          child,
+          titleById.get(child.parentId as string) ?? '',
+          showSemLayer,
+        ),
+      );
+  }, [nodes, showSemLayer]);
 
   const attachedArticles = useMemo<MindmapArticleRef[]>(() => {
     const map = new Map<string, MindmapArticleRef>();
@@ -472,6 +499,7 @@ function SpatialConceptCanvasInner({
 
   const activeDrawerNode = nodes.find((n) => n.id === drawerNodeId) ?? nodes[0];
   const hasReadyNodes = nodes.some((n) => n.versions.length > 0);
+  const allCollapsed = nodes.length > 0 && nodes.every((n) => Boolean(n.collapsed));
 
   return (
     <section
@@ -485,6 +513,8 @@ function SpatialConceptCanvasInner({
             drawerOpen={drawerOpen}
             quickPrompt={quickPrompt}
             useGoogleSearch={useGoogleSearch}
+            showSemLayer={showSemLayer}
+            allCollapsed={allCollapsed}
             zoom={zoom}
             hasReadyNodes={hasReadyNodes}
             exportingPng={exportingPng}
@@ -500,6 +530,8 @@ function SpatialConceptCanvasInner({
               }
             }}
             onToggleGoogleSearch={setUseGoogleSearch}
+            onToggleSemLayer={() => setShowSemLayer((v) => !v)}
+            onToggleCollapseAll={handleToggleCollapseAll}
             onToggleDrawer={() => setDrawerOpen((v) => !v)}
             onZoomOut={() => {
               void reactFlow.zoomOut({ duration: 180 });
@@ -554,12 +586,14 @@ function SpatialConceptCanvasInner({
             nodes={flowNodes}
             edges={flowEdges}
             nodeTypes={NODE_TYPES}
+            edgeTypes={EDGE_TYPES}
             onNodesChange={handleFlowNodesChange}
             onMoveEnd={(_event, viewportState) => setZoom(viewportState.zoom)}
             minZoom={SPATIAL_LAYOUT.MIN_ZOOM}
             maxZoom={SPATIAL_LAYOUT.MAX_ZOOM}
             defaultViewport={{ x: 48, y: 112, zoom: DEFAULT_DESKTOP_ZOOM }}
             proOptions={{ hideAttribution: true }}
+            nodesDraggable
             nodesConnectable={false}
             elementsSelectable={false}
             style={{ backgroundColor: '#F5EEDC' }}
@@ -579,11 +613,15 @@ function SpatialConceptCanvasInner({
               <MiniMap
                 pannable
                 zoomable
-                nodeColor={(n) =>
-                  (n.data as SpatialFlowNodeData | undefined)?.spatialNode?.parentId
-                    ? NODE_BRANCH_COLOR
-                    : NODE_ROOT_COLOR
-                }
+                nodeColor={(n) => {
+                  const sNode = (n.data as SpatialFlowNodeData | undefined)?.spatialNode;
+                  if (showSemLayer && sNode) {
+                    const active = sNode.versions[sNode.versionIndex];
+                    const semTone = resolveSemTone(active?.entityLabel);
+                    if (semTone) return semTone.minimapColor;
+                  }
+                  return sNode?.parentId ? NODE_BRANCH_COLOR : NODE_ROOT_COLOR;
+                }}
                 maskColor="rgba(26, 18, 11, 0.08)"
                 style={{
                   position: 'static',

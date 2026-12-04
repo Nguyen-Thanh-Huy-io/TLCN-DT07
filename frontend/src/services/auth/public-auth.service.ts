@@ -1,9 +1,9 @@
-import { API_BASE_URL } from '@/constants/api-url';
+import { API_PROXY_PATH, INTERNAL_API_BASE_URL } from '@/constants/api-url';
 import { APP_ROUTES } from '@/constants/routes';
 
-// Lấy API URL: trên trình duyệt qua proxy '/api-proxy' để tránh lỗi CORS và ngrok chặn, SSR thì dùng URL đầy đủ
+// Lấy API URL: trên trình duyệt qua proxy API_PROXY_PATH để tránh lỗi CORS và ngrok chặn, SSR dùng URL nội bộ
 const isClient = typeof window !== 'undefined';
-const API_URL = isClient ? '/api-proxy' : API_BASE_URL;
+const API_URL = isClient ? API_PROXY_PATH : INTERNAL_API_BASE_URL;
 
 /**
  * Phiên đăng nhập duy nhất của ứng dụng — dùng chung cho trang công khai (người học)

@@ -3,119 +3,95 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Layers3, MapPin, Users, Compass, GraduationCap, Landmark, BookOpen, Check, Layers, Lightbulb, X, Globe2, History, ShieldCheck } from 'lucide-react';
-import { LANDING_ROUTES, type LandingFigure, type LandingLocation, type LandingEra, type LandingStats, type LandingCourse, type LandingQuiz } from '../landing.adapter';
+import { ArrowRight, Layers3, Compass, GraduationCap, Landmark, BookOpen, Check, Layers, Lightbulb, X, Globe2, History, ShieldCheck, FolderTree } from 'lucide-react';
+import { LANDING_ROUTES, type LandingCategoryShowcase, type LandingEra, type LandingStats, type LandingCourse, type LandingQuiz } from '../landing.adapter';
 import { HlBadge, HlButton, SectionHead, HlCover, Reveal, HlProgress, cn } from './LandingTopSections';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { useLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 
-// === EntitiesSection.tsx ===
-export enum EntitySectionTab {
-  FIGURES = 'figures',
-  LOCATIONS = 'locations',
-}
-
+// === CategoryShowcaseSection ===
 function initials(name: string): string {
   const words = name.split(/\s+/).filter(Boolean);
   return words.length > 1 ? `${words[0][0]}${words[words.length - 1][0]}` : name.slice(0, 2);
 }
 
-export function EntitiesSection({ figures, locations }: { figures: LandingFigure[]; locations: LandingLocation[] }) {
-  const [tab, setTab] = useState<EntitySectionTab>(EntitySectionTab.FIGURES);
-  if (figures.length === 0 && locations.length === 0) return null;
+export function CategoryShowcaseSection({ showcases }: { showcases: LandingCategoryShowcase[] }) {
+  const [selectedSlug, setSelectedSlug] = useState<string>(showcases[0]?.slug ?? '');
+  if (showcases.length === 0) return null;
 
-  const isFiguresTab = tab === EntitySectionTab.FIGURES;
+  const active = showcases.find((s) => s.slug === selectedSlug) ?? showcases[0];
 
   return (
-    <section className="hl-section hl-entities-section" id="characters">
+    <section className="hl-section hl-entities-section" id="categories-showcase">
       <div className="hl-container">
         <SectionHead
-          title="Những con người và không gian còn lưu dấu"
-          description="Gặp gỡ những nhân vật làm nên thời đại và các di tích, địa danh lịch sử trường tồn."
+          title="Khám phá theo chuyên mục lịch sử"
+          description="Hệ thống bài viết chuyên sâu được phân loại động theo từng chuyên mục trong thư viện HISGO."
           action={
-            <HlButton href={isFiguresTab ? LANDING_ROUTES.FIGURES : LANDING_ROUTES.LOCATIONS} variant="ghost">
-              {isFiguresTab ? 'Tất cả nhân vật' : 'Tất cả bài viết & di tích'}
+            <HlButton href={active.href} variant="ghost">
+              Tất cả {active.name}
               <ArrowRight />
             </HlButton>
           }
         />
         <div className="hl-tabs">
-          <button
-            type="button"
-            className={isFiguresTab ? 'active' : ''}
-            onClick={() => setTab(EntitySectionTab.FIGURES)}
-          >
-            <Users />
-            Nhân vật tiêu biểu
-          </button>
-          <button
-            type="button"
-            className={tab === EntitySectionTab.LOCATIONS ? 'active' : ''}
-            onClick={() => setTab(EntitySectionTab.LOCATIONS)}
-          >
-            <MapPin />
-            Di tích & Địa danh
-          </button>
+          {showcases.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              className={cat.slug === active.slug ? 'active' : ''}
+              onClick={() => setSelectedSlug(cat.slug)}
+            >
+              <FolderTree />
+              {cat.name} ({cat.articleCount})
+            </button>
+          ))}
         </div>
         <AnimatePresence mode="wait">
-          {isFiguresTab ? (
-            <motion.div className="hl-figure-grid" key={EntitySectionTab.FIGURES} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              {figures.map((f) => (
-                <article className="hl-figure-card" key={f.id}>
-                  <div className="hl-figure-top">
-                    {f.imageUrl ? (
-                      <RemoteImage src={f.imageUrl} alt={f.name} />
-                    ) : (
-                      <span className="hl-figure-initials">{initials(f.name)}</span>
+          <motion.div
+            className="hl-figure-grid"
+            key={active.slug}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            {active.articles.map((article) => (
+              <article className="hl-figure-card" key={article.id}>
+                <div className="hl-figure-top">
+                  {article.imageUrl ? (
+                    <RemoteImage src={article.imageUrl} alt={article.title} />
+                  ) : (
+                    <span className="hl-figure-initials">{initials(article.title)}</span>
+                  )}
+                  <div>
+                    {article.dateLabel && <HlBadge>{article.dateLabel}</HlBadge>}
+                    <h3>{article.title}</h3>
+                    {article.categoryName && (
+                      <div>
+                        <span>{article.categoryName}</span>
+                      </div>
                     )}
-                    <div>
-                      {f.years && <HlBadge>{f.years}</HlBadge>}
-                      <h3>{f.name}</h3>
-                      {f.roles.length > 0 && (
-                        <div>
-                          {f.roles.map((r) => (
-                            <span key={r}>{r}</span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
                   </div>
-                  {f.quote && (
-                    <blockquote>
-                      <span>“{f.quote}”</span>
-                    </blockquote>
-                  )}
-                  <div className="hl-figure-foot">
-                    <span>
-                      <Layers3 />
-                      {f.eventCount} sự kiện liên quan
-                    </span>
-                    <Link href={f.href}>
-                      Mở hồ sơ
-                      <ArrowRight />
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </motion.div>
-          ) : (
-            <motion.div className="hl-location-grid" key={EntitySectionTab.LOCATIONS} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              {locations.map((l) => (
-                <Link href={l.href} className="hl-location-card" key={l.id}>
-                  <HlBadge>{l.eventCount} sự kiện gắn với nơi này</HlBadge>
-                  <h3>{l.name}</h3>
-                  {l.significance && <p>{l.significance}</p>}
-                  {l.address && (
-                    <small>
-                      <MapPin />
-                      {l.address}
-                    </small>
-                  )}
-                </Link>
-              ))}
-            </motion.div>
-          )}
+                </div>
+                {article.summary && (
+                  <blockquote>
+                    <span>{article.summary}</span>
+                  </blockquote>
+                )}
+                <div className="hl-figure-foot">
+                  <span>
+                    <Layers3 />
+                    {active.name}
+                  </span>
+                  <Link href={article.href}>
+                    Đọc bài viết
+                    <ArrowRight />
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </motion.div>
         </AnimatePresence>
       </div>
     </section>
@@ -123,7 +99,15 @@ export function EntitiesSection({ figures, locations }: { figures: LandingFigure
 }
 
 // === ExploreSections.tsx ===
-export function CorePillars({ stats }: { stats: LandingStats }) {
+export function CorePillars({
+  stats,
+  showcases,
+}: {
+  stats: LandingStats;
+  showcases: LandingCategoryShowcase[];
+}) {
+  const firstCat = showcases[0];
+  const secondCat = showcases[1];
   const pillars = [
     {
       icon: Compass,
@@ -135,21 +119,21 @@ export function CorePillars({ stats }: { stats: LandingStats }) {
       color: 'red',
     },
     {
-      icon: Users,
+      icon: BookOpen,
       no: '02',
-      title: 'Nhân vật làm nên thời đại',
-      text: 'Hồ sơ, vai trò trong từng sự kiện và mạng quan hệ giữa các nhân vật lịch sử.',
-      href: LANDING_ROUTES.FIGURES,
-      meta: `${stats.figures} hồ sơ nhân vật`,
+      title: firstCat ? firstCat.name : 'Thư viện Bài viết',
+      text: firstCat?.description ?? 'Hệ thống bài viết chuyên sâu được biên tập và liên kết theo dòng lịch sử.',
+      href: firstCat ? firstCat.href : LANDING_ROUTES.ARTICLES,
+      meta: firstCat ? `${firstCat.articleCount} bài viết` : `${stats.articles} bài viết`,
       color: 'green',
     },
     {
       icon: Landmark,
       no: '03',
-      title: 'Bài viết & Di tích',
-      text: 'Thư viện bài viết chuyên sâu về di tích, địa danh, triều đại và những không gian lưu dấu lịch sử.',
-      href: LANDING_ROUTES.LOCATIONS,
-      meta: `${stats.locations} địa danh & bài viết`,
+      title: secondCat ? secondCat.name : 'Khám phá Chuyên mục',
+      text: secondCat?.description ?? 'Tra cứu linh hoạt theo từng chuyên mục và chủ đề lịch sử trong thư viện.',
+      href: secondCat ? secondCat.href : LANDING_ROUTES.ARTICLES,
+      meta: secondCat ? `${secondCat.articleCount} bài viết` : `${stats.categories} chuyên mục`,
       color: 'blue',
     },
     {
@@ -223,7 +207,7 @@ export function EraBento({ eras }: { eras: LandingEra[] }) {
                   </div>
                   <div className="hl-era-content">
                     <p>
-                      {era.eventCount} sự kiện • {era.figureCount} nhân vật
+                      {era.eventCount} sự kiện{era.articleCount > 0 ? ` • ${era.articleCount} bài viết` : ''}
                     </p>
                     <h3>{era.name}</h3>
                     {era.subEras.length > 0 && (
@@ -452,8 +436,8 @@ export function JoinBanner() {
 export function StatsStrip({ stats }: { stats: LandingStats }) {
   const items = [
     { icon: History, value: stats.events, label: 'Mốc sự kiện' },
-    { icon: Users, value: stats.figures, label: 'Nhân vật lịch sử' },
-    { icon: MapPin, value: stats.locations, label: 'Di tích & địa danh' },
+    { icon: BookOpen, value: stats.articles, label: 'Bài viết lịch sử' },
+    { icon: FolderTree, value: stats.categories, label: 'Chuyên mục' },
     { icon: GraduationCap, value: stats.paths, label: 'Lộ trình học' },
   ];
   return (

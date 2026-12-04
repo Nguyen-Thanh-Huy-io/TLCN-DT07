@@ -21,15 +21,6 @@ enum UserStatus {
   @@map("userStatus")
 }
 
-enum MfaMethod {
-  totp
-  sms
-  email
-  webauthn
-
-  @@map("mfaMethod")
-}
-
 enum LoginAction {
   login
   logout

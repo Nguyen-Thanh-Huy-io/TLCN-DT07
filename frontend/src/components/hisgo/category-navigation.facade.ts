@@ -104,52 +104,6 @@ async function getCachedOrFetchCategories(): Promise<PublicCategory[]> {
   return categoryFetchPromise;
 }
 
-/**
- * Fallback mặc định khi offline hoặc DB chưa kịp phản hồi
- */
-const DEFAULT_FALLBACK_CATEGORIES: ResolvedExploreCategory[] = [
-  {
-    id: 'fb-su-kien',
-    name: 'Sự kiện lịch sử',
-    slug: 'su-kien',
-    href: `${EXPLORE_STATIC_ROUTES.CATEGORY_FILTER_BASE}su-kien`,
-    description: 'Các trận đánh, biến cố và hiệp định',
-    icon: Swords,
-  },
-  {
-    id: 'fb-nhan-vat',
-    name: 'Nhân vật lịch sử',
-    slug: 'nhan-vat',
-    href: `${EXPLORE_STATIC_ROUTES.CATEGORY_FILTER_BASE}nhan-vat`,
-    description: 'Vua chúa, tướng lĩnh, anh hùng dân tộc',
-    icon: User,
-  },
-  {
-    id: 'fb-di-tich',
-    name: 'Di tích & Địa danh',
-    slug: 'di-tich',
-    href: `${EXPLORE_STATIC_ROUTES.CATEGORY_FILTER_BASE}di-tich`,
-    description: 'Chiến trường xưa, đền thờ, di sản',
-    icon: Landmark,
-  },
-  {
-    id: 'fb-trieu-dai',
-    name: 'Triều đại lịch sử',
-    slug: 'trieu-dai',
-    href: `${EXPLORE_STATIC_ROUTES.CATEGORY_FILTER_BASE}trieu-dai`,
-    description: 'Các vương triều và kỷ nguyên trị vì',
-    icon: Crown,
-  },
-  {
-    id: 'fb-tac-pham',
-    name: 'Tác phẩm & Tư liệu',
-    slug: 'tac-pham-tu-lieu',
-    href: `${EXPLORE_STATIC_ROUTES.CATEGORY_FILTER_BASE}tac-pham-tu-lieu`,
-    description: 'Tác phẩm văn học, quân sự và sử liệu',
-    icon: ScrollText,
-  },
-];
-
 export function mapCategoriesToResolvedExplore(
   categories: PublicCategory[],
 ): ResolvedExploreCategory[] {
@@ -157,8 +111,6 @@ export function mapCategoriesToResolvedExplore(
   const roots = categories
     .filter((c) => !c.parentId)
     .sort((a, b) => a.displayOrder - b.displayOrder);
-
-  if (roots.length === 0) return DEFAULT_FALLBACK_CATEGORIES;
 
   return roots.map((cat) => ({
     id: cat.id,
@@ -188,7 +140,7 @@ export function useNavigationCategories(
     if (initialCategories && initialCategories.length > 0) {
       return mapCategoriesToResolvedExplore(initialCategories);
     }
-    return DEFAULT_FALLBACK_CATEGORIES;
+    return [];
   });
   const [loading, setLoading] = useState(shouldInitialLoad);
 

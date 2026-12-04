@@ -49,7 +49,6 @@ const TIMELINE_INCLUDE = {
   nodes: {
     orderBy: { displayOrder: 'asc' },
     include: {
-      article: { select: TIMELINE_NODE_ARTICLE_SELECT },
       articles: {
         orderBy: { displayOrder: 'asc' },
         include: { article: { select: TIMELINE_NODE_ARTICLE_SELECT } },
@@ -290,25 +289,17 @@ export class PublicTimelineService {
     const { nodes, ...rest } = timeline;
     return {
       ...rest,
-      nodes: nodes.map(({ article, articles = [], ...node }) => {
+      nodes: nodes.map(({ articles = [], ...node }) => {
         const publishedArticles = articles
           .map((link) => link.article)
           .filter((a) => a.status === PUBLISHED)
           .map(toPublicNodeArticle);
-        const primaryArticle =
-          publishedArticles[0] ??
-          (article && article.status === PUBLISHED
-            ? toPublicNodeArticle(article)
-            : null);
+        const primaryArticle = publishedArticles[0] ?? null;
         return {
           ...node,
           dateLabel: buildNodeDateLabel(node),
           article: primaryArticle,
-          articles: publishedArticles.length
-            ? publishedArticles
-            : primaryArticle
-              ? [primaryArticle]
-              : [],
+          articles: publishedArticles,
         };
       }),
     };

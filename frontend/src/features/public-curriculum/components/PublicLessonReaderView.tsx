@@ -358,27 +358,30 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
   );
 }
 
-/** Bài được nhắc trong bài học → Nhân vật / Địa danh / Sự kiện; loại bài suy từ chuyên mục (kế thừa chuyên mục cha). */
+/** Bài được nhắc trong bài học → gom động theo chuyên mục gốc từ DB. */
 function useLessonReadingEntities(related: RelatedEntities): ReadingEntity[] {
   const [categories, setCategories] = useState<PublicCategory[]>([]);
   useEffect(() => {
     fetchCategories()
       .then(setCategories)
-      // Không tải được chuyên mục thì các bài không phân được loại, bảng chỉ còn mục lục / chú thích.
       .catch(() => setCategories([]));
   }, []);
   return useMemo(
     () =>
       (related?.groups ?? [])
         .flatMap((group) => group.items)
-        .map((article) => ({
-          id: article.id,
-          name: article.title,
-          href: PUBLIC_ROUTES.ARTICLE(article.slug),
-          kind: findRootCategory(categories, article.category?.id)?.slug ?? article.category?.slug ?? '',
-          note: article.dateLabel,
-          summary: article.summary,
-        })),
+        .map((article) => {
+          const rootCat = findRootCategory(categories, article.category?.id);
+          return {
+            id: article.id,
+            name: article.title,
+            href: PUBLIC_ROUTES.ARTICLE(article.slug),
+            kind: rootCat?.slug ?? article.category?.slug ?? '',
+            kindLabel: rootCat?.name ?? article.category?.name ?? undefined,
+            note: article.dateLabel,
+            summary: article.summary,
+          };
+        }),
     [related, categories],
   );
 }

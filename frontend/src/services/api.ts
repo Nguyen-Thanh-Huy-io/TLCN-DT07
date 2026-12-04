@@ -1,13 +1,13 @@
 import axios from 'axios';
-import { API_BASE_URL } from '@/constants/api-url';
+import { API_PROXY_PATH, INTERNAL_API_BASE_URL } from '@/constants/api-url';
 import { APP_ROUTES } from '@/constants/routes';
 import { PublicAuthService } from './auth/public-auth.service';
 
 // Lấy base URL:
-// - Khi chạy trên browser qua ngrok/máy khác: dùng proxy relative '/api-proxy' để Next.js server proxy về backend 5000.
-// - Khi chạy server-side (SSR) hoặc được chỉ định cụ thể qua biến môi trường: dùng API_BASE_URL.
+// - Khi chạy trên browser qua ngrok/máy khác: dùng proxy relative API_PROXY_PATH để Next.js server proxy về backend.
+// - Khi chạy server-side (SSR): dùng INTERNAL_API_BASE_URL (đọc INTERNAL_API_URL / BACKEND_INTERNAL_URL runtime).
 const isClient = typeof window !== 'undefined';
-const API_URL = isClient ? '/api-proxy' : API_BASE_URL;
+const API_URL = isClient ? API_PROXY_PATH : INTERNAL_API_BASE_URL;
 
 const api = axios.create({
   baseURL: API_URL,

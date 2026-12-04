@@ -1,7 +1,16 @@
-import { fetchEvents, fetchFigureDirectory, fetchLocations, fetchPeriods, fetchPublicList, type PublicEventSummaryDto, type PublicFigureProfileDto, type PublicLocationSummaryDto, type PublicPeriodDto } from '@/services/entities/landing.service';
+import {
+  fetchCategoryShowcases,
+  fetchEvents,
+  fetchPeriods,
+  fetchPublicList,
+  type PublicCategoryShowcaseDto,
+  type PublicEventSummaryDto,
+  type PublicPeriodDto,
+} from '@/services/entities/landing.service';
 import { type LearningPathItem, type LibraryLesson } from '@/services/entities/learner.service';
 import { formatYear, shortPeriodName } from '@/features/search/search-index';
 import { ContentStatus } from '@/constants/enums';
+import { buildEraDataset, type Era } from '@/components/timeline/sk-adapter';
 
 // === landing.types.ts ===
 export interface LandingSpotlight {
@@ -11,7 +20,7 @@ export interface LandingSpotlight {
   title: string;
   summary: string;
   imageUrl: string | null;
-  figures: string[];
+  relatedTitles: string[];
   href: string;
 }
 
@@ -21,7 +30,7 @@ export interface LandingEra {
   years: string;
   subEras: string[];
   eventCount: number;
-  figureCount: number;
+  articleCount: number;
   imageUrl: string | null;
   size: 'wide' | 'tall' | 'normal';
   href: string;
@@ -33,29 +42,28 @@ export interface LandingTimelineNode {
   yearLabel: string;
   title: string;
   summary: string;
-  figure: string | null;
-  location: string | null;
+  relatedLabel: string | null;
   href: string;
 }
 
-export interface LandingFigure {
+export interface LandingShowcaseArticle {
   id: string;
-  name: string;
-  years: string | null;
-  roles: string[];
-  quote: string | null;
-  eventCount: number;
+  title: string;
+  summary: string | null;
   imageUrl: string | null;
+  dateLabel: string | null;
+  categoryName: string | null;
   href: string;
 }
 
-export interface LandingLocation {
+export interface LandingCategoryShowcase {
   id: string;
+  slug: string;
   name: string;
-  address: string | null;
-  significance: string | null;
-  eventCount: number;
+  description: string | null;
+  articleCount: number;
   href: string;
+  articles: LandingShowcaseArticle[];
 }
 
 export interface LandingCourse {
@@ -77,8 +85,8 @@ export interface LandingQuiz {
 
 export interface LandingStats {
   events: number;
-  figures: number;
-  locations: number;
+  articles: number;
+  categories: number;
   paths: number;
 }
 
@@ -86,8 +94,8 @@ export interface LandingData {
   spotlights: LandingSpotlight[];
   eras: LandingEra[];
   timeline: LandingTimelineNode[];
-  figures: LandingFigure[];
-  locations: LandingLocation[];
+  timelineEras: Era[];
+  categoryShowcases: LandingCategoryShowcase[];
   courses: LandingCourse[];
   quiz: LandingQuiz | null;
   stats: LandingStats;
@@ -97,8 +105,9 @@ export interface LandingData {
 export interface LandingSource {
   periods: PublicPeriodDto[];
   events: PublicEventSummaryDto[];
-  figures: PublicFigureProfileDto[];
-  locations: PublicLocationSummaryDto[];
+  categoryShowcases: PublicCategoryShowcaseDto[];
+  totalArticles: number;
+  totalCategories: number;
   lessons: LibraryLesson[];
   paths: LearningPathItem[];
 }
@@ -106,11 +115,9 @@ export interface LandingSource {
 export const LANDING_ROUTES = {
   TIMELINE: '/dong-thoi-gian',
   CURRICULUM: '/chuong-trinh-hoc',
-  FIGURES: '/bai-viet?chuyen-muc=nhan-vat',
-  LOCATIONS: '/bai-viet?chuyen-muc=di-tich',
-  LOCATION: (slug: string) => `/bai-viet/${slug}`,
+  ARTICLES: '/bai-viet',
+  CATEGORY: (slug: string) => `/bai-viet?chuyen-muc=${encodeURIComponent(slug)}`,
   EVENT: (slug: string) => `/bai-viet/${slug}`,
-  FIGURE: (slug: string) => `/bai-viet/${slug}`,
   PERIOD: (slug: string) => `/giai-doan/${slug}`,
   LESSON: (slug: string) => `/bai-hoc/${slug}`,
 } as const;
@@ -203,7 +210,7 @@ function buildSpotlights(
       title: e.title,
       summary: truncate(e.description, 190),
       imageUrl: coverOf(e),
-      figures: e.figures.slice(0, 3).map((f) => f.name),
+      relatedTitles: (e.relatedArticles ?? []).slice(0, 3).map((r) => r.title),
       href: LANDING_ROUTES.EVENT(e.slug as string),
     };
   });
@@ -216,12 +223,13 @@ function compareByDisplayOrder(a: PublicPeriodDto, b: PublicPeriodDto): number {
 function buildEras(
   periods: PublicPeriodDto[],
   events: PublicEventSummaryDto[],
-  figures: PublicFigureProfileDto[],
+  showcases: PublicCategoryShowcaseDto[],
   rootOf: ReturnType<typeof rootResolver>,
 ): LandingEra[] {
   const roots = periods.filter((p) => !p.parentId).sort(compareByDisplayOrder);
   const eventCounts = countBy(events, (e) => rootOf(e.periodSlug)?.id ?? null);
-  const figureCounts = countBy(figures, (f) => rootOf(f.periodSlug)?.id ?? null);
+  const allShowcaseArticles = showcases.flatMap((s) => s.articles);
+  const articleCounts = countBy(allShowcaseArticles, (a) => rootOf(a.periodSlug)?.id ?? null);
   return roots.map((root, i) => ({
     id: root.id,
     name: shortPeriodName(root.name),
@@ -232,7 +240,7 @@ function buildEras(
       .slice(0, 3)
       .map((p) => truncate(shortPeriodName(p.name).split(':')[0], 26)),
     eventCount: eventCounts.get(root.id) ?? 0,
-    figureCount: figureCounts.get(root.id) ?? 0,
+    articleCount: articleCounts.get(root.id) ?? 0,
     imageUrl: eraCover(root, periods, events, rootOf),
     size: ERA_SIZES[i % ERA_SIZES.length],
     href: LANDING_ROUTES.PERIOD(root.slug),
@@ -243,58 +251,42 @@ function buildTimeline(events: PublicEventSummaryDto[]): LandingTimelineNode[] {
   return [...events]
     .filter((e) => e.slug)
     .sort((a, b) => a.startYear - b.startYear)
-    .map((e) => ({
-      id: e.id,
-      year: e.startYear,
-      yearLabel: formatYear(e.startYear),
-      title: e.title,
-      summary: truncate(e.description, 220),
-      figure: e.figures[0]?.name ?? null,
-      location: e.locations[0]?.name ?? e.location,
-      href: LANDING_ROUTES.EVENT(e.slug as string),
-    }));
+    .map((e) => {
+      const firstRelated = e.relatedArticles?.[0];
+      return {
+        id: e.id,
+        year: e.startYear,
+        yearLabel: formatYear(e.startYear),
+        title: e.title,
+        summary: truncate(e.description, 220),
+        relatedLabel: firstRelated
+          ? firstRelated.categoryName
+            ? `${firstRelated.categoryName}: ${firstRelated.title}`
+            : firstRelated.title
+          : null,
+        href: LANDING_ROUTES.EVENT(e.slug as string),
+      };
+    });
 }
 
-/** Năm sinh – mất chỉ lấy từ cột năm của bài. */
-function figureYears(f: PublicFigureProfileDto): string | null {
-  const birth = f.birthYear != null ? formatYear(f.birthYear) : null;
-  const death = f.deathYear != null ? formatYear(f.deathYear) : null;
-  if (!birth && !death) return null;
-  return `${birth ?? '?'} – ${death ?? '?'}`;
-}
-
-function buildFigures(figures: PublicFigureProfileDto[]): LandingFigure[] {
-  return [...figures]
-    .sort((a, b) => Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl)) || b.events.length - a.events.length)
-    .slice(0, 8)
-    .map((f) => ({
-      id: f.id,
-      name: f.name,
-      years: figureYears(f),
-      roles: (f.roles.length ? f.roles : f.titles).slice(0, 2),
-      quote: f.legacy?.famousQuote || f.tagline,
-      eventCount: f.events.length,
-      imageUrl: f.imageUrl,
-      href: LANDING_ROUTES.FIGURE(f.slug),
-    }));
-}
-
-function buildLocations(locations: PublicLocationSummaryDto[], events: PublicEventSummaryDto[]): LandingLocation[] {
-  const counts = countBy(
-    events.flatMap((e) => e.locations),
-    (l) => l.id,
-  );
-  return [...locations]
-    .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))
-    .slice(0, 8)
-    .map((l) => ({
-      id: l.id,
-      name: l.name,
-      address: l.address,
-      significance: truncate(l.historicalSignificance, 120),
-      eventCount: counts.get(l.id) ?? 0,
-      href: LANDING_ROUTES.LOCATION(l.slug),
-    }));
+function buildCategoryShowcases(showcases: PublicCategoryShowcaseDto[]): LandingCategoryShowcase[] {
+  return showcases.map((cat) => ({
+    id: cat.id,
+    slug: cat.slug,
+    name: cat.name,
+    description: cat.description,
+    articleCount: cat.articleCount,
+    href: LANDING_ROUTES.CATEGORY(cat.slug),
+    articles: cat.articles.map((a) => ({
+      id: a.id,
+      title: a.title,
+      summary: truncate(a.summary, 130) || null,
+      imageUrl: a.imageUrl,
+      dateLabel: a.dateLabel,
+      categoryName: a.categoryName,
+      href: LANDING_ROUTES.EVENT(a.slug),
+    })),
+  }));
 }
 
 function buildCourses(paths: LearningPathItem[]): LandingCourse[] {
@@ -345,16 +337,16 @@ export function buildLandingData(source: LandingSource, today: Date = new Date()
   const courses = buildCourses(source.paths);
   return {
     spotlights: buildSpotlights(source.events, source.periods, rootOf),
-    eras: buildEras(source.periods, source.events, source.figures, rootOf),
+    eras: buildEras(source.periods, source.events, source.categoryShowcases, rootOf),
     timeline: buildTimeline(source.events),
-    figures: buildFigures(source.figures),
-    locations: buildLocations(source.locations, source.events),
+    timelineEras: buildEraDataset(source.periods, source.events),
+    categoryShowcases: buildCategoryShowcases(source.categoryShowcases),
     courses,
     quiz: buildDailyQuiz(source.events, today),
     stats: {
       events: source.events.length,
-      figures: source.figures.length,
-      locations: source.locations.length,
+      articles: source.totalArticles,
+      categories: source.totalCategories,
       paths: source.paths.filter((p) => p.status === ContentStatus.PUBLISHED).length,
     },
   };
@@ -362,13 +354,20 @@ export function buildLandingData(source: LandingSource, today: Date = new Date()
 
 // === landing.server.ts ===
 export async function fetchLandingData(): Promise<LandingData> {
-  const [periods, events, figures, locations, lessons, paths] = await Promise.all([
+  const [periods, events, showcaseBundle, lessons, paths] = await Promise.all([
     fetchPeriods(),
     fetchEvents(),
-    fetchFigureDirectory(),
-    fetchLocations(),
+    fetchCategoryShowcases(),
     fetchPublicList<LibraryLesson>('/public/lessons'),
     fetchPublicList<LearningPathItem>('/learning-paths'),
   ]);
-  return buildLandingData({ periods, events, figures, locations, lessons, paths });
+  return buildLandingData({
+    periods,
+    events,
+    categoryShowcases: showcaseBundle.showcases,
+    totalArticles: showcaseBundle.totalArticles,
+    totalCategories: showcaseBundle.totalCategories,
+    lessons,
+    paths,
+  });
 }

@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, Optional } from '@nestjs/common';
+import { ContentStatus } from '@prisma/client';
 import { PrismaService } from '../../common/services/prisma.service';
 import {
   ChapterQuizzesUnlockStrategy,
@@ -72,6 +73,7 @@ export class PathPrerequisitePolicy {
               select: {
                 title: true,
                 chapterLessons: {
+                  where: { lesson: { status: ContentStatus.PUBLISHED } },
                   select: { lessonId: true },
                 },
                 chapterQuizzes: {

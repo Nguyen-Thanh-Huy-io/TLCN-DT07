@@ -5,7 +5,6 @@ import {
   fetchTimelines,
   fetchTopics,
   findRootCategory,
-  SYSTEM_CATEGORY_ROOT_SLUGS,
   type ArticleMetadata,
   type PublicArticleSummary,
   type PublicCategory,
@@ -50,43 +49,10 @@ export const asObject = (v: unknown): Record<string, unknown> | undefined =>
 export function sanitizeMetadata(raw: unknown): ArticleMetadata | null {
   const m = asObject(raw);
   if (!m) return null;
-  const p = asObject(m.person);
-  const s = asObject(m.site);
-  return {
-    aliases: asList(m.aliases),
-    sources: asList(m.sources),
-    person: p && {
-      titles: asList(p.titles),
-      roles: asList(p.roles),
-      hometown: asText(p.hometown),
-      backgroundAndYouth: asText(p.backgroundAndYouth),
-      notableWorks: asList(p.notableWorks),
-      legacyAndHonors: asText(p.legacyAndHonors),
-      anecdotes: asList(p.anecdotes),
-      famousQuote: asText(p.famousQuote),
-      milestones: Array.isArray(p.milestones)
-        ? p.milestones
-            .map(asObject)
-            .filter((x): x is Record<string, unknown> => Boolean(x && asNumber(x.year) && asText(x.title)))
-            .map((x) => ({
-              year: x.year as number,
-              month: asNumber(x.month),
-              day: asNumber(x.day),
-              title: asText(x.title)!,
-              note: asText(x.note),
-            }))
-        : undefined,
-    },
-    site: s && {
-      address: asText(s.address),
-      siteType: asText(s.siteType),
-      recognizedYear: asText(s.recognizedYear),
-      preservation: asText(s.preservation),
-      statusNote: asText(s.statusNote),
-      managingAgency: asText(s.managingAgency),
-      architecturalStyle: asText(s.architecturalStyle),
-    },
-  };
+  const aliases = asList(m.aliases);
+  const sources = asList(m.sources);
+  if (!aliases && !sources) return null;
+  return { aliases, sources };
 }
 
 export interface PublicGraph {
@@ -97,9 +63,9 @@ export interface PublicGraph {
   topics: PublicTopicRef[];
   bySlug: Map<string, PublicArticleSummary>;
   byId: Map<string, PublicArticleSummary>;
-  /** Slug chuyên mục gốc của bài viết (`su-kien`, `nhan-vat`, `di-tich`, `trieu-dai`, `tac-pham-tu-lieu`). */
+  /** Slug chuyên mục gốc của bài viết (lấy động từ DB). */
   rootCategorySlugOf: (article: { category: { id: string; slug?: string } | null } | null | undefined) => string;
-  /** Chuyên mục con của "su-kien" mà bài viết thuộc về (= loại sự kiện), nếu có. */
+  /** Chuyên mục trực tiếp của bài viết (nếu có). */
   eventTypeOf: (article: PublicArticleSummary | undefined) => PublicCategory | undefined;
   periodSlugOf: (article: PublicArticleSummary) => string | null;
   rootTopicOf: (topicId: string | null | undefined) => PublicTopicRef | undefined;
@@ -380,10 +346,10 @@ export const loadGraph = cache(async (): Promise<PublicGraph> => {
   const rootCategorySlugOf: PublicGraph['rootCategorySlugOf'] = (a) =>
     findRootCategory(categories, a?.category?.id)?.slug ?? a?.category?.slug ?? '';
 
-  // Loại sự kiện = chuyên mục con (có cha) thuộc nhánh Sự kiện (`su-kien`).
+  // Loại sự kiện = chuyên mục con (có cha) mà bài viết thuộc về.
   const eventTypeOf: PublicGraph['eventTypeOf'] = (a) => {
     const cat = a?.category ? catById.get(a.category.id) : undefined;
-    return cat?.parentId && rootCategorySlugOf(a) === SYSTEM_CATEGORY_ROOT_SLUGS.EVENT ? cat : undefined;
+    return cat?.parentId ? cat : undefined;
   };
 
   const bySlug = new Map(articles.map((a) => [a.slug, a]));

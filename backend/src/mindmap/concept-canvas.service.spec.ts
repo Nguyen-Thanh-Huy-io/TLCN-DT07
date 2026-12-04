@@ -178,5 +178,86 @@ describe('ConceptCanvasService — Pure RAG & Google Search Grounding', () => {
 
     expect(rejectedRes.engine).toBe(ConceptCanvasEngine.OUT_OF_CORPUS);
     expect(rejectedRes.prompts).toEqual([]);
+    expect(rejectedRes.entityLabel).toBeNull();
+    expect(rejectedRes.relationLabel).toBeNull();
+  });
+
+  it('Trả entityLabel & relationLabel tự do: ẩn relationLabel ở node gốc, giữ khi có parentTitle, và fallback entityLabel từ category.name', async () => {
+    mockGoogleAi.generateGroundedJson.mockResolvedValueOnce({
+      data: {
+        groundedInCorpus: true,
+        periodLabel: '938 · Thời Ngô',
+        entityLabel: '',
+        relationLabel: 'Không được hiện ở node gốc',
+        text: '**[Ngô Quyền](Ngô Quyền)** đánh tan quân Nam Hán.',
+        prompts: ['Ngô Quyền đã bố trí bãi cọc như thế nào?'],
+      },
+      groundingChunks: [
+        {
+          uri: 'gs://hisgo-rag/hisgo/articles/chien-thang-bach-dang-938.md',
+          title: 'chien-thang-bach-dang-938.md',
+          text: 'Chiến thắng Bạch Đằng năm 938.',
+        },
+      ],
+      webSearchQueries: [],
+      usedRag: true,
+      providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+    });
+
+    mockPrisma.article.findMany.mockResolvedValueOnce([
+      {
+        id: 'art-938',
+        slug: 'chien-thang-bach-dang-938',
+        title: 'Chiến thắng Bạch Đằng năm 938',
+        summary: 'Chấm dứt Bắc thuộc.',
+        dateText: '938',
+        coverImageUrl: null,
+        contentBlocks: [],
+        category: { name: 'Chiến dịch & Trận đánh' },
+        topic: { name: 'Buổi đầu độc lập' },
+      },
+    ]);
+
+    const rootRes = await service.explore({
+      prompt: 'Chiến thắng Bạch Đằng 938',
+      useGoogleSearch: false,
+    });
+
+    expect(rootRes.entityLabel).toBe('Chiến dịch & Trận đánh');
+    expect(rootRes.relationLabel).toBeNull();
+    expect(rootRes.relationNote).toBeNull();
+
+    mockGoogleAi.generateGroundedJson.mockResolvedValueOnce({
+      data: {
+        groundedInCorpus: true,
+        periodLabel: '898 – 944',
+        entityLabel: 'Nhân vật lịch sử',
+        relationLabel: 'Chỉ huy trận đánh',
+        relationNote:
+          'Ngô Quyền là người trực tiếp bày trận địa cọc gỗ và chỉ huy quân dân đánh bại quân Nam Hán năm 938.',
+        text: 'Ngô Quyền là vị vua mở đầu thời kỳ tự chủ.',
+        prompts: ['Nhà Ngô sau năm 939 phát triển thế nào?'],
+      },
+      groundingChunks: [
+        {
+          uri: 'gs://hisgo-rag/hisgo/articles/ngo-quyen.md',
+          title: 'ngo-quyen.md',
+          text: 'Ngô Quyền.',
+        },
+      ],
+      webSearchQueries: [],
+      usedRag: true,
+      providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+    });
+
+    const childRes = await service.explore({
+      prompt: 'Ngô Quyền',
+      parentTitle: 'Chiến thắng Bạch Đằng 938',
+      useGoogleSearch: false,
+    });
+
+    expect(childRes.entityLabel).toBe('Nhân vật lịch sử');
+    expect(childRes.relationLabel).toBe('Chỉ huy trận đánh');
+    expect(childRes.relationNote).toContain('Ngô Quyền');
   });
 });

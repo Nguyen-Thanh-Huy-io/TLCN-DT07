@@ -6,8 +6,10 @@ import { Handle, Position } from '@xyflow/react';
 import {
   BookMarked,
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Compass,
   ExternalLink,
   GitBranchPlus,
@@ -16,6 +18,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Tag,
   X,
 } from 'lucide-react';
 import { RemoteImage } from '@/components/common/CommonUi';
@@ -28,6 +31,9 @@ import {
   type SpatialMatchedArticle,
   type SpatialNodeVersion,
 } from '../services/concept-canvas.service';
+import { resolveSemTone, type SemToneStyle } from '../utils/concept-sem.strategy';
+
+export const SPATIAL_DRAG_HANDLE_CLASS = 'spatial-drag-handle';
 
 enum TokenKind {
   TEXT = 'TEXT',
@@ -284,23 +290,50 @@ function ConceptParagraphs({
   );
 }
 
+function SemEntityBadge({
+  entityLabel,
+  semTone,
+}: {
+  entityLabel: string;
+  semTone: SemToneStyle;
+}) {
+  return (
+    <span
+      data-testid="spatial-sem-entity-badge"
+      style={{
+        backgroundColor: semTone.badgeBg,
+        borderColor: semTone.badgeBorder,
+        color: semTone.badgeText,
+      }}
+      className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide uppercase"
+    >
+      <Tag size={10} className="shrink-0" />
+      <span className="truncate">{entityLabel}</span>
+    </span>
+  );
+}
+
 function NodeMediaHeader({
   prompt,
   version,
+  collapsed,
 }: {
   prompt: string;
   version: SpatialNodeVersion | undefined;
+  collapsed: boolean;
 }) {
-  const resolvedImg = resolveBackendAssetUrl(version?.imageUrl);
+  const resolvedImg = collapsed ? null : resolveBackendAssetUrl(version?.imageUrl);
   const engineBadge = version ? ENGINE_LABELS[version.engine] : 'ĐANG TRA CỨU';
 
   if (resolvedImg) {
     return (
-      <div className="relative h-44 w-full overflow-hidden border-b-2 border-[#1A120B] bg-[#24160E]">
+      <div
+        className={`${SPATIAL_DRAG_HANDLE_CLASS} relative h-44 w-full cursor-grab touch-none overflow-hidden border-b-2 border-[#1A120B] bg-[#24160E] select-none active:cursor-grabbing`}
+      >
         <RemoteImage
           src={resolvedImg}
           alt={prompt}
-          className="h-full w-full object-cover"
+          className="pointer-events-none h-full w-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
         <div className="absolute right-3 bottom-2.5 left-3 flex items-center justify-between gap-2 font-mono text-[11px] text-white">
@@ -316,10 +349,12 @@ function NodeMediaHeader({
   }
 
   return (
-    <div className="flex items-center justify-between gap-2 border-b-2 border-[#1A120B] bg-[#1A120B] px-3.5 py-2 font-mono text-[11px] text-[#FAF5E6]">
-      <span className="inline-flex items-center gap-1.5 truncate font-semibold text-[#FDE68A]">
-        <Compass size={13} />
-        {version?.periodLabel || 'Lịch sử'}
+    <div
+      className={`${SPATIAL_DRAG_HANDLE_CLASS} flex cursor-grab touch-none items-center justify-between gap-2 border-b-2 border-[#1A120B] bg-[#1A120B] px-3.5 py-2 font-mono text-[11px] text-[#FAF5E6] select-none active:cursor-grabbing`}
+    >
+      <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-semibold text-[#FDE68A]">
+        <Compass size={13} className="shrink-0" />
+        <span className="truncate">{version?.periodLabel || 'Lịch sử'}</span>
       </span>
       <span className="shrink-0 rounded border border-[#FDE68A]/50 bg-[#7A1F24] px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase">
         {engineBadge}
@@ -489,12 +524,12 @@ function MatchedSourcesFooter({
   );
 }
 
-export const SPATIAL_DRAG_HANDLE_CLASS = 'spatial-drag-handle';
-
 export interface SpatialNodeCardProps {
   index: number;
   node: SpatialCanvasNode;
   canDelete: boolean;
+  showSemLayer: boolean;
+  onToggleCollapse: (nodeId: string) => void;
   onBranchPrompt: (parentId: string, prompt: string, slotIndex: number) => void;
   onRegenerate: (nodeId: string) => void;
   onSwitchVersion: (nodeId: string, nextIndex: number) => void;
@@ -507,6 +542,8 @@ export function SpatialNodeCard({
   index,
   node,
   canDelete,
+  showSemLayer,
+  onToggleCollapse,
   onBranchPrompt,
   onRegenerate,
   onSwitchVersion,
@@ -517,6 +554,10 @@ export function SpatialNodeCard({
   const activeVersion = node.versions[node.versionIndex];
   const totalVersions = node.versions.length;
   const charCount = activeVersion?.text.length ?? 0;
+  const collapsed = Boolean(node.collapsed);
+  const entityLabel = showSemLayer ? activeVersion?.entityLabel?.trim() || null : null;
+  const semTone = showSemLayer ? resolveSemTone(entityLabel) : null;
+  const matchedCount = activeVersion?.matchedArticles.length ?? 0;
 
   return (
     <div
@@ -575,6 +616,17 @@ export function SpatialNodeCard({
         <span className="h-3 w-px bg-[#CBB692]" />
         <button
           type="button"
+          data-testid={`spatial-collapse-${node.id}`}
+          title={collapsed ? 'Mở rộng nội dung thẻ' : 'Thu gọn thẻ'}
+          aria-label={collapsed ? 'Mở rộng nội dung thẻ' : 'Thu gọn thẻ'}
+          aria-expanded={!collapsed}
+          onClick={() => onToggleCollapse(node.id)}
+          className="cursor-pointer p-0.5 hover:text-[#7A1F24]"
+        >
+          {collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+        </button>
+        <button
+          type="button"
           title="Phân tích lại góc nhìn khác"
           aria-label="Tạo lại nội dung khái niệm"
           disabled={node.loading}
@@ -605,17 +657,51 @@ export function SpatialNodeCard({
           </>
         )}
 
-        <article className="overflow-visible rounded-lg border-2 border-[#1A120B] bg-[#FFFDF8] shadow-[5px_5px_0px_#1A120B]">
-          <NodeMediaHeader prompt={node.prompt} version={activeVersion} />
+        <article
+          style={
+            semTone
+              ? { borderLeftWidth: 5, borderLeftColor: semTone.accent }
+              : undefined
+          }
+          className="overflow-visible rounded-lg border-2 border-[#1A120B] bg-[#FFFDF8] shadow-[5px_5px_0px_#1A120B]"
+        >
+          <NodeMediaHeader
+            prompt={node.prompt}
+            version={activeVersion}
+            collapsed={collapsed}
+          />
 
-          <div className="p-4">
+          <div className={collapsed ? 'px-4 py-3' : 'p-4'}>
+            {entityLabel && semTone && (
+              <div className="mb-2">
+                <SemEntityBadge entityLabel={entityLabel} semTone={semTone} />
+              </div>
+            )}
+
             <h3
-              className={`${SPATIAL_DRAG_HANDLE_CLASS} mb-3 cursor-grab touch-none font-serif text-lg leading-snug font-bold text-[#1A120B] select-none active:cursor-grabbing`}
+              className={`${SPATIAL_DRAG_HANDLE_CLASS} ${collapsed ? 'mb-1.5' : 'mb-3'} cursor-grab touch-none font-serif text-lg leading-snug font-bold text-[#1A120B] select-none active:cursor-grabbing`}
             >
               {node.prompt}
             </h3>
 
-            {node.loading && (
+            {collapsed && !node.loading && (
+              <div className="flex items-center justify-between gap-2 text-xs text-[#5C4632]">
+                <span className="truncate font-mono text-[11px]">
+                  {matchedCount > 0
+                    ? `${matchedCount} tư liệu HISGO khớp`
+                    : `${charCount} ký tự phân tích`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onToggleCollapse(node.id)}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-[#1A120B] bg-[#FAF3E0] px-2 py-0.5 font-mono text-[11px] font-bold text-[#1A120B] transition hover:bg-[#FEF3C7]"
+                >
+                  <ChevronDown size={12} /> Mở rộng
+                </button>
+              </div>
+            )}
+
+            {!collapsed && node.loading && (
               <div className="space-y-3 py-5" role="status" aria-live="polite">
                 <div className="flex items-center gap-2 font-mono text-xs font-bold tracking-wider text-[#7A1F24] uppercase">
                   <Sparkles size={14} className="animate-spin" />
@@ -627,7 +713,7 @@ export function SpatialNodeCard({
               </div>
             )}
 
-            {!node.loading && node.error && (
+            {!collapsed && !node.loading && node.error && (
               <div className="rounded border-2 border-[#7A1F24] bg-[#FDF1F2] p-3 text-xs text-[#7A1F24]">
                 <p className="font-semibold">{node.error}</p>
                 <button
@@ -640,7 +726,7 @@ export function SpatialNodeCard({
               </div>
             )}
 
-            {!node.loading && activeVersion && (
+            {!collapsed && !node.loading && activeVersion && (
               <>
                 <ConceptParagraphs
                   key={`${node.id}-v-${node.versionIndex}`}
@@ -658,34 +744,36 @@ export function SpatialNodeCard({
                     onSearchConceptInDrawer(node.id, title)
                   }
                 />
+
+                {activeVersion.prompts.length > 0 && (
+                  <div className="mt-4 space-y-2 border-t-2 border-dashed border-[#D5C4A6] pt-3">
+                    <span className="block font-mono text-[10.5px] font-bold tracking-wider text-[#6E5337] uppercase">
+                      Hướng đào sâu tiếp
+                    </span>
+                    <div className="flex flex-col gap-1.5">
+                      {activeVersion.prompts.map((followUp, idx) => (
+                        <button
+                          key={`${node.id}-p-${idx}`}
+                          type="button"
+                          data-testid={`spatial-followup-${node.id}-${idx}`}
+                          onClick={() => onBranchPrompt(node.id, followUp, idx)}
+                          className="group flex w-full cursor-pointer items-start gap-2 rounded-lg border border-[#1A120B] bg-[#FAF3E0] px-2.5 py-2 text-left text-xs font-bold text-[#1A120B] shadow-[2px_2px_0px_#1A120B] transition hover:-translate-y-0.5 hover:bg-[#FEF3C7]"
+                        >
+                          <Sparkles
+                            size={12}
+                            className="mt-0.5 shrink-0 text-[#7A1F24] transition group-hover:scale-110"
+                          />
+                          <span className="leading-snug">{followUp}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
         </article>
       </div>
-
-      {!node.loading && activeVersion && activeVersion.prompts.length > 0 && (
-        <div
-          style={{ width: `${SPATIAL_LAYOUT.PROMPT_CLUSTER_WIDTH}px` }}
-          className="mt-2.5 flex flex-col gap-2.5 md:absolute md:top-10 md:left-[466px] md:mt-0"
-        >
-          {activeVersion.prompts.map((followUp, idx) => (
-            <button
-              key={`${node.id}-p-${idx}`}
-              type="button"
-              data-testid={`spatial-followup-${node.id}-${idx}`}
-              onClick={() => onBranchPrompt(node.id, followUp, idx)}
-              className="group flex cursor-pointer items-start gap-2 rounded-lg border-2 border-[#1A120B] bg-[#FFFDF8] px-3 py-2.5 text-left text-xs font-bold text-[#1A120B] shadow-[3px_3px_0px_#1A120B] transition hover:-translate-y-0.5 hover:bg-[#FEF3C7]"
-            >
-              <Sparkles
-                size={13}
-                className="mt-0.5 shrink-0 text-[#7A1F24] transition group-hover:scale-110"
-              />
-              <span className="leading-snug">{followUp}</span>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

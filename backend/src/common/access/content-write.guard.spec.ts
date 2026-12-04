@@ -75,9 +75,16 @@ describe('ContentWriteGuard', () => {
     ).resolves.toBe(true);
   });
 
-  it('người duyệt tạo thẳng bài viết PUBLISHED được', async () => {
+  it('người duyệt không tạo thẳng bài viết PUBLISHED (phải qua Duyệt bài), nhưng tạo thẳng chủ đề PUBLISHED được', async () => {
     await expect(
       run({ model: 'article' }, UserRole.ADMIN, {
+        params: {},
+        body: { status: ContentStatus.PUBLISHED },
+      }).result,
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      run({ model: 'topic' }, UserRole.ADMIN, {
         params: {},
         body: { status: ContentStatus.PUBLISHED },
       }).result,

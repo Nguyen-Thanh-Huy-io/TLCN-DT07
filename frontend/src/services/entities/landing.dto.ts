@@ -73,6 +73,33 @@ export interface PublicLocationSummaryDto {
   };
 }
 
+export interface PublicRelatedArticleChipDto {
+  id: string;
+  slug: string;
+  title: string;
+  categoryName: string | null;
+}
+
+export interface PublicCategoryShowcaseItemDto {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string | null;
+  imageUrl: string | null;
+  dateLabel: string | null;
+  categoryName: string | null;
+  periodSlug: string | null;
+}
+
+export interface PublicCategoryShowcaseDto {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  articleCount: number;
+  articles: PublicCategoryShowcaseItemDto[];
+}
+
 export interface PublicEventSummaryDto {
   id: string;
   slug: string | null;
@@ -95,6 +122,8 @@ export interface PublicEventSummaryDto {
   stageId?: string | null;
   figures: PublicFigureDto[];
   locations: PublicLocationSummaryDto[];
+  /** Các bài viết liên quan gắn kèm trên mốc Timeline (động theo chuyên mục DB). */
+  relatedArticles?: PublicRelatedArticleChipDto[];
   tagItems?: PublicTag[];
   siteType?: string | null;
   preservationCategory?: string | null;

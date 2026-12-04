@@ -3,7 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { ContentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { PathPrerequisitePolicy } from './policies/path-prerequisite.policy';
@@ -289,6 +289,11 @@ export class LearningPathService {
   }
 
   async createPath(dto: CreateLearningPathDto) {
+    if (dto.status === ContentStatus.PUBLISHED) {
+      throw new BadRequestException(
+        'Lộ trình mới tạo chưa có bài học đã xuất bản — hãy lưu bản nháp, gắn đầy đủ bài học đã duyệt rồi mới xuất bản.',
+      );
+    }
     if (dto.prerequisitePathId) {
       await this.prerequisitePolicy.assertNoCircularDependency(
         'new-path',
@@ -358,7 +363,14 @@ export class LearningPathService {
   }
 
   async updatePath(id: string, dto: UpdateLearningPathDto) {
-    await this.findPathById(id);
+    const existing = await this.findPathById(id);
+
+    if (
+      dto.status === ContentStatus.PUBLISHED &&
+      existing.status !== ContentStatus.PUBLISHED
+    ) {
+      this.assertPathReadyToPublish(existing);
+    }
 
     if (dto.prerequisitePathId !== undefined) {
       await this.prerequisitePolicy.assertNoCircularDependency(
@@ -420,6 +432,37 @@ export class LearningPathService {
         chapters: true,
       },
     });
+  }
+
+  /**
+   * Bulk Publish Gate: chỉ cho xuất bản lộ trình khi có ít nhất 1 bài học
+   * và 100% bài học trong mọi chương đều đã ở trạng thái PUBLISHED.
+   */
+  private assertPathReadyToPublish(
+    path: Awaited<ReturnType<LearningPathService['findPathById']>>,
+  ): void {
+    const allLessons = path.chapters.flatMap((ch) =>
+      ch.chapterLessons.map((cl) => cl.lesson),
+    );
+    if (allLessons.length === 0) {
+      throw new BadRequestException(
+        'Không thể xuất bản lộ trình chưa có bài học nào.',
+      );
+    }
+    const unpublished = allLessons.filter(
+      (lesson) => lesson.status !== ContentStatus.PUBLISHED,
+    );
+    if (unpublished.length > 0) {
+      const titles = unpublished
+        .slice(0, 5)
+        .map((l) => `"${l.title}" (${l.status})`)
+        .join(', ');
+      const suffix =
+        unpublished.length > 5 ? ` và ${unpublished.length - 5} bài khác` : '';
+      throw new BadRequestException(
+        `Không thể xuất bản lộ trình vì còn ${unpublished.length} bài học chưa được duyệt xuất bản: ${titles}${suffix}.`,
+      );
+    }
   }
 
   async deletePath(id: string) {

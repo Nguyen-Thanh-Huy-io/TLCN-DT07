@@ -97,7 +97,6 @@ async function main() {
       create: {
         authId: user.id,
         failedAttempts: 0,
-        mfaEnabled: false,
       },
     });
 

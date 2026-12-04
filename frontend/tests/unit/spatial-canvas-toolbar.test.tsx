@@ -14,6 +14,8 @@ function createDefaultProps(
     drawerOpen: false,
     quickPrompt: 'Ngô Quyền',
     useGoogleSearch: false,
+    showSemLayer: true,
+    allCollapsed: false,
     zoom: 0.9,
     hasReadyNodes: true,
     exportingPng: false,
@@ -23,6 +25,8 @@ function createDefaultProps(
     onQuickPromptChange: vi.fn(),
     onSubmitNewRoot: vi.fn(),
     onToggleGoogleSearch: vi.fn(),
+    onToggleSemLayer: vi.fn(),
+    onToggleCollapseAll: vi.fn(),
     onToggleDrawer: vi.fn(),
     onZoomIn: vi.fn(),
     onZoomOut: vi.fn(),
@@ -94,5 +98,18 @@ describe('SpatialCanvasToolbar', () => {
 
     const exportBtn = screen.getByTitle(SPATIAL_TOOLBAR_CONSTANTS.EXPORT_PNG_TEXT);
     expect(exportBtn).toBeDisabled();
+  });
+
+  it('gọi onToggleSemLayer và onToggleCollapseAll khi nhấn nút Nhãn SEM và Thu gọn', () => {
+    const onToggleSemLayer = vi.fn();
+    const onToggleCollapseAll = vi.fn();
+    const props = createDefaultProps({ onToggleSemLayer, onToggleCollapseAll });
+    render(<SpatialCanvasToolbar {...props} />);
+
+    fireEvent.click(screen.getByTestId('sem-layer-toggle'));
+    expect(onToggleSemLayer).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('collapse-all-toggle'));
+    expect(onToggleCollapseAll).toHaveBeenCalledTimes(1);
   });
 });

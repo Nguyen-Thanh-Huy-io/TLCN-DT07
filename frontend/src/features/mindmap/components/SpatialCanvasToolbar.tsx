@@ -3,6 +3,8 @@
 import React from 'react';
 import {
   BookOpen,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Download,
   Globe,
   Loader2,
@@ -11,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Tags,
 } from 'lucide-react';
 
 export const SPATIAL_TOOLBAR_CONSTANTS = {
@@ -19,6 +22,13 @@ export const SPATIAL_TOOLBAR_CONSTANTS = {
     'Đang bật tra cứu Google Search (kết hợp tri thức mở với tư liệu HISGO)',
   GOOGLE_INACTIVE_TITLE:
     'Đang tắt Google Search (chỉ dùng tri thức nội bộ HISGO)',
+  SEM_ACTIVE_TITLE: 'Đang hiện nhãn phân loại thực thể & quan hệ trên cạnh nối (bấm để ẩn)',
+  SEM_INACTIVE_TITLE: 'Đang ẩn lớp nhãn SEM (bấm để hiện lại)',
+  SEM_BTN_TEXT: 'Nhãn SEM',
+  COLLAPSE_ALL_TEXT: 'Thu gọn',
+  EXPAND_ALL_TEXT: 'Mở rộng',
+  COLLAPSE_ALL_TITLE: 'Thu gọn tất cả thẻ để xem tổng quan đồ thị',
+  EXPAND_ALL_TITLE: 'Mở rộng chi tiết tất cả các thẻ trên Canvas',
   DRAWER_BTN_TEXT: 'Tư liệu',
   DRAWER_BTN_TITLE: 'Đóng/mở ngăn đọc tư liệu bài viết',
   ZOOM_RESET_TITLE: 'Đưa tỷ lệ hiển thị về mặc định (100%)',
@@ -36,6 +46,8 @@ export interface SpatialCanvasToolbarProps {
   drawerOpen: boolean;
   quickPrompt: string;
   useGoogleSearch: boolean;
+  showSemLayer: boolean;
+  allCollapsed: boolean;
   zoom: number;
   hasReadyNodes: boolean;
   exportingPng: boolean;
@@ -45,6 +57,8 @@ export interface SpatialCanvasToolbarProps {
   onQuickPromptChange: (val: string) => void;
   onSubmitNewRoot: () => void;
   onToggleGoogleSearch: (next: boolean) => void;
+  onToggleSemLayer: () => void;
+  onToggleCollapseAll: () => void;
   onToggleDrawer: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -56,6 +70,8 @@ export interface SpatialCanvasToolbarProps {
 
 const LABEL_HIDDEN_UNTIL_2XL = 'hidden 2xl:inline';
 const LABEL_HIDDEN_UNTIL_LG = 'hidden lg:inline';
+const NEUTRAL_TOOLBAR_BTN_CLS =
+  'border-[#E2D5B8] bg-white/80 text-[#5C4632] hover:bg-[#F5EEDC]';
 
 function toolbarLabelClass(drawerOpen: boolean, normalClass: string): string {
   return drawerOpen ? LABEL_HIDDEN_UNTIL_2XL : normalClass;
@@ -64,13 +80,81 @@ function toolbarLabelClass(drawerOpen: boolean, normalClass: string): string {
 function resetButtonToneClass(confirmReset: boolean): string {
   return confirmReset
     ? 'border-[#B45309] bg-[#FEF08A] text-[#7A1F24] font-bold'
-    : 'border-[#E2D5B8] bg-white/80 text-[#5C4632] hover:bg-[#F5EEDC]';
+    : NEUTRAL_TOOLBAR_BTN_CLS;
+}
+
+function SemAndCollapseControls({
+  drawerOpen,
+  showSemLayer,
+  allCollapsed,
+  onToggleSemLayer,
+  onToggleCollapseAll,
+}: {
+  drawerOpen: boolean;
+  showSemLayer: boolean;
+  allCollapsed: boolean;
+  onToggleSemLayer: () => void;
+  onToggleCollapseAll: () => void;
+}) {
+  const labelCls = toolbarLabelClass(drawerOpen, LABEL_HIDDEN_UNTIL_LG);
+  const semTone = showSemLayer
+    ? 'border-[#7A1F24]/45 bg-[#FDF1F2] text-[#7A1F24]'
+    : NEUTRAL_TOOLBAR_BTN_CLS;
+  const collapseTone = allCollapsed
+    ? 'border-[#8A6828]/50 bg-[#FEF3C7] text-[#6B4E16]'
+    : NEUTRAL_TOOLBAR_BTN_CLS;
+
+  return (
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={showSemLayer}
+        data-testid="sem-layer-toggle"
+        onClick={onToggleSemLayer}
+        title={
+          showSemLayer
+            ? SPATIAL_TOOLBAR_CONSTANTS.SEM_ACTIVE_TITLE
+            : SPATIAL_TOOLBAR_CONSTANTS.SEM_INACTIVE_TITLE
+        }
+        className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold shadow-2xs transition-all sm:gap-1.5 sm:px-2.5 sm:py-1.5 ${semTone}`}
+      >
+        <Tags size={13} className={showSemLayer ? 'text-[#7A1F24]' : 'text-[#8C775E]'} />
+        <span className={labelCls}>{SPATIAL_TOOLBAR_CONSTANTS.SEM_BTN_TEXT}</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="collapse-all-toggle"
+        onClick={onToggleCollapseAll}
+        title={
+          allCollapsed
+            ? SPATIAL_TOOLBAR_CONSTANTS.EXPAND_ALL_TITLE
+            : SPATIAL_TOOLBAR_CONSTANTS.COLLAPSE_ALL_TITLE
+        }
+        className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold shadow-2xs transition-all sm:gap-1.5 sm:px-2.5 sm:py-1.5 ${collapseTone}`}
+      >
+        {allCollapsed ? (
+          <ChevronsUpDown size={13} className="text-[#8A6828]" />
+        ) : (
+          <ChevronsDownUp size={13} className="text-[#7A6B57]" />
+        )}
+        <span className={labelCls}>
+          {allCollapsed
+            ? SPATIAL_TOOLBAR_CONSTANTS.EXPAND_ALL_TEXT
+            : SPATIAL_TOOLBAR_CONSTANTS.COLLAPSE_ALL_TEXT}
+        </span>
+      </button>
+    </>
+  );
 }
 
 export function SpatialCanvasToolbar({
   drawerOpen,
   quickPrompt,
   useGoogleSearch,
+  showSemLayer,
+  allCollapsed,
   zoom,
   hasReadyNodes,
   exportingPng,
@@ -80,6 +164,8 @@ export function SpatialCanvasToolbar({
   onQuickPromptChange,
   onSubmitNewRoot,
   onToggleGoogleSearch,
+  onToggleSemLayer,
+  onToggleCollapseAll,
   onToggleDrawer,
   onZoomIn,
   onZoomOut,
@@ -139,7 +225,7 @@ export function SpatialCanvasToolbar({
           className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold shadow-2xs transition-all sm:gap-1.5 sm:px-2.5 sm:py-1.5 ${
             useGoogleSearch
               ? 'border-[#B45309]/50 bg-[#FEF3C7] text-[#92400E]'
-              : 'border-[#E2D5B8] bg-white/80 text-[#5C4632] hover:bg-[#F5EEDC]'
+              : NEUTRAL_TOOLBAR_BTN_CLS
           }`}
         >
           <Globe
@@ -157,6 +243,14 @@ export function SpatialCanvasToolbar({
             {useGoogleSearch ? 'ON' : 'OFF'}
           </span>
         </button>
+
+        <SemAndCollapseControls
+          drawerOpen={drawerOpen}
+          showSemLayer={showSemLayer}
+          allCollapsed={allCollapsed}
+          onToggleSemLayer={onToggleSemLayer}
+          onToggleCollapseAll={onToggleCollapseAll}
+        />
 
         <button
           type="button"

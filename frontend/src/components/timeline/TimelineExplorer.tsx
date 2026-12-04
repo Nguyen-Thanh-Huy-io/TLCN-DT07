@@ -12,7 +12,7 @@ import {
   matchesSelectedTags,
 } from "@/components/filters/PublicContentFilterSections";
 import { TocDrawer, type TocNode } from "@/components/common/TocDrawer";
-import { SYSTEM_CATEGORY_ROOT_SLUGS, type PublicCategory } from "@/services/public/public-content.service";
+import { type PublicCategory } from "@/services/public/public-content.service";
 import {
   Button,
   compactPeriod,
@@ -25,6 +25,7 @@ import {
   type TimelineFilters,
 } from "./TimelineChrome";
 import { EraSection, HorizontalExplorer, LazySubEraList, SubEraSection } from "./TimelineSections";
+import { TimelineViewMode } from "./timeline-tree.strategy";
 import { SK_SELECTED_CLASS, type Era, type SubEra, type TimeNode, type TimelineEvent } from "./sk-adapter";
 
 const SAVED_STORAGE_KEY = "hisgo:timeline:saved-events";
@@ -238,15 +239,21 @@ export function TimelineExplorer({
   eras: baseEras,
   categories = [],
   hero,
+  initialFocusTocId = null,
 }: {
   eras: Era[];
   categories?: PublicCategory[];
   hero?: ReactNode;
+  initialFocusTocId?: string | null;
 }) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<TimelineFilters>(EMPTY_FILTERS);
-  const [focusedTocId, setFocusedTocId] = useState<string | null>(null);
-  const [horizontal, setHorizontal] = useState(false);
+  const [focusedTocId, setFocusedTocId] = useState<string | null>(() => {
+    if (!initialFocusTocId) return null;
+    const resolved = resolveTocSelection(baseEras, initialFocusTocId);
+    return resolved.label ? initialFocusTocId : null;
+  });
+  const [viewMode, setViewMode] = useState<TimelineViewMode>(TimelineViewMode.VERTICAL);
   const [compact, setCompact] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [active, setActive] = useState("");
@@ -286,7 +293,7 @@ export function TimelineExplorer({
   }, [categories]);
 
   const fallbackEventRootId = useMemo(
-    () => categories.find((c) => c.slug === SYSTEM_CATEGORY_ROOT_SLUGS.EVENT)?.id ?? null,
+    () => categories.find((c) => !c.parentId)?.id ?? null,
     [categories],
   );
 
@@ -439,6 +446,10 @@ export function TimelineExplorer({
   const hasAnyFacetFilter = Boolean(
     filters.rootCategoryId || filters.subCategoryIds.length > 0 || filters.tags.length > 0,
   );
+  const hasContentFilter = Boolean(query || hasAnyFacetFilter || bookmarksOnly);
+  const hasAnyActiveFilter = Boolean(
+    hasContentFilter || focusedTocId || filters.eras.length || filters.subs.length,
+  );
 
   return (
     <div className="sk-app">
@@ -455,10 +466,16 @@ export function TimelineExplorer({
             <p>Mỗi thời kỳ là một chương. Mỗi dấu mốc là một câu chuyện.</p>
           </div>
           <div className="sk-view-toggle">
-            <Button className={!horizontal ? SK_SELECTED_CLASS : ""} onClick={() => setHorizontal(false)}>
+            <Button
+              className={viewMode === TimelineViewMode.VERTICAL ? SK_SELECTED_CLASS : ""}
+              onClick={() => setViewMode(TimelineViewMode.VERTICAL)}
+            >
               <ArrowDownUp size={15} /> Trục dọc
             </Button>
-            <Button className={horizontal ? SK_SELECTED_CLASS : ""} onClick={() => setHorizontal(true)}>
+            <Button
+              className={viewMode === TimelineViewMode.HORIZONTAL ? SK_SELECTED_CLASS : ""}
+              onClick={() => setViewMode(TimelineViewMode.HORIZONTAL)}
+            >
               <ArrowRight size={16} /> Trục ngang
             </Button>
           </div>
@@ -538,12 +555,12 @@ export function TimelineExplorer({
             ) : (
               <AnimatePresence mode="wait">
                 <motion.div
-                  key={horizontal ? "horizontal" : "vertical"}
+                  key={viewMode}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
                 >
-                  {horizontal ? (
+                  {viewMode === TimelineViewMode.HORIZONTAL ? (
                     <HorizontalExplorer
                       visibleNodes={visibleNodes.filter((n) => n.events.length)}
                       selectedNode={selectedNode!}
@@ -556,24 +573,16 @@ export function TimelineExplorer({
                   ) : (
                     eras.map((e, ei) => {
                       const isSingleSub = e.subEras.length === 1;
-                      const hasActiveFilter = Boolean(
-                        query ||
-                          Boolean(focusedTocId) ||
-                          filters.eras.length ||
-                          filters.subs.length ||
-                          hasAnyFacetFilter ||
-                          bookmarksOnly,
-                      );
                       const eraResetKey = `${e.id}-${query}-${filterKey}-${bookmarksOnly}`;
                       return (
                         <EraSection
-                          key={`${e.id}-${hasActiveFilter ? "filtered" : "all"}`}
+                          key={`${e.id}-${hasAnyActiveFilter ? "filtered" : "all"}`}
                           title={e.title}
                           slug={e.slug}
                           period={e.periodLabel}
                           index={ei}
                           overview={e.overview}
-                          defaultOpen={ei === 0 || eras.length === 1 || hasActiveFilter}
+                          defaultOpen={ei === 0 || eras.length === 1 || hasAnyActiveFilter}
                         >
                           <motion.div key="spine-progress" className="sk-spine-progress" style={{ scaleY: progress }} />
                           <LazySubEraList

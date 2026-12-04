@@ -15,26 +15,6 @@ import {
   htmlToCleanMarkdown,
 } from './rag-markdown.util';
 
-const SITE_TYPE_LABELS: Record<string, string> = {
-  ANCIENT_CAPITAL: 'Kinh đô / Cố đô',
-  CITADEL: 'Thành lũy / Kinh thành',
-  PALACE: 'Cung điện / Lăng tẩm',
-  BATTLEFIELD: 'Chiến trường / Bến bãi',
-  RESISTANCE_BASE: 'Căn cứ kháng chiến',
-  TEMPLE: 'Đền, chùa, miếu, đình',
-  ARCHAEOLOGICAL_SITE: 'Di chỉ khảo cổ',
-  MONUMENT: 'Khu tưởng niệm / Tượng đài',
-  OTHER: 'Di tích / Địa danh khác',
-};
-
-const PRESERVATION_LABELS: Record<string, string> = {
-  INTACT: 'Còn nguyên vẹn',
-  MUSEUM_MEMORIAL: 'Bảo tàng / Khu lưu niệm',
-  ARCHAEOLOGICAL_RUIN: 'Phế tích / Khảo cổ',
-  RESTORED: 'Đã trùng tu / Tôn tạo',
-  ACTIVE_SITE: 'Đang sinh hoạt / Thờ tự',
-};
-
 const GCS_HISGO_PREFIX = 'hisgo/';
 const SECTION_DIVIDER = '\n\n';
 const YAML_BOUNDARY = '---';
@@ -139,90 +119,6 @@ export function formatArticlePeriod(article: {
   return '';
 }
 
-function formatPersonSection(rawPerson: unknown): string {
-  const p = asObject(rawPerson);
-  if (!p) return '';
-  const lines: string[] = ['## Hồ sơ nhân vật'];
-
-  const titles = extractStringList(p.titles);
-  const roles = extractStringList(p.roles);
-  const works = extractStringList(p.notableWorks);
-  const anecdotes = extractStringList(p.anecdotes);
-  const hometown = extractString(p.hometown);
-  const background = extractString(p.backgroundAndYouth);
-  const legacy = extractString(p.legacyAndHonors);
-  const famousQuote = extractString(p.famousQuote);
-
-  if (titles.length)
-    lines.push(`- **Tước hiệu / Chức danh:** ${titles.join(', ')}`);
-  if (roles.length) lines.push(`- **Vai trò:** ${roles.join(', ')}`);
-  if (hometown) lines.push(`- **Quê quán:** ${hometown}`);
-  if (background) lines.push(`- **Xuất thân & Thiếu thời:** ${background}`);
-  if (works.length)
-    lines.push(`- **Công trình / Tác phẩm tiêu biểu:** ${works.join('; ')}`);
-  if (legacy) lines.push(`- **Di sản & Tôn vinh:** ${legacy}`);
-  if (famousQuote) lines.push(`- **Câu nói nổi tiếng:** "${famousQuote}"`);
-  if (anecdotes.length) {
-    lines.push('- **Giai thoại lịch sử:**');
-    anecdotes.forEach((a) => lines.push(`  - ${a}`));
-  }
-
-  const milestones = Array.isArray(p.milestones) ? p.milestones : [];
-  const milestoneLines = formatPersonMilestones(milestones);
-  if (milestoneLines.length > 0) {
-    lines.push('- **Mốc đời đáng chú ý:**', ...milestoneLines);
-  }
-
-  return lines.length > 1 ? lines.join('\n') : '';
-}
-
-function formatPersonMilestones(milestones: unknown[]): string[] {
-  const lines: string[] = [];
-  for (const item of milestones) {
-    const rec = asObject(item);
-    if (!rec) continue;
-    const title = extractString(rec.title);
-    const year = typeof rec.year === 'number' ? rec.year : NaN;
-    if (!title || !Number.isInteger(year)) continue;
-    const month = typeof rec.month === 'number' ? `/${rec.month}` : '';
-    const day = typeof rec.day === 'number' ? `/${rec.day}` : '';
-    const datePrefix = `${formatYearLabel(year)}${month}${day}`;
-    const note = extractString(rec.note);
-    lines.push(`  - [${datePrefix}] ${title}${note ? `: ${note}` : ''}`);
-  }
-  return lines;
-}
-
-function formatSiteSection(rawSite: unknown): string {
-  const s = asObject(rawSite);
-  if (!s) return '';
-  const lines: string[] = ['## Hồ sơ di tích / địa danh'];
-
-  const address = extractString(s.address);
-  const siteType = extractString(s.siteType);
-  const recognizedYear = extractString(s.recognizedYear);
-  const preservation = extractString(s.preservation);
-  const statusNote = extractString(s.statusNote);
-  const managingAgency = extractString(s.managingAgency);
-  const arch = extractString(s.architecturalStyle);
-
-  if (siteType)
-    lines.push(`- **Loại di tích:** ${SITE_TYPE_LABELS[siteType] ?? siteType}`);
-  if (address) lines.push(`- **Địa chỉ:** ${address}`);
-  if (recognizedYear)
-    lines.push(`- **Năm công nhận / xếp hạng:** ${recognizedYear}`);
-  if (preservation) {
-    lines.push(
-      `- **Hiện trạng bảo tồn:** ${PRESERVATION_LABELS[preservation] ?? preservation}`,
-    );
-  }
-  if (statusNote) lines.push(`- **Ghi chú hiện trạng:** ${statusNote}`);
-  if (managingAgency) lines.push(`- **Đơn vị quản lý:** ${managingAgency}`);
-  if (arch) lines.push(`- **Phong cách kiến trúc:** ${arch}`);
-
-  return lines.length > 1 ? lines.join('\n') : '';
-}
-
 function buildInfoBullets(items: Array<[string, string]>): string {
   const lines = items
     .filter(([, val]) => Boolean(val))
@@ -279,8 +175,6 @@ export function formatArticleMarkdown(
       ['Từ khóa (Tags)', tags.join(', ')],
     ]),
     article.summary?.trim() ? `## Tóm tắt\n${article.summary.trim()}` : '',
-    formatPersonSection(meta?.person),
-    formatSiteSection(meta?.site),
     bodyMarkdown ? `## Nội dung chi tiết\n${bodyMarkdown}` : '',
     sources.length > 0
       ? `## Nguồn tư liệu tham khảo\n${sources.map((s) => `- ${s}`).join('\n')}`
@@ -332,11 +226,7 @@ export function formatLessonMarkdown(
     ['tags', tags],
   ]);
 
-  const blockBody = blocksToMarkdown(lesson.content);
-  const richTextFallback = !blockBody
-    ? htmlToCleanMarkdown(lesson.contentRichText)
-    : '';
-  const body = blockBody || richTextFallback;
+  const body = blocksToMarkdown(lesson.content);
 
   const sections = [
     frontmatter,
@@ -495,7 +385,6 @@ function collectNodeArticles(
     if (!includeDrafts && art.status !== ContentStatus.PUBLISHED) return;
     if (!map.has(art.slug)) map.set(art.slug, art);
   };
-  add(node.article);
   for (const link of node.articles) {
     add(link.article);
   }

@@ -70,7 +70,8 @@ describe('Header Navigation Config (Phương án A - 4 Trụ cột)', () => {
     it('nhận diện chính xác các route thuộc Khám phá', () => {
       expect(isExploreActive('/kham-pha-khai-niem')).toBe(true);
       expect(isExploreActive('/bai-viet')).toBe(true);
-      expect(isExploreActive('/chuyen-muc/su-kien')).toBe(true);
+      expect(isExploreActive('/bai-viet/chien-thang-bach-dang')).toBe(true);
+      expect(isExploreActive('/chuyen-muc/su-kien')).toBe(false);
       expect(isExploreActive('/cong-dong')).toBe(false);
       expect(isExploreActive(null)).toBe(false);
     });

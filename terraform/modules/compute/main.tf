@@ -67,6 +67,10 @@ resource "google_cloud_run_v2_service" "backend" {
         value = "production"
       }
       env {
+        name  = "ENABLE_SWAGGER"
+        value = "false"
+      }
+      env {
         name  = "APP_URL"
         value = "https://${var.domain_name}"
       }
@@ -211,6 +215,10 @@ resource "google_cloud_run_v2_service" "worker" {
       env {
         name  = "NODE_ENV"
         value = "production"
+      }
+      env {
+        name  = "ENABLE_SWAGGER"
+        value = "false"
       }
       env {
         name  = "IS_WORKER_MODE"

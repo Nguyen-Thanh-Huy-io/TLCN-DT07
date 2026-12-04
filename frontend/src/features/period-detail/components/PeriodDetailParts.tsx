@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, LayoutGrid, List, MapPin, Search, SlidersHorizontal, Users, X } from 'lucide-react';
+import { ArrowRight, BookOpen, LayoutGrid, List, Search, SlidersHorizontal, X } from 'lucide-react';
 import {
   type PublicPeriodDetailDto,
   type PublicEventSummaryDto,
@@ -27,7 +27,6 @@ import {
   PublicContentFilterSections,
   type PublicContentFacetFilterState,
 } from '@/components/filters/PublicContentFilterSections';
-import { SYSTEM_CATEGORY_ROOT_SLUGS } from '@/services/public/public-content.service';
 import { resolvePeriodEventCategory } from '../utils/period-category-filter.strategy';
 import '@/components/timeline/sk-timeline.css';
 
@@ -36,9 +35,7 @@ export { formatYear, shortPeriodName };
 export const PERIOD_ROUTES = {
   PERIOD: (slug: string) => `/giai-doan/${slug}`,
   EVENT: (slug: string) => `/bai-viet/${slug}`,
-  FIGURE: (slug: string) => `/bai-viet/${slug}`,
-  LOCATIONS: '/bai-viet?chuyen-muc=di-tich',
-  LOCATION: (slug: string) => `/bai-viet/${slug}`,
+  ARTICLE: (slug: string) => `/bai-viet/${slug}`,
   TIMELINE: '/dong-thoi-gian',
 } as const;
 
@@ -134,7 +131,7 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
   const [view, setView] = useState<EventStreamViewMode>(EventStreamViewMode.LIST);
 
   const fallbackEventRootId = useMemo(
-    () => eventCategories.find((c) => c.slug === SYSTEM_CATEGORY_ROOT_SLUGS.EVENT)?.id ?? null,
+    () => eventCategories.find((c) => !c.parentId)?.id ?? null,
     [eventCategories],
   );
 
@@ -446,8 +443,7 @@ function PeriodEventListItem({
   event: PublicEventSummaryDto;
   categories: EventCategoryItem[];
 }) {
-  const locName = e.locations[0]?.name ?? e.location ?? null;
-  const showLoc = Boolean(locName && locName.trim() !== e.title.trim());
+  const related = e.relatedArticles ?? [];
   const catLabel = resolvePeriodEventCategory(categories, e).leafLabel;
   return (
     <li id={`ev-${e.id}`}>
@@ -456,8 +452,7 @@ function PeriodEventListItem({
         {e.slug ? <Link href={PERIOD_ROUTES.EVENT(e.slug)}>{e.title}</Link> : <strong>{e.title}</strong>}
         <small>
           {catLabel}
-          {e.figures.length > 0 && ` · ${e.figures.slice(0, 2).map((f) => f.name).join(', ')}`}
-          {showLoc && ` · ${locName}`}
+          {related.length > 0 && ` · ${related.slice(0, 2).map((r) => r.title).join(', ')}`}
         </small>
       </div>
       {e.slug && (
@@ -476,8 +471,7 @@ function PeriodEventCardItem({
   event: PublicEventSummaryDto;
   categories: EventCategoryItem[];
 }) {
-  const locName = e.locations[0]?.name ?? e.location ?? null;
-  const showLoc = Boolean(locName && locName.trim() !== e.title.trim());
+  const related = e.relatedArticles ?? [];
   const catLabel = resolvePeriodEventCategory(categories, e).leafLabel;
   return (
     <li id={`ev-${e.id}`} className="pd-event">
@@ -488,30 +482,18 @@ function PeriodEventCardItem({
           <span className="pd-tag">{catLabel}</span>
           <h4>{e.slug ? <Link href={PERIOD_ROUTES.EVENT(e.slug)}>{e.title}</Link> : e.title}</h4>
           {e.description && <p>{e.description}</p>}
-          {(e.figures.length > 0 || showLoc) && (
+          {related.length > 0 && (
             <div className="pd-event-meta">
-              {e.figures.length > 0 && (
-                <span>
-                  <Users size={13} />
-                  {e.figures.slice(0, 3).map((f, i) => (
-                    <span key={f.id}>
-                      {i > 0 && ', '}
-                      <Link href={PERIOD_ROUTES.FIGURE(f.slug)}>{f.name}</Link>
-                    </span>
-                  ))}
-                  {e.figures.length > 3 && ` +${e.figures.length - 3}`}
-                </span>
-              )}
-              {showLoc && (
-                <span>
-                  <MapPin size={13} />
-                  {e.locations[0]?.slug ? (
-                    <Link href={PERIOD_ROUTES.LOCATION(e.locations[0].slug)}>{e.locations[0].name}</Link>
-                  ) : (
-                    locName
-                  )}
-                </span>
-              )}
+              <span>
+                <BookOpen size={13} />
+                {related.slice(0, 3).map((r, i) => (
+                  <span key={r.id}>
+                    {i > 0 && ', '}
+                    <Link href={PERIOD_ROUTES.ARTICLE(r.slug)}>{r.title}</Link>
+                  </span>
+                ))}
+                {related.length > 3 && ` +${related.length - 3}`}
+              </span>
             </div>
           )}
         </div>

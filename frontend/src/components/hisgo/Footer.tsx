@@ -99,10 +99,10 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/bai-viet?chuyen-muc=nhan-vat"
+                  href="/bai-viet"
                   className="text-[var(--ink)] hover:text-[var(--primary)] transition-colors inline-block py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded"
                 >
-                  Nhân vật lịch sử
+                  Thư viện bài viết
                 </Link>
               </li>
               <li>

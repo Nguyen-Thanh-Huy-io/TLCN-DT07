@@ -33,8 +33,6 @@ model Timeline {
 model TimelineNode {
   id          String  @id @default(uuid())
   timelineId  String  @map("timeline_id")
-  /// Bài viết chi tiết của mốc (tùy chọn) — mốc không có bài chỉ hiện tiêu đề + mô tả.
-  articleId   String? @map("article_id")
   title       String  @db.VarChar(255)
   description String? @db.Text
   imageUrl    String? @map("image_url") @db.VarChar(500)
@@ -52,11 +50,9 @@ model TimelineNode {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   timeline Timeline              @relation(fields: [timelineId], references: [id], onDelete: Cascade)
-  article  Article?              @relation(fields: [articleId], references: [id], onDelete: SetNull)
   articles TimelineNodeArticle[]
 
   @@index([timelineId, displayOrder])
-  @@index([articleId])
   @@map("timeline_nodes")
 }
 

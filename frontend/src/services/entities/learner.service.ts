@@ -37,14 +37,14 @@ export interface LibraryLesson {
 }
 
 /** Mã lỗi backend trả khi người học chưa đăng ký lộ trình chứa bài. */
-export const NOT_ENROLLED_CODE = 'NOT_ENROLLED';
-
 export const LEARNER_ERROR_CODES = {
   NOT_ENROLLED: 'NOT_ENROLLED',
   PREREQUISITE_NOT_MET: 'PREREQUISITE_NOT_MET',
   LESSON_LOCKED_SEQUENTIAL: 'LESSON_LOCKED_SEQUENTIAL',
   CHAPTER_QUIZ_LOCKED: 'CHAPTER_QUIZ_LOCKED',
 } as const;
+
+export const NOT_ENROLLED_CODE = LEARNER_ERROR_CODES.NOT_ENROLLED;
 
 export type ChapterQuizProgressionState = 'PASSED' | 'UNLOCKED' | 'LOCKED';
 

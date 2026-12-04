@@ -16,7 +16,6 @@ import { ResourceLinkBlockData } from '@/features/lessons/types/block-builder.ty
 import type { ReadingEntity } from '@/features/reading-aids/components/ReadingAidsPanel';
 import {
   PUBLIC_ROUTES,
-  SYSTEM_CATEGORY_ROOT_SLUGS,
   type PublicAuthorInfo,
 } from '@/services/public/public-content.service';
 
@@ -45,67 +44,7 @@ export interface EntityTypeConfig {
 
 const GENERIC_ADJACENT = { previousLabel: 'Bài trước', nextLabel: 'Bài tiếp theo' } as const;
 
-const STRATEGIES: Record<string, EntityTypeConfig> = {
-  [SYSTEM_CATEGORY_ROOT_SLUGS.DYNASTY]: {
-    typeKey: SYSTEM_CATEGORY_ROOT_SLUGS.DYNASTY,
-    badgeLabel: 'Triều đại',
-    lifespanLabel: 'Thời gian trị vì',
-    lifespanUnit: 'năm',
-    iconName: 'Crown',
-    themeColor: '#B8860B',
-    themeBg: '#FFFDF5',
-    routePrefix: '/bai-viet',
-    previousLabel: 'Triều đại trước',
-    nextLabel: 'Triều đại tiếp theo',
-  },
-  [SYSTEM_CATEGORY_ROOT_SLUGS.DOCUMENT]: {
-    typeKey: SYSTEM_CATEGORY_ROOT_SLUGS.DOCUMENT,
-    badgeLabel: 'Tác phẩm & Tư liệu',
-    lifespanLabel: 'Niên đại lưu truyền',
-    lifespanUnit: 'năm',
-    iconName: 'Sparkles',
-    themeColor: '#2E6B56',
-    themeBg: '#F4FAF7',
-    routePrefix: '/bai-viet',
-    ...GENERIC_ADJACENT,
-  },
-  [SYSTEM_CATEGORY_ROOT_SLUGS.PERSON]: {
-    typeKey: SYSTEM_CATEGORY_ROOT_SLUGS.PERSON,
-    badgeLabel: 'Nhân vật lịch sử',
-    lifespanLabel: 'Hưởng thọ',
-    lifespanUnit: 'tuổi',
-    iconName: 'UserRound',
-    themeColor: '#8C2D19',
-    themeBg: '#FAF5EE',
-    routePrefix: '/bai-viet',
-    previousLabel: 'Nhân vật trước',
-    nextLabel: 'Nhân vật tiếp theo',
-  },
-  [SYSTEM_CATEGORY_ROOT_SLUGS.EVENT]: {
-    typeKey: SYSTEM_CATEGORY_ROOT_SLUGS.EVENT,
-    badgeLabel: 'Sự kiện lịch sử',
-    lifespanLabel: 'Thời lượng sự kiện',
-    lifespanUnit: 'năm',
-    iconName: 'CalendarDays',
-    themeColor: '#8C2D19',
-    themeBg: '#FDF5EE',
-    routePrefix: '/bai-viet',
-    previousLabel: 'Sự kiện trước',
-    nextLabel: 'Sự kiện tiếp theo',
-  },
-  [SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION]: {
-    typeKey: SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION,
-    badgeLabel: 'Di tích & Địa danh',
-    lifespanLabel: 'Tồn tại đến nay',
-    lifespanUnit: 'năm',
-    iconName: 'MapPin',
-    themeColor: '#2F4F4F',
-    themeBg: '#F4F7F7',
-    routePrefix: '/bai-viet',
-    previousLabel: 'Di tích trước',
-    nextLabel: 'Di tích tiếp theo',
-  },
-};
+const STRATEGIES: Record<string, EntityTypeConfig> = {};
 
 const DEFAULT_STRATEGY: EntityTypeConfig = {
   typeKey: 'bai-viet',
@@ -128,7 +67,7 @@ export function getEntityTypeStrategy(type: string | null | undefined, categoryN
   return matched;
 }
 
-/** Bài liên quan với bài đang đọc → danh sách Nhân vật / Địa danh / Sự kiện cho bảng "Trong bài". */
+/** Bài liên quan với bài đang đọc → danh sách bài viết gom động theo chuyên mục cho bảng "Trong bài". */
 function toReadingEntities(related: PublicEntityRelatedArticleDto[]): ReadingEntity[] {
   return related.flatMap((item) => {
     if (!item.slug || !item.name) return [];
@@ -138,6 +77,7 @@ function toReadingEntities(related: PublicEntityRelatedArticleDto[]): ReadingEnt
         name: item.name,
         href: PUBLIC_ROUTES.ARTICLE(item.slug),
         kind: item.type,
+        kindLabel: item.categoryName ?? undefined,
         note: item.dateLabel ?? item.categoryName,
         summary: item.summary,
       },
@@ -409,22 +349,10 @@ function extractFallbackQuickStats(entity: PublicEntityDetailDto, strategy: Enti
 function extractQuickStats(
   entity: PublicEntityDetailDto,
   strategy: EntityTypeConfig,
-  blocks: GenericContentBlock[],
-  dateLabel: string,
+  _blocks: GenericContentBlock[],
+  _dateLabel: string,
 ): EntityQuickStat[] {
-  const meta = (entity.metadata || {}) as Record<string, unknown>;
-  const desc = `${entity.description || ''} ${entity.tagline || ''}`;
-
-  switch (entity.type) {
-    case SYSTEM_CATEGORY_ROOT_SLUGS.PERSON:
-      return extractPersonQuickStats(entity, strategy).slice(0, 4);
-    case SYSTEM_CATEGORY_ROOT_SLUGS.DYNASTY:
-      return extractDynastyQuickStats(entity, strategy, blocks, meta, desc).slice(0, 4);
-    case SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION:
-      return extractLocationQuickStats(entity, dateLabel === UNKNOWN_DATE_LABEL ? null : dateLabel).slice(0, 4);
-    default:
-      return extractFallbackQuickStats(entity, strategy);
-  }
+  return extractFallbackQuickStats(entity, strategy);
 }
 
 function extractPersonFastFacts(entity: PublicEntityDetailDto): FastFactItem[] {
@@ -477,9 +405,6 @@ function extractEntityFastFacts(entity: PublicEntityDetailDto): FastFactItem[] {
       value: entity.aliases.join(', '),
     });
   }
-
-  if (entity.type === SYSTEM_CATEGORY_ROOT_SLUGS.PERSON) facts.push(...extractPersonFastFacts(entity));
-  if (entity.type === SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION) facts.push(...extractLocationFastFacts(entity));
 
   const meta = (entity.metadata || {}) as Record<string, unknown>;
   facts.push(...extractMetadataFastFacts(meta));

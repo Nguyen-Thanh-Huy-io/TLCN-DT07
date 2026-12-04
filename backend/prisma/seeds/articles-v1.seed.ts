@@ -5,7 +5,7 @@
  *   npm run seed:articles
  *
  * Nội dung chỉ dùng các mốc phổ biến trong sách giáo khoa; chỗ sử liệu chưa thống nhất (vd năm
- * sinh Trần Hưng Đạo) ghi rõ là ước đoán qua datePrecision = APPROXIMATE và dấu "?" trong dateText.
+ * sinh Trần Hưng Đạo) ghi rõ là ước đoán qua dấu "?" trong dateText.
  */
 import 'dotenv/config';
 import { randomUUID } from 'crypto';
@@ -108,13 +108,6 @@ const ARTICLES: ArticleSeed[] = [
     dateText: '1194 – 1264',
     startYear: 1194,
     endYear: 1264,
-    meta: {
-      person: {
-        titles: ['Thái sư'],
-        roles: ['Chính trị gia'],
-        famousQuote: 'Đầu thần chưa rơi xuống đất, xin bệ hạ đừng lo.',
-      },
-    },
     blocks: [
       quote('Đầu thần chưa rơi xuống đất, xin bệ hạ đừng lo.', 'Trần Thủ Độ', 'Kháng chiến chống Mông Cổ (1258)'),
       text(
@@ -135,12 +128,6 @@ const ARTICLES: ArticleSeed[] = [
     isFeatured: true,
     meta: {
       aliases: ['Trần Quốc Tuấn', 'Hưng Đạo Đại Vương'],
-      person: {
-        titles: ['Quốc công Tiết chế'],
-        roles: ['Tổng tư lệnh', 'Tướng lĩnh'],
-        notableWorks: ['Hịch tướng sĩ', 'Binh thư yếu lược'],
-        famousQuote: 'Bệ hạ chém đầu thần trước rồi hãy hàng.',
-      },
     },
     blocks: [
       heading('Thân thế'),
@@ -165,10 +152,6 @@ const ARTICLES: ArticleSeed[] = [
     endYear: 1308,
     meta: {
       aliases: ['Trần Khâm', 'Điều Ngự Giác Hoàng'],
-      person: {
-        roles: ['Quân chủ', 'Nhân vật tôn giáo'],
-        legacyAndHonors: 'Khai sáng Thiền phái Trúc Lâm Yên Tử.',
-      },
     },
     blocks: [
       text(
@@ -220,11 +203,6 @@ const ARTICLES: ArticleSeed[] = [
     isFeatured: true,
     meta: {
       aliases: ['Ngô Vương', 'Tiền Ngô Vương'],
-      person: {
-        roles: ['Quân chủ', 'Tướng lĩnh'],
-        hometown: 'Đường Lâm (nay thuộc Sơn Tây, Hà Nội)',
-        milestones: [{ year: 939, title: 'Xưng vương, đóng đô ở Cổ Loa' }],
-      },
     },
     blocks: [
       text(
@@ -248,14 +226,6 @@ const ARTICLES: ArticleSeed[] = [
   },
   {
     slug: 'khu-di-tich-bach-dang',
-    meta: {
-      site: {
-        siteType: 'BATTLEFIELD',
-        address: 'Sông Bạch Đằng, Quảng Ninh – Hải Phòng',
-        preservation: 'ARCHAEOLOGICAL_RUIN',
-        statusNote: 'Nhiều bãi cọc gỗ cổ đã được khai quật trong khu vực.',
-      },
-    },
     title: 'Khu di tích Bạch Đằng',
     category: 'di-tich',
     tags: ['Nhà Trần', 'Thời Ngô'],

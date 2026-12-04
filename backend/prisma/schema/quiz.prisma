@@ -39,7 +39,6 @@ model QuizAttempt {
   totalQuestions   Int      @map("total_questions")
   timeSpentSeconds Int      @default(0) @map("time_spent_seconds")
   isPassed         Boolean  @default(false) @map("is_passed")
-  answers          Json     @default("[]") @db.JsonB
   createdAt        DateTime @default(now()) @map("created_at")
 
   quiz            Quiz                @relation(fields: [quizId], references: [id], onDelete: Cascade)

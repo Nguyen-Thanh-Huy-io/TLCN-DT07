@@ -8,22 +8,6 @@ import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
 
-/**
- * 5 chuyên mục gốc định hình kiến trúc phân loại tri thức của hệ thống
- * (thay cho enum ArticleKind cũ). Không cho phép xoá, đổi slug hay gắn vào cha khác.
- */
-export const SYSTEM_CATEGORY_ROOT_SLUGS = {
-  PERSON: 'nhan-vat',
-  EVENT: 'su-kien',
-  LOCATION: 'di-tich',
-  DYNASTY: 'trieu-dai',
-  OTHER: 'tac-pham-tu-lieu',
-} as const;
-
-export const LOCKED_ROOT_CATEGORY_SLUGS = new Set<string>(
-  Object.values(SYSTEM_CATEGORY_ROOT_SLUGS),
-);
-
 export interface CategoryTreeItem {
   id: string;
   slug: string;
@@ -56,8 +40,8 @@ export const CATEGORY_MESSAGES = {
     'Không thể chọn chính chuyên mục này hoặc chuyên mục con của nó làm chuyên mục cha',
   HAS_ARTICLES: (count: number) =>
     `Chuyên mục còn ${count} bài viết — hãy chuyển bài viết sang chuyên mục khác trước khi xoá`,
-  SYSTEM_ROOT_LOCKED: (slug: string) =>
-    `Chuyên mục gốc hệ thống "${slug}" không được xoá, đổi đường dẫn hoặc chuyển thành chuyên mục con`,
+  HAS_CHILDREN: (count: number) =>
+    `Chuyên mục còn ${count} chuyên mục con — hãy di chuyển hoặc xoá chuyên mục con trước khi xoá`,
 } as const;
 
 /** Chuyên mục bài viết — danh sách phẳng có parentId (cây nông, thường 1-2 cấp). */
@@ -100,17 +84,7 @@ export class CategoryService {
   }
 
   async update(id: string, dto: UpdateCategoryDto) {
-    const current = await this.findOne(id);
-    if (LOCKED_ROOT_CATEGORY_SLUGS.has(current.slug)) {
-      if (
-        (dto.slug !== undefined && dto.slug !== current.slug) ||
-        (dto.parentId !== undefined && dto.parentId !== null)
-      ) {
-        throw new BadRequestException(
-          CATEGORY_MESSAGES.SYSTEM_ROOT_LOCKED(current.slug),
-        );
-      }
-    }
+    await this.findOne(id);
     await this.assertParent(id, dto.parentId);
     if (dto.slug) await this.assertSlugFree(dto.slug, id);
     return this.prisma.category.update({ where: { id }, data: dto });
@@ -118,9 +92,10 @@ export class CategoryService {
 
   async remove(id: string) {
     const category = await this.findOne(id);
-    if (LOCKED_ROOT_CATEGORY_SLUGS.has(category.slug)) {
+    const childrenCount = category.children?.length ?? 0;
+    if (childrenCount > 0) {
       throw new BadRequestException(
-        CATEGORY_MESSAGES.SYSTEM_ROOT_LOCKED(category.slug),
+        CATEGORY_MESSAGES.HAS_CHILDREN(childrenCount),
       );
     }
     if (category._count.articles > 0) {

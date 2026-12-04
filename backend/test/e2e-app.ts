@@ -1,7 +1,8 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { UserRole, UserStatus } from '@prisma/client';
+import { ContentStatus, UserRole, UserStatus } from '@prisma/client';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
+import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AuthUtilsService } from '../src/auth/services/auth-utils.service';
 import { AllExceptionsFilter } from '../src/common/filters/all-exception.filter';
@@ -85,6 +86,39 @@ export function itemsOf<T = Record<string, unknown>>(body: {
   if (Array.isArray(data)) return data as T[];
   const items = (data as { items?: unknown } | undefined)?.items;
   return Array.isArray(items) ? (items as T[]) : [];
+}
+
+/**
+ * Tạo bài viết đã xuất bản theo đúng quy trình 2 người duyệt (Editorial State Machine):
+ * Editor tạo ở trạng thái PENDING_REVIEW → Reviewer duyệt sang PUBLISHED qua `/articles/:id/review`.
+ */
+export async function createPublishedArticle(
+  app: INestApplication,
+  editor: E2eUser,
+  reviewer: E2eUser,
+  title: string,
+  extra: Record<string, unknown> = {},
+): Promise<{ id: string; slug: string }> {
+  const created = await request(app.getHttpServer())
+    .post('/articles')
+    .set('Authorization', editor.auth)
+    .send({ title, status: ContentStatus.PENDING_REVIEW, ...extra });
+  if (created.status !== 201) {
+    throw new Error(
+      `createPublishedArticle: tạo bài thất bại (${created.status}): ${JSON.stringify(created.body)}`,
+    );
+  }
+  const { id, slug } = created.body.data as { id: string; slug: string };
+  const reviewed = await request(app.getHttpServer())
+    .patch(`/articles/${id}/review`)
+    .set('Authorization', reviewer.auth)
+    .send({ status: ContentStatus.PUBLISHED });
+  if (reviewed.status !== 200) {
+    throw new Error(
+      `createPublishedArticle: duyệt bài thất bại (${reviewed.status}): ${JSON.stringify(reviewed.body)}`,
+    );
+  }
+  return { id, slug };
 }
 
 /** Xoá các tài khoản e2e (dữ liệu nội dung tự xoá theo trong từng test). */

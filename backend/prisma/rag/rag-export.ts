@@ -133,7 +133,6 @@ async function fetchLessons(
       slug: true,
       description: true,
       content: true,
-      contentRichText: true,
       difficulty: true,
       sourceReferenceNote: true,
       status: true,
@@ -197,14 +196,6 @@ async function fetchTimelineNodes(
           slug: true,
           status: true,
           topic: { select: { name: true, slug: true } },
-        },
-      },
-      article: {
-        select: {
-          slug: true,
-          title: true,
-          status: true,
-          categoryId: true,
         },
       },
       articles: {

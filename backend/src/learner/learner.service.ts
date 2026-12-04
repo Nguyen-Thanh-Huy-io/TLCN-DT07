@@ -469,7 +469,6 @@ export class LearnerService {
         totalQuestions: true,
         timeSpentSeconds: true,
         isPassed: true,
-        answers: true,
         createdAt: true,
         questionResults: {
           select: {
@@ -511,14 +510,7 @@ export class LearnerService {
     }
 
     const questions = toQuizQuestions(attempt.quiz.quizQuestions);
-    const fallbackAnswers =
-      typeof attempt.answers === 'object' &&
-      attempt.answers !== null &&
-      !Array.isArray(attempt.answers)
-        ? (attempt.answers as Record<string, unknown>)
-        : {};
-
-    const answers: Record<string, unknown> = { ...fallbackAnswers };
+    const answers: Record<string, unknown> = {};
     const results: Record<string, boolean> = {};
 
     for (const qr of attempt.questionResults) {

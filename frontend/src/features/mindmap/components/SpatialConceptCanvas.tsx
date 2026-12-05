@@ -23,10 +23,14 @@ import { extractErrorMessage } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { ReaderSourceKind } from '../constants/mindmap.constants';
 import {
+  applyFlowDimensionChanges,
+  useFlowNodeDimensions,
+  type FlowNodeDimensions,
+} from '../hooks/use-flow-node-dimensions';
+import {
   ConceptCanvasApiService,
   SPATIAL_LAYOUT,
   collectExploredPrompts,
-  computeNextSpatialPosition,
   convertSpatialNodesToMindmapPayload,
   downloadSpatialCanvasAsPng,
   removeSpatialSubtree,
@@ -34,6 +38,11 @@ import {
   type SpatialMatchedArticle,
   type SpatialNodeVersion,
 } from '../services/concept-canvas.service';
+import {
+  SpatialLayoutMode,
+  applySpatialLayoutStrategy,
+  computeNextSpatialPositionMeasured,
+} from '../utils/spatial-layout.strategy';
 import { MindmapApiService, type MindmapArticleRef } from '../services/mindmap.service';
 import {
   DrawerSide,
@@ -158,6 +167,7 @@ function SpatialConceptCanvasInner({
   const reactFlow = useReactFlow();
 
   const [nodes, setNodes] = useState<SpatialCanvasNode[]>([]);
+  const { measuredMap, captureDimensionChanges } = useFlowNodeDimensions();
   const [zoom, setZoom] = useState<number>(DEFAULT_DESKTOP_ZOOM);
   const [quickPrompt, setQuickPrompt] = useState<string>('');
   const [useGoogleSearch, setUseGoogleSearch] = useState<boolean>(false);
@@ -175,12 +185,18 @@ function SpatialConceptCanvasInner({
   const seqRef = useRef<number>(0);
   const drawerSeqRef = useRef<number>(0);
   const nodesRef = useRef<SpatialCanvasNode[]>([]);
+  const measuredMapRef = useRef<ReadonlyMap<string, FlowNodeDimensions>>(new Map());
+  const isDraggingRef = useRef<boolean>(false);
   const googleSearchRef = useRef<boolean>(false);
   const bootTriggeredRef = useRef<boolean>(false);
 
   useEffect(() => {
     nodesRef.current = nodes;
   }, [nodes]);
+
+  useEffect(() => {
+    measuredMapRef.current = measuredMap;
+  }, [measuredMap]);
 
   useEffect(() => {
     googleSearchRef.current = useGoogleSearch;
@@ -231,7 +247,12 @@ function SpatialConceptCanvasInner({
       const parentNode = options.parentId
         ? (baseList.find((n) => n.id === options.parentId) ?? null)
         : null;
-      const coords = computeNextSpatialPosition(baseList, parentNode, options.slotIndex ?? 1);
+      const coords = computeNextSpatialPositionMeasured(
+        baseList,
+        parentNode,
+        options.slotIndex ?? 1,
+        measuredMapRef.current,
+      );
 
       const placeholder: SpatialCanvasNode = {
         id: newId,
@@ -402,24 +423,55 @@ function SpatialConceptCanvasInner({
     });
   }, []);
 
-  const handleFlowNodesChange = useCallback<OnNodesChange<SpatialFlowNode>>((changes) => {
-    const movedMap = new Map<string, { x: number; y: number }>();
-    for (const change of changes) {
-      if (change.type === NODE_CHANGE_POSITION && change.position) {
-        movedMap.set(change.id, {
-          x: Math.round(change.position.x),
-          y: Math.round(change.position.y),
-        });
-      }
-    }
-    if (movedMap.size === 0) return;
+  const handleAutoLayout = useCallback(() => {
     setNodes((prev) =>
-      prev.map((item) => {
-        const nextPos = movedMap.get(item.id);
-        return nextPos ? { ...item, x: nextPos.x, y: nextPos.y } : item;
-      }),
+      applySpatialLayoutStrategy(
+        SpatialLayoutMode.DAGRE_TREE,
+        prev,
+        measuredMapRef.current,
+      ),
     );
-  }, []);
+    window.requestAnimationFrame(() => {
+      void reactFlow.fitView({ padding: 0.22, duration: 320 });
+    });
+  }, [reactFlow]);
+
+  const handleFlowNodesChange = useCallback<OnNodesChange<SpatialFlowNode>>(
+    (changes) => {
+      const nextMeasured = applyFlowDimensionChanges(measuredMapRef.current, changes);
+      if (nextMeasured !== measuredMapRef.current) {
+        measuredMapRef.current = nextMeasured;
+        captureDimensionChanges(changes);
+        if (!isDraggingRef.current) {
+          setNodes((prev) =>
+            applySpatialLayoutStrategy(
+              SpatialLayoutMode.INCREMENTAL_REPULSION,
+              prev,
+              nextMeasured,
+            ),
+          );
+        }
+      }
+
+      const movedMap = new Map<string, { x: number; y: number }>();
+      for (const change of changes) {
+        if (change.type === NODE_CHANGE_POSITION && change.position) {
+          movedMap.set(change.id, {
+            x: Math.round(change.position.x),
+            y: Math.round(change.position.y),
+          });
+        }
+      }
+      if (movedMap.size === 0) return;
+      setNodes((prev) =>
+        prev.map((item) => {
+          const nextPos = movedMap.get(item.id);
+          return nextPos ? { ...item, x: nextPos.x, y: nextPos.y } : item;
+        }),
+      );
+    },
+    [captureDimensionChanges],
+  );
 
   useEffect(() => {
     const seed = initialQuery?.trim();
@@ -436,25 +488,31 @@ function SpatialConceptCanvasInner({
 
   const flowNodes = useMemo<SpatialFlowNode[]>(
     () =>
-      nodes.map((node, index) => ({
-        id: node.id,
-        type: SPATIAL_NODE_TYPE,
-        position: { x: node.x, y: node.y },
-        dragHandle: `.${SPATIAL_DRAG_HANDLE_CLASS}`,
-        data: {
-          index,
-          spatialNode: node,
-          canDelete: nodes.length > 1,
-          showSemLayer,
-          onToggleCollapse: handleToggleCollapseNode,
-          onBranchPrompt: handleBranchPrompt,
-          onRegenerate: (id: string) => void handleRegenerate(id),
-          onSwitchVersion: handleSwitchVersion,
-          onDeleteSubtree: handleDeleteSubtree,
-          onOpenArticleInDrawer: handleOpenArticleInDrawer,
-          onSearchConceptInDrawer: handleSearchConceptInDrawer,
-        },
-      })),
+      nodes.map((node, index) => {
+        const measured = measuredMap.get(node.id);
+        return {
+          id: node.id,
+          type: SPATIAL_NODE_TYPE,
+          position: { x: node.x, y: node.y },
+          initialWidth: SPATIAL_LAYOUT.CARD_WIDTH,
+          initialHeight: SPATIAL_LAYOUT.CARD_CENTER_Y_OFFSET * 2,
+          ...(measured ? { measured } : {}),
+          dragHandle: `.${SPATIAL_DRAG_HANDLE_CLASS}`,
+          data: {
+            index,
+            spatialNode: node,
+            canDelete: nodes.length > 1,
+            showSemLayer,
+            onToggleCollapse: handleToggleCollapseNode,
+            onBranchPrompt: handleBranchPrompt,
+            onRegenerate: (id: string) => void handleRegenerate(id),
+            onSwitchVersion: handleSwitchVersion,
+            onDeleteSubtree: handleDeleteSubtree,
+            onOpenArticleInDrawer: handleOpenArticleInDrawer,
+            onSearchConceptInDrawer: handleSearchConceptInDrawer,
+          },
+        };
+      }),
     [
       handleBranchPrompt,
       handleDeleteSubtree,
@@ -463,6 +521,7 @@ function SpatialConceptCanvasInner({
       handleSearchConceptInDrawer,
       handleSwitchVersion,
       handleToggleCollapseNode,
+      measuredMap,
       nodes,
       showSemLayer,
     ],
@@ -532,6 +591,7 @@ function SpatialConceptCanvasInner({
             onToggleGoogleSearch={setUseGoogleSearch}
             onToggleSemLayer={() => setShowSemLayer((v) => !v)}
             onToggleCollapseAll={handleToggleCollapseAll}
+            onAutoLayout={handleAutoLayout}
             onToggleDrawer={() => setDrawerOpen((v) => !v)}
             onZoomOut={() => {
               void reactFlow.zoomOut({ duration: 180 });
@@ -588,6 +648,12 @@ function SpatialConceptCanvasInner({
             nodeTypes={NODE_TYPES}
             edgeTypes={EDGE_TYPES}
             onNodesChange={handleFlowNodesChange}
+            onNodeDragStart={() => {
+              isDraggingRef.current = true;
+            }}
+            onNodeDragStop={() => {
+              isDraggingRef.current = false;
+            }}
             onMoveEnd={(_event, viewportState) => setZoom(viewportState.zoom)}
             minZoom={SPATIAL_LAYOUT.MIN_ZOOM}
             maxZoom={SPATIAL_LAYOUT.MAX_ZOOM}

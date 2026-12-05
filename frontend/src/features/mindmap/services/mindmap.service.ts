@@ -12,6 +12,7 @@ import {
   MindmapBranchColor,
   MindmapBranchSide,
   MindmapCanvasTheme,
+  MindmapDirection,
   MindmapEdgeStyle,
   MindmapImageHeight,
   MindmapMapTheme,
@@ -81,6 +82,7 @@ export interface MindmapGraph {
   nodes: MindmapNode[];
   edges: MindmapEdge[];
   structure?: MindmapStructure;
+  direction?: MindmapDirection;
   mapTheme?: MindmapMapTheme;
   balancedBranches?: boolean;
   customBgColor?: string;

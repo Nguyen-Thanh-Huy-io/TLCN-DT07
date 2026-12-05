@@ -7,6 +7,7 @@ import {
   Expand,
   Hand,
   Keyboard,
+  ListTree,
   Maximize2,
   Minimize2,
   MousePointer2,
@@ -29,8 +30,10 @@ const SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; desc: string }> = [
 export function MindmapLeftToolbar({
   toolMode,
   isFullscreen,
+  outlineOpen = false,
   zoom,
   onChangeToolMode,
+  onToggleOutline,
   onFitView,
   onCenterRoot,
   onZoomIn,
@@ -40,8 +43,10 @@ export function MindmapLeftToolbar({
 }: {
   toolMode: MindmapToolMode;
   isFullscreen: boolean;
+  outlineOpen?: boolean;
   zoom: number;
   onChangeToolMode: (mode: MindmapToolMode) => void;
+  onToggleOutline?: () => void;
   onFitView: () => void;
   onCenterRoot: () => void;
   onZoomIn: () => void;
@@ -60,8 +65,8 @@ export function MindmapLeftToolbar({
     return () => window.removeEventListener('keydown', onKey);
   }, [showShortcuts]);
 
-  const btnCls =
-    'grid size-8 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 cursor-pointer';
+  const inactiveToolCls = 'text-slate-600 hover:bg-slate-100 hover:text-slate-900';
+  const btnCls = `grid size-8 place-items-center rounded-xl transition cursor-pointer ${inactiveToolCls}`;
   const activeToolCls = 'bg-[#F6E9EA] text-[#7A1F24]';
 
   return (
@@ -101,9 +106,7 @@ export function MindmapLeftToolbar({
           onClick={() => onChangeToolMode(MindmapToolMode.HAND)}
           title="Chế độ kéo bảng (Bàn tay)"
           className={`grid size-8 place-items-center rounded-xl transition cursor-pointer ${
-            toolMode === MindmapToolMode.HAND
-              ? activeToolCls
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            toolMode === MindmapToolMode.HAND ? activeToolCls : inactiveToolCls
           }`}
         >
           <Hand size={15} />
@@ -113,15 +116,27 @@ export function MindmapLeftToolbar({
           onClick={() => onChangeToolMode(MindmapToolMode.POINTER)}
           title="Chế độ chọn & kéo thả node"
           className={`grid size-8 place-items-center rounded-xl transition cursor-pointer ${
-            toolMode === MindmapToolMode.POINTER
-              ? activeToolCls
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            toolMode === MindmapToolMode.POINTER ? activeToolCls : inactiveToolCls
           }`}
         >
           <MousePointer2 size={15} />
         </button>
 
         <div className="my-0.5 h-px w-5 bg-slate-200" />
+
+        {onToggleOutline && (
+          <button
+            type="button"
+            data-testid="mindmap-toggle-outline"
+            onClick={onToggleOutline}
+            title="Mở/đóng Cấu trúc cây (Outline)"
+            className={`grid size-8 place-items-center rounded-xl transition cursor-pointer ${
+              outlineOpen ? activeToolCls : inactiveToolCls
+            }`}
+          >
+            <ListTree size={15} />
+          </button>
+        )}
 
         <button
           type="button"

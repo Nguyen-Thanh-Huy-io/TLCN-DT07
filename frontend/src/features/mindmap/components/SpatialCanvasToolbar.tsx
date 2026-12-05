@@ -7,6 +7,7 @@ import {
   ChevronsUpDown,
   Download,
   Globe,
+  LayoutGrid,
   Loader2,
   Minus,
   Network,
@@ -29,6 +30,8 @@ export const SPATIAL_TOOLBAR_CONSTANTS = {
   EXPAND_ALL_TEXT: 'Mở rộng',
   COLLAPSE_ALL_TITLE: 'Thu gọn tất cả thẻ để xem tổng quan đồ thị',
   EXPAND_ALL_TITLE: 'Mở rộng chi tiết tất cả các thẻ trên Canvas',
+  AUTO_LAYOUT_TEXT: 'Sắp xếp',
+  AUTO_LAYOUT_TITLE: 'Tự động sắp xếp lại các thẻ gọn gàng theo chiều cao thực tế',
   DRAWER_BTN_TEXT: 'Tư liệu',
   DRAWER_BTN_TITLE: 'Đóng/mở ngăn đọc tư liệu bài viết',
   ZOOM_RESET_TITLE: 'Đưa tỷ lệ hiển thị về mặc định (100%)',
@@ -59,6 +62,7 @@ export interface SpatialCanvasToolbarProps {
   onToggleGoogleSearch: (next: boolean) => void;
   onToggleSemLayer: () => void;
   onToggleCollapseAll: () => void;
+  onAutoLayout?: () => void;
   onToggleDrawer: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -89,12 +93,14 @@ function SemAndCollapseControls({
   allCollapsed,
   onToggleSemLayer,
   onToggleCollapseAll,
+  onAutoLayout,
 }: {
   drawerOpen: boolean;
   showSemLayer: boolean;
   allCollapsed: boolean;
   onToggleSemLayer: () => void;
   onToggleCollapseAll: () => void;
+  onAutoLayout?: () => void;
 }) {
   const labelCls = toolbarLabelClass(drawerOpen, LABEL_HIDDEN_UNTIL_LG);
   const semTone = showSemLayer
@@ -145,6 +151,19 @@ function SemAndCollapseControls({
             : SPATIAL_TOOLBAR_CONSTANTS.COLLAPSE_ALL_TEXT}
         </span>
       </button>
+
+      {onAutoLayout && (
+        <button
+          type="button"
+          data-testid="auto-layout-toggle"
+          onClick={onAutoLayout}
+          title={SPATIAL_TOOLBAR_CONSTANTS.AUTO_LAYOUT_TITLE}
+          className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold shadow-2xs transition-all sm:gap-1.5 sm:px-2.5 sm:py-1.5 ${NEUTRAL_TOOLBAR_BTN_CLS}`}
+        >
+          <LayoutGrid size={13} className="text-[#7A1F24]" />
+          <span className={labelCls}>{SPATIAL_TOOLBAR_CONSTANTS.AUTO_LAYOUT_TEXT}</span>
+        </button>
+      )}
     </>
   );
 }
@@ -166,6 +185,7 @@ export function SpatialCanvasToolbar({
   onToggleGoogleSearch,
   onToggleSemLayer,
   onToggleCollapseAll,
+  onAutoLayout,
   onToggleDrawer,
   onZoomIn,
   onZoomOut,
@@ -250,6 +270,7 @@ export function SpatialCanvasToolbar({
           allCollapsed={allCollapsed}
           onToggleSemLayer={onToggleSemLayer}
           onToggleCollapseAll={onToggleCollapseAll}
+          onAutoLayout={onAutoLayout}
         />
 
         <button

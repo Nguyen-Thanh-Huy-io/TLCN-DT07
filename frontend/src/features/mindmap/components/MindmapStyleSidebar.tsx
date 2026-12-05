@@ -1,23 +1,27 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
+  Check,
   ChevronDown,
   FileText,
   ListTree,
   Palette,
-  Plus,
   Star,
   SwatchBook,
   X,
 } from 'lucide-react';
+import { KeyboardKey } from '@/constants/enums';
 import {
   MAP_THEME_CONFIGS,
+  MindmapDirection,
   MindmapEdgeStyle,
   MindmapInspectorTab,
   MindmapMapTheme,
   MindmapStructure,
+  STRUCTURE_DIRECTION_OPTIONS,
   STRUCTURE_OPTIONS,
+  resolveEffectiveDirection,
 } from '../constants/mindmap.constants';
 import type { MindmapGraph, MindmapNode } from '../services/mindmap.service';
 import {
@@ -25,143 +29,173 @@ import {
   MindmapNodeNotesPanel,
   MindmapNodeStylePanel,
 } from './MindmapNodeInspector';
-import type { MindmapTreeModel } from '../utils/mindmap-tree.util';
+import { MindmapOutlineTree } from './MindmapOutlineTree';
+import type { MindmapNodeMoveTarget, MindmapTreeModel } from '../utils/mindmap-tree.util';
+
+interface StructureSvgPalette {
+  rootFill: string;
+  stroke: string;
+  leafFill: string;
+  leafStroke: string;
+}
+
+const STRUCTURE_SVG_RENDERERS: Record<
+  MindmapStructure,
+  (p: StructureSvgPalette) => React.ReactNode
+> = {
+  [MindmapStructure.MIND_MAP]: (p) => (
+    <>
+      <path
+        d="M36 18 C25 18 22 8 14 8 M36 18 C25 18 22 28 14 28 M36 18 C47 18 50 8 58 8 M36 18 C47 18 50 28 58 28"
+        stroke={p.stroke}
+        strokeWidth="1.8"
+      />
+      <rect x="26" y="13" width="20" height="10" rx="3" fill={p.rootFill} />
+      <rect x="3" y="4.5" width="13" height="6.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="3" y="25" width="13" height="6.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="56" y="4.5" width="13" height="6.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="56" y="25" width="13" height="6.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+    </>
+  ),
+  [MindmapStructure.TREE_CHART]: (p) => (
+    <>
+      <path
+        d="M18 10 V31 M18 15 H28 M18 23 H28 M18 31 H28 M48 15 H63 M48 23 H58"
+        stroke={p.stroke}
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <rect x="8" y="3" width="20" height="7" rx="2.5" fill={p.rootFill} />
+      <rect x="28" y="12" width="20" height="5.5" rx="1.8" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="28" y="20" width="20" height="5.5" rx="1.8" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="28" y="28" width="20" height="5.5" rx="1.8" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+    </>
+  ),
+  [MindmapStructure.BUBBLE_MAP]: (p) => (
+    <>
+      <path
+        d="M36 18 L36 6 M36 18 L52 11 M36 18 L49 28.5 M36 18 L23 28.5 M36 18 L20 11"
+        stroke={p.stroke}
+        strokeWidth="1.4"
+      />
+      <circle cx="36" cy="18" r="6.8" fill={p.rootFill} />
+      <circle cx="36" cy="5.5" r="3.6" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.2" />
+      <circle cx="53" cy="11" r="3.6" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.2" />
+      <circle cx="49.5" cy="29" r="3.6" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.2" />
+      <circle cx="22.5" cy="29" r="3.6" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.2" />
+      <circle cx="19" cy="11" r="3.6" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.2" />
+    </>
+  ),
+  [MindmapStructure.ORG_CHART]: (p) => (
+    <>
+      <path
+        d="M36 11 V18 M14 18 H58 M14 18 V24 M36 18 V24 M58 18 V24"
+        stroke={p.stroke}
+        strokeWidth="1.6"
+      />
+      <rect x="26" y="3.5" width="20" height="7.5" rx="2.5" fill={p.rootFill} />
+      <rect x="6" y="24" width="16" height="7" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="28" y="24" width="16" height="7" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="50" y="24" width="16" height="7" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+    </>
+  ),
+  [MindmapStructure.LOGIC_CHART]: (p) => (
+    <>
+      <path
+        d="M22 18 C32 18 32 7 43 7 M22 18 H43 M22 18 C32 18 32 29 43 29"
+        stroke={p.stroke}
+        strokeWidth="1.7"
+      />
+      <rect x="5" y="13.5" width="18" height="9" rx="2.5" fill={p.rootFill} />
+      <rect x="43" y="3.5" width="21" height="6.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="43" y="14.5" width="21" height="6.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="43" y="25.5" width="21" height="6.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+    </>
+  ),
+  [MindmapStructure.FISHBONE]: (p) => (
+    <>
+      <path
+        d="M21 18 H65 M38 18 L28 7 M54 18 L44 7 M38 18 L28 29 M54 18 L44 29"
+        stroke={p.stroke}
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      <rect x="5" y="13.5" width="16" height="9" rx="2.5" fill={p.rootFill} />
+      <rect x="20" y="3.5" width="12" height="5" rx="1.5" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1" />
+      <rect x="37" y="3.5" width="12" height="5" rx="1.5" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1" />
+      <rect x="20" y="27.5" width="12" height="5" rx="1.5" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1" />
+      <rect x="37" y="27.5" width="12" height="5" rx="1.5" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1" />
+    </>
+  ),
+  [MindmapStructure.TIMELINE]: (p) => (
+    <>
+      <path
+        d="M19 18 H67 M31 18 V10 M46 18 V26 M60 18 V10"
+        stroke={p.stroke}
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      <rect x="4" y="13.5" width="15" height="9" rx="2.5" fill={p.rootFill} />
+      <circle cx="31" cy="18" r="2.2" fill={p.rootFill} />
+      <circle cx="46" cy="18" r="2.2" fill={p.rootFill} />
+      <circle cx="60" cy="18" r="2.2" fill={p.rootFill} />
+      <rect x="24" y="4" width="14" height="5.5" rx="1.5" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1" />
+      <rect x="39" y="26.5" width="14" height="5.5" rx="1.5" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1" />
+      <rect x="53" y="4" width="14" height="5.5" rx="1.5" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1" />
+    </>
+  ),
+  [MindmapStructure.FREEFORM]: (p) => (
+    <>
+      <path
+        d="M21 11 L47 9 M19 14 L32 25 M51 12 L42 25"
+        stroke={p.stroke}
+        strokeWidth="1.5"
+        strokeDasharray="2.5 2"
+        strokeLinecap="round"
+      />
+      <rect x="7" y="6" width="16" height="8" rx="2.5" fill={p.rootFill} />
+      <rect x="46" y="4" width="16" height="7" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="27" y="23" width="17" height="7.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+      <rect x="52" y="21" width="13" height="6.5" rx="2" fill={p.leafFill} stroke={p.leafStroke} strokeWidth="1.1" />
+    </>
+  ),
+};
 
 function StructurePreviewSvg({ structure }: { structure: MindmapStructure }) {
-  if (structure === MindmapStructure.ORG_CHART) {
-    return (
-      <svg viewBox="0 0 64 36" className="h-7 w-12 text-slate-600" fill="none">
-        <rect x="23" y="3" width="18" height="7" rx="2" fill="currentColor" opacity="0.85" />
-        <path d="M32 10 V17 M12 17 H52 M12 17 V23 M32 17 V23 M52 17 V23" stroke="currentColor" strokeWidth="1.6" />
-        <rect x="5" y="23" width="14" height="7" rx="2" stroke="currentColor" strokeWidth="1.4" />
-        <rect x="25" y="23" width="14" height="7" rx="2" stroke="currentColor" strokeWidth="1.4" />
-        <rect x="45" y="23" width="14" height="7" rx="2" stroke="currentColor" strokeWidth="1.4" />
-      </svg>
-    );
-  }
-  if (structure === MindmapStructure.LOGIC_CHART) {
-    return (
-      <svg viewBox="0 0 64 36" className="h-7 w-12 text-slate-600" fill="none">
-        <rect x="4" y="13" width="16" height="9" rx="2" fill="currentColor" opacity="0.85" />
-        <path d="M20 17.5 C28 17.5 28 7 38 7 M20 17.5 H38 M20 17.5 C28 17.5 28 28 38 28" stroke="currentColor" strokeWidth="1.6" />
-        <rect x="38" y="3" width="18" height="7" rx="2" stroke="currentColor" strokeWidth="1.4" />
-        <rect x="38" y="14" width="18" height="7" rx="2" stroke="currentColor" strokeWidth="1.4" />
-        <rect x="38" y="25" width="18" height="7" rx="2" stroke="currentColor" strokeWidth="1.4" />
-      </svg>
-    );
-  }
-  if (structure === MindmapStructure.FISHBONE) {
-    return (
-      <svg viewBox="0 0 64 36" className="h-7 w-12 text-slate-600" fill="none">
-        <rect x="4" y="14" width="14" height="8" rx="2" fill="currentColor" opacity="0.85" />
-        <path d="M18 18 H58 M34 18 L24 7 M48 18 L38 7 M34 18 L24 29 M48 18 L38 29" stroke="currentColor" strokeWidth="1.6" />
-      </svg>
-    );
-  }
-  if (structure === MindmapStructure.TIMELINE) {
-    return (
-      <svg viewBox="0 0 64 36" className="h-7 w-12 text-slate-600" fill="none">
-        <rect x="3" y="14" width="14" height="8" rx="2" fill="currentColor" opacity="0.85" />
-        <path d="M17 18 H60 M28 18 V9 M42 18 V27 M54 18 V9" stroke="currentColor" strokeWidth="1.6" />
-        <circle cx="28" cy="18" r="2" fill="currentColor" />
-        <circle cx="42" cy="18" r="2" fill="currentColor" />
-        <circle cx="54" cy="18" r="2" fill="currentColor" />
-        <rect x="22" y="4" width="12" height="5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-        <rect x="36" y="27" width="12" height="5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-        <rect x="48" y="4" width="12" height="5" rx="1" stroke="currentColor" strokeWidth="1.2" />
-      </svg>
-    );
-  }
+  const renderer = STRUCTURE_SVG_RENDERERS[structure] ?? STRUCTURE_SVG_RENDERERS[MindmapStructure.MIND_MAP];
   return (
-    <svg viewBox="0 0 64 36" className="h-7 w-12 text-slate-600" fill="none">
-      <rect x="23" y="13" width="18" height="10" rx="2" fill="currentColor" opacity="0.85" />
-      <path d="M23 18 C17 18 17 8 11 8 M23 18 C17 18 17 28 11 28 M41 18 C47 18 47 8 53 8 M41 18 C47 18 47 28 53 28" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="2" y="5" width="11" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="2" y="25" width="11" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="51" y="5" width="11" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="51" y="25" width="11" height="6" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+    <svg viewBox="0 0 72 36" className="h-7 w-13 shrink-0 text-slate-600" fill="none">
+      {renderer({
+        rootFill: 'currentColor',
+        stroke: 'currentColor',
+        leafFill: '#FFFFFF',
+        leafStroke: 'currentColor',
+      })}
     </svg>
   );
 }
 
-function ThemeThumbnailSvg({ colors, bg }: { colors: readonly [string, string, string]; bg: string }) {
+function ThemeThumbnailSvg({
+  structure,
+  colors,
+  bg,
+}: {
+  structure: MindmapStructure;
+  colors: readonly [string, string, string];
+  bg: string;
+}) {
+  const renderer = STRUCTURE_SVG_RENDERERS[structure] ?? STRUCTURE_SVG_RENDERERS[MindmapStructure.MIND_MAP];
   return (
     <div style={{ backgroundColor: bg }} className="grid h-12 w-full place-items-center rounded-lg border border-slate-200/80 p-1">
-      <svg viewBox="0 0 72 34" className="h-full w-full" fill="none">
-        <path d="M36 17 C24 17 20 8 12 8 M36 17 C24 17 20 26 12 26 M36 17 C48 17 52 8 60 8 M36 17 C48 17 52 26 60 26" stroke={colors[1]} strokeWidth="2" />
-        <rect x="26" y="12" width="20" height="10" rx="3" fill={colors[0]} />
-        <rect x="3" y="4" width="13" height="7" rx="2" fill={colors[2]} stroke={colors[1]} strokeWidth="0.9" />
-        <rect x="3" y="23" width="13" height="7" rx="2" fill={colors[2]} stroke={colors[1]} strokeWidth="0.9" />
-        <rect x="56" y="4" width="13" height="7" rx="2" fill={colors[2]} stroke={colors[1]} strokeWidth="0.9" />
-        <rect x="56" y="23" width="13" height="7" rx="2" fill={colors[2]} stroke={colors[1]} strokeWidth="0.9" />
+      <svg viewBox="0 0 72 36" className="h-full w-full" fill="none">
+        {renderer({
+          rootFill: colors[0],
+          stroke: colors[1],
+          leafFill: colors[2],
+          leafStroke: colors[1],
+        })}
       </svg>
     </div>
-  );
-}
-
-function OutlineNodeRow({
-  nodeId,
-  depth,
-  tree,
-  selectedNodeId,
-  onSelect,
-  onAddChild,
-}: {
-  nodeId: string;
-  depth: number;
-  tree: MindmapTreeModel;
-  selectedNodeId: string | null;
-  onSelect: (id: string) => void;
-  onAddChild: (parentId: string) => void;
-}) {
-  const node = tree.nodeMap.get(nodeId);
-  if (!node) return null;
-  const children = tree.childrenMap.get(nodeId) ?? [];
-  const active = selectedNodeId === nodeId;
-
-  return (
-    <li>
-      <div
-        style={{ paddingLeft: `${depth * 12 + 8}px` }}
-        className={`group flex items-center justify-between gap-1 rounded-lg py-1.5 pr-2 text-xs transition ${
-          active ? 'bg-[#F6E9EA] font-bold text-[#7A1F24]' : 'text-slate-700 hover:bg-slate-50'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => onSelect(nodeId)}
-          className="min-w-0 flex-1 truncate text-left cursor-pointer"
-        >
-          <span className="mr-1.5 text-[10px] text-slate-400">
-            {depth === 0 ? '●' : '└'}
-          </span>
-          {node.title || 'Chưa đặt tên'}
-        </button>
-        <button
-          type="button"
-          onClick={() => onAddChild(nodeId)}
-          title="Thêm nhánh con"
-          className="rounded p-0.5 text-slate-400 opacity-0 group-hover:opacity-100 hover:bg-[#F6E9EA] hover:text-[#7A1F24] cursor-pointer"
-        >
-          <Plus size={12} />
-        </button>
-      </div>
-      {children.length > 0 && (
-        <ul>
-          {children.map((cId) => (
-            <OutlineNodeRow
-              key={cId}
-              nodeId={cId}
-              depth={depth + 1}
-              tree={tree}
-              selectedNodeId={selectedNodeId}
-              onSelect={onSelect}
-              onAddChild={onAddChild}
-            />
-          ))}
-        </ul>
-      )}
-    </li>
   );
 }
 
@@ -172,6 +206,7 @@ export function MindmapStyleSidebar({
   activeTab,
   onChangeTab,
   structure,
+  direction,
   mapTheme,
   balancedBranches,
   edgeStyle,
@@ -184,6 +219,8 @@ export function MindmapStyleSidebar({
   onUpdateNode,
   onAddChild,
   onDeleteNode,
+  onMoveNode,
+  onToggleCollapseNode,
   onUpdateEdge,
   onDeleteEdge,
   onSelectAndFocus,
@@ -193,6 +230,7 @@ export function MindmapStyleSidebar({
   activeTab: MindmapInspectorTab;
   onChangeTab: (tab: MindmapInspectorTab) => void;
   structure: MindmapStructure;
+  direction?: MindmapDirection;
   mapTheme: MindmapMapTheme;
   balancedBranches: boolean;
   edgeStyle: MindmapEdgeStyle;
@@ -205,6 +243,8 @@ export function MindmapStyleSidebar({
   onUpdateNode: (nodeId: string, patch: Partial<MindmapNode>) => void;
   onAddChild: (parentId: string) => void;
   onDeleteNode: (nodeId: string) => void;
+  onMoveNode: (draggedId: string, target: MindmapNodeMoveTarget) => void;
+  onToggleCollapseNode: (nodeId: string) => void;
   onUpdateEdge: (edgeId: string, label: string) => void;
   onDeleteEdge: (edgeId: string) => void;
   onSelectAndFocus: (nodeId: string) => void;
@@ -212,7 +252,30 @@ export function MindmapStyleSidebar({
   onClose: () => void;
 }) {
   const [structOpen, setStructOpen] = React.useState(false);
+  const structDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!structOpen) return undefined;
+    const handleOutside = (e: MouseEvent) => {
+      if (structDropdownRef.current && !structDropdownRef.current.contains(e.target as Node)) {
+        setStructOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === KeyboardKey.ESCAPE) setStructOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [structOpen]);
   const currentStruct = STRUCTURE_OPTIONS.find((s) => s.id === structure) ?? STRUCTURE_OPTIONS[0];
+  const directionOptions = STRUCTURE_DIRECTION_OPTIONS[structure];
+  const activeDirection = resolveEffectiveDirection(structure, direction);
+  const showBalancedToggle =
+    structure === MindmapStructure.MIND_MAP && activeDirection === MindmapDirection.BOTH;
   const nodeLevel = selectedNode ? tree.depthMap.get(selectedNode.id) ?? 1 : 1;
 
   const tabs: ReadonlyArray<{ id: MindmapInspectorTab; label: string; icon: typeof Palette }> = [
@@ -272,49 +335,93 @@ export function MindmapStyleSidebar({
       <div className="flex-1 overflow-y-auto p-4">
         {activeTab === MindmapInspectorTab.STYLE && (
           <div className="space-y-5 text-xs text-slate-700">
-            {/* Bộ chọn Cấu trúc sơ đồ (Sơ đồ tư duy / Tổ chức / Cây logic / Xương cá) */}
+            {/* Bộ chọn Cấu trúc sơ đồ dạng Dropdown Popover nổi gọn như XMind */}
             <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => setStructOpen((v) => !v)}
-                className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left hover:border-blue-400 cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5">
-                  <StructurePreviewSvg structure={structure} />
-                  <div>
-                    <div className="font-bold text-slate-800">{currentStruct.label}</div>
-                    <div className="text-[10.5px] text-slate-500">{currentStruct.hint}</div>
+              <div ref={structDropdownRef} className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={structOpen}
+                  aria-label="Chọn cấu trúc sơ đồ"
+                  onClick={() => setStructOpen((v) => !v)}
+                  className={`flex w-full items-center justify-between rounded-xl border bg-white px-3 py-2 text-left transition cursor-pointer ${
+                    structOpen
+                      ? 'border-[#7A1F24] ring-2 ring-[#7A1F24]/15'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <StructurePreviewSvg structure={structure} />
+                    <span className="truncate text-[13px] font-semibold text-slate-800">
+                      {currentStruct.label}
+                    </span>
                   </div>
-                </div>
-                <ChevronDown size={15} className={`text-slate-400 transition ${structOpen ? 'rotate-180' : ''}`} />
-              </button>
+                  <ChevronDown
+                    size={15}
+                    className={`shrink-0 text-slate-400 transition-transform ${structOpen ? 'rotate-180 text-[#7A1F24]' : ''}`}
+                  />
+                </button>
 
-              {structOpen && (
-                <div className="grid grid-cols-1 gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2">
-                  {STRUCTURE_OPTIONS.map((opt) => {
-                    const active = structure === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          onUpdateGraphMeta({ structure: opt.id });
-                          setStructOpen(false);
-                        }}
-                        className={`flex items-center gap-2.5 rounded-lg border p-2 text-left transition cursor-pointer ${
-                          active
-                            ? 'border-[#7A1F24] bg-[#F6E9EA]/80 text-[#7A1F24]'
-                            : 'border-transparent bg-white hover:border-slate-200'
-                        }`}
-                      >
-                        <StructurePreviewSvg structure={opt.id} />
-                        <div className="min-w-0">
-                          <div className="font-bold">{opt.label}</div>
-                          <div className="truncate text-[10.5px] text-slate-500">{opt.hint}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                {structOpen && (
+                  <div
+                    role="listbox"
+                    aria-label="Danh sách cấu trúc sơ đồ"
+                    className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                  >
+                    {STRUCTURE_OPTIONS.map((opt) => {
+                      const active = structure === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          title={opt.hint}
+                          onClick={() => {
+                            onUpdateGraphMeta({
+                              structure: opt.id,
+                              direction: resolveEffectiveDirection(opt.id, direction),
+                            });
+                            setStructOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition cursor-pointer ${
+                            active
+                              ? 'bg-[#F6E9EA] text-[#7A1F24]'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <StructurePreviewSvg structure={opt.id} />
+                            <span className={`truncate text-[13px] ${active ? 'font-bold' : 'font-medium'}`}>
+                              {opt.label}
+                            </span>
+                          </div>
+                          {active && <Check size={14} className="shrink-0 text-[#7A1F24]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {directionOptions.length > 0 && activeDirection && (
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <span className="font-medium text-slate-600">Hướng</span>
+                  <select
+                    aria-label="Hướng sơ đồ"
+                    data-testid="mindmap-direction-select"
+                    value={activeDirection}
+                    onChange={(e) =>
+                      onUpdateGraphMeta({ direction: e.target.value as MindmapDirection })
+                    }
+                    className="min-w-[144px] cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 outline-none transition hover:border-slate-300 focus:border-[#7A1F24]"
+                  >
+                    {directionOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
             </div>
@@ -335,7 +442,11 @@ export function MindmapStyleSidebar({
                         active ? 'ring-2 ring-[#7A1F24] bg-[#F6E9EA]/40' : 'hover:bg-slate-50'
                       }`}
                     >
-                      <ThemeThumbnailSvg colors={cfg.previewColors} bg={cfg.canvasBg} />
+                      <ThemeThumbnailSvg
+                        structure={structure}
+                        colors={cfg.previewColors}
+                        bg={cfg.canvasBg}
+                      />
                       <span className="mt-1 line-clamp-2 block text-[10px] leading-tight font-medium text-slate-600">
                         {cfg.label}
                       </span>
@@ -382,28 +493,30 @@ export function MindmapStyleSidebar({
               </div>
             </div>
 
-            {/* Kiểu bản đồ: Cân bằng các nút chính, Đường nối, Lưới */}
+            {/* Kiểu bản đồ: Cân bằng các nút chính (chỉ cho Sơ đồ tư duy 2 bên), Lưới, Đường nối */}
             <div className="space-y-3 border-t border-slate-100 pt-4">
               <span className="block font-bold text-slate-600">Kiểu bản đồ</span>
 
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className="text-slate-700 font-medium">Cân bằng các nút chính</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={balancedBranches}
-                  onClick={() => onUpdateGraphMeta({ balancedBranches: !balancedBranches })}
-                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
-                    balancedBranches ? 'bg-[#7A1F24]' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`inline-block size-4 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
-                      balancedBranches ? 'translate-x-4.5' : 'translate-x-0.5'
+              {showBalancedToggle && (
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="text-slate-700 font-medium">Cân bằng các nút chính</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={balancedBranches}
+                    onClick={() => onUpdateGraphMeta({ balancedBranches: !balancedBranches })}
+                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
+                      balancedBranches ? 'bg-[#7A1F24]' : 'bg-slate-300'
                     }`}
-                  />
-                </button>
-              </label>
+                  >
+                    <span
+                      className={`inline-block size-4 translate-y-0.5 rounded-full bg-white shadow transition-transform ${
+                        balancedBranches ? 'translate-x-4.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </label>
+              )}
 
               <label className="flex items-center justify-between cursor-pointer">
                 <span className="text-slate-700 font-medium">Hiện lưới chấm căn</span>
@@ -491,23 +604,16 @@ export function MindmapStyleSidebar({
         )}
 
         {activeTab === MindmapInspectorTab.OUTLINE && (
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold text-slate-500">
-              Nhấn vào tên nhánh để căn giữa & chọn nhanh ({graph.nodes.length} node)
-            </div>
-            {tree.rootId && (
-              <ul>
-                <OutlineNodeRow
-                  nodeId={tree.rootId}
-                  depth={0}
-                  tree={tree}
-                  selectedNodeId={selectedNode?.id ?? null}
-                  onSelect={onSelectAndFocus}
-                  onAddChild={onAddChild}
-                />
-              </ul>
-            )}
-          </div>
+          <MindmapOutlineTree
+            tree={tree}
+            totalNodes={graph.nodes.length}
+            selectedNodeId={selectedNode?.id ?? null}
+            onSelect={onSelectAndFocus}
+            onToggleCollapse={onToggleCollapseNode}
+            onAddChild={onAddChild}
+            onRenameNode={(nodeId, nextTitle) => onUpdateNode(nodeId, { title: nextTitle })}
+            onMoveNode={onMoveNode}
+          />
         )}
       </div>
     </aside>

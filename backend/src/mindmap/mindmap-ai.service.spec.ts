@@ -300,6 +300,22 @@ describe('MindmapAiService', () => {
     });
     expect(timelineRes.graph.structure).toBe(MindmapStructure.TIMELINE);
     expect(timelineRes.structure).toBe(MindmapStructure.TIMELINE);
+
+    // 4. Đặc điểm nổi bật / Bong bóng -> BUBBLE_MAP
+    const bubbleRes = await service.generatePreview('user-1', {
+      prompt: 'Sơ đồ bong bóng mô tả đặc điểm nổi bật của Hào khí Đông A',
+      autoDetectStructure: true,
+    });
+    expect(bubbleRes.graph.structure).toBe(MindmapStructure.BUBBLE_MAP);
+    expect(bubbleRes.structure).toBe(MindmapStructure.BUBBLE_MAP);
+
+    // 5. Sơ đồ cây / Phân loại -> TREE_CHART
+    const treeRes = await service.generatePreview('user-1', {
+      prompt: 'Sơ đồ cây phân loại thành tựu Văn minh Đại Việt',
+      autoDetectStructure: true,
+    });
+    expect(treeRes.graph.structure).toBe(MindmapStructure.TREE_CHART);
+    expect(treeRes.structure).toBe(MindmapStructure.TREE_CHART);
   });
 
   it('hỗ trợ cờ useGoogleSearch trong DTO preview', async () => {

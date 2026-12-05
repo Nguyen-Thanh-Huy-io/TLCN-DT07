@@ -23,7 +23,9 @@ interface TagRow {
 describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
   let app: INestApplication;
   let editor: E2eUser;
+  let otherEditor: E2eUser;
   let reviewer: E2eUser;
+  let superadmin: E2eUser;
   let tagId: string;
   const articleIds: string[] = [];
 
@@ -54,7 +56,9 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
   beforeAll(async () => {
     app = await createE2eApp();
     editor = await createE2eUser(app, UserRole.MODERATOR);
+    otherEditor = await createE2eUser(app, UserRole.MODERATOR);
     reviewer = await createE2eUser(app, UserRole.ADMIN);
+    superadmin = await createE2eUser(app, UserRole.SUPERADMIN);
     const tag = await http()
       .post('/tags')
       .set('Authorization', reviewer.auth)
@@ -66,7 +70,7 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
     for (const id of articleIds) {
       await http()
         .delete(`/articles/${id}`)
-        .set('Authorization', reviewer.auth);
+        .set('Authorization', superadmin.auth);
     }
     if (tagId) {
       await http().delete(`/tags/${tagId}`).set('Authorization', reviewer.auth);
@@ -94,6 +98,30 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
 
       const pub = await http().get(`/public/articles/${slug}`);
       expect(pub.status).toBe(404);
+
+      // Cách ly quyền sở hữu: Editor khác & Reviewer không thấy/đọc/sửa được bản nháp riêng tư
+      expect(
+        (
+          await http()
+            .get(`/articles/${articleId}`)
+            .set('Authorization', otherEditor.auth)
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await http()
+            .get(`/articles/${articleId}`)
+            .set('Authorization', reviewer.auth)
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await http()
+            .patch(`/articles/${articleId}`)
+            .set('Authorization', otherEditor.auth)
+            .send({ summary: 'sửa ké' })
+        ).status,
+      ).toBe(403);
     });
 
     it('người duyệt không duyệt bài chưa gửi duyệt', async () => {
@@ -345,7 +373,7 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
       } finally {
         await http()
           .delete(`/articles/${pubArticleId}`)
-          .set('Authorization', reviewer.auth);
+          .set('Authorization', superadmin.auth);
         articleIds.splice(articleIds.indexOf(pubArticleId), 1);
         await http()
           .delete(`/categories/${childCatId}`)

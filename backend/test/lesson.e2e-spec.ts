@@ -12,7 +12,9 @@ import {
 describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
   let app: INestApplication;
   let editor: E2eUser;
+  let otherEditor: E2eUser;
   let reviewer: E2eUser;
+  let superadmin: E2eUser;
   let learner: E2eUser;
   let topicId = '';
   let lessonId = '';
@@ -24,7 +26,9 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
   beforeAll(async () => {
     app = await createE2eApp();
     editor = await createE2eUser(app, UserRole.MODERATOR);
+    otherEditor = await createE2eUser(app, UserRole.MODERATOR);
     reviewer = await createE2eUser(app, UserRole.ADMIN);
+    superadmin = await createE2eUser(app, UserRole.SUPERADMIN);
     learner = await createE2eUser(app, UserRole.USER);
 
     const topic = await http()
@@ -38,7 +42,7 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
     if (lessonId) {
       await http()
         .delete(`/lessons/${lessonId}`)
-        .set('Authorization', reviewer.auth);
+        .set('Authorization', superadmin.auth);
     }
     if (topicId) {
       await http()
@@ -114,6 +118,21 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
         .get(`/lessons/${lessonId}`)
         .set('Authorization', learner.auth)
         .expect(403);
+
+      // Cách ly quyền sở hữu: Editor khác & Reviewer không đọc/sửa được bản nháp DRAFT của người khác
+      await http()
+        .get(`/lessons/${lessonId}`)
+        .set('Authorization', otherEditor.auth)
+        .expect(403);
+      await http()
+        .get(`/lessons/${lessonId}`)
+        .set('Authorization', reviewer.auth)
+        .expect(403);
+      await http()
+        .patch(`/lessons/${lessonId}`)
+        .set('Authorization', otherEditor.auth)
+        .send({ title: 'Sửa ké' })
+        .expect(403);
     });
   });
 
@@ -164,14 +183,18 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
   });
 
   describe('DELETE /lessons/:id', () => {
-    it('xoá xong thì không còn tìm thấy', async () => {
+    it('người duyệt khác không xoá được bài của tác giả; SuperAdmin xoá được', async () => {
       await http()
         .delete(`/lessons/${lessonId}`)
         .set('Authorization', reviewer.auth)
+        .expect(403);
+      await http()
+        .delete(`/lessons/${lessonId}`)
+        .set('Authorization', superadmin.auth)
         .expect(200);
       await http()
         .get(`/lessons/${lessonId}`)
-        .set('Authorization', reviewer.auth)
+        .set('Authorization', superadmin.auth)
         .expect(404);
       lessonId = '';
     });

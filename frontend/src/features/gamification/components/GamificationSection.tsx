@@ -10,7 +10,12 @@ import {
   Trash2,
   Trophy,
 } from 'lucide-react';
-import { GOAL_TARGET_UNIT, GoalPeriod, GoalStatus } from '../constants/gamification.constants';
+import {
+  GOAL_TARGET_UNIT,
+  GoalPeriod,
+  GoalStatus,
+  formatGoalRemainingText,
+} from '../constants/gamification.constants';
 import {
   GamificationApiService,
   type AchievementProgressItem,
@@ -67,7 +72,10 @@ function GoalCard({
           </div>
           <div className="mt-1 text-xs text-[#7A6B57]">
             Tiến độ: <strong className="text-[#2D1A10]">{goal.currentValue}</strong> / {goal.targetValue}{' '}
-            {GOAL_TARGET_UNIT[goal.targetType]}
+            {GOAL_TARGET_UNIT[goal.targetType]} ·{' '}
+            <span className={done ? 'font-bold text-emerald-700' : 'font-bold text-[#7A1F24]'}>
+              {formatGoalRemainingText(goal)}
+            </span>
           </div>
         </div>
       </div>

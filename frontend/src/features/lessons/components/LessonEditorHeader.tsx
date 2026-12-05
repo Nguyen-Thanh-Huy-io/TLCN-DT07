@@ -13,6 +13,7 @@ interface LessonEditorHeaderProps {
   lessonId: string | null;
   status: ContentStatus;
   isReviewer: boolean;
+  canEdit?: boolean;
   saving: boolean;
   autoSaveState: AutoSaveState;
   lastSavedAt: Date | null;
@@ -27,6 +28,7 @@ interface LessonEditorHeaderProps {
   assigneeName: string;
   assigneeRoleLabel: string;
   onSaveLesson: (nextStatus: ContentStatus) => void;
+  onChangeArchiveStatus?: (nextStatus: ContentStatus) => void;
   onOpenSidePanel: () => void;
   onOpenCurriculumPreview: () => void;
   onRestoreDraft: () => void;
@@ -48,6 +50,7 @@ export function LessonEditorHeader({
   lessonId,
   status,
   isReviewer,
+  canEdit = true,
   saving,
   autoSaveState,
   lastSavedAt,
@@ -62,6 +65,7 @@ export function LessonEditorHeader({
   assigneeName,
   assigneeRoleLabel,
   onSaveLesson,
+  onChangeArchiveStatus,
   onOpenSidePanel,
   onOpenCurriculumPreview,
   onRestoreDraft,
@@ -160,6 +164,7 @@ export function LessonEditorHeader({
         lessonId={lessonId}
         status={status}
         isReviewer={isReviewer}
+        canEdit={canEdit}
         saving={saving}
         autoSaveState={autoSaveState}
         lastSavedAt={lastSavedAt}
@@ -170,6 +175,7 @@ export function LessonEditorHeader({
         assigneeName={assigneeName}
         assigneeRoleLabel={assigneeRoleLabel}
         onSaveLesson={onSaveLesson}
+        onChangeArchiveStatus={onChangeArchiveStatus}
         onOpenSidePanel={onOpenSidePanel}
         onOpenCurriculumPreview={onOpenCurriculumPreview}
         onRestoreDraft={onRestoreDraft}

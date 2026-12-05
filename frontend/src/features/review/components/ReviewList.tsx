@@ -11,10 +11,15 @@ import {
   REVIEW_TAB_STATUS,
   ReviewTabState,
 } from '../review.shared';
-import { ReviewModal } from './BlogReviewList';
+import { ContentReviewWorkspaceModal } from '@/features/revisions/ContentReviewWorkspaceModal';
+import {
+  extractPlainSummaryFromContent,
+  resolveReviewPreviewModel,
+} from '@/features/revisions/review-preview.registry';
 import { ContentStatus, IconName, NoticeTone } from '@/constants/enums';
 import type { LessonItem } from '@/types/models';
 import api, { extractErrorMessage, parsePaginatedResponse } from '@/services/api';
+import { LessonApiService } from '@/services/entities/learner.service';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 
 const LESSON_PAGE_LIMIT_OPTIONS = [20, 50, 100] as const;
@@ -41,23 +46,22 @@ const REVIEW_TAB_BY_STATUS: Partial<Record<string, ReviewTabState>> = {
 
 function mapLessonToRow(lesson: LessonItem, currentUserId: string | null): ReviewLessonRow {
   const rawStatus = lesson.status;
-
-  const summary = (lesson.contentRichText || '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
+  const cleanSummary = extractPlainSummaryFromContent(
+    lesson.content ?? lesson.contentRichText,
+    lesson.summary,
+    200,
+  );
   const authorName = creatorLabel(lesson.creatorName);
 
   return {
     id: lesson.id,
     title: lesson.title || 'Không có tiêu đề',
-    topic: lesson.summary || 'Bài đọc độc lập',
+    topic: cleanSummary,
     author: authorName,
     date: lesson.createdAt
       ? new Date(lesson.createdAt).toLocaleDateString('vi-VN')
       : '-',
-    summary: summary.length > 320 ? `${summary.slice(0, 320)}...` : summary,
+    summary: cleanSummary,
     status: REVIEW_TAB_BY_STATUS[rawStatus] || ReviewTabState.PENDING,
     rawStatus,
     rejectionReason: lesson.rejectionReason || null,
@@ -70,6 +74,10 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
   const router = useRouter();
   const [tab, setTab] = useState<ReviewTabState>(ReviewTabState.PENDING);
   const [selectedLesson, setSelectedLesson] = useState<ReviewLessonRow | null>(null);
+  const [lessonDetail, setLessonDetail] = useState<LessonItem | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [lessonsList, setLessonsList] = useState<ReviewLessonRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -116,33 +124,67 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
   }, [tab, debouncedSearch, page, limit, currentUserId]);
 
   useEffect(() => {
-    void fetchLessonsForReview();
+    void Promise.resolve().then(() => fetchLessonsForReview());
   }, [fetchLessonsForReview]);
 
+  useEffect(() => {
+    if (!selectedLesson) return undefined;
+    let alive = true;
+    void Promise.resolve().then(() => {
+      if (!alive) return;
+      setLessonDetail(null);
+      setDetailError(null);
+      setDetailLoading(true);
+      LessonApiService.getLessonById(selectedLesson.id)
+        .then((detail) => {
+          if (alive) setLessonDetail(detail);
+        })
+        .catch((error) => {
+          if (alive) {
+            setDetailError(extractErrorMessage(error, 'Không tải được nội dung đầy đủ bài học.'));
+          }
+        })
+        .finally(() => {
+          if (alive) setDetailLoading(false);
+        });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selectedLesson]);
+
   const handleApprove = async (lesson: ReviewLessonRow) => {
+    setSubmitting(true);
     try {
       await api.patch(`/lessons/${lesson.id}/review`, {
         status: ContentStatus.PUBLISHED,
       });
+      setSelectedLesson(null);
       setNotice({ tone: NoticeTone.OK, text: `Đã phê duyệt bài học "${lesson.title}".` });
       void fetchLessonsForReview();
       onChanged?.();
     } catch (error) {
-      setNotice({ tone: NoticeTone.ERROR, text: extractErrorMessage(error, 'Không thể duyệt bài học.') });
+      setDetailError(extractErrorMessage(error, 'Không thể duyệt bài học.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleReject = async (lesson: ReviewLessonRow, reason: string) => {
+    setSubmitting(true);
     try {
       await api.patch(`/lessons/${lesson.id}/review`, {
         status: ContentStatus.REJECTED,
         rejectionReason: reason,
       });
+      setSelectedLesson(null);
       setNotice({ tone: NoticeTone.OK, text: `Đã từ chối bài học "${lesson.title}". Lý do: ${reason}` });
       void fetchLessonsForReview();
       onChanged?.();
     } catch (error) {
-      setNotice({ tone: NoticeTone.ERROR, text: extractErrorMessage(error, 'Không thể từ chối bài học.') });
+      setDetailError(extractErrorMessage(error, 'Không thể từ chối bài học.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -248,11 +290,15 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
                     ) : (
                       <button
                         type="button"
-                        className="review-button whitespace-nowrap"
+                        className={
+                          r.status === ReviewTabState.PENDING
+                            ? 'inline-flex items-center gap-1.5 rounded-lg bg-[#8B261E] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#731F18] transition cursor-pointer whitespace-nowrap'
+                            : 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer whitespace-nowrap'
+                        }
                         onClick={() => setSelectedLesson(r)}
                       >
-                        <Icon name={IconName.EYE} size={16} />{' '}
-                        {r.status === ReviewTabState.PENDING ? 'Xem & duyệt' : 'Xem lại'}
+                        <Icon name={IconName.EYE} size={14} />
+                        <span>{r.status === ReviewTabState.PENDING ? 'Xem & duyệt' : 'Xem lại'}</span>
                       </button>
                     )}
                   </td>
@@ -307,29 +353,33 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
         </div>
       </div>
 
-      <ReviewModal
-        isOpen={Boolean(selectedLesson)}
-        isPublished={selectedLesson?.rawStatus === ContentStatus.PUBLISHED}
-        rejectionReason={selectedLesson?.rejectionReason}
-        onClose={() => setSelectedLesson(null)}
-        lessonTitle={selectedLesson?.title || ''}
-        lessonSummary={selectedLesson?.summary || ''}
-        onApprove={() => {
-          if (selectedLesson) {
-            void handleApprove(selectedLesson);
+      {selectedLesson && (
+        <ContentReviewWorkspaceModal
+          key={selectedLesson.id}
+          isOpen
+          eyebrow="Kiểm duyệt bài học"
+          title={lessonDetail?.title || selectedLesson.title}
+          subtitle={`Người tạo: ${selectedLesson.author} · Ngày gửi: ${selectedLesson.date}`}
+          loading={detailLoading}
+          error={detailError}
+          previewModel={
+            lessonDetail
+              ? resolveReviewPreviewModel(
+                  'LESSON',
+                  lessonDetail as unknown as Record<string, unknown>,
+                )
+              : null
           }
-        }}
-        onReject={(reason) => {
-          if (selectedLesson) {
-            void handleReject(selectedLesson, reason);
-          }
-        }}
-        onEdit={
-          selectedLesson
-            ? () => router.push(`/lessons/${selectedLesson.id}`)
-            : undefined
-        }
-      />
+          isPublished={selectedLesson.rawStatus === ContentStatus.PUBLISHED}
+          isOwn={selectedLesson.isOwn}
+          rejectionReason={selectedLesson.rejectionReason}
+          busy={submitting}
+          onClose={() => setSelectedLesson(null)}
+          onEdit={selectedLesson.isOwn ? () => router.push(`/lessons/${selectedLesson.id}`) : undefined}
+          onApprove={() => handleApprove(selectedLesson)}
+          onReject={(reason) => handleReject(selectedLesson, reason)}
+        />
+      )}
     </div>
   );
 }

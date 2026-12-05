@@ -34,6 +34,8 @@ const AUTO_STRUCTURE_VALUE = 'AUTO';
 const STRUCTURE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: AUTO_STRUCTURE_VALUE, label: 'Tự động nhận diện cấu trúc' },
   { value: MindmapStructure.MIND_MAP, label: 'Sơ đồ tư duy' },
+  { value: MindmapStructure.TREE_CHART, label: 'Sơ đồ cây' },
+  { value: MindmapStructure.BUBBLE_MAP, label: 'Sơ đồ bong bóng' },
   { value: MindmapStructure.FISHBONE, label: 'Sơ đồ xương cá' },
   { value: MindmapStructure.TIMELINE, label: 'Dòng thời gian' },
   { value: MindmapStructure.ORG_CHART, label: 'Sơ đồ tổ chức' },
@@ -45,6 +47,16 @@ const SUGGESTION_CHIPS: Record<string, string[]> = {
     'Khởi nghĩa Lam Sơn',
     'Chiến dịch Điện Biên Phủ',
     'Văn minh Đại Việt',
+  ],
+  [MindmapStructure.TREE_CHART]: [
+    'Phân loại thành tựu Văn minh Đại Việt',
+    'Hệ thống các cuộc khởi nghĩa chống Bắc thuộc',
+    'Phân loại các phong trào yêu nước đầu thế kỷ XX',
+  ],
+  [MindmapStructure.BUBBLE_MAP]: [
+    'Đặc điểm nổi bật của Hào khí Đông A thời Trần',
+    'Chân dung và tài năng Hoàng đế Quang Trung',
+    'Đặc trưng văn hóa Đông Sơn thời Văn Lang - Âu Lạc',
   ],
   [MindmapStructure.FISHBONE]: [
     'Nguyên nhân thắng lợi Cách mạng tháng Tám',

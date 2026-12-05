@@ -63,11 +63,73 @@ export enum MindmapTemplateType {
 
 export enum MindmapStructure {
   MIND_MAP = 'MIND_MAP',
+  TREE_CHART = 'TREE_CHART',
   ORG_CHART = 'ORG_CHART',
   LOGIC_CHART = 'LOGIC_CHART',
   FISHBONE = 'FISHBONE',
+  BUBBLE_MAP = 'BUBBLE_MAP',
   FREEFORM = 'FREEFORM',
   TIMELINE = 'TIMELINE',
+}
+
+export enum MindmapDirection {
+  BOTH = 'BOTH',
+  RIGHT = 'RIGHT',
+  LEFT = 'LEFT',
+  DOWN = 'DOWN',
+  UP = 'UP',
+  HORIZONTAL = 'HORIZONTAL',
+  VERTICAL = 'VERTICAL',
+}
+
+export interface MindmapDirectionOption {
+  readonly value: MindmapDirection;
+  readonly label: string;
+}
+
+export const STRUCTURE_DIRECTION_OPTIONS: Record<
+  MindmapStructure,
+  readonly MindmapDirectionOption[]
+> = {
+  [MindmapStructure.MIND_MAP]: [
+    { value: MindmapDirection.BOTH, label: 'Hai bên' },
+    { value: MindmapDirection.RIGHT, label: 'Phải' },
+    { value: MindmapDirection.LEFT, label: 'Trái' },
+  ],
+  [MindmapStructure.TREE_CHART]: [
+    { value: MindmapDirection.RIGHT, label: 'Phải' },
+    { value: MindmapDirection.LEFT, label: 'Trái' },
+  ],
+  [MindmapStructure.LOGIC_CHART]: [
+    { value: MindmapDirection.RIGHT, label: 'Phải' },
+    { value: MindmapDirection.LEFT, label: 'Trái' },
+  ],
+  [MindmapStructure.ORG_CHART]: [
+    { value: MindmapDirection.DOWN, label: 'Xuống dưới' },
+    { value: MindmapDirection.UP, label: 'Lên trên' },
+  ],
+  [MindmapStructure.FISHBONE]: [
+    { value: MindmapDirection.RIGHT, label: 'Sang phải' },
+    { value: MindmapDirection.LEFT, label: 'Sang trái' },
+  ],
+  [MindmapStructure.BUBBLE_MAP]: [],
+  [MindmapStructure.TIMELINE]: [
+    { value: MindmapDirection.HORIZONTAL, label: 'Ngang' },
+    { value: MindmapDirection.VERTICAL, label: 'Dọc' },
+  ],
+  [MindmapStructure.FREEFORM]: [],
+};
+
+export function resolveEffectiveDirection(
+  structure: MindmapStructure,
+  direction?: MindmapDirection,
+): MindmapDirection | undefined {
+  const options = STRUCTURE_DIRECTION_OPTIONS[structure];
+  if (!options || options.length === 0) return undefined;
+  if (direction && options.some((opt) => opt.value === direction)) {
+    return direction;
+  }
+  return options[0].value;
 }
 
 export enum MindmapMapTheme {
@@ -228,6 +290,16 @@ export const STRUCTURE_OPTIONS: ReadonlyArray<{
     id: MindmapStructure.MIND_MAP,
     label: 'Sơ đồ tư duy',
     hint: 'Trung tâm ở giữa, tỏa đều hai bên',
+  },
+  {
+    id: MindmapStructure.TREE_CHART,
+    label: 'Sơ đồ cây',
+    hint: 'Gốc ở trên, các nhánh xếp dọc thụt lề rõ ràng',
+  },
+  {
+    id: MindmapStructure.BUBBLE_MAP,
+    label: 'Sơ đồ bong bóng',
+    hint: 'Hình tròn chủ đề chính ở giữa, bong bóng phụ tỏa tròn xung quanh',
   },
   {
     id: MindmapStructure.ORG_CHART,
@@ -749,20 +821,29 @@ export enum MindmapCollapsePreset {
 }
 
 /**
- * 3 Chiến lược Ôn tập Chủ động (Active Recall Mode)
+ * Chế độ Ôn tập Dẫn dắt 7 bước trực tiếp theo thứ tự DFS từ gốc
  */
 export enum MindmapRecallMode {
-  PROGRESSIVE_UNFOLD = 'PROGRESSIVE_UNFOLD',
-  BLUR_CLOZE = 'BLUR_CLOZE',
-  DATE_DETAIL_ONLY = 'DATE_DETAIL_ONLY',
+  GUIDED_DFS = 'GUIDED_DFS',
 }
 
 /**
- * Mức tự đánh giá trí nhớ trên từng nhánh khi ôn tập
+ * Các pha trong luồng Ôn tập 7 bước
+ */
+export enum MindmapStudyPhase {
+  IDLE = 'IDLE',
+  THINKING = 'THINKING',
+  REVEALED = 'REVEALED',
+  SUMMARY = 'SUMMARY',
+}
+
+/**
+ * 3 mức tự chấm trí nhớ khi ôn từng nút trên Mindmap
  */
 export enum MindmapRecallRating {
   REMEMBERED = 'REMEMBERED',
-  NEEDS_REVIEW = 'NEEDS_REVIEW',
+  FUZZY = 'FUZZY',
+  FORGOT = 'FORGOT',
 }
 
 export interface MindmapRecallStrategyOption {
@@ -775,22 +856,10 @@ export interface MindmapRecallStrategyOption {
 
 export const MINDMAP_RECALL_STRATEGY_OPTIONS: ReadonlyArray<MindmapRecallStrategyOption> = [
   {
-    mode: MindmapRecallMode.PROGRESSIVE_UNFOLD,
+    mode: MindmapRecallMode.GUIDED_DFS,
     stepNumber: '01',
-    title: 'Thu gọn mở dần',
-    summary: 'Thu gọn từng nhánh, mở dần theo tiến trình ôn tập.',
+    title: 'Ôn dẫn dắt từng nút (DFS)',
+    summary: 'Bắt đầu từ gốc, đi hết từng nhánh cha → con → cháu rồi tổng kết bản đồ nhiệt.',
     isRecommended: true,
-  },
-  {
-    mode: MindmapRecallMode.BLUR_CLOZE,
-    stepNumber: '02',
-    title: 'Che mờ thông tin',
-    summary: 'Giữ khung cây nhưng che mờ chữ để tự nhớ và kiểm tra.',
-  },
-  {
-    mode: MindmapRecallMode.DATE_DETAIL_ONLY,
-    stepNumber: '03',
-    title: 'Ôn tập theo mốc',
-    summary: 'Chỉ che Mốc niên đại và Ghi chú để luyện nhớ lịch sử.',
   },
 ];

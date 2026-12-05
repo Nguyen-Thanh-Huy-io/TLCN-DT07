@@ -136,17 +136,24 @@ export const USER_ROLE = {
 } as const;
 
 export const USER_ROLE_LABELS: Record<string, string> = {
-  USER: 'Người học',
+  USER: 'Học viên',
   MODERATOR: 'Biên tập viên',
-  ADMIN: 'Người duyệt',
+  ADMIN: 'Quản lý nội dung',
   SUPERADMIN: 'Quản trị hệ thống',
 };
 
 const STAFF_ROLES: string[] = [USER_ROLE.MODERATOR, USER_ROLE.ADMIN, USER_ROLE.SUPERADMIN];
-const REVIEWER_ROLES: string[] = [USER_ROLE.ADMIN, USER_ROLE.SUPERADMIN];
+const CONTENT_AUTHOR_ROLES: string[] = [USER_ROLE.MODERATOR, USER_ROLE.ADMIN];
+const TAXONOMY_MANAGER_ROLES: string[] = [USER_ROLE.ADMIN, USER_ROLE.SUPERADMIN];
 
 export const isStaffRole = (role?: string | null) => Boolean(role && STAFF_ROLES.includes(role));
-export const isReviewerRole = (role?: string | null) => Boolean(role && REVIEWER_ROLES.includes(role));
+export const isContentAuthorRole = (role?: string | null) =>
+  Boolean(role && CONTENT_AUTHOR_ROLES.includes(role));
+export const isContentManagerRole = (role?: string | null) => role === USER_ROLE.ADMIN;
+export const isTaxonomyManagerRole = (role?: string | null) =>
+  Boolean(role && TAXONOMY_MANAGER_ROLES.includes(role));
+export const isReviewerRole = (role?: string | null) =>
+  Boolean(role && TAXONOMY_MANAGER_ROLES.includes(role));
 export const isSuperadminRole = (role?: string | null) => role === USER_ROLE.SUPERADMIN;
 
 const SESSION_EVENT = 'hisgo:session-changed';

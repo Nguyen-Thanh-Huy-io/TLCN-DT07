@@ -21,12 +21,19 @@ import {
   ALL_FILTER_VALUE,
   QuizStatusEnum,
 } from '@/constants/enums';
+import {
+  CmsAction,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 import { useQuizManagementFacade } from '../facades/useQuizManagementFacade';
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { StandaloneQuizEditorModal } from './StandaloneQuizEditorModal';
 import { QuizStatisticsModal } from './QuizStatisticsModal';
 
 export function QuizManagementView() {
+  const access = useCmsAccess();
+  const canAuthorQuiz = access.can(CmsAction.CREATE, CmsResource.QUIZ);
   const [statsQuiz, setStatsQuiz] = React.useState<{ id: string; title: string } | null>(null);
   const {
     quizzes,
@@ -143,16 +150,18 @@ export function QuizManagementView() {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors"
-          >
-            <Plus size={15} />
-            <span>Tạo đề thi mới</span>
-          </button>
-        </div>
+        {canAuthorQuiz && (
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors"
+            >
+              <Plus size={15} />
+              <span>Tạo đề thi mới</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 3. DataTable or Empty/Loading States */}
@@ -181,16 +190,18 @@ export function QuizManagementView() {
               </p>
             </>
           )}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleOpenCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
-            >
-              <Plus size={14} />
-              <span>Tạo đề thi mới</span>
-            </button>
-          </div>
+          {canAuthorQuiz && (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={handleOpenCreate}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
+              >
+                <Plus size={14} />
+                <span>Tạo đề thi mới</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -318,15 +329,17 @@ export function QuizManagementView() {
                             <Eye size={15} />
                           </button>
 
-                          {/* Nút Sửa đề */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(quiz)}
-                            className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Chỉnh sửa đề thi"
-                          >
-                            <Edit3 size={15} />
-                          </button>
+                          {/* Nút Sửa đề (chỉ Biên tập viên & Quản lý nội dung) */}
+                          {canAuthorQuiz && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(quiz)}
+                              className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                              title="Chỉnh sửa đề thi"
+                            >
+                              <Edit3 size={15} />
+                            </button>
+                          )}
 
                           {/* Nút Xóa đề */}
                           <button

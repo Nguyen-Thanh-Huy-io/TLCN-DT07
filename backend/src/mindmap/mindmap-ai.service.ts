@@ -18,6 +18,7 @@ import {
   MINDMAP_MESSAGES,
   MindmapAiEngine,
   MindmapBranchColor,
+  MindmapBranchSide,
   MindmapMapTheme,
   MindmapStructure,
   MindmapTemplateType,
@@ -66,6 +67,7 @@ interface RawGeminiNode {
   badge?: unknown;
   dateLabel?: unknown;
   note?: unknown;
+  side?: unknown;
   color?: unknown;
   imageUrl?: unknown;
   externalUrl?: unknown;
@@ -102,103 +104,121 @@ const BRANCH_COLORS: readonly MindmapBranchColor[] = [
   MindmapBranchColor.STONE,
 ];
 
+const STRUCTURE_DETECTION_RULES: ReadonlyArray<{
+  structure: MindmapStructure;
+  keywords: readonly string[];
+}> = [
+  {
+    structure: MindmapStructure.BUBBLE_MAP,
+    keywords: ['bong bóng', 'bubble', 'đặc điểm nổi bật', 'đặc trưng'],
+  },
+  {
+    structure: MindmapStructure.TREE_CHART,
+    keywords: ['sơ đồ cây', 'tree chart', 'phân loại'],
+  },
+  {
+    structure: MindmapStructure.FISHBONE,
+    keywords: [
+      'nguyên nhân',
+      'hậu quả',
+      'thất bại',
+      'thành công',
+      'thắng lợi',
+      'tại sao',
+      'bài học',
+      'xương cá',
+    ],
+  },
+  {
+    structure: MindmapStructure.ORG_CHART,
+    keywords: [
+      'bộ máy',
+      'tổ chức',
+      'chính quyền',
+      'triều đình',
+      'cơ cấu',
+      'lục bộ',
+      'phân cấp',
+    ],
+  },
+  {
+    structure: MindmapStructure.TIMELINE,
+    keywords: [
+      'giai đoạn',
+      'tiến trình',
+      'thời gian',
+      'niên đại',
+      'các mốc',
+      'năm 1',
+      'thế kỷ',
+      'dòng thời gian',
+    ],
+  },
+  {
+    structure: MindmapStructure.LOGIC_CHART,
+    keywords: ['diễn biến', 'đợt 1', 'chiến dịch', 'bước'],
+  },
+];
+
 export function detectHeuristicStructure(prompt?: string): MindmapStructure {
   if (!prompt) return MindmapStructure.MIND_MAP;
   const p = prompt.toLowerCase();
-  if (
-    p.includes('nguyên nhân') ||
-    p.includes('hậu quả') ||
-    p.includes('thất bại') ||
-    p.includes('thành công') ||
-    p.includes('thắng lợi') ||
-    p.includes('tại sao') ||
-    p.includes('bài học') ||
-    p.includes('xương cá')
-  ) {
-    return MindmapStructure.FISHBONE;
-  }
-  if (
-    p.includes('bộ máy') ||
-    p.includes('tổ chức') ||
-    p.includes('chính quyền') ||
-    p.includes('triều đình') ||
-    p.includes('cơ cấu') ||
-    p.includes('lục bộ') ||
-    p.includes('phân cấp')
-  ) {
-    return MindmapStructure.ORG_CHART;
-  }
-  if (
-    p.includes('giai đoạn') ||
-    p.includes('tiến trình') ||
-    p.includes('thời gian') ||
-    p.includes('niên đại') ||
-    p.includes('các mốc') ||
-    p.includes('năm 1') ||
-    p.includes('thế kỷ') ||
-    p.includes('dòng thời gian')
-  ) {
-    return MindmapStructure.TIMELINE;
-  }
-  if (
-    p.includes('diễn biến') ||
-    p.includes('đợt 1') ||
-    p.includes('chiến dịch') ||
-    p.includes('bước')
-  ) {
-    return MindmapStructure.LOGIC_CHART;
-  }
-  return MindmapStructure.MIND_MAP;
+  const matched = STRUCTURE_DETECTION_RULES.find((rule) =>
+    rule.keywords.some((kw) => p.includes(kw)),
+  );
+  return matched ? matched.structure : MindmapStructure.MIND_MAP;
 }
+
+const STRUCTURE_PROMPT_INSTRUCTIONS: Partial<Record<MindmapStructure, string>> =
+  {
+    [MindmapStructure.TIMELINE]: `CẤU TRÚC BẮT BUỘC [TIMELINE - DÒNG THỜI GIAN]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Chủ đề tổng thể hoặc tên cuộc kháng chiến/triều đại/giai đoạn.
+- CÁC NHÁNH CON TRỰC TIẾP TỪ n-root: Bắt buộc là các mốc thời gian hoặc giai đoạn lịch sử được SẮP XẾP THEO THỨ TỰ TĂNG DẦN (VD: 1954-1960, 1961-1965, 1965-1968, 1969-1973, 1973-1975).
+- Mỗi mốc thời gian BẮT BUỘC phải có "dateLabel" chuẩn xác (năm hoặc ngày/tháng/năm).
+- "title" của mỗi nhánh con là tên sự kiện then chốt của mốc đó, "note" tóm tắt diễn biến và kết quả.`,
+    [MindmapStructure.TREE_CHART]: `CẤU TRÚC BẮT BUỘC [TREE_CHART - SƠ ĐỒ CÂY PHÂN LOẠI]:
+- Node trung tâm (id: "n-root", color: "CRIMSON") đặt ở đỉnh trên cùng.
+- CÁC NHÁNH CHÍNH xếp dọc theo trục nhánh cây phân loại rõ ràng từng mảng nội dung (Chính trị, Quân sự, Kinh tế, Văn hoá hoặc các nhóm phân loại chính).
+- Mỗi nhánh chính có 2-3 nhánh con thụt lề chi tiết kèm mốc năm và ghi chú ngắn gọn.`,
+    [MindmapStructure.FISHBONE]: `CẤU TRÚC BẮT BUỘC [FISHBONE - SƠ ĐỒ XƯƠNG CÁ (NGUYÊN NHÂN - KẾT QUẢ)]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Đại diện cho ĐẦU CÁ (Kết quả/Sự kiện lớn cần phân tích nguyên nhân, VD: "Thắng lợi Khởi nghĩa Lam Sơn").
+- CÁC NHÁNH CHÍNH (Xương lớn): Phân loại các nhóm nguyên nhân cốt lõi (VD: Đường lối quân sự, Nghệ thuật tác chiến, Lòng dân hậu phương, Tinh thần chỉ huy).
+- Các nhánh con (Xương nhỏ): Đi sâu vào các minh chứng, sự kiện cụ thể của nhóm nguyên nhân đó.`,
+    [MindmapStructure.BUBBLE_MAP]: `CẤU TRÚC BẮT BUỘC [BUBBLE_MAP - SƠ ĐỒ TƯ DUY BONG BÓNG]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Hình tròn lớn ở trung tâm thể hiện chủ đề chính / nhân vật / triều đại.
+- CÁC BONG BÓNG XUNG QUANH (4-6 nhánh trực tiếp từ n-root): Các đặc điểm nổi bật, khía cạnh, tính chất cốt lõi bao quanh chủ đề chính.
+- Tiêu đề mỗi bong bóng nên súc tích (3-7 từ) để hiển thị đẹp trong hình tròn, chi tiết ghi trong "note".`,
+    [MindmapStructure.ORG_CHART]: `CẤU TRÚC BẮT BUỘC [ORG_CHART - SƠ ĐỒ TỔ CHỨC / PHÂN CẤP]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Cơ quan lãnh đạo tối cao hoặc người đứng đầu (VD: Hoàng đế / Trung ương).
+- CÁC NHÁNH CHÍNH: Các cấp cơ quan thừa hành, giám sát trực thuộc (VD: Lục Bộ, Lục Khoa, Đạo Thừa Tuyên).
+- Các nhánh con: Các đơn vị hành chính cấp dưới hoặc chức vụ chuyên trách.`,
+    [MindmapStructure.LOGIC_CHART]: `CẤU TRÚC BẮT BUỘC [LOGIC_CHART - CÂY LOGIC NGANG / TIẾN TRÌNH CHIẾN DỊCH]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Mục tiêu chiến lược / Tên chiến dịch lớn (VD: Chiến dịch Điện Biên Phủ 1954).
+- CÁC NHÁNH CHÍNH: Các bước tiến triển logic hoặc các đợt tiến công theo thứ tự đợt 1 -> đợt 2 -> đợt 3 -> kết cục thắng lợi.`,
+  };
+
+const DEFAULT_MINDMAP_PROMPT_INSTRUCTION = `CẤU TRÚC BẮT BUỘC [MIND_MAP - SƠ ĐỒ TƯ DUY TỎA ĐỀU]:
+- Node trung tâm (id: "n-root", color: "CRIMSON") ở giữa.
+- 4-5 nhánh chính bao quát các mặt: Bối cảnh chính trị, Quân sự - Kháng chiến, Kinh tế - Xã hội, Văn hóa - Tư tưởng.
+- Mỗi nhánh chính tỏa ra 2-3 nhánh con chi tiết kèm dateLabel và note tóm lược.`;
 
 export function buildAiSystemPrompt(
   structure: MindmapStructure,
   autoDetect = false,
   detailLevel: MindmapDetailLevel = MindmapDetailLevel.DETAILED,
 ): string {
-  let structureInstruction = '';
-  if (autoDetect) {
-    structureInstruction = `CẤU TRÚC LINH HOẠT - TỰ ĐỘNG LỰA CHỌN (AUTO-DETECT):
+  const structureInstruction = autoDetect
+    ? `CẤU TRÚC LINH HOẠT - TỰ ĐỘNG LỰA CHỌN (AUTO-DETECT):
 Dựa vào bản chất và mục tiêu của yêu cầu từ người học, BẮT BUỘC chọn ra 1 trong các cấu trúc sau và trả về trường "structure" trong JSON:
-- "FISHBONE": Khi chủ đề phân tích nguyên nhân - kết quả, bài học kinh nghiệm, nguyên nhân thắng lợi/thất bại (Đầu cá là kết quả/sự kiện, các xương lớn là nhóm nguyên nhân cốt lõi, xương nhỏ là chứng cứ/diễn biến).
+- "BUBBLE_MAP": Khi chủ đề mô tả các đặc điểm nổi bật, tính chất, khía cạnh xoay quanh 1 nhân vật/sự kiện trung tâm (tiêu đề gọn đẹp cho bong bóng tròn).
+- "TREE_CHART": Khi chủ đề phân loại hệ thống kiến thức theo danh mục cây dọc rõ ràng.
+- "FISHBONE": Khi chủ đề tập trung đào sâu phân tích nguyên nhân thắng lợi/thất bại, bài học kinh nghiệm.
 - "TIMELINE": Khi chủ đề là tiến trình lịch sử, các giai đoạn, niên đại nối tiếp theo năm tháng tăng dần (VD: 1954-1960, 1961-1965, 1965-1968, 1969-1973, 1973-1975).
 - "ORG_CHART": Khi chủ đề là bộ máy nhà nước, cơ cấu chính quyền, quân đội, giai cấp, tôn giáo (Phân cấp từ trên xuống).
 - "LOGIC_CHART": Khi chủ đề là diễn biến chiến dịch, các bước tác chiến logic từ trái sang phải.
-- "MIND_MAP": Khi chủ đề là tổng quan đa diện (chính trị, kinh tế, xã hội, văn hóa) hoặc chủ đề khái quát chung.`;
-  } else {
-    switch (structure) {
-      case MindmapStructure.TIMELINE:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [TIMELINE - DÒNG THỜI GIAN]:
-- Node trung tâm (id: "n-root", color: "CRIMSON"): Chủ đề tổng thể hoặc tên cuộc kháng chiến/triều đại/giai đoạn.
-- CÁC NHÁNH CON TRỰC TIẾP TỪ n-root: Bắt buộc là các mốc thời gian hoặc giai đoạn lịch sử được SẮP XẾP THEO THỨ TỰ TĂNG DẦN (VD: 1954-1960, 1961-1965, 1965-1968, 1969-1973, 1973-1975).
-- Mỗi mốc thời gian BẮT BUỘC phải có "dateLabel" chuẩn xác (năm hoặc ngày/tháng/năm).
-- "title" của mỗi nhánh con là tên sự kiện then chốt của mốc đó, "note" tóm tắt diễn biến và kết quả.`;
-        break;
-      case MindmapStructure.FISHBONE:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [FISHBONE - SƠ ĐỒ XƯƠNG CÁ (NGUYÊN NHÂN - KẾT QUẢ)]:
-- Node trung tâm (id: "n-root", color: "CRIMSON"): Đại diện cho ĐẦU CÁ (Kết quả/Sự kiện lớn cần phân tích nguyên nhân, VD: "Thắng lợi Khởi nghĩa Lam Sơn").
-- CÁC NHÁNH CHÍNH (Xương lớn): Phân loại các nhóm nguyên nhân cốt lõi (VD: Đường lối quân sự, Nghệ thuật tác chiến, Lòng dân hậu phương, Tinh thần chỉ huy).
-- Các nhánh con (Xương nhỏ): Đi sâu vào các minh chứng, sự kiện cụ thể của nhóm nguyên nhân đó.`;
-        break;
-      case MindmapStructure.ORG_CHART:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [ORG_CHART - SƠ ĐỒ TỔ CHỨC / PHÂN CẤP]:
-- Node trung tâm (id: "n-root", color: "CRIMSON"): Cơ quan lãnh đạo tối cao hoặc người đứng đầu (VD: Hoàng đế / Trung ương).
-- CÁC NHÁNH CHÍNH: Các cấp cơ quan thừa hành, giám sát trực thuộc (VD: Lục Bộ, Lục Khoa, Đạo Thừa Tuyên).
-- Các nhánh con: Các đơn vị hành chính cấp dưới hoặc chức vụ chuyên trách.`;
-        break;
-      case MindmapStructure.LOGIC_CHART:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [LOGIC_CHART - CÂY LOGIC NGANG / TIẾN TRÌNH CHIẾN DỊCH]:
-- Node trung tâm (id: "n-root", color: "CRIMSON"): Mục tiêu chiến lược / Tên chiến dịch lớn (VD: Chiến dịch Điện Biên Phủ 1954).
-- CÁC NHÁNH CHÍNH: Các bước tiến triển logic hoặc các đợt tiến công theo thứ tự đợt 1 -> đợt 2 -> đợt 3 -> kết cục thắng lợi.`;
-        break;
-      default:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [MIND_MAP - SƠ ĐỒ TƯ DUY TỎA ĐỀU]:
-- Node trung tâm (id: "n-root", color: "CRIMSON") ở giữa.
-- 4-5 nhánh chính bao quát các mặt: Bối cảnh chính trị, Quân sự - Kháng chiến, Kinh tế - Xã hội, Văn hóa - Tư tưởng.
-- Mỗi nhánh chính tỏa ra 2-3 nhánh con chi tiết kèm dateLabel và note tóm lược.`;
-        break;
-    }
-  }
+- "MIND_MAP": Khi chủ đề là tổng quan đa diện (chính trị, kinh tế, xã hội, văn hóa) hoặc chủ đề khái quát chung.`
+    : (STRUCTURE_PROMPT_INSTRUCTIONS[structure] ??
+      DEFAULT_MINDMAP_PROMPT_INSTRUCTION);
 
   const detailInstruction =
     detailLevel === MindmapDetailLevel.CONCISE
@@ -228,7 +248,7 @@ QUY TẮC QUAN TRỌNG VỀ NGỮ CẢNH CANVAS HIỆN TẠI:
 {
   "title": "Tên sơ đồ tư duy ngắn gọn (tối đa 70 ký tự)",
   "periodLabel": "Niên đại lịch sử (VD: 1954 – 1975 hoặc 1225 – 1400)",
-  "structure": "MIND_MAP|ORG_CHART|LOGIC_CHART|FISHBONE|TIMELINE",
+  "structure": "MIND_MAP|TREE_CHART|ORG_CHART|LOGIC_CHART|FISHBONE|TIMELINE|BUBBLE_MAP",
   "nodes": [
     {
       "id": "n-root",
@@ -238,6 +258,7 @@ QUY TẮC QUAN TRỌNG VỀ NGỮ CẢNH CANVAS HIỆN TẠI:
       "badge": "...",
       "dateLabel": "...",
       "note": "...",
+      "side": "LEFT|RIGHT (tùy chọn cho nhánh chính)",
       "color": "CRIMSON|GOLD|TEAL|INDIGO|STONE"
     }
   ],
@@ -1369,6 +1390,11 @@ export class MindmapAiService {
               ? n.dateLabel.slice(0, 40)
               : undefined,
           note: typeof n.note === 'string' ? n.note.slice(0, 350) : undefined,
+          side:
+            n.side === MindmapBranchSide.LEFT ||
+            n.side === MindmapBranchSide.RIGHT
+              ? n.side
+              : undefined,
           imageUrl: baseImageUrl,
           color:
             i === 0

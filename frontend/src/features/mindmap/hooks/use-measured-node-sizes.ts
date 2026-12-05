@@ -7,6 +7,7 @@ import type { NodeRectSize } from '../utils/mindmap-layout.strategy';
 export function useMeasuredNodeSizes(nodeSignature: string) {
   const [sizes, setSizes] = useState<Map<string, NodeRectSize>>(() => new Map());
   const elementMapRef = useRef<Map<string, HTMLElement>>(new Map());
+  const refCallbacksRef = useRef<Map<string, (el: HTMLElement | null) => void>>(new Map());
   const observerRef = useRef<ResizeObserver | null>(null);
 
   const measureElement = useCallback((id: string, el: HTMLElement) => {
@@ -47,18 +48,25 @@ export function useMeasuredNodeSizes(nodeSignature: string) {
   }, [measureElement, nodeSignature]);
 
   const registerNodeRef = useCallback(
-    (id: string) => (el: HTMLElement | null) => {
-      const prevEl = elementMapRef.current.get(id);
-      if (prevEl && prevEl !== el) {
-        observerRef.current?.unobserve(prevEl);
-      }
-      if (!el) {
-        elementMapRef.current.delete(id);
-        return;
-      }
-      elementMapRef.current.set(id, el);
-      observerRef.current?.observe(el);
-      measureElement(id, el);
+    (id: string) => {
+      const cached = refCallbacksRef.current.get(id);
+      if (cached) return cached;
+
+      const callback = (el: HTMLElement | null) => {
+        const prevEl = elementMapRef.current.get(id);
+        if (prevEl && prevEl !== el) {
+          observerRef.current?.unobserve(prevEl);
+        }
+        if (!el) {
+          elementMapRef.current.delete(id);
+          return;
+        }
+        elementMapRef.current.set(id, el);
+        observerRef.current?.observe(el);
+        measureElement(id, el);
+      };
+      refCallbacksRef.current.set(id, callback);
+      return callback;
     },
     [measureElement],
   );

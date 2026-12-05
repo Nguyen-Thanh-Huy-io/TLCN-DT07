@@ -40,6 +40,7 @@ export interface LessonHeaderActionsProps {
   lessonId: string | null;
   status: ContentStatus;
   isReviewer: boolean;
+  canEdit?: boolean;
   saving: boolean;
   autoSaveState: AutoSaveState;
   lastSavedAt: Date | null;
@@ -50,6 +51,7 @@ export interface LessonHeaderActionsProps {
   assigneeName: string;
   assigneeRoleLabel: string;
   onSaveLesson: (nextStatus: ContentStatus) => void;
+  onChangeArchiveStatus?: (nextStatus: ContentStatus) => void;
   onOpenSidePanel: () => void;
   onOpenCurriculumPreview: () => void;
   onRestoreDraft: () => void;
@@ -121,6 +123,7 @@ export function LessonHeaderActions({
   lessonId,
   status,
   isReviewer,
+  canEdit = true,
   saving,
   autoSaveState,
   lastSavedAt,
@@ -131,6 +134,7 @@ export function LessonHeaderActions({
   assigneeName,
   assigneeRoleLabel,
   onSaveLesson,
+  onChangeArchiveStatus,
   onOpenSidePanel,
   onOpenCurriculumPreview,
   onRestoreDraft,
@@ -239,12 +243,12 @@ export function LessonHeaderActions({
           status={status}
           isReviewer={isReviewer}
           disabled={saving}
-          onChangeStatus={onSaveLesson}
+          onChangeStatus={onChangeArchiveStatus ?? onSaveLesson}
           className="secondary-button !h-8 !text-xs !px-2.5"
         />
       )}
 
-      {status !== ContentStatus.ARCHIVED && (
+      {canEdit && status !== ContentStatus.ARCHIVED && (
         <button
           type="button"
           id="btn-header-submit"
@@ -389,31 +393,35 @@ export function LessonHeaderActions({
           <div className="px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Trạng thái nội dung
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setOpenPopover(null);
-              onSaveLesson(ContentStatus.DRAFT);
-            }}
-            disabled={saving}
-            className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
-          >
-            <span>Lưu thành Bản nháp</span>
-            {status === ContentStatus.DRAFT && <Check size={13} className="text-emerald-600" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOpenPopover(null);
-              onSaveLesson(ContentStatus.PENDING_REVIEW);
-            }}
-            disabled={saving}
-            className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
-          >
-            <span>Gửi vào hàng đợi duyệt</span>
-            {status === ContentStatus.PENDING_REVIEW && <Check size={13} className="text-amber-600" />}
-          </button>
-          <div className="my-1 border-t border-slate-100" />
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenPopover(null);
+                  onSaveLesson(ContentStatus.DRAFT);
+                }}
+                disabled={saving}
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
+              >
+                <span>Lưu thành Bản nháp</span>
+                {status === ContentStatus.DRAFT && <Check size={13} className="text-emerald-600" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenPopover(null);
+                  onSaveLesson(ContentStatus.PENDING_REVIEW);
+                }}
+                disabled={saving}
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
+              >
+                <span>Gửi vào hàng đợi duyệt</span>
+                {status === ContentStatus.PENDING_REVIEW && <Check size={13} className="text-amber-600" />}
+              </button>
+              <div className="my-1 border-t border-slate-100" />
+            </>
+          )}
           <Link
             href={APP_ROUTES.REVIEW}
             onClick={() => setOpenPopover(null)}

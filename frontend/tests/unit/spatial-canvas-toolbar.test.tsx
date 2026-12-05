@@ -100,10 +100,11 @@ describe('SpatialCanvasToolbar', () => {
     expect(exportBtn).toBeDisabled();
   });
 
-  it('gọi onToggleSemLayer và onToggleCollapseAll khi nhấn nút Nhãn SEM và Thu gọn', () => {
+  it('gọi onToggleSemLayer, onToggleCollapseAll và onAutoLayout khi nhấn các nút tương ứng', () => {
     const onToggleSemLayer = vi.fn();
     const onToggleCollapseAll = vi.fn();
-    const props = createDefaultProps({ onToggleSemLayer, onToggleCollapseAll });
+    const onAutoLayout = vi.fn();
+    const props = createDefaultProps({ onToggleSemLayer, onToggleCollapseAll, onAutoLayout });
     render(<SpatialCanvasToolbar {...props} />);
 
     fireEvent.click(screen.getByTestId('sem-layer-toggle'));
@@ -111,5 +112,8 @@ describe('SpatialCanvasToolbar', () => {
 
     fireEvent.click(screen.getByTestId('collapse-all-toggle'));
     expect(onToggleCollapseAll).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('auto-layout-toggle'));
+    expect(onAutoLayout).toHaveBeenCalledTimes(1);
   });
 });

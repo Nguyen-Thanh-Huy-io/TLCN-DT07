@@ -10,6 +10,7 @@ import { NotificationService } from '../../notification/notification.service';
 import {
   GAMIFICATION_LIMITS,
   GAMIFICATION_MESSAGES,
+  GAMIFICATION_NOTIFICATION_ROUTES,
 } from '../gamification.constant';
 import {
   ActivityTrackerService,
@@ -80,7 +81,7 @@ export class GamificationFacadeService {
           NotificationType.GOAL_COMPLETED,
           `Hoàn thành mục tiêu: ${goal.title}`,
           `Bạn đã đạt ${goal.currentValue}/${goal.targetValue} cho cam kết đã đặt.`,
-          '/tai-khoan?tab=muc-tieu',
+          GAMIFICATION_NOTIFICATION_ROUTES.GOALS_TAB,
         );
       } catch (err) {
         this.logger.warn(

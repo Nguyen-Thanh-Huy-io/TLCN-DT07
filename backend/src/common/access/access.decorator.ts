@@ -10,6 +10,7 @@ import {
   CONTENT_RESOURCE_METADATA_KEY,
   ROLES_METADATA_KEY,
 } from './access.constant';
+import { CmsAction, CmsResource, resolvePolicyRoles } from './cms-rbac.policy';
 import { ContentWriteGuard, type ContentResource } from './content-write.guard';
 import { RolesGuard } from './roles.guard';
 import { ContentRevisionInterceptor } from '../../content-revision/content-revision.interceptor';
@@ -22,6 +23,11 @@ export function RequireRoles(...roles: readonly string[]) {
     ApiBearerAuth('JWT-auth'),
     ApiForbiddenResponse({ description: 'Vai trò không đủ quyền' }),
   );
+}
+
+/** Khai báo quyền theo tài nguyên + hành động — tra cứu tập trung tại `CMS_RBAC_POLICY`. */
+export function RequirePolicy(resource: CmsResource, action: CmsAction) {
+  return RequireRoles(...resolvePolicyRoles(resource, action));
 }
 
 /** Endpoint ghi nội dung CMS — xem ContentWriteGuard. */

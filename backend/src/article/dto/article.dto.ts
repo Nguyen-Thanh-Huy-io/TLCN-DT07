@@ -221,4 +221,12 @@ export class QueryArticleDto {
   @IsOptional()
   @IsString()
   sort?: 'updated' | 'year' | 'title';
+
+  @ApiPropertyOptional({
+    description: 'Chỉ lấy các bài viết do chính tài khoản hiện tại tạo',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  mineOnly?: boolean;
 }

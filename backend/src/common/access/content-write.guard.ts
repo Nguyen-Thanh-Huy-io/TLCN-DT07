@@ -19,6 +19,12 @@ import {
   isContentStatus,
   type ManagedContentModel,
 } from './content-status.state-machine';
+import {
+  assertCanCreateManagedContent,
+  assertCanWriteManagedContent,
+  isOwnershipEnforcedModel,
+  type OwnedContentRecord,
+} from './content-ownership.policy';
 import { currentUser } from './roles.guard';
 import { VERSIONED_MODELS } from '../../content-revision/content-revision.constant';
 import {
@@ -76,8 +82,11 @@ export class ContentWriteGuard implements CanActivate {
       resource?.idParam && typeof request.params[resource.idParam] === 'string'
         ? (request.params[resource.idParam] as string)
         : null;
-    const current =
-      id && resource ? await this.findStatus(resource.model, id) : null;
+    const currentRecord =
+      id && resource
+        ? await this.findContentSnapshot(resource.model, id)
+        : null;
+    const current = currentRecord?.status ?? null;
 
     // Kiểm tra nhánh lưu trữ trước nhánh bản sửa chờ duyệt để Editor không lưu trữ được qua PROPOSAL.
     if (
@@ -90,6 +99,19 @@ export class ContentWriteGuard implements CanActivate {
         from: current,
         to: nextStatus,
         isReviewer,
+      });
+    }
+
+    // Tách bạch quản trị hệ thống: SUPERADMIN không tạo mới bài học / bài viết biên tập.
+    if (!id && isOwnershipEnforcedModel(resource?.model)) {
+      assertCanCreateManagedContent(user);
+    }
+
+    // Cách ly quyền sở hữu tác giả cho Lesson/Article trước khi tạo bản sửa chờ duyệt (PROPOSE).
+    if (currentRecord && isOwnershipEnforcedModel(resource?.model)) {
+      assertCanWriteManagedContent(currentRecord, user, {
+        method: request.method,
+        body: request.body,
       });
     }
 
@@ -138,19 +160,29 @@ export class ContentWriteGuard implements CanActivate {
     return false;
   }
 
-  private async findStatus(
+  private async findContentSnapshot(
     model: ContentResource['model'],
     id: string,
-  ): Promise<ContentStatus | null> {
-    const where = { where: { id }, select: { status: true } } as const;
-    const row = await {
-      lesson: () => this.prisma.lesson.findUnique(where),
-      article: () => this.prisma.article.findUnique(where),
-      timeline: () => this.prisma.timeline.findUnique(where),
-      topic: () => this.prisma.topic.findUnique(where),
-      learningPath: () => this.prisma.learningPath.findUnique(where),
-      chapter: () => this.prisma.chapter.findUnique(where),
-    }[model]();
-    return row?.status ?? null;
+  ): Promise<OwnedContentRecord | null> {
+    const ownedWhere = {
+      where: { id },
+      select: { status: true, createdBy: true },
+    } as const;
+    const statusWhere = { where: { id }, select: { status: true } } as const;
+    const finders: Record<
+      ContentResource['model'],
+      () => Promise<{ status: ContentStatus; createdBy?: string | null } | null>
+    > = {
+      lesson: () => this.prisma.lesson.findUnique(ownedWhere),
+      article: () => this.prisma.article.findUnique(ownedWhere),
+      timeline: () => this.prisma.timeline.findUnique(statusWhere),
+      topic: () => this.prisma.topic.findUnique(statusWhere),
+      learningPath: () => this.prisma.learningPath.findUnique(statusWhere),
+      chapter: () => this.prisma.chapter.findUnique(statusWhere),
+    };
+    const row = await finders[model]();
+    return row
+      ? { status: row.status, createdBy: row.createdBy ?? null }
+      : null;
   }
 }

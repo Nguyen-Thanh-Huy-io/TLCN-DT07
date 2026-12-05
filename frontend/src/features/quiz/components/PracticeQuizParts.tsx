@@ -1,8 +1,26 @@
 'use client';
 
-import React from 'react';
-import { Search, X, ArrowRight, BookOpen, HelpCircle, Clock, SearchX, Trophy, ShieldCheck, Play, User, Info, CheckCircle2, XCircle, Filter } from 'lucide-react';
-import { ALL_TOPICS_ID, QuizTopicOption, formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
+import React, { useMemo, useState } from 'react';
+import {
+  Search,
+  X,
+  ArrowRight,
+  HelpCircle,
+  Clock,
+  SearchX,
+  Trophy,
+  ShieldCheck,
+  Play,
+  User,
+  Info,
+  CheckCircle2,
+  XCircle,
+  Filter,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
+import { QuizTopicOption, formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
+import { TopicFilterDropdown } from './TopicFilterDropdown';
 import type { PracticeQuizItem } from '@/services/entities/quiz.service';
 import { QUIZ_QUESTION_TYPE_META, type QuizQuestion } from '@/features/lessons/types/editor.types';
 import { QuestionBody } from '@/features/public-curriculum/components/hub/HubLessonQuiz';
@@ -12,11 +30,6 @@ import { KeyboardKey } from '@/constants/enums';
 import { sanitizeRichHtml } from '@/utils/common';
 
 // --- QuizFilterBar ---
-/** Ô <select> gốc không lùi lề được bằng CSS, nên thụt bằng khoảng trắng không ngắt theo cấp. */
-const TOPIC_INDENT = '\u00A0\u00A0\u00A0';
-const topicOptionLabel = (topic: QuizTopicOption) =>
-  `${TOPIC_INDENT.repeat(topic.depth)}${topic.depth > 0 ? '└ ' : ''}${topic.name} (${topic.count})`;
-
 interface QuizFilterBarProps {
   query: string;
   onQueryChange: (query: string) => void;
@@ -63,23 +76,13 @@ export function QuizFilterBar({
         )}
       </div>
 
-      <div className="relative sm:w-72">
-        <BookOpen size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-        <select
-          value={selectedTopicId}
-          disabled={disabled}
-          onChange={(e) => onSelectTopic(e.target.value)}
-          aria-label="Lọc theo chủ đề"
-          className="w-full pl-10 pr-4 py-2.5 bg-white text-stone-900 text-sm rounded-xl border border-stone-200 focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none cursor-pointer disabled:opacity-60"
-        >
-          <option value={ALL_TOPICS_ID}>Tất cả chủ đề ({totalCount})</option>
-          {topics.map((topic) => (
-            <option key={topic.id} value={topic.id}>
-              {topicOptionLabel(topic)}
-            </option>
-          ))}
-        </select>
-      </div>
+      <TopicFilterDropdown
+        selectedTopicId={selectedTopicId}
+        onSelectTopic={onSelectTopic}
+        topics={topics}
+        totalCount={totalCount}
+        disabled={disabled}
+      />
 
       {!disabled && filteredCount !== totalCount && (
         <p className="sm:hidden text-xs text-stone-500">
@@ -92,6 +95,27 @@ export function QuizFilterBar({
 
 // --- QuizSelectorGrid ---
 const SKELETON_CARD_COUNT = 6;
+export const PRACTICE_QUIZZES_PER_PAGE = 9;
+const ELLIPSIS_TOKEN = -1;
+
+function buildPaginationTokens(currentPage: number, totalPages: number): number[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  const pages = new Set<number>([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+  const sorted = Array.from(pages)
+    .filter((p) => p >= 1 && p <= totalPages)
+    .sort((a, b) => a - b);
+
+  const tokens: number[] = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
+      tokens.push(ELLIPSIS_TOKEN);
+    }
+    tokens.push(sorted[i]);
+  }
+  return tokens;
+}
 
 export function QuizGridSkeleton() {
   return (
@@ -112,9 +136,42 @@ interface QuizSelectorGridProps {
   quizzes: PracticeQuizItem[];
   onOpenQuiz: (id: string) => void;
   onClearFilters: () => void;
+  pageSize?: number;
+  resetKey?: string;
 }
 
-export function QuizSelectorGrid({ quizzes, onOpenQuiz, onClearFilters }: QuizSelectorGridProps) {
+export function QuizSelectorGrid({
+  quizzes,
+  onOpenQuiz,
+  onClearFilters,
+  pageSize = PRACTICE_QUIZZES_PER_PAGE,
+  resetKey,
+}: QuizSelectorGridProps) {
+  const effectiveResetKey = resetKey ?? `${quizzes.length}:${quizzes[0]?.id ?? ''}`;
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({
+    key: effectiveResetKey,
+    page: 1,
+  });
+
+  const totalPages = Math.max(1, Math.ceil(quizzes.length / pageSize));
+  const rawPage = pageState.key === effectiveResetKey ? pageState.page : 1;
+  const currentPage = Math.min(Math.max(1, rawPage), totalPages);
+
+  const pagedQuizzes = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return quizzes.slice(start, start + pageSize);
+  }, [quizzes, currentPage, pageSize]);
+
+  const pageTokens = useMemo(
+    () => buildPaginationTokens(currentPage, totalPages),
+    [currentPage, totalPages],
+  );
+
+  const goToPage = (nextPage: number) => {
+    const bounded = Math.min(Math.max(1, nextPage), totalPages);
+    setPageState({ key: effectiveResetKey, page: bounded });
+  };
+
   if (quizzes.length === 0) {
     return (
       <div className="p-10 text-center bg-white rounded-2xl border border-dashed border-stone-300">
@@ -131,38 +188,99 @@ export function QuizSelectorGrid({ quizzes, onOpenQuiz, onClearFilters }: QuizSe
     );
   }
 
-  return (
-    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {quizzes.map((quiz) => (
-        <button
-          key={quiz.id}
-          type="button"
-          onClick={() => onOpenQuiz(quiz.id)}
-          className="group text-left p-5 rounded-2xl border border-stone-200 bg-white hover:border-[#8B261E]/50 hover:shadow-md transition-all flex flex-col cursor-pointer"
-        >
-          <span className="text-xs font-semibold text-[#8B261E] line-clamp-2">{topicLabelOf(quiz)}</span>
-          <span className="mt-1.5 text-base font-serif font-bold text-stone-900 leading-snug line-clamp-2">
-            {quiz.title}
-          </span>
+  const startItem = (currentPage - 1) * pageSize + 1;
+  const endItem = Math.min(currentPage * pageSize, quizzes.length);
 
-          <span className="mt-auto pt-4 flex items-center justify-between gap-2">
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
-              <span className="inline-flex items-center gap-1">
-                <HelpCircle size={13} /> {quiz.questions.length} câu
+  return (
+    <div>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {pagedQuizzes.map((quiz) => (
+          <button
+            key={quiz.id}
+            type="button"
+            onClick={() => onOpenQuiz(quiz.id)}
+            className="group text-left p-5 rounded-2xl border border-stone-200 bg-white hover:border-[#8B261E]/50 hover:shadow-md transition-all flex flex-col cursor-pointer"
+          >
+            <span className="text-xs font-semibold text-[#8B261E] line-clamp-2">{topicLabelOf(quiz)}</span>
+            <span className="mt-1.5 text-base font-serif font-bold text-stone-900 leading-snug line-clamp-2">
+              {quiz.title}
+            </span>
+
+            <span className="mt-auto pt-4 flex items-center justify-between gap-2">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
+                <span className="inline-flex items-center gap-1">
+                  <HelpCircle size={13} /> {quiz.questions.length} câu
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock size={13} /> {quiz.timeLimitMinutes} phút
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Trophy size={13} /> Đạt {quiz.passingScorePercent}%
+                </span>
               </span>
-              <span className="inline-flex items-center gap-1">
-                <Clock size={13} /> {quiz.timeLimitMinutes} phút
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Trophy size={13} /> Đạt {quiz.passingScorePercent}%
+              <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#8B261E]/10 text-[#8B261E] text-xs font-bold group-hover:bg-[#8B261E] group-hover:text-white transition-colors">
+                Làm bài <ArrowRight size={13} />
               </span>
             </span>
-            <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#8B261E]/10 text-[#8B261E] text-xs font-bold group-hover:bg-[#8B261E] group-hover:text-white transition-colors">
-              Làm bài <ArrowRight size={13} />
-            </span>
-          </span>
-        </button>
-      ))}
+          </button>
+        ))}
+      </div>
+
+      {totalPages > 1 && (
+        <nav
+          aria-label="Phân trang danh sách đề luyện tập"
+          className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white/90 px-4 py-3"
+        >
+          <p className="text-xs text-stone-500">
+            Hiển thị <strong className="text-stone-800">{startItem}–{endItem}</strong> trong{' '}
+            <strong className="text-stone-800">{quizzes.length}</strong> đề
+          </p>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => goToPage(currentPage - 1)}
+              aria-label="Trang trước"
+              className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-[#8B261E]/40 hover:text-[#8B261E] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={14} /> Trước
+            </button>
+
+            {pageTokens.map((token, idx) =>
+              token === ELLIPSIS_TOKEN ? (
+                <span key={`ellipsis-${idx}`} className="px-1.5 text-xs text-stone-400">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={token}
+                  type="button"
+                  onClick={() => goToPage(token)}
+                  aria-current={token === currentPage ? 'page' : undefined}
+                  className={`min-w-8 rounded-lg px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    token === currentPage
+                      ? 'bg-[#8B261E] text-white shadow-2xs'
+                      : 'border border-stone-200 bg-white text-stone-700 hover:border-[#8B261E]/40 hover:text-[#8B261E]'
+                  }`}
+                >
+                  {token}
+                </button>
+              ),
+            )}
+
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => goToPage(currentPage + 1)}
+              aria-label="Trang sau"
+              className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:border-[#8B261E]/40 hover:text-[#8B261E] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Sau <ChevronRight size={14} />
+            </button>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

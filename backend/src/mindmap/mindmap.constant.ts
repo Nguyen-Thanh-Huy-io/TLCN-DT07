@@ -14,11 +14,19 @@ export enum MindmapTemplateType {
 
 export enum MindmapStructure {
   MIND_MAP = 'MIND_MAP',
+  TREE_CHART = 'TREE_CHART',
   ORG_CHART = 'ORG_CHART',
   LOGIC_CHART = 'LOGIC_CHART',
   FISHBONE = 'FISHBONE',
+  BUBBLE_MAP = 'BUBBLE_MAP',
   FREEFORM = 'FREEFORM',
   TIMELINE = 'TIMELINE',
+}
+
+export enum MindmapBranchSide {
+  AUTO = 'AUTO',
+  LEFT = 'LEFT',
+  RIGHT = 'RIGHT',
 }
 
 export enum MindmapMapTheme {

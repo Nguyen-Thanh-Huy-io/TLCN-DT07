@@ -1,224 +1,155 @@
 import type { GeneratedCardDraft } from '@/features/flashcards/services/flashcard.service';
 import {
-  MINDMAP_RECALL_STRATEGY_OPTIONS,
-  MindmapRecallMode,
   MindmapRecallRating,
+  MindmapStudyPhase,
 } from '../constants/mindmap.constants';
-import type { MindmapGraph, MindmapNode } from '../services/mindmap.service';
+import type {
+  MindmapGraph,
+  MindmapNode,
+} from '../services/mindmap.service';
 import type { MindmapTreeModel } from './mindmap-tree.util';
 
-export interface RecallSessionSnapshot {
-  unfoldedIds: ReadonlySet<string>;
-  revealedIds: ReadonlySet<string>;
-  ratings: Readonly<Record<string, MindmapRecallRating>>;
+export interface GuidedStudySnapshot {
+  readonly phase: MindmapStudyPhase;
+  readonly activeNodeId: string | null;
+  readonly queueIds: ReadonlySet<string>;
+  readonly revealedIds: ReadonlySet<string>;
+  readonly ratings: Readonly<Record<string, MindmapRecallRating>>;
 }
 
 export interface NodeRecallMask {
-  isTestable: boolean;
-  isMasked: boolean;
-  maskTitle: boolean;
-  maskDateAndBadge: boolean;
-  maskNote: boolean;
-  rating?: MindmapRecallRating;
+  readonly isRoot: boolean;
+  readonly isActiveTarget: boolean;
+  readonly isHiddenSlot: boolean;
+  readonly isRevealed: boolean;
+  readonly edgeHintLabel?: string;
+  readonly rating?: MindmapRecallRating;
+  readonly heatmapMode: boolean;
 }
 
-export interface IMindmapRecallStrategy {
-  readonly mode: MindmapRecallMode;
-  buildVirtualGraph(
-    baseGraph: MindmapGraph,
-    tree: MindmapTreeModel,
-    session: RecallSessionSnapshot,
-  ): MindmapGraph;
-  isNodeTestable(
-    node: MindmapNode,
-    tree: MindmapTreeModel,
-    baseGraph: MindmapGraph,
-  ): boolean;
-  evaluateNodeMask(
-    node: MindmapNode,
-    tree: MindmapTreeModel,
-    baseGraph: MindmapGraph,
-    session: RecallSessionSnapshot,
-  ): NodeRecallMask;
-}
-
-function hasNodeHistoricalDetail(node: MindmapNode): boolean {
-  return Boolean(
-    node.dateLabel?.trim() || node.badge?.trim() || node.note?.trim(),
-  );
-}
-
-function graphHasAnyHistoricalDetail(
-  graph: MindmapGraph,
-  rootId: string | null,
-): boolean {
-  return graph.nodes.some(
-    (n) => n.id !== rootId && !n.isStickyNote && hasNodeHistoricalDetail(n),
-  );
-}
-
-function isStandardBranchNode(
-  node: MindmapNode,
+/**
+ * Duyệt cây theo thứ tự DFS (cha -> con -> cháu rồi mới sang nhánh kế tiếp)
+ * để tạo lộ trình ôn tập từng nút liền mạch từ gốc.
+ */
+export function buildDfsReviewOrder(
   tree: MindmapTreeModel,
-): boolean {
-  return node.id !== tree.rootId && !node.isStickyNote;
+  filterIds?: ReadonlySet<string>,
+): string[] {
+  if (!tree.rootId) return [];
+  const order: string[] = [];
+  const visited = new Set<string>([tree.rootId]);
+
+  const walk = (parentId: string) => {
+    const children = tree.childrenMap.get(parentId) ?? [];
+    for (const childId of children) {
+      if (visited.has(childId)) continue;
+      visited.add(childId);
+      const child = tree.nodeMap.get(childId);
+      if (!child || child.isStickyNote) continue;
+      if (!filterIds || filterIds.has(childId)) {
+        order.push(childId);
+      }
+      walk(childId);
+    }
+  };
+
+  walk(tree.rootId);
+  return order;
 }
 
-function buildExpandedVirtualGraph(baseGraph: MindmapGraph): MindmapGraph {
+/** Thu thập toàn bộ tổ tiên của tập node (dùng khi "Ôn lại nút yếu" để bung đường dẫn tới các nút yếu). */
+export function collectAncestorsForNodes(
+  nodeIds: ReadonlySet<string>,
+  tree: MindmapTreeModel,
+): Set<string> {
+  const ancestors = new Set<string>();
+  for (const id of nodeIds) {
+    let cur = tree.parentMap.get(id);
+    let guard = 0;
+    while (cur && guard < 15) {
+      if (!nodeIds.has(cur)) {
+        ancestors.add(cur);
+      }
+      cur = tree.parentMap.get(cur);
+      guard += 1;
+    }
+  }
+  return ancestors;
+}
+
+/**
+ * Tạo virtual graph cho luồng 7 bước:
+ * - Trong khi ôn: Root luôn mở; mỗi nhánh chỉ bung tiếp con ở dạng `[?]` sau khi nút cha đã lộ đáp án.
+ * - Ở màn Tổng kết: mở toàn bộ cây để tô màu bản đồ nhiệt (Xanh / Vàng / Đỏ).
+ */
+export function buildGuidedVirtualGraph(
+  baseGraph: MindmapGraph,
+  tree: MindmapTreeModel,
+  revealedIds: ReadonlySet<string>,
+  summaryMode: boolean,
+): MindmapGraph {
   return {
     ...baseGraph,
-    nodes: baseGraph.nodes.map((node) =>
-      node.collapsed ? { ...node, collapsed: false } : node,
-    ),
+    nodes: baseGraph.nodes.map((node) => {
+      if (node.isStickyNote) return node;
+      if (summaryMode || node.id === tree.rootId) {
+        return node.collapsed === false ? node : { ...node, collapsed: false };
+      }
+      const hasChildren = (tree.childrenMap.get(node.id)?.length ?? 0) > 0;
+      if (!hasChildren) {
+        return node.collapsed === false ? node : { ...node, collapsed: false };
+      }
+      const shouldCollapse = !revealedIds.has(node.id);
+      return node.collapsed === shouldCollapse ? node : { ...node, collapsed: shouldCollapse };
+    }),
   };
 }
 
-class ProgressiveUnfoldRecallStrategy implements IMindmapRecallStrategy {
-  readonly mode = MindmapRecallMode.PROGRESSIVE_UNFOLD;
-
-  buildVirtualGraph(
-    baseGraph: MindmapGraph,
-    tree: MindmapTreeModel,
-    session: RecallSessionSnapshot,
-  ): MindmapGraph {
-    return {
-      ...baseGraph,
-      nodes: baseGraph.nodes.map((node) => {
-        if (node.isStickyNote) return node;
-        const hasChildren = (tree.childrenMap.get(node.id)?.length ?? 0) > 0;
-        const shouldCollapse = hasChildren && !session.unfoldedIds.has(node.id);
-        return { ...node, collapsed: shouldCollapse };
-      }),
-    };
-  }
-
-  isNodeTestable(node: MindmapNode, tree: MindmapTreeModel): boolean {
-    return isStandardBranchNode(node, tree);
-  }
-
-  evaluateNodeMask(
-    node: MindmapNode,
-    tree: MindmapTreeModel,
-    _baseGraph: MindmapGraph,
-    session: RecallSessionSnapshot,
-  ): NodeRecallMask {
-    const testable = this.isNodeTestable(node, tree);
-    return {
-      isTestable: testable,
-      isMasked: false,
-      maskTitle: false,
-      maskDateAndBadge: false,
-      maskNote: false,
-      rating: session.ratings[node.id],
-    };
-  }
-}
-
-class BlurClozeRecallStrategy implements IMindmapRecallStrategy {
-  readonly mode = MindmapRecallMode.BLUR_CLOZE;
-
-  buildVirtualGraph(baseGraph: MindmapGraph): MindmapGraph {
-    return buildExpandedVirtualGraph(baseGraph);
-  }
-
-  isNodeTestable(node: MindmapNode, tree: MindmapTreeModel): boolean {
-    return isStandardBranchNode(node, tree);
-  }
-
-  evaluateNodeMask(
-    node: MindmapNode,
-    tree: MindmapTreeModel,
-    _baseGraph: MindmapGraph,
-    session: RecallSessionSnapshot,
-  ): NodeRecallMask {
-    const testable = this.isNodeTestable(node, tree);
-    const masked = testable && !session.revealedIds.has(node.id);
-    return {
-      isTestable: testable,
-      isMasked: masked,
-      maskTitle: masked,
-      maskDateAndBadge: masked,
-      maskNote: masked,
-      rating: session.ratings[node.id],
-    };
-  }
-}
-
-class DateDetailRecallStrategy implements IMindmapRecallStrategy {
-  readonly mode = MindmapRecallMode.DATE_DETAIL_ONLY;
-
-  buildVirtualGraph(baseGraph: MindmapGraph): MindmapGraph {
-    return buildExpandedVirtualGraph(baseGraph);
-  }
-
-  isNodeTestable(
-    node: MindmapNode,
-    tree: MindmapTreeModel,
-    baseGraph: MindmapGraph,
-  ): boolean {
-    if (!isStandardBranchNode(node, tree)) return false;
-    if (graphHasAnyHistoricalDetail(baseGraph, tree.rootId)) {
-      return hasNodeHistoricalDetail(node);
+export function buildEdgeHintMap(graph: MindmapGraph): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const edge of graph.edges) {
+    if (!edge.isCrossLink && edge.label?.trim()) {
+      map.set(edge.toId, edge.label.trim());
     }
-    const isLeaf = (tree.childrenMap.get(node.id)?.length ?? 0) === 0;
-    return isLeaf;
   }
+  return map;
+}
 
-  evaluateNodeMask(
-    node: MindmapNode,
-    tree: MindmapTreeModel,
-    baseGraph: MindmapGraph,
-    session: RecallSessionSnapshot,
-  ): NodeRecallMask {
-    const hasDetailsInMap = graphHasAnyHistoricalDetail(baseGraph, tree.rootId);
-    const testable = this.isNodeTestable(node, tree, baseGraph);
-    const masked = testable && !session.revealedIds.has(node.id);
+export function evaluateGuidedNodeMask(
+  node: MindmapNode,
+  tree: MindmapTreeModel,
+  edgeHints: ReadonlyMap<string, string>,
+  snapshot: GuidedStudySnapshot,
+): NodeRecallMask {
+  const isRoot = node.id === tree.rootId;
+  const heatmapMode = snapshot.phase === MindmapStudyPhase.SUMMARY;
 
-    if (!hasDetailsInMap) {
-      return {
-        isTestable: testable,
-        isMasked: masked,
-        maskTitle: masked,
-        maskDateAndBadge: masked,
-        maskNote: masked,
-        rating: session.ratings[node.id],
-      };
-    }
-
+  if (isRoot || node.isStickyNote) {
     return {
-      isTestable: testable,
-      isMasked: masked,
-      maskTitle: false,
-      maskDateAndBadge: masked,
-      maskNote: masked,
-      rating: session.ratings[node.id],
+      isRoot,
+      isActiveTarget: false,
+      isHiddenSlot: false,
+      isRevealed: true,
+      heatmapMode,
     };
   }
+
+  const inCurrentQueue = snapshot.queueIds.has(node.id);
+  const isRevealed = heatmapMode || snapshot.revealedIds.has(node.id) || !inCurrentQueue;
+  const isActiveTarget = !heatmapMode && snapshot.activeNodeId === node.id;
+
+  return {
+    isRoot: false,
+    isActiveTarget,
+    isHiddenSlot: !isRevealed,
+    isRevealed,
+    edgeHintLabel: edgeHints.get(node.id),
+    rating: snapshot.ratings[node.id],
+    heatmapMode,
+  };
 }
 
-class StrategyRegistry {
-  private readonly map: ReadonlyMap<MindmapRecallMode, IMindmapRecallStrategy>;
-
-  constructor(items: ReadonlyArray<IMindmapRecallStrategy>) {
-    this.map = new Map(items.map((s) => [s.mode, s]));
-  }
-
-  get(mode: MindmapRecallMode): IMindmapRecallStrategy {
-    return this.map.get(mode) ?? this.map.get(MindmapRecallMode.PROGRESSIVE_UNFOLD)!;
-  }
-
-  options() {
-    return MINDMAP_RECALL_STRATEGY_OPTIONS;
-  }
-}
-
-export const MindmapRecallStrategyRegistry = new StrategyRegistry([
-  new ProgressiveUnfoldRecallStrategy(),
-  new BlurClozeRecallStrategy(),
-  new DateDetailRecallStrategy(),
-]);
-
-function buildAncestorBreadcrumb(
+export function buildAncestorBreadcrumb(
   nodeId: string,
   tree: MindmapTreeModel,
 ): string {
@@ -249,7 +180,8 @@ function buildFlashcardBackContent(node: MindmapNode): string {
 }
 
 /**
- * Chuyển danh sách các node cần củng cố trên Mindmap thành mảng thẻ Flashcard SM-2.
+ * Xuất danh sách các nút yếu thành Flashcard SM-2 trực tiếp từ nội dung nhánh
+ * (Tiêu đề, Mốc thời gian / Nhãn, Ghi chú) cùng ngữ cảnh đường dẫn từ gốc.
  */
 export function buildFlashcardsFromMindmapNodes(
   mindmapTitle: string,
@@ -262,13 +194,11 @@ export function buildFlashcardsFromMindmapNodes(
 
   for (const node of graph.nodes) {
     if (!targetNodeIds.has(node.id)) continue;
-    const breadcrumb = buildAncestorBreadcrumb(node.id, tree);
-    const contextPrefix = breadcrumb || cleanMapTitle;
+    const breadcrumb = buildAncestorBreadcrumb(node.id, tree) || cleanMapTitle;
     const hasTimeChip = Boolean(node.dateLabel?.trim() || node.badge?.trim());
-
     const front = hasTimeChip
-      ? `[${contextPrefix}] Sự kiện "${node.title.trim()}" gắn với mốc thời gian & nội dung trọng tâm nào?`
-      : `[${contextPrefix}] Trình bày ý kiến thức thuộc nhánh này?`;
+      ? `[${breadcrumb}] Sự kiện "${node.title.trim()}" gắn với mốc thời gian & nội dung trọng tâm nào?`
+      : `[${breadcrumb}] Trình bày ý kiến thức thuộc nhánh này?`;
 
     cards.push({
       front: front.slice(0, 480),

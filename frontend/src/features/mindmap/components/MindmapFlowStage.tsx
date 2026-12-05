@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -9,6 +9,7 @@ import {
   Position,
   ReactFlow,
   ViewportPortal,
+  useReactFlow,
   type Edge,
   type EdgeProps,
   type EdgeTypes,
@@ -16,25 +17,48 @@ import {
   type NodeProps,
   type NodeTypes,
   type OnNodeDrag,
+  type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
   MINDMAP_CANVAS,
   MindmapBorderStyle,
+  MindmapDirection,
   MindmapInspectorTab,
-  MindmapRecallRating,
   MindmapStructure,
   MindmapToolMode,
   type MapThemeConfig,
 } from '../constants/mindmap.constants';
+import { useFlowNodeDimensions } from '../hooks/use-flow-node-dimensions';
 import type { MindmapGraph, MindmapNode } from '../services/mindmap.service';
+import {
+  DROP_PREVIEW_CONFIG,
+  resolveCanvasDropPreview,
+  type CanvasDropPreview,
+} from '../utils/mindmap-drop-preview.strategy';
 import type { MindmapLayoutResult, NodeLayoutPlacement } from '../utils/mindmap-layout.strategy';
 import type { NodeRecallMask } from '../utils/mindmap-recall.strategy';
-import { resolveNodePalette, type MindmapTreeModel as MindmapTreeIndex } from '../utils/mindmap-tree.util';
+import {
+  resolveNodePalette,
+  type MindmapNodeMoveTarget,
+  type MindmapTreeModel as MindmapTreeIndex,
+} from '../utils/mindmap-tree.util';
 import { MindmapNodeCard } from './MindmapNodeCard';
 
 const MINDMAP_FLOW_NODE_TYPE = 'mindmapNode';
 const MINDMAP_FLOW_EDGE_TYPE = 'mindmapEdge';
+const NODE_CHANGE_POSITION = 'position';
+
+interface DragGhostState {
+  readonly nodeId: string;
+  readonly title: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly bg: string;
+  readonly text: string;
+}
 
 function edgeStrokeDasharray(isCrossLink?: boolean, strokeStyle?: MindmapBorderStyle): string | undefined {
   if (isCrossLink || strokeStyle === MindmapBorderStyle.DASHED) return '6 4';
@@ -42,20 +66,11 @@ function edgeStrokeDasharray(isCrossLink?: boolean, strokeStyle?: MindmapBorderS
   return undefined;
 }
 
-function detectDropNodeId(clientX: number, clientY: number, draggedId: string): string | null {
-  const els = document.elementsFromPoint(clientX, clientY);
-  for (const el of els) {
-    const nodeEl = el.closest<HTMLElement>('[data-mindmap-node-id]');
-    const candidate = nodeEl?.dataset.mindmapNodeId;
-    if (candidate && candidate !== draggedId) return candidate;
-  }
-  return null;
-}
-
 interface MindmapFlowNodeData extends Record<string, unknown> {
   node: MindmapNode;
   placement: NodeLayoutPlacement;
   structure: MindmapStructure;
+  direction?: MindmapDirection;
   theme: MapThemeConfig;
   palette: ReturnType<typeof resolveNodePalette>;
   isRoot: boolean;
@@ -63,10 +78,10 @@ interface MindmapFlowNodeData extends Record<string, unknown> {
   isEditing: boolean;
   isLinkSource: boolean;
   isDropTarget: boolean;
+  isDraggingOrigin: boolean;
   descendantCount: number;
   isStudyMode: boolean;
   recallMask?: NodeRecallMask;
-  onRateRecall: (rating: MindmapRecallRating) => void;
   onRegisterRef: (el: HTMLElement | null) => void;
   onClick: (e: React.MouseEvent) => void;
   onDoubleClick: (e: React.MouseEvent) => void;
@@ -90,6 +105,7 @@ interface MindmapFlowEdgeData extends Record<string, unknown> {
   strokeWidth: number;
   dash?: string;
   isCrossLink?: boolean;
+  hasArrow?: boolean;
   label?: string;
   isStudyMode: boolean;
   onDeleteCrossLink?: () => void;
@@ -100,7 +116,13 @@ type MindmapFlowEdge = Edge<MindmapFlowEdgeData, typeof MINDMAP_FLOW_EDGE_TYPE>;
 
 function MindmapFlowNodeRenderer({ data }: NodeProps<MindmapFlowNode>) {
   return (
-    <div className="relative">
+    <div
+      className={
+        data.isDraggingOrigin
+          ? 'relative rounded-lg opacity-45 ring-2 ring-[#38BDF8] ring-offset-1 transition-opacity'
+          : 'relative'
+      }
+    >
       <Handle type="target" position={Position.Left} className="!opacity-0 !pointer-events-none" />
       <Handle type="source" position={Position.Right} className="!opacity-0 !pointer-events-none" />
       <MindmapNodeCard
@@ -108,6 +130,7 @@ function MindmapFlowNodeRenderer({ data }: NodeProps<MindmapFlowNode>) {
         node={data.node}
         placement={data.placement}
         structure={data.structure}
+        direction={data.direction}
         theme={data.theme}
         palette={data.palette}
         isRoot={data.isRoot}
@@ -118,7 +141,6 @@ function MindmapFlowNodeRenderer({ data }: NodeProps<MindmapFlowNode>) {
         descendantCount={data.descendantCount}
         isStudyMode={data.isStudyMode}
         recallMask={data.recallMask}
-        onRateRecall={data.onRateRecall}
         onRegisterRef={data.onRegisterRef}
         onClick={data.onClick}
         onDoubleClick={data.onDoubleClick}
@@ -148,20 +170,26 @@ function MindmapFlowEdgeRenderer({ data }: EdgeProps<MindmapFlowEdge>) {
         strokeDasharray={data.dash}
         strokeLinecap="round"
         strokeLinejoin="round"
-        markerEnd={data.isCrossLink ? 'url(#mindmap-cross-arrow)' : undefined}
+        markerEnd={
+          data.isCrossLink
+            ? 'url(#mindmap-cross-arrow)'
+            : data.hasArrow
+              ? 'url(#mindmap-flow-arrow)'
+              : undefined
+        }
       />
-      {data.isCrossLink && data.onDeleteCrossLink && (
+      {(data.isCrossLink || data.onDeleteCrossLink) && data.onDeleteCrossLink && (
         <path
           d={data.d}
           fill="none"
           stroke="transparent"
-          strokeWidth={12}
+          strokeWidth={14}
           className="cursor-pointer"
           onClick={() => {
-            if (!data.isStudyMode) data.onDeleteCrossLink?.();
+            data.onDeleteCrossLink?.();
           }}
         >
-          <title>Bấm để xoá đường nối chéo</title>
+          <title>{data.isCrossLink ? 'Bấm để xoá đường nối chéo' : 'Bấm để xoá dây vừa nối'}</title>
         </path>
       )}
       {data.underlineSegment && (
@@ -201,6 +229,50 @@ function MindmapFlowEdgeRenderer({ data }: EdgeProps<MindmapFlowEdge>) {
   );
 }
 
+function buildFlowEdgesList(params: {
+  graphEdges: MindmapGraph['edges'];
+  layout: MindmapLayoutResult;
+  tree: MindmapTreeIndex;
+  theme: MapThemeConfig;
+  isStudyMode: boolean;
+  onDeleteCrossLink: (edgeId: string) => void;
+}): MindmapFlowEdge[] {
+  const { graphEdges, layout, tree, theme, isStudyMode, onDeleteCrossLink } = params;
+  const result: MindmapFlowEdge[] = [];
+
+  for (const edge of graphEdges) {
+    const geom = layout.routedEdges.get(edge.id);
+    const fromNode = tree.nodeMap.get(edge.fromId);
+    const toNode = tree.nodeMap.get(edge.toId);
+    if (!geom || !toNode) continue;
+    const parentStyle = fromNode?.style;
+    const stroke = parentStyle?.childStrokeColor || resolveNodePalette(toNode, tree, theme).stroke;
+    const strokeWidth = parentStyle?.childStrokeWidth ?? (edge.isCrossLink ? 1.8 : 2);
+    const dash = edgeStrokeDasharray(edge.isCrossLink, parentStyle?.childStrokeStyle);
+    result.push({
+      id: edge.id,
+      source: edge.fromId,
+      target: edge.toId,
+      type: MINDMAP_FLOW_EDGE_TYPE,
+      data: {
+        d: geom.d,
+        underlineSegment: geom.underlineSegment,
+        midX: geom.midX,
+        midY: geom.midY,
+        stroke,
+        strokeWidth,
+        dash,
+        isCrossLink: edge.isCrossLink,
+        label: edge.label,
+        isStudyMode,
+        onDeleteCrossLink:
+          edge.isCrossLink && !isStudyMode ? () => onDeleteCrossLink(edge.id) : undefined,
+      },
+    });
+  }
+  return result;
+}
+
 const NODE_TYPES: NodeTypes = {
   [MINDMAP_FLOW_NODE_TYPE]: MindmapFlowNodeRenderer,
 };
@@ -214,6 +286,7 @@ export interface MindmapFlowStageProps {
   tree: MindmapTreeIndex;
   layout: MindmapLayoutResult;
   structure: MindmapStructure;
+  direction?: MindmapDirection;
   theme: MapThemeConfig;
   canvasBg: string;
   showGrid: boolean;
@@ -228,11 +301,10 @@ export interface MindmapFlowStageProps {
   onViewportZoomChange: (zoom: number) => void;
   onDropTargetChange: (targetId: string | null) => void;
   onFreeNodeMove: (nodeId: string, x: number, y: number, commit: boolean) => void;
-  onReparentNode: (draggedId: string, targetId: string) => void;
+  onMoveNode: (draggedId: string, target: MindmapNodeMoveTarget) => void;
   onDeleteCrossLink: (edgeId: string) => void;
   onNodeClick: (nodeId: string, e: React.MouseEvent) => void;
   onNodeDoubleClick: (nodeId: string, e: React.MouseEvent) => void;
-  onRateRecall: (nodeId: string, rating: MindmapRecallRating) => void;
   onChangeTitle: (nodeId: string, nextTitle: string) => void;
   onStopEditing: () => void;
   onAddChild: (nodeId: string) => void;
@@ -249,6 +321,7 @@ export function MindmapFlowStage({
   tree,
   layout,
   structure,
+  direction,
   theme,
   canvasBg,
   showGrid,
@@ -263,11 +336,10 @@ export function MindmapFlowStage({
   onViewportZoomChange,
   onDropTargetChange,
   onFreeNodeMove,
-  onReparentNode,
+  onMoveNode,
   onDeleteCrossLink,
   onNodeClick,
   onNodeDoubleClick,
-  onRateRecall,
   onChangeTitle,
   onStopEditing,
   onAddChild,
@@ -278,7 +350,15 @@ export function MindmapFlowStage({
   onOpenInspector,
   onOpenArticleInReader,
 }: MindmapFlowStageProps) {
+  const reactFlow = useReactFlow();
   const canDragNodes = toolMode !== MindmapToolMode.HAND && !isStudyMode;
+  const { measuredMap, captureDimensionChanges } = useFlowNodeDimensions();
+  const [dragGhost, setDragGhost] = useState<DragGhostState | null>(null);
+  const [dropPreview, setDropPreview] = useState<CanvasDropPreview | null>(null);
+  const dropPreviewRef = useRef<CanvasDropPreview | null>(null);
+
+  const draggingNodeId = dragGhost?.nodeId ?? null;
+  const hasDropPreview = Boolean(dropPreview);
 
   const flowNodes = useMemo<MindmapFlowNode[]>(() => {
     const result: MindmapFlowNode[] = [];
@@ -286,26 +366,32 @@ export function MindmapFlowStage({
       const placement = layout.placements.get(node.id);
       if (!placement) continue;
       const palette = resolveNodePalette(node, tree, theme);
+      const measured = measuredMap.get(node.id);
+      const isFreeNode = structure === MindmapStructure.FREEFORM || Boolean(node.isStickyNote);
       result.push({
         id: node.id,
         type: MINDMAP_FLOW_NODE_TYPE,
         position: { x: placement.x, y: placement.y },
-        draggable: canDragNodes && editingNodeId !== node.id,
+        initialWidth: placement.width,
+        initialHeight: placement.height,
+        ...(measured ? { measured } : {}),
+        draggable: canDragNodes && editingNodeId !== node.id && (isFreeNode || node.id !== tree.rootId),
         data: {
           node,
           placement,
           structure,
+          direction,
           theme,
           palette,
           isRoot: node.id === tree.rootId,
           isSelected: selectedNodeId === node.id,
           isEditing: editingNodeId === node.id && !isStudyMode,
           isLinkSource: linkFromId === node.id,
-          isDropTarget: dropTargetId === node.id,
+          isDropTarget: dropTargetId === node.id && !hasDropPreview,
+          isDraggingOrigin: draggingNodeId === node.id,
           descendantCount: tree.descendantCountMap.get(node.id) ?? 0,
           isStudyMode,
           recallMask: nodeMasks.get(node.id),
-          onRateRecall: (rating) => onRateRecall(node.id, rating),
           onRegisterRef: registerNodeRef(node.id),
           onClick: (e) => onNodeClick(node.id, e),
           onDoubleClick: (e) => onNodeDoubleClick(node.id, e),
@@ -325,11 +411,15 @@ export function MindmapFlowStage({
   }, [
     activeGraph.nodes,
     canDragNodes,
+    direction,
+    draggingNodeId,
     dropTargetId,
     editingNodeId,
+    hasDropPreview,
     isStudyMode,
     layout.placements,
     linkFromId,
+    measuredMap,
     nodeMasks,
     onAddChild,
     onAddSibling,
@@ -340,7 +430,6 @@ export function MindmapFlowStage({
     onNodeDoubleClick,
     onOpenArticleInReader,
     onOpenInspector,
-    onRateRecall,
     onStopEditing,
     onToggleCollapse,
     registerNodeRef,
@@ -350,65 +439,95 @@ export function MindmapFlowStage({
     tree,
   ]);
 
-  const flowEdges = useMemo<MindmapFlowEdge[]>(() => {
-    const result: MindmapFlowEdge[] = [];
-    for (const edge of activeGraph.edges) {
-      const geom = layout.routedEdges.get(edge.id);
-      const fromNode = tree.nodeMap.get(edge.fromId);
-      const toNode = tree.nodeMap.get(edge.toId);
-      if (!geom || !toNode) continue;
-      const parentStyle = fromNode?.style;
-      const stroke = parentStyle?.childStrokeColor || resolveNodePalette(toNode, tree, theme).stroke;
-      const strokeWidth = parentStyle?.childStrokeWidth ?? (edge.isCrossLink ? 1.8 : 2);
-      const dash = edgeStrokeDasharray(edge.isCrossLink, parentStyle?.childStrokeStyle);
-      result.push({
-        id: edge.id,
-        source: edge.fromId,
-        target: edge.toId,
-        type: MINDMAP_FLOW_EDGE_TYPE,
-        data: {
-          d: geom.d,
-          underlineSegment: geom.underlineSegment,
-          midX: geom.midX,
-          midY: geom.midY,
-          stroke,
-          strokeWidth,
-          dash,
-          isCrossLink: edge.isCrossLink,
-          label: edge.label,
-          isStudyMode,
-          onDeleteCrossLink: edge.isCrossLink ? () => onDeleteCrossLink(edge.id) : undefined,
-        },
-      });
-    }
-    return result;
-  }, [activeGraph.edges, isStudyMode, layout.routedEdges, onDeleteCrossLink, theme, tree]);
+  const flowEdges = useMemo<MindmapFlowEdge[]>(
+    () =>
+      buildFlowEdgesList({
+        graphEdges: activeGraph.edges,
+        layout,
+        tree,
+        theme,
+        isStudyMode,
+        onDeleteCrossLink,
+      }),
+    [activeGraph.edges, isStudyMode, layout, onDeleteCrossLink, theme, tree],
+  );
+
+  const handleNodesChange = useCallback<OnNodesChange<MindmapFlowNode>>(
+    (changes) => {
+      captureDimensionChanges(changes);
+
+      for (const change of changes) {
+        if (change.type !== NODE_CHANGE_POSITION || !change.position) continue;
+        const modelNode = tree.nodeMap.get(change.id);
+        const isFree = structure === MindmapStructure.FREEFORM || Boolean(modelNode?.isStickyNote);
+        if (isFree) {
+          onFreeNodeMove(
+            change.id,
+            Math.round(change.position.x),
+            Math.round(change.position.y),
+            false,
+          );
+        }
+      }
+    },
+    [captureDimensionChanges, onFreeNodeMove, structure, tree.nodeMap],
+  );
 
   const handleNodeDrag = useCallback<OnNodeDrag<MindmapFlowNode>>(
     (event, draggedNode) => {
       const modelNode = draggedNode.data.node;
       const isFree = structure === MindmapStructure.FREEFORM || Boolean(modelNode.isStickyNote);
-      if (isFree) {
-        onFreeNodeMove(
-          modelNode.id,
-          Math.round(draggedNode.position.x),
-          Math.round(draggedNode.position.y),
-          false,
-        );
-        return;
-      }
+      if (isFree) return;
+
       const point = 'touches' in event ? event.touches[0] : event;
-      if (point) {
-        onDropTargetChange(detectDropNodeId(point.clientX, point.clientY, modelNode.id));
-      }
+      if (!point) return;
+
+      const flowPointer = reactFlow.screenToFlowPosition({
+        x: point.clientX,
+        y: point.clientY,
+      });
+      const placement = draggedNode.data.placement;
+      const palette = draggedNode.data.palette;
+      const ghostW = placement.width;
+      const ghostH = placement.height;
+
+      setDragGhost({
+        nodeId: modelNode.id,
+        title: modelNode.title || 'Chưa đặt tên',
+        x: Math.round(flowPointer.x - ghostW / 2),
+        y: Math.round(flowPointer.y - ghostH / 2),
+        width: ghostW,
+        height: ghostH,
+        bg: modelNode.style?.fillColor || palette.nodeBg,
+        text: modelNode.style?.textColor || palette.nodeText,
+      });
+
+      const preview = resolveCanvasDropPreview({
+        draggedId: modelNode.id,
+        pointerX: flowPointer.x,
+        pointerY: flowPointer.y,
+        structure,
+        direction,
+        tree,
+        layout,
+      });
+      dropPreviewRef.current = preview;
+      setDropPreview(preview);
+      onDropTargetChange(preview?.targetNodeId ?? null);
     },
-    [onDropTargetChange, onFreeNodeMove, structure],
+    [direction, layout, onDropTargetChange, reactFlow, structure, tree],
   );
 
   const handleNodeDragStop = useCallback<OnNodeDrag<MindmapFlowNode>>(
     (_event, draggedNode) => {
       const modelNode = draggedNode.data.node;
       const isFree = structure === MindmapStructure.FREEFORM || Boolean(modelNode.isStickyNote);
+      const preview = dropPreviewRef.current;
+
+      dropPreviewRef.current = null;
+      setDragGhost(null);
+      setDropPreview(null);
+
       if (isFree) {
         onFreeNodeMove(
           modelNode.id,
@@ -416,12 +535,16 @@ export function MindmapFlowStage({
           Math.round(draggedNode.position.y),
           true,
         );
-      } else if (dropTargetId) {
-        onReparentNode(modelNode.id, dropTargetId);
+      } else if (preview) {
+        onMoveNode(modelNode.id, {
+          targetNodeId: preview.targetNodeId,
+          position: preview.position,
+          preferredSide: preview.preferredSide,
+        });
       }
       onDropTargetChange(null);
     },
-    [dropTargetId, onDropTargetChange, onFreeNodeMove, onReparentNode, structure],
+    [onDropTargetChange, onFreeNodeMove, onMoveNode, structure],
   );
 
   return (
@@ -434,6 +557,7 @@ export function MindmapFlowStage({
       nodesConnectable={false}
       elementsSelectable={false}
       panOnDrag
+      onNodesChange={handleNodesChange}
       onNodeDrag={handleNodeDrag}
       onNodeDragStop={handleNodeDragStop}
       onMoveEnd={(_event, viewportState) => onViewportZoomChange(viewportState.zoom)}
@@ -459,6 +583,17 @@ export function MindmapFlowStage({
             >
               <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="context-stroke" />
             </marker>
+            <marker
+              id="mindmap-flow-arrow"
+              viewBox="0 0 10 10"
+              refX="8.8"
+              refY="5"
+              markerWidth="6.5"
+              markerHeight="6.5"
+              orient="auto"
+            >
+              <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill="context-stroke" />
+            </marker>
           </defs>
           {layout.spineLine && (
             <line
@@ -470,7 +605,48 @@ export function MindmapFlowStage({
               strokeWidth={2.5}
             />
           )}
+          {dropPreview && (
+            <path
+              data-testid="mindmap-drop-preview-connector"
+              d={dropPreview.connectorPath}
+              fill="none"
+              stroke={DROP_PREVIEW_CONFIG.STROKE_COLOR}
+              strokeWidth={2.6}
+              strokeLinecap="round"
+            />
+          )}
         </svg>
+
+        {dropPreview && (
+          <div
+            data-testid="mindmap-drop-preview-pill"
+            style={{
+              left: dropPreview.pillRect.x,
+              top: dropPreview.pillRect.y,
+              width: dropPreview.pillRect.width,
+              height: dropPreview.pillRect.height,
+              backgroundColor: DROP_PREVIEW_CONFIG.FILL_COLOR,
+            }}
+            className="pointer-events-none absolute z-40 rounded-lg shadow-[0_2px_12px_rgba(56,189,248,0.45)]"
+          />
+        )}
+
+        {dragGhost && (
+          <div
+            data-testid="mindmap-drag-ghost"
+            style={{
+              left: dragGhost.x,
+              top: dragGhost.y,
+              width: dragGhost.width,
+              minHeight: dragGhost.height,
+              backgroundColor: dragGhost.bg,
+              color: dragGhost.text,
+            }}
+            className="pointer-events-none absolute z-50 flex items-center justify-center rounded-lg px-3 py-2 text-center text-xs font-semibold opacity-65 shadow-md ring-1 ring-slate-300/70"
+          >
+            <span className="line-clamp-2 leading-snug">{dragGhost.title}</span>
+          </div>
+        )}
       </ViewportPortal>
 
       {showGrid && (

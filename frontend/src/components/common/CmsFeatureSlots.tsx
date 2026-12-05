@@ -20,8 +20,21 @@ export interface LessonInteractiveIslandsSlotProps {
   sessionScopeKey?: string;
 }
 
+export enum DocumentPreviewKind {
+  LESSON = 'LESSON',
+  ARTICLE = 'ARTICLE',
+}
+
+export interface ContentDocumentPreviewSlotProps {
+  kind: DocumentPreviewKind;
+  record: Record<string, unknown>;
+  labels?: Record<string, string>;
+  compact?: boolean;
+}
+
 let questionBankPickerImpl: ComponentType<QuestionBankPickerSlotProps> | null = null;
 let lessonInteractiveIslandsImpl: ComponentType<LessonInteractiveIslandsSlotProps> | null = null;
+let contentDocumentPreviewImpl: ComponentType<ContentDocumentPreviewSlotProps> | null = null;
 
 /**
  * Đăng ký component chọn câu hỏi từ Ngân hàng (Dependency Inversion cho features/lessons -> features/quiz).
@@ -41,6 +54,15 @@ export function registerLessonInteractiveIslands(
   lessonInteractiveIslandsImpl = component;
 }
 
+/**
+ * Đăng ký component xem trước đầy đủ Bài học / Bài viết cho màn hình Kiểm duyệt (DI cho features/revisions -> features/lessons).
+ */
+export function registerContentDocumentPreview(
+  component: ComponentType<ContentDocumentPreviewSlotProps>,
+): void {
+  contentDocumentPreviewImpl = component;
+}
+
 export function QuestionBankPickerSlot(props: QuestionBankPickerSlotProps) {
   const Impl = questionBankPickerImpl;
   if (!Impl) return null;
@@ -49,6 +71,12 @@ export function QuestionBankPickerSlot(props: QuestionBankPickerSlotProps) {
 
 export function LessonInteractiveIslandsSlot(props: LessonInteractiveIslandsSlotProps) {
   const Impl = lessonInteractiveIslandsImpl;
+  if (!Impl) return null;
+  return <Impl {...props} />;
+}
+
+export function ContentDocumentPreviewSlot(props: ContentDocumentPreviewSlotProps) {
+  const Impl = contentDocumentPreviewImpl;
   if (!Impl) return null;
   return <Impl {...props} />;
 }

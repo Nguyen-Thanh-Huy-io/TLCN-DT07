@@ -12,7 +12,8 @@ import { ContentWriteGuard, type ContentResource } from './content-write.guard';
 
 interface FakeRequest {
   user?: { userId: string; role: UserRole };
-  body?: { status?: string };
+  method?: string;
+  body?: Record<string, unknown>;
   params: Record<string, string>;
   [REVISION_DIRECTIVE_KEY]?: { mode: string };
 }
@@ -41,9 +42,14 @@ describe('ContentWriteGuard', () => {
     resource: ContentResource,
     role: UserRole,
     request: Omit<FakeRequest, 'user'> = { params: {} },
+    userId = 'u-1',
   ) {
     reflector.get.mockReturnValue(resource);
-    const req: FakeRequest = { ...request, user: { userId: 'u-1', role } };
+    const req: FakeRequest = {
+      method: 'PATCH',
+      ...request,
+      user: { userId, role },
+    };
     const context = {
       switchToHttp: () => ({ getRequest: () => req }),
       getHandler: () => undefined,
@@ -104,19 +110,67 @@ describe('ContentWriteGuard', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('biên tập viên sửa bài viết đã xuất bản → chuyển thành bản sửa chờ duyệt', async () => {
+  it('biên tập viên sửa bài viết đã xuất bản CỦA CHÍNH MÌNH → chuyển thành bản sửa chờ duyệt', async () => {
     prisma.article.findUnique.mockResolvedValue({
       status: ContentStatus.PUBLISHED,
+      createdBy: 'u-1',
     });
 
     const { result, req } = run(
       { model: 'article', idParam: 'id', versioned: true },
       UserRole.MODERATOR,
-      { params: { id: 'a-1' }, body: {} },
+      { params: { id: 'a-1' }, body: { title: 'Sửa tiêu đề' } },
     );
 
     await expect(result).resolves.toBe(true);
     expect(req[REVISION_DIRECTIVE_KEY]?.mode).toBe('PROPOSE');
+  });
+
+  it('biên tập viên hoặc người duyệt khác không được sửa hay đề xuất bản sửa trên bài của người khác', async () => {
+    prisma.article.findUnique.mockResolvedValue({
+      status: ContentStatus.PUBLISHED,
+      createdBy: 'other-author',
+    });
+
+    await expect(
+      run(
+        { model: 'article', idParam: 'id', versioned: true },
+        UserRole.MODERATOR,
+        { params: { id: 'a-1' }, body: { title: 'Sửa ké' } },
+      ).result,
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      run(
+        { model: 'article', idParam: 'id', versioned: true },
+        UserRole.ADMIN,
+        { params: { id: 'a-1' }, body: { title: 'Reviewer sửa ké' } },
+      ).result,
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      run(
+        { model: 'article', idParam: 'id', versioned: true },
+        UserRole.SUPERADMIN,
+        { params: { id: 'a-1' }, body: { title: 'SuperAdmin sửa' } },
+      ).result,
+    ).rejects.toThrow(ForbiddenException);
+
+    // SUPERADMIN vẫn được xóa khẩn cấp hoặc lưu trữ thuần trạng thái, nhưng không tạo bài mới
+    await expect(
+      run({ model: 'article' }, UserRole.SUPERADMIN, {
+        method: 'POST',
+        params: {},
+        body: { title: 'SuperAdmin tạo bài' },
+      }).result,
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      run({ model: 'article', idParam: 'id' }, UserRole.SUPERADMIN, {
+        method: 'DELETE',
+        params: { id: 'a-1' },
+      }).result,
+    ).resolves.toBe(true);
   });
 
   describe('lưu trữ: PUBLISHED → ARCHIVED → DRAFT', () => {
@@ -124,8 +178,12 @@ describe('ContentWriteGuard', () => {
       current: ContentStatus,
       next: ContentStatus,
       role: UserRole,
+      createdBy = 'other-author',
     ) => {
-      prisma.article.findUnique.mockResolvedValue({ status: current });
+      prisma.article.findUnique.mockResolvedValue({
+        status: current,
+        createdBy,
+      });
       return run({ model: 'article', idParam: 'id', versioned: true }, role, {
         params: { id: 'a-1' },
         body: { status: next },
@@ -191,9 +249,10 @@ describe('ContentWriteGuard', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('sửa nội dung bài lưu trữ mà không đổi trạng thái vẫn được (người duyệt)', async () => {
+    it('sửa nội dung bài lưu trữ của chính mình mà không đổi trạng thái vẫn được (người duyệt)', async () => {
       prisma.article.findUnique.mockResolvedValue({
         status: ContentStatus.ARCHIVED,
+        createdBy: 'u-1',
       });
       await expect(
         run(

@@ -5,13 +5,10 @@ import {
   AlignLeft,
   BookOpen,
   CalendarDays,
-  Check,
-  Eye,
   Link2,
   Minus,
   Palette,
   Plus,
-  RotateCcw,
   Star,
   Trash2,
   X,
@@ -24,6 +21,7 @@ import {
   type MapThemeConfig,
   MindmapBorderStyle,
   MindmapBranchSide,
+  MindmapDirection,
   MindmapImageHeight,
   MindmapInspectorTab,
   MindmapMarkerId,
@@ -40,6 +38,19 @@ import type { NodeRecallMask } from '../utils/mindmap-recall.strategy';
 
 const ALWAYS_VISIBLE_CLS = 'opacity-100';
 const HOVER_REVEAL_CLS = 'opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto';
+const UNNAMED_NODE_LABEL = 'Chưa đặt tên';
+
+const RATING_RING_CLASS: Record<MindmapRecallRating, string> = {
+  [MindmapRecallRating.REMEMBERED]: 'ring-2 ring-emerald-500 ring-offset-1',
+  [MindmapRecallRating.FUZZY]: 'ring-2 ring-amber-400 ring-offset-1',
+  [MindmapRecallRating.FORGOT]: 'ring-2 ring-rose-500 ring-offset-1',
+};
+
+const HEATMAP_STYLE_MAP: Record<MindmapRecallRating, React.CSSProperties> = {
+  [MindmapRecallRating.REMEMBERED]: { backgroundColor: '#ECFDF5', borderColor: '#10B981', color: '#065F46' },
+  [MindmapRecallRating.FUZZY]: { backgroundColor: '#FFFBEB', borderColor: '#F59E0B', color: '#78350F' },
+  [MindmapRecallRating.FORGOT]: { backgroundColor: '#FFF1F2', borderColor: '#F43F5E', color: '#881337' },
+};
 
 export function nodeArticlesOf(node: MindmapNode): MindmapArticleRef[] {
   const list = Array.isArray(node.articleRefs) ? [...node.articleRefs] : [];
@@ -58,6 +69,7 @@ function borderStyleCss(borderStyle?: MindmapBorderStyle): string {
 
 function resolveBaseColors(
   variant: NodeVisualVariant,
+  isRoot: boolean,
   node: MindmapNode,
   theme: MapThemeConfig,
   palette: BranchPaletteToken,
@@ -65,12 +77,12 @@ function resolveBaseColors(
   if (variant === NodeVisualVariant.STICKY) {
     return { bg: '#FEF3C7', text: '#451A03', border: '#F59E0B', radiusClass: 'rounded-xl', hasDefaultBorder: true };
   }
-  if (variant === NodeVisualVariant.ROOT) {
+  if (variant === NodeVisualVariant.ROOT || (variant === NodeVisualVariant.CIRCLE && isRoot)) {
     return {
       bg: node.colorOverride ? palette.nodeBg : theme.rootBg,
       text: node.colorOverride ? palette.nodeText : theme.rootText,
       border: node.colorOverride ? palette.nodeBorder : theme.rootBorder,
-      radiusClass: 'rounded-xl',
+      radiusClass: variant === NodeVisualVariant.CIRCLE ? 'rounded-full' : 'rounded-xl',
       hasDefaultBorder: true,
     };
   }
@@ -86,20 +98,21 @@ function resolveBaseColors(
 
 function resolveContainerAppearance(
   variant: NodeVisualVariant,
+  isRoot: boolean,
   node: MindmapNode,
   theme: MapThemeConfig,
   palette: BranchPaletteToken,
 ): { className: string; style: React.CSSProperties } {
-  const base = resolveBaseColors(variant, node, theme, palette);
+  const base = resolveBaseColors(variant, isRoot, node, theme, palette);
   const custom = node.style;
   const customBorderActive = custom?.borderStyle && custom.borderStyle !== MindmapBorderStyle.NONE;
   const borderWidth = custom?.borderStyle === MindmapBorderStyle.NONE
     ? 0
-    : custom?.borderWidth ?? (base.hasDefaultBorder ? 1 : 0);
+    : custom?.borderWidth ?? (base.hasDefaultBorder ? (variant === NodeVisualVariant.CIRCLE ? 2 : 1) : 0);
 
   const shapeExtra =
     variant === NodeVisualVariant.CIRCLE
-      ? 'aspect-square flex flex-col justify-center text-center'
+      ? 'aspect-square flex flex-col items-center justify-center text-center'
       : variant === NodeVisualVariant.PILL
         ? 'px-4'
         : '';
@@ -121,13 +134,13 @@ function resolveRingClass(
   isDropTarget: boolean,
   isLinkSource: boolean,
   isSelected: boolean,
-  recallRating?: MindmapRecallRating,
+  recallMask?: NodeRecallMask,
 ): string {
-  if (recallRating === MindmapRecallRating.REMEMBERED) {
-    return 'ring-2 ring-emerald-500 ring-offset-1';
+  if (recallMask?.isActiveTarget) {
+    return 'ring-2 ring-[#7A1F24] ring-offset-2 shadow-lg';
   }
-  if (recallRating === MindmapRecallRating.NEEDS_REVIEW) {
-    return 'ring-2 ring-amber-500 ring-offset-1';
+  if (recallMask?.rating) {
+    return RATING_RING_CLASS[recallMask.rating];
   }
   if (isDropTarget) return 'ring-2 ring-emerald-500 ring-offset-2';
   if (isLinkSource) return 'ring-2 ring-amber-500 animate-pulse';
@@ -140,6 +153,7 @@ const CENTER_X_BASE: React.CSSProperties = { left: '50%', transform: 'translateX
 
 function computeBranchControlPositions(
   structure: MindmapStructure,
+  direction: MindmapDirection | undefined,
   side: MindmapBranchSide,
   hasChildren: boolean,
   isRoot: boolean,
@@ -153,10 +167,18 @@ function computeBranchControlPositions(
   const addOffset = hasChildren ? '-38px' : '-12px';
 
   if (structure === MindmapStructure.ORG_CHART) {
+    const isUp = direction === MindmapDirection.UP;
+    return {
+      collapseStyle: isUp ? { top: collapseOffset, ...CENTER_X_BASE } : { bottom: collapseOffset, ...CENTER_X_BASE },
+      addStyle: isUp ? { top: addOffset, ...CENTER_X_BASE } : { bottom: addOffset, ...CENTER_X_BASE },
+      siblingStyle: !isRoot && !isSticky ? { right: '-12px', ...CENTER_Y_BASE } : undefined,
+    };
+  }
+  if (structure === MindmapStructure.TREE_CHART && isRoot && !isSticky) {
     return {
       collapseStyle: { bottom: collapseOffset, ...CENTER_X_BASE },
       addStyle: { bottom: addOffset, ...CENTER_X_BASE },
-      siblingStyle: !isRoot && !isSticky ? { right: '-12px', ...CENTER_Y_BASE } : undefined,
+      siblingStyle: undefined,
     };
   }
   const siblingStyle = !isRoot && !isSticky ? { bottom: '-12px', ...CENTER_X_BASE } : undefined;
@@ -192,7 +214,11 @@ function buildTypographyStyle(
     fontStyle: custom?.italic ? 'italic' : 'normal',
     textDecoration: custom?.strike ? 'line-through' : undefined,
     textTransform: custom?.textTransform && custom.textTransform !== TextCaseMode.NONE ? custom.textTransform : undefined,
-    textAlign: custom?.textAlign ?? (isRoot ? TextAlignMode.CENTER : TextAlignMode.LEFT),
+    textAlign:
+      custom?.textAlign ??
+      (isRoot || variant === NodeVisualVariant.CIRCLE
+        ? TextAlignMode.CENTER
+        : TextAlignMode.LEFT),
   };
 }
 
@@ -261,6 +287,7 @@ function NodeFloatingControls({
   collapsed,
   descendantCount,
   structure,
+  direction,
   side,
   strokeColor,
   onOpenInspector,
@@ -276,6 +303,7 @@ function NodeFloatingControls({
   collapsed: boolean;
   descendantCount: number;
   structure: MindmapStructure;
+  direction?: MindmapDirection;
   side: MindmapBranchSide;
   strokeColor: string;
   onOpenInspector: (tab: MindmapInspectorTab) => void;
@@ -287,6 +315,7 @@ function NodeFloatingControls({
   const revealCls = isSelected && !isEditing ? `${ALWAYS_VISIBLE_CLS} pointer-events-auto` : HOVER_REVEAL_CLS;
   const pos = computeBranchControlPositions(
     structure,
+    direction,
     side,
     descendantCount > 0 && !isSticky,
     isRoot,
@@ -411,74 +440,15 @@ function NodeFloatingControls({
   );
 }
 
-function NodeStudyRatingPill({
-  rating,
-  isSelected,
-  onRate,
-}: {
-  rating?: MindmapRecallRating;
-  isSelected: boolean;
-  onRate: (rating: MindmapRecallRating) => void;
-}) {
-  const visCls =
-    isSelected || rating !== undefined
-      ? `${ALWAYS_VISIBLE_CLS} pointer-events-auto`
-      : HOVER_REVEAL_CLS;
-
-  return (
-    <div
-      onPointerDown={(e) => e.stopPropagation()}
-      className={`absolute bottom-full left-1/2 z-30 -translate-x-1/2 pb-1.5 transition-opacity ${visCls}`}
-    >
-      <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-white px-1.5 py-0.5 text-[10.5px] font-bold shadow-md whitespace-nowrap">
-        <button
-          type="button"
-          title="Đánh dấu đã nhớ"
-          onClick={(e) => {
-            e.stopPropagation();
-            onRate(MindmapRecallRating.REMEMBERED);
-          }}
-          className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 transition cursor-pointer ${
-            rating === MindmapRecallRating.REMEMBERED
-              ? 'bg-emerald-600 text-white'
-              : 'text-emerald-700 hover:bg-emerald-50'
-          }`}
-        >
-          <Check size={11} />
-          <span>Đã nhớ</span>
-        </button>
-        <button
-          type="button"
-          title="Cần ôn lại ý này"
-          onClick={(e) => {
-            e.stopPropagation();
-            onRate(MindmapRecallRating.NEEDS_REVIEW);
-          }}
-          className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 transition cursor-pointer ${
-            rating === MindmapRecallRating.NEEDS_REVIEW
-              ? 'bg-amber-500 text-white'
-              : 'text-amber-700 hover:bg-amber-50'
-          }`}
-        >
-          <RotateCcw size={10} />
-          <span>Ôn lại</span>
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function NodeMetadataChips({
   node,
   chipText,
-  maskDateAndBadge,
   palette,
   articles,
   onOpenArticleInReader,
 }: {
   node: MindmapNode;
   chipText?: string;
-  maskDateAndBadge: boolean;
   palette: BranchPaletteToken;
   articles: MindmapArticleRef[];
   onOpenArticleInReader: (slug: string) => void;
@@ -488,20 +458,13 @@ function NodeMetadataChips({
     <>
       {chipText && (
         <div className="mt-1.5 flex justify-center">
-          {maskDateAndBadge ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-dashed border-amber-400 bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-900">
-              <CalendarDays size={10} />
-              <span>??? · Nhấn mở mốc</span>
-            </span>
-          ) : (
-            <span
-              style={{ backgroundColor: palette.chipBg, color: palette.chipText }}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium shadow-2xs"
-            >
-              <CalendarDays size={10} />
-              <span>{chipText}</span>
-            </span>
-          )}
+          <span
+            style={{ backgroundColor: palette.chipBg, color: palette.chipText }}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium shadow-2xs"
+          >
+            <CalendarDays size={10} />
+            <span>{chipText}</span>
+          </span>
         </div>
       )}
 
@@ -564,6 +527,7 @@ function resolveAlignFlexClass(textAlign?: React.CSSProperties['textAlign']): st
 
 function resolveBodyPaddingClass(variant: NodeVisualVariant, isRoot: boolean, hasImage: boolean): string {
   if (hasImage) return 'p-2';
+  if (variant === NodeVisualVariant.CIRCLE) return isRoot ? 'px-4 py-3' : 'px-3 py-2';
   if (variant === NodeVisualVariant.UNDERLINE) return 'px-1.5 pt-0.5 pb-1.5';
   return isRoot ? 'px-5 py-2.5' : 'px-3 py-2';
 }
@@ -583,63 +547,36 @@ function computeNodeBoxWidthLimits(node: MindmapNode, isRoot: boolean): { maxWid
 }
 
 function StudyModeOverlayControls({
-  node,
-  structure,
-  side,
-  isRoot,
-  isSelected,
-  descendantCount,
-  strokeColor,
   recallMask,
-  onRateRecall,
-  onToggleCollapse,
 }: {
-  node: MindmapNode;
-  structure: MindmapStructure;
-  side: MindmapBranchSide;
-  isRoot: boolean;
-  isSelected: boolean;
-  descendantCount: number;
-  strokeColor: string;
   recallMask?: NodeRecallMask;
-  onRateRecall?: (rating: MindmapRecallRating) => void;
-  onToggleCollapse: () => void;
 }) {
-  const showRating = Boolean(recallMask?.isTestable && !recallMask.isMasked && onRateRecall);
-  const showCollapse = descendantCount > 0 && !node.isStickyNote;
-  const collapsePos = computeBranchControlPositions(structure, side, true, isRoot, false).collapseStyle;
-
+  if (!recallMask?.isActiveTarget) return null;
   return (
-    <>
-      {showRating && onRateRecall && (
-        <NodeStudyRatingPill
-          rating={recallMask?.rating}
-          isSelected={isSelected}
-          onRate={onRateRecall}
-        />
-      )}
-      {showCollapse && (
-        <button
-          type="button"
-          style={{
-            ...collapsePos,
-            ...(node.collapsed
-              ? { backgroundColor: strokeColor, color: '#FFFFFF', borderColor: '#FFFFFF' }
-              : {}),
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleCollapse();
-          }}
-          title={node.collapsed ? `Mở ${descendantCount} nhánh con` : 'Thu gọn nhánh con'}
-          className={`absolute z-20 grid size-5 place-items-center rounded-full border text-[10px] font-bold shadow-xs transition cursor-pointer ${ALWAYS_VISIBLE_CLS} pointer-events-auto ${
-            node.collapsed ? '' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-          }`}
-        >
-          {node.collapsed ? descendantCount : <Minus size={10} />}
-        </button>
-      )}
-    </>
+    <span className="pointer-events-none absolute -top-2.5 left-1/2 z-20 -translate-x-1/2 rounded-full bg-[#7A1F24] px-2 py-0.5 text-[9px] font-bold whitespace-nowrap text-white shadow-sm">
+      Đang ôn
+    </span>
+  );
+}
+
+function HiddenStudySlotBody({
+  recallMask,
+  paddingClass,
+}: {
+  recallMask: NodeRecallMask;
+  paddingClass: string;
+}) {
+  return (
+    <div className={paddingClass}>
+      <div className="flex items-center justify-center gap-1.5 text-xs font-bold">
+        <span className="rounded-md bg-[#7A1F24]/10 px-1.5 py-0.5 font-mono text-[11px] text-[#7A1F24]">
+          [?]
+        </span>
+        <span className="truncate text-slate-600">
+          {recallMask.edgeHintLabel || 'Nhánh đang ẩn'}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -666,16 +603,22 @@ function NodeContentBody({
   onToggleNotePopover: () => void;
   onOpenArticleInReader: (slug: string) => void;
 }) {
+  if (recallMask?.isHiddenSlot) {
+    return (
+      <HiddenStudySlotBody
+        recallMask={recallMask}
+        paddingClass={resolveBodyPaddingClass(variant, isRoot, false)}
+      />
+    );
+  }
+
   const imgHeight = IMAGE_HEIGHT_PX[node.imageHeight ?? MindmapImageHeight.MD];
   const articles = nodeArticlesOf(node);
   const markers = node.markers ?? [];
   const chipText = node.dateLabel || (!isRoot && node.badge ? node.badge : undefined);
   const hasNote = Boolean(node.note?.trim());
-  const maskTitle = Boolean(recallMask?.maskTitle);
-  const maskDateAndBadge = Boolean(recallMask?.maskDateAndBadge);
-  const maskNote = Boolean(recallMask?.maskNote);
   const typoStyle = buildTypographyStyle(node.style, isRoot, node, variant);
-  const showInlineNote = Boolean((node.showNoteInline || node.isStickyNote) && hasNote && !maskNote);
+  const showInlineNote = Boolean((node.showNoteInline || node.isStickyNote) && hasNote);
 
   return (
     <div className={resolveBodyPaddingClass(variant, isRoot, Boolean(node.imageUrl))}>
@@ -686,7 +629,7 @@ function NodeContentBody({
             src={node.imageUrl}
             alt={node.title}
             style={{ height: imgHeight }}
-            className={`w-full object-cover transition ${maskTitle ? 'blur-md' : ''}`}
+            className="w-full object-cover"
             draggable={false}
           />
         </div>
@@ -717,26 +660,12 @@ function NodeContentBody({
             className="min-w-[80px] flex-1 rounded bg-white px-1.5 py-0.5 text-xs font-bold text-slate-900 outline-none ring-1 ring-blue-400"
           />
         ) : (
-          <span
-            style={typoStyle}
-            className={`min-w-0 flex-1 leading-snug break-words transition ${
-              maskTitle ? 'blur-[5px] select-none opacity-65' : 'line-clamp-3'
-            }`}
-          >
-            {node.title || 'Chưa đặt tên'}
+          <span style={typoStyle} className="min-w-0 flex-1 leading-snug break-words line-clamp-3">
+            {node.title || UNNAMED_NODE_LABEL}
           </span>
         )}
 
-        {maskTitle && (
-          <span
-            title="Nhấn để mở nội dung"
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/10 px-1.5 py-0.5 text-[10px] font-bold"
-          >
-            <Eye size={10} />
-          </span>
-        )}
-
-        {hasNote && !maskNote && (
+        {hasNote && (
           <button
             type="button"
             onClick={(e) => {
@@ -752,12 +681,6 @@ function NodeContentBody({
         )}
       </div>
 
-      {hasNote && maskNote && (
-        <div className="mt-1 text-[10.5px] font-semibold italic opacity-75">
-          Ghi chú đang ẩn · Nhấn để kiểm tra
-        </div>
-      )}
-
       {showInlineNote && (
         <p className="mt-1 whitespace-pre-line text-[11px] leading-snug opacity-85 line-clamp-3">
           {node.note}
@@ -767,7 +690,6 @@ function NodeContentBody({
       <NodeMetadataChips
         node={node}
         chipText={chipText}
-        maskDateAndBadge={maskDateAndBadge}
         palette={palette}
         articles={articles}
         onOpenArticleInReader={onOpenArticleInReader}
@@ -776,10 +698,42 @@ function NodeContentBody({
   );
 }
 
+function buildNodeCardStyle(
+  managedByFlow: boolean,
+  placement: NodeLayoutPlacement,
+  appearanceStyle: React.CSSProperties,
+  maxWidth: number,
+  minWidth: number,
+  recallMask?: NodeRecallMask,
+): React.CSSProperties {
+  const isCircle = placement.variant === NodeVisualVariant.CIRCLE;
+  const heatmapPatch =
+    recallMask?.heatmapMode && recallMask.rating ? HEATMAP_STYLE_MAP[recallMask.rating] : {};
+  const slotPatch: React.CSSProperties = recallMask?.isHiddenSlot
+    ? {
+        backgroundColor: recallMask.isActiveTarget ? '#FDF9F3' : '#F8FAFC',
+        borderStyle: 'dashed',
+        borderColor: recallMask.isActiveTarget ? '#7A1F24' : '#94A3B8',
+      }
+    : {};
+
+  return {
+    ...(managedByFlow ? {} : { left: placement.x, top: placement.y }),
+    width: isCircle ? placement.width : 'max-content',
+    ...(isCircle ? { height: placement.height } : {}),
+    maxWidth: isCircle ? placement.width : maxWidth,
+    minWidth: isCircle ? placement.width : minWidth,
+    ...appearanceStyle,
+    ...heatmapPatch,
+    ...slotPatch,
+  };
+}
+
 export function MindmapNodeCard({
   node,
   placement,
   structure,
+  direction,
   theme,
   palette,
   isRoot,
@@ -791,7 +745,6 @@ export function MindmapNodeCard({
   isStudyMode = false,
   managedByFlow = false,
   recallMask,
-  onRateRecall,
   onRegisterRef,
   onPointerDown,
   onClick,
@@ -809,6 +762,7 @@ export function MindmapNodeCard({
   node: MindmapNode;
   placement: NodeLayoutPlacement;
   structure: MindmapStructure;
+  direction?: MindmapDirection;
   theme: MapThemeConfig;
   palette: BranchPaletteToken;
   isRoot: boolean;
@@ -820,7 +774,6 @@ export function MindmapNodeCard({
   isStudyMode?: boolean;
   managedByFlow?: boolean;
   recallMask?: NodeRecallMask;
-  onRateRecall?: (rating: MindmapRecallRating) => void;
   onRegisterRef: (el: HTMLElement | null) => void;
   onPointerDown?: (e: React.PointerEvent) => void;
   onClick: (e: React.MouseEvent) => void;
@@ -836,8 +789,16 @@ export function MindmapNodeCard({
   onOpenArticleInReader: (slug: string) => void;
 }) {
   const [noteOpen, setNoteOpen] = useState(false);
-  const appearance = resolveContainerAppearance(placement.variant, node, theme, palette);
-  const { maxWidth, minWidth: computedMinWidth } = computeNodeBoxWidthLimits(node, isRoot);
+  const appearance = resolveContainerAppearance(placement.variant, isRoot, node, theme, palette);
+  const { maxWidth, minWidth } = computeNodeBoxWidthLimits(node, isRoot);
+  const cardStyle = buildNodeCardStyle(
+    managedByFlow,
+    placement,
+    appearance.style,
+    maxWidth,
+    minWidth,
+    recallMask,
+  );
   const strokeColor = node.style?.childStrokeColor || palette.stroke;
 
   return (
@@ -847,33 +808,16 @@ export function MindmapNodeCard({
       onPointerDown={onPointerDown}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
-      style={{
-        ...(managedByFlow ? {} : { left: placement.x, top: placement.y }),
-        width: 'max-content',
-        maxWidth,
-        minWidth: computedMinWidth,
-        ...appearance.style,
-      }}
+      style={cardStyle}
       className={`group pointer-events-auto ${managedByFlow ? 'relative' : 'absolute'} overflow-visible select-none transition-shadow cursor-pointer ${appearance.className} ${resolveRingClass(
         isDropTarget,
         isLinkSource,
         isSelected,
-        recallMask?.rating,
+        recallMask,
       )}`}
     >
       {isStudyMode ? (
-        <StudyModeOverlayControls
-          node={node}
-          structure={structure}
-          side={placement.side}
-          isRoot={isRoot}
-          isSelected={isSelected}
-          descendantCount={descendantCount}
-          strokeColor={strokeColor}
-          recallMask={recallMask}
-          onRateRecall={onRateRecall}
-          onToggleCollapse={onToggleCollapse}
-        />
+        <StudyModeOverlayControls recallMask={recallMask} />
       ) : (
         <NodeFloatingControls
           isRoot={isRoot}
@@ -883,6 +827,7 @@ export function MindmapNodeCard({
           collapsed={Boolean(node.collapsed)}
           descendantCount={descendantCount}
           structure={structure}
+          direction={direction}
           side={placement.side}
           strokeColor={strokeColor}
           onOpenInspector={onOpenInspector}
@@ -906,7 +851,7 @@ export function MindmapNodeCard({
         onOpenArticleInReader={onOpenArticleInReader}
       />
 
-      {noteOpen && (
+      {noteOpen && !recallMask?.isHiddenSlot && (
         <NoteQuickPopover
           note={node.note ?? ''}
           onChangeNote={onChangeNote}

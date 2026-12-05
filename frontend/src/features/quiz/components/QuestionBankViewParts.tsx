@@ -7,6 +7,11 @@ import { QUIZ_QUESTION_TYPE_META, QuizQuestionType } from '@/features/lessons/ty
 import { ALL_FILTER_VALUE, DIFFICULTY_CONFIG } from '@/constants/enums';
 import type { QuestionBankViewFacade } from '../facades/useQuizManagementFacade';
 import type { QuestionAnswerStats } from '@/services/entities/quiz.service';
+import {
+  CmsAction,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 
 export interface OptionPreview {
   id: string;
@@ -100,6 +105,8 @@ export function QuestionBankStats({ facade }: { facade: QuestionBankViewFacade }
 }
 
 export function QuestionBankFilters({ facade }: { facade: QuestionBankViewFacade }) {
+  const access = useCmsAccess();
+  const canAuthorQuestion = access.can(CmsAction.CREATE, CmsResource.QUESTION);
   const { topics, selectedType, setSelectedType, selectedDifficulty, setSelectedDifficulty, selectedTopicId, setSelectedTopicId, search, setSearch, selectedIds, setSelectedIds, setCurrentPage, handleBulkDelete, handleOpenCreateModal } = facade;
   return (
     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
@@ -196,19 +203,23 @@ export function QuestionBankFilters({ facade }: { facade: QuestionBankViewFacade
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={handleOpenCreateModal}
-        className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors"
-      >
-        <Plus size={15} />
-        <span>Tạo câu hỏi mới</span>
-      </button>
+      {canAuthorQuestion && (
+        <button
+          type="button"
+          onClick={handleOpenCreateModal}
+          className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors"
+        >
+          <Plus size={15} />
+          <span>Tạo câu hỏi mới</span>
+        </button>
+      )}
     </div>
   );
 }
 
 export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }) {
+  const access = useCmsAccess();
+  const canAuthorQuestion = access.can(CmsAction.EDIT, CmsResource.QUESTION);
   const { loading, selectedIds, currentPage, setCurrentPage, itemsPerPage, handleOpenCreateModal, handleOpenEditModal, handleDeleteQuestion, filteredQuestions, totalPages, paginatedQuestions, handleSelectAll, handleToggleSelectOne, isAllSelected, search, selectedType, selectedDifficulty, selectedTopicId } = facade;
   const hasActiveFilter = Boolean(
     search.trim() ||
@@ -238,14 +249,16 @@ export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }
               ? 'Không có câu hỏi nào khớp với từ khóa hoặc bộ lọc hiện tại.'
               : 'Bắt đầu tạo câu hỏi đầu tiên để xây dựng Ngân hàng câu hỏi cho các đề thi.'}
           </p>
-          <button
-            type="button"
-            onClick={handleOpenCreateModal}
-            className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
-          >
-            <Plus size={14} />
-            <span>Tạo câu hỏi mới</span>
-          </button>
+          {canAuthorQuestion && (
+            <button
+              type="button"
+              onClick={handleOpenCreateModal}
+              className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+            >
+              <Plus size={14} />
+              <span>Tạo câu hỏi mới</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -457,14 +470,16 @@ export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }
                     {/* Actions */}
                     <td className="py-3.5 pl-2 pr-4 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditModal(q)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition"
-                          title="Sửa câu hỏi"
-                        >
-                          <Edit3 size={14} />
-                        </button>
+                        {canAuthorQuestion && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(q)}
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition"
+                            title="Sửa câu hỏi"
+                          >
+                            <Edit3 size={14} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleDeleteQuestion(q.id)}

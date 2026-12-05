@@ -9,6 +9,11 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../common/services/prisma.service';
 import { loadAuthorNames } from '../common/utils/author-names';
 import { ACCESS_MESSAGES } from '../common/access/access.constant';
+import {
+  assertCanReadManagedContent,
+  buildManagedContentVisibilityWhere,
+  type ContentActor,
+} from '../common/access/content-ownership.policy';
 import { RedisService } from '../common/services/redis.service';
 import { TAG_CONFIG } from '../tag/tag.constant';
 import { CustomLoggerService } from '../common/services/custom-logger.service';
@@ -199,6 +204,7 @@ export class LessonService {
    */
   async findAll(
     query: QueryLessonDto,
+    actor?: ContentActor,
   ): Promise<IPaginatedResult<LessonResponseDto>> {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.max(1, Math.min(100, Number(query.limit) || 10));
@@ -228,6 +234,14 @@ export class LessonService {
         { slug: { contains: query.search, mode: 'insensitive' } },
         { description: { contains: query.search, mode: 'insensitive' } },
       ];
+    }
+
+    const visibility = buildManagedContentVisibilityWhere(
+      actor,
+      query.mineOnly,
+    );
+    if (visibility) {
+      where.AND = [visibility];
     }
 
     const cacheKey = `${this.CACHE_PREFIX}:${JSON.stringify({ where, page, limit })}`;
@@ -291,7 +305,7 @@ export class LessonService {
   /**
    * Lấy chi tiết bài học theo ID
    */
-  async findOne(id: string): Promise<LessonResponseDto> {
+  async findOne(id: string, actor?: ContentActor): Promise<LessonResponseDto> {
     const lesson = await this.prisma.lesson.findUnique({
       where: { id },
       include: {
@@ -307,13 +321,21 @@ export class LessonService {
       throw new NotFoundException(`Bài học với ID ${id} không tồn tại.`);
     }
 
+    assertCanReadManagedContent(
+      { status: lesson.status, createdBy: lesson.createdBy },
+      actor,
+    );
+
     return this.formatLessonResponse(lesson);
   }
 
   /**
    * Lấy chi tiết bài học theo Slug (dành cho SEO URL)
    */
-  async findBySlug(slug: string): Promise<LessonResponseDto> {
+  async findBySlug(
+    slug: string,
+    actor?: ContentActor,
+  ): Promise<LessonResponseDto> {
     const lesson = await this.prisma.lesson.findUnique({
       where: { slug },
       include: {
@@ -330,6 +352,11 @@ export class LessonService {
         `Bài học với đường dẫn "${slug}" không tồn tại.`,
       );
     }
+
+    assertCanReadManagedContent(
+      { status: lesson.status, createdBy: lesson.createdBy },
+      actor,
+    );
 
     return this.formatLessonResponse(lesson);
   }

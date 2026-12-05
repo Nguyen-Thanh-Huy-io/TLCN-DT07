@@ -262,6 +262,7 @@ export class LessonApiService {
     tagId?: string;
     status?: ContentStatus;
     difficulty?: DifficultyLevel;
+    mineOnly?: boolean;
   }): Promise<PaginatedResult<LessonItem>> {
     const res = await api.get('/lessons', { params });
     return parsePaginatedResponse<LessonItem>(res.data);

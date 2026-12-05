@@ -9,8 +9,9 @@ import { DashboardService } from './dashboard.service';
 import { ReviewQueueService } from './review-queue.service';
 import { DashboardOverviewResponseDto } from './dto/dashboard-overview.dto';
 import { ReviewQueueResponseDto } from './dto/review-queue.dto';
-import { RequireRoles } from '../common/access/access.decorator';
+import { RequirePolicy, RequireRoles } from '../common/access/access.decorator';
 import { ROLE_GROUPS } from '../common/access/access.constant';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 import type { AuthenticatedRequest } from '../common/access/roles.guard';
 
 @ApiTags('Dashboard - Thống kê & Tổng quan CMS')
@@ -37,7 +38,7 @@ export class DashboardController {
   }
 
   @Get('review-queue')
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequirePolicy(CmsResource.REVIEW_QUEUE, CmsAction.READ)
   @ApiOperation({
     summary:
       'Hàng chờ duyệt gộp: bản sửa, bài viết, bài học, blog, báo cáo — chờ lâu nhất trước',

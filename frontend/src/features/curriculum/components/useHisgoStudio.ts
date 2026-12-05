@@ -14,8 +14,11 @@ import { QuizApiService, type StandaloneQuizItem } from '@/services/entities/qui
 import { LessonItem } from '@/types/models';
 import type { PickedTopic } from '@/features/topics/components/TopicEditor';
 import { extractErrorMessage } from '@/services/api';
-import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isReviewerRole } from '@/services/auth/public-auth.service';
+import {
+  CmsAction,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 import { ContentRevisionApiService, isRevisionPending, type ContentRevisionItem } from '@/services/entities/content-revision.service';
 import { ContentStatus, StudioTab, SortDirection, CommonFilterOption, NoticeTone } from '@/constants/enums';
 
@@ -52,8 +55,8 @@ export function useHisgoStudio() {
   const [loading, setLoading] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   // Quyền: xuất bản / sửa cấu trúc lộ trình đã xuất bản là việc của người duyệt.
-  const user = useAuthSession();
-  const isReviewer = Boolean(user && isReviewerRole(user.role));
+  const access = useCmsAccess();
+  const isReviewer = access.can(CmsAction.ARCHIVE, CmsResource.LESSON);
   // Thông báo lỗi/hướng dẫn hiển thị ngay trên Studio (thay cho alert + console.error).
   const [notice, setNotice] = useState<{ tone: NoticeTone | 'error' | 'info'; text: string } | null>(null);
   const showError = useCallback(

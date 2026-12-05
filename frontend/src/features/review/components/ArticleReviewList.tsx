@@ -11,7 +11,8 @@ import {
   ReviewTabState,
   STATUS_LABELS,
 } from '../review.shared';
-import { ReviewModal } from './BlogReviewList';
+import { ContentReviewWorkspaceModal } from '@/features/revisions/ContentReviewWorkspaceModal';
+import { resolveReviewPreviewModel } from '@/features/revisions/review-preview.registry';
 import { ContentStatus, IconName, NoticeTone } from '@/constants/enums';
 import {
   ArticleApiService,
@@ -69,6 +70,10 @@ export function ArticleReviewList({ onChanged }: { onChanged?: () => void }) {
   const router = useRouter();
   const [tab, setTab] = useState<ReviewTabState>(ReviewTabState.PENDING);
   const [selectedArticle, setSelectedArticle] = useState<ReviewArticleRow | null>(null);
+  const [articleDetail, setArticleDetail] = useState<ArticleItem | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [articlesList, setArticlesList] = useState<ReviewArticleRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -112,33 +117,67 @@ export function ArticleReviewList({ onChanged }: { onChanged?: () => void }) {
   }, [tab, debouncedSearch, page, limit, currentUserId]);
 
   useEffect(() => {
-    void loadArticles();
+    void Promise.resolve().then(() => loadArticles());
   }, [loadArticles]);
 
+  useEffect(() => {
+    if (!selectedArticle) return undefined;
+    let alive = true;
+    void Promise.resolve().then(() => {
+      if (!alive) return;
+      setArticleDetail(null);
+      setDetailError(null);
+      setDetailLoading(true);
+      ArticleApiService.get(selectedArticle.id)
+        .then((detail) => {
+          if (alive) setArticleDetail(detail);
+        })
+        .catch((error) => {
+          if (alive) {
+            setDetailError(extractErrorMessage(error, 'Không tải được nội dung đầy đủ bài viết.'));
+          }
+        })
+        .finally(() => {
+          if (alive) setDetailLoading(false);
+        });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selectedArticle]);
+
   const handleApprove = async (article: ReviewArticleRow) => {
+    setSubmitting(true);
     try {
       await ArticleApiService.review(article.id, {
         status: ContentStatus.PUBLISHED,
       });
+      setSelectedArticle(null);
       setNotice({ tone: NoticeTone.OK, text: `Đã phê duyệt bài viết "${article.title}".` });
       void loadArticles();
       onChanged?.();
     } catch (error) {
-      setNotice({ tone: NoticeTone.ERROR, text: extractErrorMessage(error, 'Không thể duyệt bài viết.') });
+      setDetailError(extractErrorMessage(error, 'Không thể duyệt bài viết.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleReject = async (article: ReviewArticleRow, reason: string) => {
+    setSubmitting(true);
     try {
       await ArticleApiService.review(article.id, {
         status: ContentStatus.REJECTED,
         rejectionReason: reason,
       });
+      setSelectedArticle(null);
       setNotice({ tone: NoticeTone.OK, text: `Đã từ chối bài viết "${article.title}". Lý do: ${reason}` });
       void loadArticles();
       onChanged?.();
     } catch (error) {
-      setNotice({ tone: NoticeTone.ERROR, text: extractErrorMessage(error, 'Không thể từ chối bài viết.') });
+      setDetailError(extractErrorMessage(error, 'Không thể từ chối bài viết.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -246,10 +285,15 @@ export function ArticleReviewList({ onChanged }: { onChanged?: () => void }) {
                     ) : (
                       <button
                         type="button"
-                        className="review-button whitespace-nowrap"
+                        className={
+                          r.status === ReviewTabState.PENDING
+                            ? 'inline-flex items-center gap-1.5 rounded-lg bg-[#8B261E] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#731F18] transition cursor-pointer whitespace-nowrap'
+                            : 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer whitespace-nowrap'
+                        }
                         onClick={() => setSelectedArticle(r)}
                       >
-                        {r.status === ReviewTabState.PENDING ? 'Kiểm duyệt' : 'Xem lại'}
+                        <Icon name={IconName.EYE} size={14} />
+                        <span>{r.status === ReviewTabState.PENDING ? 'Xem & duyệt' : 'Xem lại'}</span>
                       </button>
                     )}
                   </td>
@@ -305,25 +349,30 @@ export function ArticleReviewList({ onChanged }: { onChanged?: () => void }) {
       </div>
 
       {selectedArticle && (
-        <ReviewModal
-          itemLabel="bài viết"
-          isOpen={true}
+        <ContentReviewWorkspaceModal
+          key={selectedArticle.id}
+          isOpen
+          eyebrow={`Kiểm duyệt bài viết · ${selectedArticle.category}`}
+          title={articleDetail?.title || selectedArticle.title}
+          subtitle={`Người tạo: ${selectedArticle.author} · Ngày gửi: ${selectedArticle.date}`}
+          loading={detailLoading}
+          error={detailError}
+          previewModel={
+            articleDetail
+              ? resolveReviewPreviewModel(
+                  'ARTICLE',
+                  articleDetail as unknown as Record<string, unknown>,
+                )
+              : null
+          }
           isPublished={selectedArticle.rawStatus === ContentStatus.PUBLISHED}
+          isOwn={selectedArticle.isOwn}
           rejectionReason={selectedArticle.rejectionReason}
+          busy={submitting}
           onClose={() => setSelectedArticle(null)}
-          lessonTitle={selectedArticle.title}
-          lessonSummary={selectedArticle.summary}
-          onApprove={() => {
-            void handleApprove(selectedArticle);
-            setSelectedArticle(null);
-          }}
-          onReject={(reason) => {
-            void handleReject(selectedArticle, reason);
-            setSelectedArticle(null);
-          }}
-          onEdit={() => {
-            router.push(`/articles/${selectedArticle.id}`);
-          }}
+          onEdit={selectedArticle.isOwn ? () => router.push(`/articles/${selectedArticle.id}`) : undefined}
+          onApprove={() => handleApprove(selectedArticle)}
+          onReject={(reason) => handleReject(selectedArticle, reason)}
         />
       )}
     </div>

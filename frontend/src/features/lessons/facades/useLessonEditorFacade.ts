@@ -172,6 +172,7 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
 
   const [selectedTopicId, setSelectedTopicId] = useState(queryTopicId);
   const [status, setStatus] = useState<ContentStatus>(ContentStatus.DRAFT);
+  const [authorId, setAuthorId] = useState<string | null>(null);
   const [pendingRevision, setPendingRevision] = useState<ContentRevisionItem | null>(null);
   const [revisionNotice, setRevisionNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -324,6 +325,7 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
       setThumbnailUrl(lesson.thumbnailUrl || '');
       setDisplayOrder(lesson.displayOrder ?? 0);
       setStatus(lesson.status || ContentStatus.DRAFT);
+      setAuthorId(lesson.createdBy ?? null);
       setSelectedTags(extractTagsFromLesson(lesson));
       setMediaList(extractMediaFromLesson(lesson));
     },
@@ -343,8 +345,10 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
             handleLessonDetailLoaded(lesson as ExtendedLessonDetail, pending);
           }
         })
-        .catch(() => {
-          alert('Không thể tải bài học cần sửa.');
+        .catch((err: unknown) => {
+          if (active) {
+            setFormError(extractErrorMessage(err, 'Không thể tải bài học cần sửa.'));
+          }
         })
         .finally(() => {
           if (active) setLoadingLesson(false);
@@ -442,7 +446,32 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
     ],
   );
 
+  const changeArchiveStatus = useCallback(
+    async (nextStatus: ContentStatus) => {
+      if (!lessonId) return;
+      setFormError(null);
+      try {
+        setSaving(true);
+        const saved = await LessonApiService.updateLesson(lessonId, { status: nextStatus });
+        if (!isRevisionPending(saved)) {
+          setStatus(saved.status);
+          setRevisionNotice(
+            saved.status === ContentStatus.ARCHIVED
+              ? 'Đã chuyển bài học vào lưu trữ.'
+              : 'Đã khôi phục bài học về bản nháp.',
+          );
+        }
+      } catch (err: unknown) {
+        setFormError(extractErrorMessage(err, 'Không thể đổi trạng thái lưu trữ bài học.'));
+      } finally {
+        setSaving(false);
+      }
+    },
+    [lessonId],
+  );
+
   return {
+    authorId,
     title,
     setTitle,
     slug,
@@ -483,6 +512,7 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
     selectedTags,
     setSelectedTags,
     submitLesson,
+    changeArchiveStatus,
     formError,
     clearFormError,
     pendingRevision,

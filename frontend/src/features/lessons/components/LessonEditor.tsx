@@ -25,8 +25,12 @@ import { collectInteractiveBlocks } from '../utils/interactive-media.strategy';
 import { collectQuizBlocks } from '../utils/lesson-quiz.util';
 import { EditorRevisionBanner, RevisionHistoryModal } from '@/features/revisions/RevisionPanels';
 import { ActiveEditorProvider } from '../hooks/useLessonAnnotations';
-import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isReviewerRole, USER_ROLE_LABELS } from '@/services/auth/public-auth.service';
+import { USER_ROLE_LABELS } from '@/services/auth/public-auth.service';
+import {
+  CmsAction,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 
 function computeSubmitStatus(title: string, hasTopic: boolean, blockCount: number) {
   const missing: string[] = [];
@@ -84,9 +88,11 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
   }, []);
 
   // Facade Hook
-  const user = useAuthSession();
-  const isReviewer = Boolean(user && isReviewerRole(user.role));
+  const access = useCmsAccess();
+  const user = access.user;
+  const isReviewer = access.can(CmsAction.ARCHIVE, CmsResource.LESSON);
   const {
+    authorId,
     title,
     setTitle,
     slug,
@@ -125,6 +131,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     selectedTags,
     setSelectedTags,
     submitLesson,
+    changeArchiveStatus,
     formError,
     clearFormError,
     pendingRevision,
@@ -315,8 +322,11 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     Boolean(selectedTopicId),
     blockManager.blocks.length
   );
-  const assigneeName = user?.username || user?.email || 'Biên tập viên';
-  const assigneeRoleLabel = user ? (USER_ROLE_LABELS[user.role] || user.role) : 'Nhân sự nội dung';
+  const assigneeName =
+    (user && 'username' in user && typeof user.username === 'string' && user.username) ||
+    (user && 'email' in user && typeof user.email === 'string' && user.email) ||
+    'Biên tập viên';
+  const assigneeRoleLabel = user?.role ? (USER_ROLE_LABELS[user.role] || user.role) : 'Nhân sự nội dung';
 
   const isInspectorVisible =
     mainTab === LessonEditorMainTab.CMS &&
@@ -325,6 +335,10 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     activeTab !== EditorViewMode.SPLIT &&
     activeTab !== EditorViewMode.PREVIEW;
 
+  const canEditLesson = lessonId
+    ? access.can(CmsAction.EDIT, CmsResource.LESSON, { createdBy: authorId })
+    : access.can(CmsAction.CREATE, CmsResource.LESSON);
+
   return (
     <ActiveEditorProvider isInspectorVisible={isInspectorVisible}>
     <div className="editor-wrap space-y-3">
@@ -332,6 +346,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
         lessonId={lessonId}
         status={status}
         isReviewer={isReviewer}
+        canEdit={canEditLesson}
         saving={saving}
         autoSaveState={autoSaveState}
         lastSavedAt={lastSavedAt}
@@ -346,6 +361,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
         assigneeName={assigneeName}
         assigneeRoleLabel={assigneeRoleLabel}
         onSaveLesson={handleSaveLesson}
+        onChangeArchiveStatus={(next) => void changeArchiveStatus(next)}
         onOpenSidePanel={() => setIsSidePanelOpen(true)}
         onOpenCurriculumPreview={() => setIsCurriculumPreviewOpen(true)}
         onRestoreDraft={restoreDraft}
@@ -354,8 +370,14 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
         onToggleMoreMenu={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
         onCloseMoreMenu={() => setIsMoreMenuOpen(false)}
         moreMenuRef={moreMenuRef}
-        hasUnsavedChanges={hasUnsavedChanges}
+        hasUnsavedChanges={canEditLesson && hasUnsavedChanges}
       />
+
+      {!canEditLesson && !formError && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm font-medium text-amber-900">
+          {access.readOnlyMessage(CmsResource.LESSON)}
+        </div>
+      )}
 
       {formError && (
         <div

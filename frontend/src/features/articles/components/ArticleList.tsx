@@ -4,14 +4,18 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FolderTree, Star, Tag, X } from 'lucide-react';
 import { Icon } from '@/components/icons/Icon';
-import { IconName } from '@/constants/enums';
+import { ContentStatus, IconName } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import { ActionMenu, ConfirmDeleteModal } from '@/components/common/CommonUi';
 import { TreeSelectModal, type TreeSelectNode } from '@/components/common/TreeSelectModal';
 import { TagFilterModal } from '@/components/common/TagFilterModal';
 import { extractErrorMessage } from '@/services/api';
-import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isSuperadminRole } from '@/services/auth/public-auth.service';
+import {
+  CmsAction,
+  CmsOwnershipScope,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 import type { TagItem } from '@/types/models';
 import {
   ArticleApiService,
@@ -79,6 +83,145 @@ export function YearInput({
 }
 
 const PAGE_SIZE = 20;
+const FILTER_BTN_ACTIVE = 'border-slate-800 bg-slate-900 text-white';
+const FILTER_BTN_IDLE = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+const SCOPE_BTN_ACTIVE = 'bg-white text-slate-900 shadow-2xs';
+const SCOPE_BTN_IDLE = 'text-slate-600 hover:text-slate-900';
+
+function ArticleScopeToggle({
+  mineOnly,
+  onSelect,
+}: {
+  mineOnly: boolean;
+  onSelect: (scope: CmsOwnershipScope) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Phạm vi bài viết"
+      className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold"
+    >
+      <button
+        type="button"
+        onClick={() => onSelect(CmsOwnershipScope.MINE)}
+        className={`h-full rounded-md px-2.5 transition cursor-pointer ${
+          mineOnly ? SCOPE_BTN_ACTIVE : SCOPE_BTN_IDLE
+        }`}
+      >
+        Bài của tôi
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelect(CmsOwnershipScope.ALL)}
+        className={`h-full rounded-md px-2.5 transition cursor-pointer ${
+          !mineOnly ? SCOPE_BTN_ACTIVE : SCOPE_BTN_IDLE
+        }`}
+      >
+        Tất cả hiển thị
+      </button>
+    </div>
+  );
+}
+
+interface ArticleTableRowProps {
+  article: ArticleItem;
+  canFeature: boolean;
+  canArchive: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  mineOnly: boolean;
+  togglingFeaturedId: string | null;
+  onToggleFeatured: (article: ArticleItem) => void;
+  onOpenDetail: (articleId: string) => void;
+  onDelete: (article: ArticleItem) => void;
+}
+
+function ArticleTableRow({
+  article: a,
+  canFeature,
+  canArchive,
+  canEdit,
+  canDelete,
+  mineOnly,
+  togglingFeaturedId,
+  onToggleFeatured,
+  onOpenDetail,
+  onDelete,
+}: ArticleTableRowProps) {
+  const openArticle = () => {
+    if (canEdit || canArchive) {
+      onOpenDetail(a.id);
+      return;
+    }
+    window.open(PUBLIC_ROUTES.ARTICLE(a.slug), '_blank');
+  };
+
+  return (
+    <tr className="cursor-pointer" onClick={openArticle}>
+      <td>
+        <div className="flex items-start gap-2">
+          {canFeature && (
+            <button
+              type="button"
+              disabled={togglingFeaturedId === a.id}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFeatured(a);
+              }}
+              title={a.isFeatured ? 'Bỏ ghim nổi bật khỏi Trang chủ' : 'Ghim nổi bật lên Trang chủ'}
+              aria-label={a.isFeatured ? 'Bỏ ghim nổi bật' : 'Ghim nổi bật'}
+              className={`mt-0.5 shrink-0 rounded p-0.5 transition-colors disabled:opacity-40 ${
+                a.isFeatured ? 'text-amber-500 hover:bg-amber-50' : 'text-slate-300 hover:bg-slate-100 hover:text-amber-500'
+              }`}
+            >
+              <Star size={15} className={a.isFeatured ? 'fill-amber-500' : ''} />
+            </button>
+          )}
+          <div className="min-w-0">
+            <strong className="text-sm font-semibold text-slate-900">{a.title}</strong>
+            {!canFeature && a.isFeatured && (
+              <span className="ml-2 text-xs font-bold text-amber-600">★ Nổi bật</span>
+            )}
+            <div className="text-xs text-slate-500">
+              /{a.slug}
+              {!mineOnly && a.creatorName ? ` · Tác giả: ${a.creatorName}` : ''}
+            </div>
+          </div>
+        </div>
+      </td>
+      <td className="text-xs sm:text-sm text-slate-700">
+        <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+          {a.category?.name || 'Chưa phân loại'}
+        </span>
+      </td>
+      <td className="text-xs sm:text-sm text-slate-700 whitespace-nowrap">{a.dateText || a.startYear || '—'}</td>
+      <td>
+        <div className="flex flex-wrap gap-1">
+          {a.tags.map((t) => (
+            <span key={t.id} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+              {t.name}
+            </span>
+          ))}
+        </div>
+      </td>
+      <td>
+        <StatusPill status={a.status} />
+      </td>
+      <td className="text-xs text-slate-500">{new Date(a.updatedAt).toLocaleDateString('vi-VN')}</td>
+      <td onClick={(e) => e.stopPropagation()}>
+        <ActionMenu
+          onEdit={canEdit ? () => onOpenDetail(a.id) : undefined}
+          onView={() =>
+            a.status === ContentStatus.PUBLISHED
+              ? window.open(PUBLIC_ROUTES.ARTICLE(a.slug), '_blank')
+              : onOpenDetail(a.id)
+          }
+          onDelete={canDelete ? () => onDelete(a) : undefined}
+        />
+      </td>
+    </tr>
+  );
+}
 
 function buildCategoryTreeNodes(categories: CategoryItem[]): TreeSelectNode[] {
   const sorted = [...categories].sort((a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name, 'vi'));
@@ -112,8 +255,12 @@ function buildCategoryTreeNodes(categories: CategoryItem[]): TreeSelectNode[] {
 /** Danh sách bài viết trong CMS: lọc chuyên mục / tag / trạng thái, tìm theo tiêu đề, phân trang server. */
 export function ArticleList() {
   const router = useRouter();
-  const user = useAuthSession();
-  const isSuperadmin = Boolean(user && isSuperadminRole(user.role));
+  const access = useCmsAccess();
+  const canCreate = access.can(CmsAction.CREATE, CmsResource.ARTICLE);
+  const canFeature = access.can(CmsAction.FEATURE, CmsResource.ARTICLE);
+  const canArchive = access.can(CmsAction.ARCHIVE, CmsResource.ARTICLE);
+  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(null);
+  const mineOnly = (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE;
   const [items, setItems] = useState<ArticleItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -152,6 +299,7 @@ export function ArticleList() {
         tagId: selectedTag?.id || undefined,
         status: status || undefined,
         featured: featuredOnly || undefined,
+        mineOnly: mineOnly || undefined,
       });
       setItems(res.items);
       setTotal(res.total);
@@ -162,7 +310,7 @@ export function ArticleList() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, categoryId, selectedTag, status, featuredOnly]);
+  }, [page, search, categoryId, selectedTag, status, featuredOnly, mineOnly]);
 
   useEffect(() => {
     const timer = setTimeout(load, 250);
@@ -172,10 +320,10 @@ export function ArticleList() {
   // Đổi bộ lọc → quay về trang 1.
   useEffect(() => {
     void Promise.resolve().then(() => setPage(1));
-  }, [search, categoryId, selectedTag, status, featuredOnly]);
+  }, [search, categoryId, selectedTag, status, featuredOnly, mineOnly]);
 
   const handleToggleFeatured = async (article: ArticleItem) => {
-    if (!isSuperadmin || togglingFeaturedId) return;
+    if (!canFeature || togglingFeaturedId) return;
     const nextValue = !article.isFeatured;
     setTogglingFeaturedId(article.id);
     setError(null);
@@ -225,9 +373,7 @@ export function ArticleList() {
             type="button"
             onClick={() => setIsCategoryModalOpen(true)}
             className={`inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-lg border px-2.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-              selectedCategoryName
-                ? 'border-slate-800 bg-slate-900 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              selectedCategoryName ? FILTER_BTN_ACTIVE : FILTER_BTN_IDLE
             }`}
             title={selectedCategoryName ? `Chuyên mục: ${selectedCategoryName}` : 'Chọn chuyên mục để lọc'}
           >
@@ -252,9 +398,7 @@ export function ArticleList() {
             type="button"
             onClick={() => setIsTagModalOpen(true)}
             className={`inline-flex h-9 max-w-[175px] items-center gap-1.5 rounded-lg border px-2.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-              selectedTag
-                ? 'border-slate-800 bg-slate-900 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              selectedTag ? FILTER_BTN_ACTIVE : FILTER_BTN_IDLE
             }`}
             title={selectedTag ? `Thẻ: #${selectedTag.name}` : 'Tìm & chọn thẻ để lọc'}
           >
@@ -273,6 +417,7 @@ export function ArticleList() {
             </button>
           )}
         </div>
+        <ArticleScopeToggle mineOnly={mineOnly} onSelect={setScopeOverride} />
         <select value={status} onChange={(e) => setStatus(e.target.value as ContentStatusValue | '')} className={selectClass}>
           <option value="">Mọi trạng thái</option>
           {Object.entries(CONTENT_STATUS_LABELS).map(([value, label]) => (
@@ -288,21 +433,23 @@ export function ArticleList() {
           className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs sm:text-sm font-semibold transition-colors ${
             featuredOnly
               ? 'border-amber-500 bg-amber-100 text-amber-900 shadow-2xs ring-1 ring-amber-400/50'
-              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              : FILTER_BTN_IDLE
           }`}
           title="Lọc bài viết đang hiển thị nổi bật trên Trang chủ"
         >
           <Star size={14} className={featuredOnly ? 'fill-amber-500 text-amber-500' : 'text-slate-400'} />
           Nổi bật
         </button>
-        <button
-          type="button"
-          className="primary-button !h-9 !px-3.5 !text-xs sm:!text-sm font-bold ml-auto"
-          onClick={() => router.push(APP_ROUTES.ARTICLES.CREATE)}
-        >
-          <Icon name={IconName.PLUS} size={15} />
-          Viết bài mới
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            className="primary-button !h-9 !px-3.5 !text-xs sm:!text-sm font-bold ml-auto"
+            onClick={() => router.push(APP_ROUTES.ARTICLES.CREATE)}
+          >
+            <Icon name={IconName.PLUS} size={15} />
+            Viết bài mới
+          </button>
+        )}
       </div>
 
       {error && <div className="mx-4 mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
@@ -335,64 +482,19 @@ export function ArticleList() {
               </tr>
             ) : (
               items.map((a) => (
-                <tr key={a.id} className="cursor-pointer" onClick={() => router.push(APP_ROUTES.ARTICLES.DETAIL(a.id))}>
-                  <td>
-                    <div className="flex items-start gap-2">
-                      {isSuperadmin && (
-                        <button
-                          type="button"
-                          disabled={togglingFeaturedId === a.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleToggleFeatured(a);
-                          }}
-                          title={a.isFeatured ? 'Bỏ ghim nổi bật khỏi Trang chủ' : 'Ghim nổi bật lên Trang chủ'}
-                          aria-label={a.isFeatured ? 'Bỏ ghim nổi bật' : 'Ghim nổi bật'}
-                          className={`mt-0.5 shrink-0 rounded p-0.5 transition-colors disabled:opacity-40 ${
-                            a.isFeatured
-                              ? 'text-amber-500 hover:bg-amber-50'
-                              : 'text-slate-300 hover:bg-slate-100 hover:text-amber-500'
-                          }`}
-                        >
-                          <Star size={15} className={a.isFeatured ? 'fill-amber-500' : ''} />
-                        </button>
-                      )}
-                      <div className="min-w-0">
-                        <strong className="text-sm font-semibold text-slate-900">{a.title}</strong>
-                        {!isSuperadmin && a.isFeatured && (
-                          <span className="ml-2 text-xs font-bold text-amber-600">★ Nổi bật</span>
-                        )}
-                        <div className="text-xs text-slate-500">/{a.slug}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="text-xs sm:text-sm text-slate-700">
-                    <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-                      {a.category?.name || 'Chưa phân loại'}
-                    </span>
-                  </td>
-                  <td className="text-xs sm:text-sm text-slate-700 whitespace-nowrap">{a.dateText || a.startYear || '—'}</td>
-                  <td>
-                    <div className="flex flex-wrap gap-1">
-                      {a.tags.map((t) => (
-                        <span key={t.id} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-                          {t.name}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td>
-                    <StatusPill status={a.status} />
-                  </td>
-                  <td className="text-xs text-slate-500">{new Date(a.updatedAt).toLocaleDateString('vi-VN')}</td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    <ActionMenu
-                      onEdit={() => router.push(APP_ROUTES.ARTICLES.DETAIL(a.id))}
-                      onView={() => window.open(PUBLIC_ROUTES.ARTICLE(a.slug), '_blank')}
-                      onDelete={() => setDeleting(a)}
-                    />
-                  </td>
-                </tr>
+                <ArticleTableRow
+                  key={a.id}
+                  article={a}
+                  canFeature={canFeature}
+                  canArchive={canArchive}
+                  canEdit={access.can(CmsAction.EDIT, CmsResource.ARTICLE, a)}
+                  canDelete={access.can(CmsAction.DELETE, CmsResource.ARTICLE, a)}
+                  mineOnly={mineOnly}
+                  togglingFeaturedId={togglingFeaturedId}
+                  onToggleFeatured={(item) => void handleToggleFeatured(item)}
+                  onOpenDetail={(id) => router.push(APP_ROUTES.ARTICLES.DETAIL(id))}
+                  onDelete={setDeleting}
+                />
               ))
             )}
           </tbody>

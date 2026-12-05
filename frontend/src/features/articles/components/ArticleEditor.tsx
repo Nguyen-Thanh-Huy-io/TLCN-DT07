@@ -3,12 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ExternalLink, FileText, LayoutList, Save, Send, Upload } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FileText, LayoutList, Save, Send } from 'lucide-react';
 import { APP_ROUTES } from '@/constants/routes';
 import { ContentStatus } from '@/constants/enums';
 import { extractErrorMessage } from '@/services/api';
-import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isReviewerRole, isSuperadminRole } from '@/services/auth/public-auth.service';
+import {
+  CmsAction,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 import { ArchiveStatusButton, ConfirmDialog } from '@/components/common/CommonUi';
 import type { TagItem } from '@/types/models';
 import { LessonTagPicker } from '@/features/lessons/components/LessonTagPicker';
@@ -72,12 +75,13 @@ const labelCls = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slat
 
 export function ArticleEditor({ articleId }: { articleId?: string }) {
   const router = useRouter();
-  const user = useAuthSession();
-  const isReviewer = Boolean(user && isReviewerRole(user.role));
-  const isSuperadmin = Boolean(user && isSuperadminRole(user.role));
+  const access = useCmsAccess();
+  const canArchive = access.can(CmsAction.ARCHIVE, CmsResource.ARTICLE);
+  const canFeature = access.can(CmsAction.FEATURE, CmsResource.ARTICLE);
   const isEdit = Boolean(articleId);
 
   const [form, setForm] = useState<ArticlePayload>(EMPTY);
+  const [authorId, setAuthorId] = useState<string | null>(null);
   const [topic, setTopic] = useState<PickedTopic | null>(null);
   const [status, setStatus] = useState<ContentStatusValue>(ContentStatus.DRAFT);
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
@@ -131,6 +135,7 @@ export function ArticleEditor({ articleId }: { articleId?: string }) {
       const fetched = await ArticleApiService.get(id);
       const { detail, pending } = await withPendingDraft('ARTICLE', id, fetched);
       setPendingRevision(pending);
+      setAuthorId(fetched.createdBy ?? null);
       setStatus(detail.status);
       setRejectionReason(fetched.rejectionReason ?? null);
       setSavedSlug(fetched.slug);
@@ -196,7 +201,7 @@ export function ArticleEditor({ articleId }: { articleId?: string }) {
     const { isFeatured, ...restForm } = form;
     return {
       ...restForm,
-      ...(isSuperadmin ? { isFeatured } : {}),
+      ...(canFeature ? { isFeatured } : {}),
       title: form.title.trim(),
       slug: blankToNull(form.slug) ?? undefined,
       summary: blankToNull(form.summary),
@@ -248,6 +253,32 @@ export function ArticleEditor({ articleId }: { articleId?: string }) {
     }
   };
 
+  const canEditContent = isEdit
+    ? access.can(CmsAction.EDIT, CmsResource.ARTICLE, { createdBy: authorId })
+    : access.can(CmsAction.CREATE, CmsResource.ARTICLE);
+
+  const handleArchiveStatus = async (nextStatus: ContentStatusValue) => {
+    if (!articleId) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const saved = await ArticleApiService.update(articleId, { status: nextStatus });
+      if (!isRevisionPending(saved)) {
+        setStatus(saved.status);
+        setNotice(
+          saved.status === ContentStatus.ARCHIVED
+            ? 'Đã chuyển bài viết vào lưu trữ.'
+            : 'Đã khôi phục bài viết về bản nháp.',
+        );
+      }
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Không thể đổi trạng thái lưu trữ bài viết.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleTagsChange = (nextTags: TagItem[]) => {
     setSelectedTags(nextTags);
     set('tagIds', nextTags.map((t) => t.id));
@@ -276,36 +307,36 @@ export function ArticleEditor({ articleId }: { articleId?: string }) {
             <ExternalLink size={14} /> Xem công khai
           </a>
         )}
-        {status !== ContentStatus.PUBLISHED && status !== ContentStatus.ARCHIVED && (
+        {canEditContent && status !== ContentStatus.PUBLISHED && status !== ContentStatus.ARCHIVED && (
           <>
             <button type="button" disabled={saving} onClick={() => save(ContentStatus.DRAFT)} className="secondary-button !h-9 !text-sm">
               <Save size={15} /> Lưu nháp
             </button>
-            {!isReviewer ? (
-              <button type="button" disabled={saving} onClick={() => save(ContentStatus.PENDING_REVIEW)} className="primary-button !h-9 !text-sm">
-                <Send size={15} /> Gửi duyệt
-              </button>
-            ) : (
-              <button type="button" disabled={saving} onClick={() => save(ContentStatus.PUBLISHED)} className="primary-button !h-9 !text-sm">
-                <Upload size={15} /> Xuất bản
-              </button>
-            )}
+            <button type="button" disabled={saving} onClick={() => save(ContentStatus.PENDING_REVIEW)} className="primary-button !h-9 !text-sm">
+              <Send size={15} /> Gửi duyệt
+            </button>
           </>
         )}
-        {status === ContentStatus.PUBLISHED && (
+        {canEditContent && status === ContentStatus.PUBLISHED && (
           <>
             <button type="button" disabled={saving} onClick={() => save()} className="primary-button !h-9 !text-sm">
-              <Save size={15} /> {isReviewer ? 'Lưu thay đổi' : 'Gửi bản sửa'}
+              <Save size={15} /> {canArchive ? 'Lưu thay đổi' : 'Gửi bản sửa'}
             </button>
-            {isReviewer && (
+            {canArchive && (
               <button type="button" disabled={saving} onClick={() => save(ContentStatus.DRAFT)} className="secondary-button !h-9 !text-sm">
                 Chuyển về nháp
               </button>
             )}
           </>
         )}
-        {isEdit && <ArchiveStatusButton status={status} isReviewer={isReviewer} disabled={saving} onChangeStatus={save} />}
+        {isEdit && <ArchiveStatusButton status={status} isReviewer={canArchive} disabled={saving} onChangeStatus={handleArchiveStatus} />}
       </div>
+
+      {!canEditContent && !error && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+          {access.readOnlyMessage(CmsResource.ARTICLE)}
+        </div>
+      )}
 
       {isEdit && (
         <EditorRevisionBanner
@@ -453,7 +484,7 @@ export function ArticleEditor({ articleId }: { articleId?: string }) {
                 <label className={labelCls}>Chú thích ảnh</label>
                 <input className={inputCls} value={form.coverCaption ?? ''} onChange={(e) => set('coverCaption', e.target.value)} />
               </div>
-              {isSuperadmin ? (
+              {canFeature ? (
                 <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input type="checkbox" checked={Boolean(form.isFeatured)} onChange={(e) => set('isFeatured', e.target.checked)} />
                   <span>Nổi bật (hiện ở trang chủ)</span>

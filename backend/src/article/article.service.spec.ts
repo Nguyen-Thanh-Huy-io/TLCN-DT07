@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { RedisService } from '../common/services/redis.service';
@@ -282,6 +282,27 @@ describe('ArticleService', () => {
           }),
         }),
       );
+    });
+
+    it('áp dụng bộ lọc cách ly quyền sở hữu & mineOnly khi có actor', async () => {
+      await service.findAll(
+        { mineOnly: true },
+        { userId: EDITOR, role: UserRole.MODERATOR },
+      );
+
+      expect(prisma.article.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            AND: [{ createdBy: EDITOR }],
+          }),
+        }),
+      );
+    });
+
+    it('chặn Reviewer xem bản nháp DRAFT của Editor khác trong findOne', async () => {
+      await expect(
+        service.findOne('art-1', { userId: REVIEWER, role: UserRole.ADMIN }),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 });

@@ -5,10 +5,20 @@ import { StatusPill } from '@/features/articles/components/ArticleList';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { IconName } from '@/constants/enums';
+import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import {
+  CmsAction,
+  CmsOwnershipScope,
+  CmsResource,
+  useCmsAccess,
+  type CmsAccessActor,
+} from '@/services/auth/use-cms-access';
 import { LessonItem } from '@/types/models';
 
 interface LessonLibraryPanelProps {
   lessons: LessonItem[];
+  /** Tùy chọn cho unit test; trong app tự lấy từ `useCmsAccess()`. */
+  actorOverride?: CmsAccessActor | null;
   searchTerm: string;
   onSearchChange: (value: string) => void;
   statusFilter: string;
@@ -29,12 +39,123 @@ const BTN_VIEW_MODE_BASE = 'w-7 h-7 flex items-center justify-center rounded-md 
 const BTN_VIEW_MODE_ACTIVE = 'bg-white text-emerald-700 shadow-2xs';
 const BTN_VIEW_MODE_INACTIVE = 'text-slate-500 hover:text-slate-800';
 
+function LessonScopeToggle({
+  mineOnly,
+  onSelect,
+}: {
+  mineOnly: boolean;
+  onSelect: (scope: CmsOwnershipScope) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Phạm vi bài học"
+      className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold shrink-0"
+    >
+      <button
+        type="button"
+        onClick={() => onSelect(CmsOwnershipScope.MINE)}
+        className={`h-full rounded-md px-2.5 transition cursor-pointer ${
+          mineOnly ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        Bài của tôi
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelect(CmsOwnershipScope.ALL)}
+        className={`h-full rounded-md px-2.5 transition cursor-pointer ${
+          !mineOnly ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        Tất cả hiển thị
+      </button>
+    </div>
+  );
+}
+
+function LessonCardActions({
+  lesson,
+  canEdit,
+  canDelete,
+  onOpenLesson,
+  onDeleteLesson,
+  onViewReadOnly,
+}: {
+  lesson: LessonItem;
+  canEdit: boolean;
+  canDelete: boolean;
+  onOpenLesson: (lessonId: string) => void;
+  onDeleteLesson: (lesson: LessonItem) => void;
+  onViewReadOnly: (lesson: LessonItem) => void;
+}) {
+  return (
+    <>
+      {canDelete && (
+        <button
+          type="button"
+          onClick={() => onDeleteLesson(lesson)}
+          title="Xóa bài học"
+          className="text-xs font-semibold text-slate-500 hover:text-rose-700 flex items-center p-1 cursor-pointer"
+        >
+          <Icon name={IconName.TRASH} size={13} />
+        </button>
+      )}
+      {canEdit ? (
+        <button
+          type="button"
+          onClick={() => onOpenLesson(lesson.id)}
+          className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
+        >
+          <span>Mở soạn thảo</span>
+          <Icon name={IconName.ARROW} size={11} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onViewReadOnly(lesson)}
+          className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1 cursor-pointer"
+        >
+          <Icon name={IconName.EYE} size={12} />
+          <span>Xem bài</span>
+        </button>
+      )}
+    </>
+  );
+}
+
+function LessonTagBadges({ tags }: { tags?: LessonItem['tags'] }) {
+  if (!Array.isArray(tags) || tags.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1 pt-1">
+      {tags.map((tag) => (
+        <span
+          key={tag.id}
+          className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200"
+          style={
+            tag.colorHex
+              ? {
+                  backgroundColor: `${tag.colorHex}15`,
+                  color: tag.colorHex,
+                  borderColor: `${tag.colorHex}40`,
+                }
+              : undefined
+          }
+        >
+          #{tag.name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Tab "Thư viện Lesson": danh sách mọi bài học độc lập, tìm kiếm + lọc trạng thái,
  * có thể mở lại để soạn thảo hoặc tái sử dụng vào nhiều lộ trình/chương khác nhau.
  * Có 2 cách xem — Lưới (card, mặc định) và Danh sách (dạng bảng) — cả 2 đều phân trang
  * phía client (danh sách đã tải tối đa 100 bài, đủ nhỏ để không cần phân trang server). */
 export function LessonLibraryPanel({
   lessons,
+  actorOverride,
   searchTerm,
   onSearchChange,
   statusFilter,
@@ -43,28 +164,54 @@ export function LessonLibraryPanel({
   onOpenLesson,
   onDeleteLesson,
 }: LessonLibraryPanelProps) {
+  const access = useCmsAccess(actorOverride);
+  const canCreate = access.can(CmsAction.CREATE, CmsResource.LESSON);
+  const canArchive = access.can(CmsAction.ARCHIVE, CmsResource.LESSON);
   const [viewMode, setViewMode] = useState<LibraryViewMode>(LibraryViewMode.GRID);
+  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(null);
   const [page, setPage] = useState(1);
 
-  const totalPages = Math.max(1, Math.ceil(lessons.length / PAGE_SIZE));
+  const mineOnly = (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE;
+  const currentUserId = access.user?.id ?? null;
+
+  const visibleLessons = useMemo(() => {
+    if (!mineOnly) return lessons;
+    if (!currentUserId) return [];
+    return lessons.filter((l) => l.createdBy === currentUserId);
+  }, [lessons, mineOnly, currentUserId]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleLessons.length / PAGE_SIZE));
 
   // Quay về trang 1 mỗi khi bộ lọc/tìm kiếm thay đổi kết quả, tránh đứng ở trang rỗng
   useEffect(() => {
     void Promise.resolve().then(() => {
       setPage(1);
     });
-  }, [searchTerm, statusFilter, lessons.length]);
+  }, [searchTerm, statusFilter, mineOnly, visibleLessons.length]);
 
   const pagedLessons = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
-    return lessons.slice(start, start + PAGE_SIZE);
-  }, [lessons, page]);
+    return visibleLessons.slice(start, start + PAGE_SIZE);
+  }, [visibleLessons, page]);
+
+  const canEditLesson = (lesson: LessonItem) =>
+    access.can(CmsAction.EDIT, CmsResource.LESSON, lesson);
+  const canDeleteLesson = (lesson: LessonItem) =>
+    access.can(CmsAction.DELETE, CmsResource.LESSON, lesson);
+
+  const handleViewReadOnly = (lesson: LessonItem) => {
+    if (lesson.status === ContentStatus.PUBLISHED && !canArchive) {
+      window.open(PUBLIC_ROUTES.LESSON(lesson.slug), '_blank');
+      return;
+    }
+    onOpenLesson(lesson.id);
+  };
 
   const renderPagination = () => (
     <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-xs text-slate-500">
       <span>
         Hiển thị {pagedLessons.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–
-        {(page - 1) * PAGE_SIZE + pagedLessons.length} trong {lessons.length} bài học
+        {(page - 1) * PAGE_SIZE + pagedLessons.length} trong {visibleLessons.length} bài học
       </span>
       <div className="flex items-center gap-1">
         <button
@@ -125,6 +272,8 @@ export function LessonLibraryPanel({
             </span>
           </div>
 
+          <LessonScopeToggle mineOnly={mineOnly} onSelect={setScopeOverride} />
+
           <select
             value={statusFilter}
             onChange={(e) => onStatusFilterChange(e.target.value)}
@@ -161,23 +310,29 @@ export function LessonLibraryPanel({
             </button>
           </div>
 
-          <button type="button" onClick={onCreateLesson} className="primary-button !h-8 !text-xs !px-3.5 font-bold shrink-0">
-            <Icon name={IconName.PLUS} size={13} />
-            <span>Soạn bài mới</span>
-          </button>
+          {canCreate && (
+            <button type="button" onClick={onCreateLesson} className="primary-button !h-8 !text-xs !px-3.5 font-bold shrink-0">
+              <Icon name={IconName.PLUS} size={13} />
+              <span>Soạn bài mới</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {lessons.length === 0 ? (
+      {visibleLessons.length === 0 ? (
         searchTerm.trim() || statusFilter !== CommonFilterOption.ALL ? (
           <div className="py-12 text-center text-xs text-slate-600 font-medium">
             Không tìm thấy bài học nào phù hợp với bộ lọc hiện tại.
           </div>
         ) : (
           <div className="py-12 text-center border-2 border-dashed border-slate-200 rounded-xl">
-            <p className="text-sm font-semibold text-slate-800">Chưa có bài học nào</p>
+            <p className="text-sm font-semibold text-slate-800">
+              {mineOnly ? 'Bạn chưa soạn bài học nào' : 'Chưa có bài học nào'}
+            </p>
             <p className="text-xs text-slate-600 mt-1">
-              Bắt đầu soạn bài học đầu tiên để xây dựng kho học liệu lịch sử.
+              {mineOnly
+                ? 'Bắt đầu soạn bài học đầu tiên của bạn hoặc chuyển sang "Tất cả hiển thị" để xem các bài đã xuất bản.'
+                : 'Bắt đầu soạn bài học đầu tiên để xây dựng kho học liệu lịch sử.'}
             </p>
             <div className="mt-4 flex justify-center">
               <button type="button" onClick={onCreateLesson} className="primary-button !h-8 !text-xs !px-4 font-bold">
@@ -209,50 +364,26 @@ export function LessonLibraryPanel({
                     <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{lesson.description}</p>
                   )}
 
-                  {Array.isArray(lesson.tags) && lesson.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {lesson.tags.map((tag) => (
-                        <span
-                          key={tag.id}
-                          className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200"
-                          style={
-                            tag.colorHex
-                              ? {
-                                  backgroundColor: `${tag.colorHex}15`,
-                                  color: tag.colorHex,
-                                  borderColor: `${tag.colorHex}40`,
-                                }
-                              : undefined
-                          }
-                        >
-                          #{tag.name}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <LessonTagBadges tags={lesson.tags} />
                 </div>
 
                 <div className="pt-4 border-t border-slate-100 flex items-center justify-between mt-3 gap-2">
                   <span className="text-xs text-slate-500 truncate">
-                    {lesson.updatedAt ? `Cập nhật ${new Date(lesson.updatedAt).toLocaleDateString('vi-VN')}` : ''}
+                    {!mineOnly && lesson.creatorName
+                      ? `Tác giả: ${lesson.creatorName}`
+                      : lesson.updatedAt
+                        ? `Cập nhật ${new Date(lesson.updatedAt).toLocaleDateString('vi-VN')}`
+                        : ''}
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onDeleteLesson(lesson)}
-                      title="Xóa bài học"
-                      className="text-xs font-semibold text-slate-500 hover:text-rose-700 flex items-center p-1 cursor-pointer"
-                    >
-                      <Icon name={IconName.TRASH} size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenLesson(lesson.id)}
-                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>Mở soạn thảo</span>
-                      <Icon name={IconName.ARROW} size={11} />
-                    </button>
+                    <LessonCardActions
+                      lesson={lesson}
+                      canEdit={canEditLesson(lesson)}
+                      canDelete={canDeleteLesson(lesson)}
+                      onOpenLesson={onOpenLesson}
+                      onDeleteLesson={onDeleteLesson}
+                      onViewReadOnly={handleViewReadOnly}
+                    />
                   </div>
                 </div>
               </div>
@@ -278,27 +409,7 @@ export function LessonLibraryPanel({
                   <tr key={lesson.id} className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/60">
                     <td className="px-3 py-2.5 align-top">
                       <div className="font-bold text-slate-900">{lesson.title}</div>
-                      {Array.isArray(lesson.tags) && lesson.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {lesson.tags.map((tag) => (
-                            <span
-                              key={tag.id}
-                              className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200"
-                              style={
-                                tag.colorHex
-                                  ? {
-                                      backgroundColor: `${tag.colorHex}15`,
-                                      color: tag.colorHex,
-                                      borderColor: `${tag.colorHex}40`,
-                                    }
-                                  : undefined
-                              }
-                            >
-                              #{tag.name}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      <LessonTagBadges tags={lesson.tags} />
                     </td>
                     <td className="px-3 py-2.5 align-top text-slate-600 max-w-xs">
                       <span className="line-clamp-2 leading-relaxed">{lesson.description || 'Chưa có mô tả tóm tắt'}</span>
@@ -310,22 +421,35 @@ export function LessonLibraryPanel({
                       {lesson.updatedAt ? new Date(lesson.updatedAt).toLocaleDateString('vi-VN') : '-'}
                     </td>
                     <td className="px-3 py-2.5 align-top text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onOpenLesson(lesson.id)}
-                        title="Mở soạn thảo"
-                        className="text-slate-600 hover:text-emerald-700 p-1 cursor-pointer"
-                      >
-                        <Icon name={IconName.EDIT} size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteLesson(lesson)}
-                        title="Xóa bài học"
-                        className="text-slate-500 hover:text-rose-700 p-1 cursor-pointer"
-                      >
-                        <Icon name={IconName.TRASH} size={13} />
-                      </button>
+                      {canEditLesson(lesson) ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenLesson(lesson.id)}
+                          title="Mở soạn thảo"
+                          className="text-slate-600 hover:text-emerald-700 p-1 cursor-pointer"
+                        >
+                          <Icon name={IconName.EDIT} size={13} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleViewReadOnly(lesson)}
+                          title="Xem bài (chỉ đọc)"
+                          className="text-slate-600 hover:text-slate-900 p-1 cursor-pointer"
+                        >
+                          <Icon name={IconName.EYE} size={13} />
+                        </button>
+                      )}
+                      {canDeleteLesson(lesson) && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteLesson(lesson)}
+                          title="Xóa bài học"
+                          className="text-slate-500 hover:text-rose-700 p-1 cursor-pointer"
+                        >
+                          <Icon name={IconName.TRASH} size={13} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

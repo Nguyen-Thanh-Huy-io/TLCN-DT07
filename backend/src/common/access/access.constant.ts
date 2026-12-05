@@ -1,14 +1,18 @@
 import { ContentStatus, UserRole } from '@prisma/client';
 
 /**
- * Vai trò trong hệ thống (dùng enum UserRole sẵn có):
- *  - USER        Người học: đăng ký lộ trình, đọc bài, làm quiz.
- *  - MODERATOR   Biên tập viên: soạn/sửa nội dung, gửi duyệt — không tự xuất bản.
- *  - ADMIN       Người duyệt: mọi quyền biên tập + duyệt/xuất bản, không duyệt bài của chính mình.
- *  - SUPERADMIN  Mọi quyền trên + quản lý tài khoản và phân quyền.
+ * Vai trò trong hệ thống (giữ nguyên enum UserRole sẵn có):
+ *  - USER        Học viên: đăng ký lộ trình, đọc bài, làm quiz.
+ *  - MODERATOR   Biên tập viên: soạn/sửa nội dung của mình, dùng Category/Tag có sẵn, gửi duyệt.
+ *  - ADMIN       Quản lý nội dung: soạn/sửa bài của mình, quản lý Category/Tag/Topic, duyệt & xuất bản (4-eyes).
+ *  - SUPERADMIN  Quản trị hệ thống: quản lý tài khoản/role, Category/Tag/Topic, ghim nổi bật, lưu trữ/xóa khẩn cấp
+ *                (tách bạch nghiệp vụ — không trực tiếp tạo/sửa bài học, bài viết, quiz hay duyệt bài).
  */
 export const ROLE_GROUPS = {
   STAFF: [UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPERADMIN],
+  CONTENT_AUTHORS: [UserRole.MODERATOR, UserRole.ADMIN],
+  CONTENT_REVIEWERS: [UserRole.ADMIN],
+  TAXONOMY_MANAGERS: [UserRole.ADMIN, UserRole.SUPERADMIN],
   REVIEWERS: [UserRole.ADMIN, UserRole.SUPERADMIN],
   SUPERADMIN: [UserRole.SUPERADMIN],
 } as const;
@@ -44,4 +48,10 @@ export const ACCESS_MESSAGES = {
     'Chỉ lưu trữ được nội dung đang xuất bản (bản nháp thì xoá hoặc giữ nháp).',
   ARCHIVED_RESTORE_TO_DRAFT:
     'Nội dung đang lưu trữ chỉ khôi phục được về bản nháp, rồi mới gửi duyệt / xuất bản lại.',
+  NOT_CONTENT_OWNER:
+    'Chỉ tác giả tạo nội dung mới được chỉnh sửa hoặc xóa bài này.',
+  SUPERADMIN_NO_EDITORIAL_WRITE:
+    'Tài khoản Quản trị hệ thống không trực tiếp tạo hoặc chỉnh sửa nội dung biên tập — chỉ Quản lý nội dung và Biên tập viên thực hiện.',
+  PRIVATE_DRAFT_FORBIDDEN:
+    'Nội dung này đang ở trạng thái riêng tư của tác giả khác, bạn không có quyền xem.',
 } as const;

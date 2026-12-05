@@ -8,7 +8,8 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ContentWrite } from '../common/access/access.decorator';
+import { RequirePolicy } from '../common/access/access.decorator';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 import { CategoryService } from './category.service';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
 
@@ -30,21 +31,23 @@ export class CategoryController {
   }
 
   @Post()
-  @ContentWrite()
-  @ApiOperation({ summary: 'Tạo chuyên mục' })
+  @RequirePolicy(CmsResource.CATEGORY, CmsAction.CREATE)
+  @ApiOperation({
+    summary: 'Tạo chuyên mục (Quản lý nội dung / Quản trị hệ thống)',
+  })
   create(@Body() dto: CreateCategoryDto) {
     return this.categoryService.create(dto);
   }
 
   @Patch(':id')
-  @ContentWrite()
+  @RequirePolicy(CmsResource.CATEGORY, CmsAction.UPDATE)
   @ApiOperation({ summary: 'Cập nhật chuyên mục' })
   update(@Param('id') id: string, @Body() dto: UpdateCategoryDto) {
     return this.categoryService.update(id, dto);
   }
 
   @Delete(':id')
-  @ContentWrite()
+  @RequirePolicy(CmsResource.CATEGORY, CmsAction.DELETE)
   @ApiOperation({ summary: 'Xoá chuyên mục (chỉ khi không còn bài viết)' })
   remove(@Param('id') id: string) {
     return this.categoryService.remove(id);

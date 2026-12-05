@@ -11,26 +11,15 @@ import { IconName } from "@/constants/enums";
 import { navigationFacade } from "@/services/navigation/navigation-strategy.service";
 import { useAuthSession } from "@/services/auth/use-auth-session";
 import {
-  isReviewerRole,
   isStaffRole,
-  isSuperadminRole,
   USER_ROLE_LABELS,
 } from "@/services/auth/public-auth.service";
+import { canAccessCmsPageByPolicy } from "@/services/auth/cms-rbac.policy";
 import { NavigationPageKey } from "@/constants/routes";
 import { NotificationBell } from "@/components/hisgo/NotificationBell";
 
-const PAGE_ACCESS: Partial<Record<NavigationPageKey, (role: string) => boolean>> = {
-  [NavigationPageKey.REVIEW]: isReviewerRole,
-  [NavigationPageKey.BLOG_REVIEW]: isReviewerRole,
-  [NavigationPageKey.MODERATION]: isReviewerRole,
-  [NavigationPageKey.USERS]: isSuperadminRole,
-  [NavigationPageKey.GAMIFICATION]: isReviewerRole,
-};
-
 export function canAccessCmsPage(page: string, role?: string | null): boolean {
-  if (!isStaffRole(role)) return false;
-  const rule = PAGE_ACCESS[page as NavigationPageKey];
-  return rule ? rule(role as string) : true;
+  return canAccessCmsPageByPolicy(page, role);
 }
 
 function GateMessage({ title, children }: { title: string; children: React.ReactNode }) {

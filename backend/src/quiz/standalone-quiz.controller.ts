@@ -27,8 +27,8 @@ import {
   UpdateStandaloneQuizDto,
 } from './dto/create-standalone-quiz.dto';
 import { QueryQuizDto } from './dto/query-quiz.dto';
-import { RequireRoles } from '../common/access/access.decorator';
-import { ROLE_GROUPS } from '../common/access/access.constant';
+import { RequirePolicy } from '../common/access/access.decorator';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 
 const QUIZ_ID_PARAM = {
   name: 'id',
@@ -45,7 +45,7 @@ export class StandaloneQuizController {
   ) {}
 
   @Get()
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUIZ, CmsAction.READ)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Lấy danh sách tất cả các đề Quiz trong hệ thống',
@@ -57,7 +57,7 @@ export class StandaloneQuizController {
   }
 
   @Get(':id')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUIZ, CmsAction.READ)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Lấy chi tiết một đề Quiz theo ID' })
   @ApiParam(QUIZ_ID_PARAM)
@@ -66,7 +66,7 @@ export class StandaloneQuizController {
   }
 
   @Get(':id/statistics')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUIZ, CmsAction.READ)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Thống kê kết quả đề: tổng lượt làm, tỷ lệ đúng từng câu',
@@ -77,7 +77,7 @@ export class StandaloneQuizController {
   }
 
   @Post()
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUIZ, CmsAction.CREATE)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Tạo mới một đề Quiz độc lập',
@@ -93,7 +93,7 @@ export class StandaloneQuizController {
   }
 
   @Put(':id')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUIZ, CmsAction.UPDATE)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật đề Quiz độc lập theo ID' })
   @ApiParam(QUIZ_ID_PARAM)
@@ -102,7 +102,7 @@ export class StandaloneQuizController {
   }
 
   @Delete(':id')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUIZ, CmsAction.DELETE)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Xóa đề Quiz theo ID' })

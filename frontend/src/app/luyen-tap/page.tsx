@@ -228,6 +228,7 @@ function QuizListScreen({ quizzes, topicTree, loading, loadError, initialTopicId
     return (
       <QuizSelectorGrid
         quizzes={filteredQuizzes}
+        resetKey={`${filterQuery}::${selectedTopicId}`}
         onOpenQuiz={onOpenQuiz}
         onClearFilters={() => {
           setFilterQuery('');

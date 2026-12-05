@@ -30,13 +30,18 @@ const SVG_HEIGHT = 64;
 const PAD_X = 48;
 const BASE_Y = 44;
 const WAVE_AMPLITUDE = 9;
+const LABEL_OFFSET_Y = 12;
 
-function pointCoordinates(index: number, total: number): { x: number; y: number } {
+function roundCoord(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function pointCoordinates(index: number, total: number): { x: number; y: number } {
   if (total <= 1) return { x: SVG_WIDTH / 2, y: BASE_Y };
   const t = index / (total - 1);
-  const x = PAD_X + t * (SVG_WIDTH - PAD_X * 2);
-  // Sóng nhẹ kiểu bản đồ dòng chảy lịch sử
-  const y = BASE_Y - Math.sin(t * Math.PI * 2.35) * WAVE_AMPLITUDE;
+  const x = roundCoord(PAD_X + t * (SVG_WIDTH - PAD_X * 2));
+  // Sóng nhẹ kiểu bản đồ dòng chảy lịch sử — làm tròn 2 chữ số để SSR & CSR khớp tuyệt đối
+  const y = roundCoord(BASE_Y - Math.sin(t * Math.PI * 2.35) * WAVE_AMPLITUDE);
   return { x, y };
 }
 
@@ -142,7 +147,7 @@ export function TimelineEditorialRibbon({
                 {showLabel && (
                   <text
                     x={c.x}
-                    y={c.y - 12}
+                    y={roundCoord(c.y - LABEL_OFFSET_Y)}
                     textAnchor="middle"
                     fill={isSelected ? '#7A1F24' : '#6A5340'}
                     fontSize={isSelected ? '11.5' : '10'}

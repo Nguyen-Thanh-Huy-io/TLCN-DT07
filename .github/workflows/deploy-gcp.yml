@@ -28,7 +28,6 @@ env:
   GCP_REGION: asia-southeast1
   ARTIFACT_REPO: hisgo-docker
   BACKEND_SERVICE: hisgo-backend
-  WORKER_SERVICE: hisgo-worker
   FRONTEND_SERVICE: hisgo-frontend
   MIGRATION_JOB: hisgo-db-migrate
 
@@ -222,14 +221,6 @@ jobs:
           gcloud run services update "${BACKEND_SERVICE}" \
             --image="${BACKEND_IMAGE}" \
             --update-env-vars="ENABLE_SWAGGER=false" \
-            --region="${GCP_REGION}"
-
-      - name: Deploy BullMQ Worker
-        run: |
-          BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
-          echo "Triển khai phiên bản mới cho ${WORKER_SERVICE}..."
-          gcloud run services update "${WORKER_SERVICE}" \
-            --image="${BACKEND_IMAGE}" \
             --region="${GCP_REGION}"
 
       - name: Deploy Frontend Next.js Web

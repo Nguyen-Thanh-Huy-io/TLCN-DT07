@@ -9,10 +9,11 @@ resource "google_monitoring_notification_channel" "email" {
 }
 
 resource "google_monitoring_uptime_check_config" "domain" {
-  project          = var.project_id
-  display_name     = "HISGO public domain"
-  timeout          = "10s"
-  period           = "60s"
+  project      = var.project_id
+  display_name = "HISGO public domain"
+  timeout      = "10s"
+  # 900s (tối đa) để Cloud Run frontend/backend được scale-to-zero giữa các lần kiểm tra
+  period           = "900s"
   selected_regions = ["ASIA_PACIFIC", "USA", "EUROPE"]
 
   http_check {

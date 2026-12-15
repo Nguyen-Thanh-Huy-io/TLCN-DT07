@@ -7,6 +7,8 @@ import {
   Param,
   Body,
   Query,
+  Req,
+  UseGuards,
   HttpStatus,
   HttpCode,
 } from '@nestjs/common';
@@ -17,18 +19,29 @@ import {
   ApiBearerAuth,
   ApiParam,
 } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { AuthGuard } from '../common/guards/auth.guard';
 import { QuizService } from './quiz.service';
 import {
   QuizStatistics,
   QuizStatisticsService,
 } from './quiz-statistics.service';
+import { QuizSessionService } from './quiz-session.service';
 import {
   CreateStandaloneQuizDto,
   UpdateStandaloneQuizDto,
 } from './dto/create-standalone-quiz.dto';
+import {
+  SaveQuizSessionDraftDto,
+  StartQuizSessionDto,
+} from './dto/quiz-session.dto';
 import { QueryQuizDto } from './dto/query-quiz.dto';
 import { RequireRoles } from '../common/access/access.decorator';
 import { ROLE_GROUPS } from '../common/access/access.constant';
+
+interface AuthenticatedQuizRequest extends Request {
+  user?: { id?: string; sub?: string };
+}
 
 const QUIZ_ID_PARAM = {
   name: 'id',
@@ -42,7 +55,74 @@ export class StandaloneQuizController {
   constructor(
     private readonly quizService: QuizService,
     private readonly quizStatisticsService: QuizStatisticsService,
+    private readonly quizSessionService: QuizSessionService,
   ) {}
+
+  private extractUserId(req: AuthenticatedQuizRequest): string {
+    return req.user?.id || req.user?.sub || '';
+  }
+
+  @Get(':id/session')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Lấy phiên làm bài trắc nghiệm đang dở từ Redis (khôi phục khi F5)',
+  })
+  @ApiParam(QUIZ_ID_PARAM)
+  getActiveSession(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedQuizRequest,
+  ) {
+    return this.quizSessionService.getSession(this.extractUserId(req), id);
+  }
+
+  @Post(':id/session/start')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Khởi tạo hoặc tiếp tục phiên làm bài trên Redis (chống F5 reset giờ)',
+  })
+  @ApiParam(QUIZ_ID_PARAM)
+  startSession(
+    @Param('id') id: string,
+    @Body() dto: StartQuizSessionDto,
+    @Req() req: AuthenticatedQuizRequest,
+  ) {
+    return this.quizSessionService.startOrResumeSession(
+      this.extractUserId(req),
+      id,
+      dto,
+    );
+  }
+
+  @Put(':id/session')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Lưu nháp đáp án bài thi đang làm vào Redis',
+  })
+  @ApiParam(QUIZ_ID_PARAM)
+  saveSessionDraft(
+    @Param('id') id: string,
+    @Body() dto: SaveQuizSessionDraftDto,
+    @Req() req: AuthenticatedQuizRequest,
+  ) {
+    return this.quizSessionService.saveDraft(this.extractUserId(req), id, dto);
+  }
+
+  @Delete(':id/session')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Xóa phiên làm bài đang dở trên Redis (sau khi nộp hoặc bỏ bài)',
+  })
+  @ApiParam(QUIZ_ID_PARAM)
+  clearSession(@Param('id') id: string, @Req() req: AuthenticatedQuizRequest) {
+    return this.quizSessionService.clearSession(this.extractUserId(req), id);
+  }
 
   @Get()
   @RequireRoles(...ROLE_GROUPS.STAFF)

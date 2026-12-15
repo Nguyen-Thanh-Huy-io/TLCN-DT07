@@ -243,6 +243,7 @@ export function useBlogCreateFacade() {
       ];
 
       const payload: Partial<BlogPostItem> = {
+        postType: 'LONG_FORM',
         title: normalizedTitle,
         slug: `${slugify(normalizedTitle)}-${Date.now().toString(36)}`,
         excerpt: normalizedExcerpt,

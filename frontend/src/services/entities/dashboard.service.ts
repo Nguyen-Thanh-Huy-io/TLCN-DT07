@@ -105,6 +105,7 @@ export interface BlogPostItem {
   excerpt: string | null;
   coverImageUrl: string | null;
   contentBlocks?: unknown;
+  postType?: 'QUICK_POST' | 'LONG_FORM';
   status: ContentStatus;
   isFeatured: boolean;
   publishedAt: string | null;

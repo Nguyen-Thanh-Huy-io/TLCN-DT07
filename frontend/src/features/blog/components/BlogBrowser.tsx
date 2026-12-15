@@ -1,13 +1,15 @@
 'use client';
 
+import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Search, X } from 'lucide-react';
+import { ArrowRight, RotateCcw, Search, X } from 'lucide-react';
+import { KeyboardKey } from '@/constants/enums';
 import { useInfiniteScrollObserver } from '@/features/community/hooks/useCommunityFeedHooks';
 import {
-  BLOG_INITIAL_TAG_LIMIT,
+  BlogComposerBar,
   BlogPostRow,
   BlogRowSkeletonList,
-  BlogTagFilterBar,
   type BlogCardItem,
 } from './BlogLandingParts';
 
@@ -15,12 +17,12 @@ export type BlogPostCardItem = BlogCardItem;
 
 interface BlogBrowserProps {
   posts: BlogPostCardItem[];
-  eyebrowLabel?: string;
-  headingTitle?: string;
+  featuredSection?: ReactNode;
 }
 
 const BLOG_LIST_PAGE_SIZE = 6;
 const LAZY_REVEAL_DELAY_MS = 180;
+const SEARCH_DROPDOWN_LIMIT = 6;
 
 function normalizeSearch(value: string) {
   return value
@@ -31,91 +33,152 @@ function normalizeSearch(value: string) {
     .toLowerCase();
 }
 
-function computeAvailableTags(posts: BlogPostCardItem[]) {
-  const tagCounts = new Map<string, number>();
-  for (const post of posts) {
-    for (const tag of post.tags) {
-      const trimmed = tag.trim();
-      if (trimmed) {
-        tagCounts.set(trimmed, (tagCounts.get(trimmed) ?? 0) + 1);
-      }
-    }
-  }
-
-  return Array.from(tagCounts.entries())
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count);
-}
-
-function computeVisibleTags(
-  availableTags: { name: string; count: number }[],
-  isTagsExpanded: boolean,
-  selectedTag: string | null,
-) {
-  if (isTagsExpanded || availableTags.length <= BLOG_INITIAL_TAG_LIMIT) {
-    return availableTags;
-  }
-
-  const topSlice = availableTags.slice(0, BLOG_INITIAL_TAG_LIMIT);
-
-  if (
-    selectedTag &&
-    !topSlice.some((t) => t.name.toLowerCase() === selectedTag.toLowerCase())
-  ) {
-    const activeTag = availableTags.find(
-      (t) => t.name.toLowerCase() === selectedTag.toLowerCase(),
-    );
-    if (activeTag) {
-      return [...topSlice, activeTag];
-    }
-  }
-
-  return topSlice;
-}
-
-function matchesBlogPost(
-  post: BlogPostCardItem,
-  selectedTag: string | null,
-  normalizedQuery: string,
-): boolean {
-  if (selectedTag) {
-    const hasTag = post.tags.some(
-      (t) => t.toLowerCase() === selectedTag.toLowerCase(),
-    );
-    if (!hasTag) return false;
-  }
-
-  if (normalizedQuery) {
-    const postSearchContent = `${post.title} ${post.excerpt} ${post.author}`;
-    if (!normalizeSearch(postSearchContent).includes(normalizedQuery)) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function filterBlogPosts(
-  posts: BlogPostCardItem[],
-  query: string,
-  selectedTag: string | null,
-): BlogPostCardItem[] {
+function filterBlogPosts(posts: BlogPostCardItem[], query: string): BlogPostCardItem[] {
   const normalizedQuery = normalizeSearch(query.trim());
-  return posts.filter((post) =>
-    matchesBlogPost(post, selectedTag, normalizedQuery),
+  if (!normalizedQuery) return posts;
+  return posts.filter((post) => {
+    const postSearchContent = `${post.title} ${post.excerpt} ${post.author} ${post.tags.join(' ')}`;
+    return normalizeSearch(postSearchContent).includes(normalizedQuery);
+  });
+}
+
+function BlogSearchDropdownInput({
+  posts,
+  query,
+  onQueryChange,
+}: {
+  readonly posts: BlogPostCardItem[];
+  readonly query: string;
+  readonly onQueryChange: (value: string) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const matchedPosts = useMemo(
+    () => filterBlogPosts(posts, query).slice(0, SEARCH_DROPDOWN_LIMIT),
+    [posts, query],
+  );
+  const trimmed = query.trim();
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isOpen]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative w-full rounded-[28px] border border-[#d8d0c5] bg-[#f4efe9] p-2.5 shadow-[0_12px_28px_rgba(32,29,20,0.06)] md:w-[360px] lg:w-[400px]"
+    >
+      <div className="relative">
+        <Search
+          size={17}
+          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#7d5d3d]"
+        />
+        <input
+          type="text"
+          role="combobox"
+          value={query}
+          onFocus={() => setIsOpen(true)}
+          onChange={(e) => {
+            onQueryChange(e.target.value);
+            setIsOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === KeyboardKey.ESCAPE) setIsOpen(false);
+          }}
+          placeholder="Tìm bài viết, tác giả..."
+          aria-label="Tìm kiếm bài viết Blog"
+          aria-expanded={isOpen}
+          aria-controls="blog-search-dropdown"
+          className="min-h-[44px] w-full rounded-full border border-[#ddd2c5] bg-[#fffdf9] py-2.5 pl-11 pr-10 text-sm text-[#1f2a2b] placeholder-[#7d6e60] outline-none transition focus:border-[#8a4d2d] focus:ring-1 focus:ring-[#8a4d2d]"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => {
+              onQueryChange('');
+              setIsOpen(true);
+            }}
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer text-[#7d6e60] transition hover:text-[#1f2a2b]"
+            aria-label="Xóa từ khóa tìm kiếm"
+          >
+            <X size={16} />
+          </button>
+        ) : null}
+      </div>
+
+      {isOpen ? (
+        <div
+          id="blog-search-dropdown"
+          role="listbox"
+          aria-label="Kết quả tìm kiếm bài viết Blog"
+          className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-[#d7c7b2] bg-[#fffdf9] shadow-[0_20px_48px_rgba(31,42,43,0.16)]"
+        >
+          <div className="flex items-center justify-between border-b border-[#efe3d8] bg-[#faf5ec] px-4 py-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#7d5d3d]">
+            <span>{trimmed ? `Kết quả cho "${trimmed}"` : 'Gợi ý bài viết nổi bật'}</span>
+            <span className="tabular-nums">{matchedPosts.length} bài</span>
+          </div>
+
+          {matchedPosts.length === 0 ? (
+            <div className="px-4 py-6 text-center text-xs text-[#6d5c4c]">
+              Không tìm thấy bài blog nào khớp với &ldquo;{trimmed}&rdquo;.
+            </div>
+          ) : (
+            <ul className="max-h-[380px] divide-y divide-[#efe3d8] overflow-y-auto">
+              {matchedPosts.map((post) => (
+                <li key={post.slug}>
+                  <Link
+                    href={`/blog/${post.slug}`}
+                    onClick={() => setIsOpen(false)}
+                    className="group flex items-center gap-3 px-3.5 py-2.5 transition hover:bg-[#faf5ec]"
+                  >
+                    <div className="h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-[#e6d9c7] bg-[#efe5d2]">
+                      {post.image ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={post.image}
+                          alt={post.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className={`h-full w-full bg-gradient-to-br ${post.accent}`} />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#1f2a2b] transition group-hover:text-[#8a4d2d]">
+                        {post.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-[#7d5d3d]">
+                        {post.author} · {post.date}
+                      </p>
+                    </div>
+                    <ArrowRight
+                      size={14}
+                      className="shrink-0 text-[#b5a490] transition group-hover:translate-x-0.5 group-hover:text-[#8a4d2d]"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-export function BlogBrowser({
-  posts,
-  eyebrowLabel = 'Bài mới nhất',
-  headingTitle = 'Câu chuyện đang được đọc',
-}: BlogBrowserProps) {
+export function BlogBrowser({ posts, featuredSection }: BlogBrowserProps) {
   const [query, setQuery] = useState('');
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [isTagsExpanded, setIsTagsExpanded] = useState(false);
 
-  const filterKey = `${query.trim().toLowerCase()}::${selectedTag ?? ''}::${posts.length}`;
+  const filterKey = `${query.trim().toLowerCase()}::${posts.length}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   const [visibleCount, setVisibleCount] = useState(BLOG_LIST_PAGE_SIZE);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -136,19 +199,9 @@ export function BlogBrowser({
     };
   }, [filterKey]);
 
-  const availableTags = useMemo(() => computeAvailableTags(posts), [posts]);
+  const filteredPosts = useMemo(() => filterBlogPosts(posts, query), [posts, query]);
 
-  const visibleTags = useMemo(
-    () => computeVisibleTags(availableTags, isTagsExpanded, selectedTag),
-    [availableTags, isTagsExpanded, selectedTag],
-  );
-
-  const filteredPosts = useMemo(
-    () => filterBlogPosts(posts, query, selectedTag),
-    [posts, query, selectedTag],
-  );
-
-  const isFiltering = query.trim().length > 0 || selectedTag !== null;
+  const isFiltering = query.trim().length > 0;
   const hasMore = visibleCount < filteredPosts.length;
   const remainingCount = Math.max(0, filteredPosts.length - visibleCount);
 
@@ -174,150 +227,104 @@ export function BlogBrowser({
 
   const handleResetFilters = () => {
     setQuery('');
-    setSelectedTag(null);
   };
 
   const visiblePosts = filteredPosts.slice(0, visibleCount);
 
   return (
-    <section className="space-y-6">
-      {/* Tiêu đề & Ô tìm kiếm */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8a4d2d]">
-            {eyebrowLabel}
-          </p>
-          <h2 className="mt-1 font-[family-name:var(--font-heading)] text-3xl text-[#1f2a2b] md:text-4xl">
-            {headingTitle}
-          </h2>
-        </div>
-
-        {/* Thanh tìm kiếm */}
-        <div className="relative w-full md:w-80">
-          <Search
-            size={18}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7d5d3d]"
-          />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm theo tên bài viết, tóm tắt..."
-            className="w-full rounded-full border border-[#d7c7b2] bg-[#fffdf9] py-2.5 pl-10 pr-10 text-sm text-[#1f2a2b] placeholder-[#8a7a6c] outline-none transition focus:border-[#8a4d2d] focus:ring-1 focus:ring-[#8a4d2d]"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a7a6c] transition hover:text-[#1f2a2b]"
-              aria-label="Xóa từ khóa tìm kiếm"
-            >
-              <X size={16} />
-            </button>
-          ) : null}
-        </div>
+    <div className="space-y-8">
+      {/* Hàng ngang: Ô viết bài "What's on your mind" + Ô tìm kiếm có dropdown nhảy thẳng vào bài blog */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <BlogComposerBar className="min-w-0 flex-1" />
+        <BlogSearchDropdownInput
+          posts={posts}
+          query={query}
+          onQueryChange={setQuery}
+        />
       </div>
 
-      {/* Thanh lọc thẻ Tag */}
-      <BlogTagFilterBar
-        availableTags={availableTags}
-        visibleTags={visibleTags}
-        selectedTag={selectedTag}
-        onSelectTag={setSelectedTag}
-        isTagsExpanded={isTagsExpanded}
-        onToggleExpand={() => setIsTagsExpanded((prev) => !prev)}
-        isFiltering={isFiltering}
-        onResetFilters={handleResetFilters}
-      />
+      {/* Khối bài nổi bật + Xu hướng tuần */}
+      {featuredSection ? featuredSection : null}
 
-      {/* Thông tin số lượng bài viết khi có tìm kiếm / lọc */}
-      {isFiltering ? (
-        <div className="flex items-center justify-between text-xs text-[#536560]">
-          <p>
-            Tìm thấy{' '}
-            <strong className="font-semibold text-[#1f2a2b]">
-              {filteredPosts.length}
-            </strong>{' '}
-            bài viết{' '}
-            {selectedTag ? (
-              <span>
-                với thẻ{' '}
-                <span className="font-semibold text-[#8a4d2d]">
-                  #{selectedTag}
-                </span>
-              </span>
-            ) : null}
-            {query.trim() ? (
-              <span>
-                {' '}
-                cho từ khóa &ldquo;
-                <span className="font-semibold text-[#1f2a2b]">
-                  {query.trim()}
-                </span>
-                &rdquo;
-              </span>
-            ) : null}
-          </p>
-        </div>
-      ) : null}
-
-      {/* Danh sách 1 bài / 1 hàng + Lazy Loading */}
-      {filteredPosts.length === 0 ? (
-        <div className="rounded-[24px] border border-dashed border-[#d7c7b2] bg-[#fffdf9]/80 p-12 text-center shadow-sm">
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-[#8a4d2d]">
-            Không tìm thấy
-          </p>
-          <h3 className="mb-3 font-[family-name:var(--font-heading)] text-2xl text-[#1f2a2b]">
-            Không có bài viết nào phù hợp
-          </h3>
-          <p className="mx-auto mb-6 max-w-md text-sm leading-relaxed text-[#536560]">
-            Không tìm thấy bài viết nào khớp với điều kiện tìm kiếm hoặc thẻ tag
-            hiện tại. Bạn vui lòng thử lại với từ khóa khác.
-          </p>
-          <button
-            type="button"
-            onClick={handleResetFilters}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#7A1F24] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-white shadow-sm transition hover:bg-[#5E161A]"
-          >
-            <RotateCcw size={14} />
-            <span>Xóa bộ lọc & Xem tất cả</span>
-          </button>
-        </div>
-      ) : (
-        <div className="rounded-[24px] border border-[#d7c7b2] bg-[#fffdf9] px-5 shadow-[0_16px_30px_rgba(31,42,43,0.05)] md:px-7">
-          <div className="divide-y divide-[#e8dccb]">
-            {visiblePosts.map((post, index) => (
-              <BlogPostRow
-                key={post.slug}
-                post={post}
-                priorityImage={index === 0}
-              />
-            ))}
-          </div>
-
-          {hasMore || isLoadingMore ? (
-            <div ref={sentinelRef}>
-              {isLoadingMore ? (
-                <BlogRowSkeletonList count={Math.min(2, remainingCount || 2)} />
-              ) : (
-                <div className="border-t border-[#e8dccb] py-5 text-center">
-                  <button
-                    type="button"
-                    onClick={handleLoadMore}
-                    className="inline-flex h-10 items-center rounded-full border border-[#d7c7b2] bg-[#f7f1e7] px-6 text-xs font-bold uppercase tracking-[0.14em] text-[#1f2a2b] transition hover:border-[#8a4d2d] hover:text-[#8a4d2d] cursor-pointer"
-                  >
-                    Tải thêm bài viết ({remainingCount} bài còn lại)
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="border-t border-[#e8dccb] py-4 text-center text-xs text-[#7d5d3d]">
-              Đã hiển thị tất cả {filteredPosts.length} bài viết.
+      <section className="space-y-4">
+        {isFiltering ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#536560]">
+            <p>
+              Tìm thấy{' '}
+              <strong className="font-semibold text-[#1f2a2b]">
+                {filteredPosts.length}
+              </strong>{' '}
+              bài viết cho từ khóa &ldquo;
+              <span className="font-semibold text-[#1f2a2b]">{query.trim()}</span>
+              &rdquo;
             </p>
-          )}
-        </div>
-      )}
-    </section>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-[#8a4d2d] hover:underline"
+            >
+              <RotateCcw size={12} />
+              <span>Xóa tìm kiếm</span>
+            </button>
+          </div>
+        ) : null}
+
+        {filteredPosts.length === 0 ? (
+          <div className="rounded-[24px] border border-dashed border-[#d7c7b2] bg-[#fffdf9]/80 p-12 text-center shadow-sm">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-[#8a4d2d]">
+              Không tìm thấy
+            </p>
+            <h3 className="mb-3 font-[family-name:var(--font-heading)] text-2xl text-[#1f2a2b]">
+              Không có bài viết nào phù hợp
+            </h3>
+            <p className="mx-auto mb-6 max-w-md text-sm leading-relaxed text-[#536560]">
+              Không tìm thấy bài viết nào khớp với từ khóa hiện tại. Bạn vui lòng thử lại với từ khóa khác.
+            </p>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#7A1F24] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.14em] text-white shadow-sm transition hover:bg-[#5E161A]"
+            >
+              <RotateCcw size={14} />
+              <span>Xem tất cả bài viết</span>
+            </button>
+          </div>
+        ) : (
+          <div>
+            <div className="divide-y divide-[#dfd2be] border-t border-[#dfd2be]">
+              {visiblePosts.map((post, index) => (
+                <BlogPostRow
+                  key={post.slug}
+                  post={post}
+                  priorityImage={index === 0}
+                />
+              ))}
+            </div>
+
+            {hasMore || isLoadingMore ? (
+              <div ref={sentinelRef}>
+                {isLoadingMore ? (
+                  <BlogRowSkeletonList count={Math.min(2, remainingCount || 2)} />
+                ) : (
+                  <div className="border-t border-[#dfd2be] py-5 text-center">
+                    <button
+                      type="button"
+                      onClick={handleLoadMore}
+                      className="inline-flex h-10 cursor-pointer items-center rounded-full border border-[#d7c7b2] bg-[#fffdf9] px-6 text-xs font-bold uppercase tracking-[0.14em] text-[#1f2a2b] transition hover:border-[#8a4d2d] hover:text-[#8a4d2d]"
+                    >
+                      Tải thêm bài viết ({remainingCount} bài còn lại)
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="border-t border-[#dfd2be] py-4 text-center text-xs text-[#7d5d3d]">
+                Đã hiển thị tất cả {filteredPosts.length} bài viết.
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

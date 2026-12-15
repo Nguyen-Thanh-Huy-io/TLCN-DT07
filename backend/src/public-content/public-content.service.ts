@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, PostType } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { loadAuthorProfiles } from '../common/utils/author-names';
 import { ArticleAdjacencyService } from './article-adjacency.service';
@@ -254,7 +254,7 @@ export class PublicContentService {
 
   async getBlogPosts() {
     const rows = await this.prisma.blogPost.findMany({
-      where: { status: PUBLISHED },
+      where: { status: PUBLISHED, postType: PostType.LONG_FORM },
       orderBy: [
         { isFeatured: 'desc' },
         { publishedAt: 'desc' },

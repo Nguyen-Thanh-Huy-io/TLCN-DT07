@@ -33,6 +33,7 @@ export interface MindmapEdgeData {
   fromId: string;
   toId: string;
   label?: string;
+  isCrossLink?: boolean;
 }
 
 export interface MindmapGraphData {

@@ -4,8 +4,9 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Layers, Loader2, Sparkles, X } from 'lucide-react';
 import { FlashcardApiService } from '@/features/flashcards/services/flashcard.service';
+import { appToast } from '@/components/common/AppToastHost';
 import { extractErrorMessage } from '@/services/api';
-import { BridgeAccountTabValue, BridgeQueryParam } from '@/services/navigation/ecosystem-bridge.facade';
+import { LEARNING_ROUTES } from '@/constants/routes';
 import type { MindmapGraph } from '../services/mindmap.service';
 import type { MindmapTreeModel } from '../utils/mindmap-tree.util';
 import {
@@ -88,6 +89,11 @@ export function ExportMindmapFlashcardsModal({
         cards: selectedCards.map((c) => ({ front: c.front.trim(), back: c.back.trim() })),
       });
       setCreatedDeckId(created.id);
+      appToast.success(
+        'Xuất bộ thẻ ghi nhớ thành công',
+        `Đã tạo bộ thẻ "${created.title}" (${selectedCards.length} thẻ) từ sơ đồ tư duy.`,
+        { linkUrl: LEARNING_ROUTES.FLASHCARDS, linkLabel: 'Mở Thẻ ghi nhớ' },
+      );
     } catch (err) {
       setError(extractErrorMessage(err, 'Không lưu được bộ thẻ ghi nhớ.'));
     } finally {
@@ -144,7 +150,7 @@ export function ExportMindmapFlashcardsModal({
                 Tiếp tục vẽ sơ đồ
               </button>
               <Link
-                href={`/tai-khoan?${BridgeQueryParam.TAB}=${BridgeAccountTabValue.FLASHCARDS}`}
+                href={LEARNING_ROUTES.FLASHCARDS}
                 onClick={onClose}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#7A1F24] px-4 py-2 font-bold text-white hover:bg-[#5E161A]"
               >

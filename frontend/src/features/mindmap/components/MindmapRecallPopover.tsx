@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
-import { AccountTabKey, accountTabRoute } from '@/constants/routes';
+import { LEARNING_ROUTES } from '@/constants/routes';
 import type { FlashcardDeck } from '@/features/flashcards/services/flashcard.service';
 import {
   MINDMAP_RECALL_STRATEGY_OPTIONS,
@@ -385,7 +385,7 @@ export function MindmapActiveStudyPill({
           <CheckCircle2 size={13} className="shrink-0 text-emerald-600" />
           <span>Đã tạo bộ thẻ &ldquo;{createdDeck.title}&rdquo;</span>
           <Link
-            href={accountTabRoute(AccountTabKey.FLASHCARDS)}
+            href={LEARNING_ROUTES.FLASHCARDS}
             className="inline-flex items-center gap-1 font-bold text-emerald-800 underline hover:text-emerald-950"
           >
             Mở thẻ <ExternalLink size={11} />

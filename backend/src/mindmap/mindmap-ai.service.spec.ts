@@ -406,6 +406,77 @@ describe('MindmapAiService', () => {
     fetchSpy.mockRestore();
   });
 
+  it('không tạo dây nối chéo từ nhánh B/C sang gốc A hay các nhánh khác khi AI trả về cả sơ đồ cũ', async () => {
+    config.gemini_api_key = 'test-gemini-key';
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: 'Triều Lý',
+                      nodes: [
+                        { id: 'n-a', title: 'Nhánh A gốc' },
+                        { id: 'n-b', title: 'Nhánh B' },
+                        { id: 'n-d', title: 'Nhánh D khác' },
+                        { id: 'n-c', title: 'Nhánh C mới' },
+                      ],
+                      edges: [
+                        { id: 'e-1', fromId: 'n-a', toId: 'n-b' },
+                        { id: 'e-2', fromId: 'n-a', toId: 'n-d' },
+                        { id: 'e-3', fromId: 'n-b', toId: 'n-c' },
+                        // AI trả thừa cạnh nối C tới cả A và D
+                        { id: 'e-4', fromId: 'n-a', toId: 'n-c' },
+                        { id: 'e-5', fromId: 'n-d', toId: 'n-c' },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+    } as Response);
+
+    const existingGraph = {
+      nodes: [
+        { id: 'n-a', x: 420, y: 240, title: 'Nhánh A gốc' },
+        { id: 'n-b', x: 650, y: 200, title: 'Nhánh B' },
+        { id: 'n-d', x: 200, y: 200, title: 'Nhánh D khác' },
+      ],
+      edges: [
+        { id: 'e-ab', fromId: 'n-a', toId: 'n-b' },
+        { id: 'e-ad', fromId: 'n-a', toId: 'n-d' },
+      ],
+    };
+
+    const res = await service.generatePreview('user-1', {
+      prompt: 'Tạo nhánh C từ nhánh B',
+      existingGraph,
+      selectedNodeId: 'n-b',
+    });
+
+    const nodeC = res.graph.nodes.find((n) => n.title === 'Nhánh C mới');
+    expect(nodeC).toBeDefined();
+    // Nhánh C chỉ có đúng 1 cạnh đi vào là từ B -> C
+    const incomingToC = res.graph.edges.filter((e) => e.toId === nodeC?.id);
+    expect(incomingToC).toHaveLength(1);
+    expect(incomingToC[0].fromId).toBe('n-b');
+    // Không sinh thêm cạnh nối chéo từ B sang D hay từ B sang A
+    expect(
+      res.graph.edges.some(
+        (e) =>
+          (e.fromId === 'n-b' && e.toId === 'n-d') ||
+          (e.fromId === 'n-b' && e.toId === 'n-a'),
+      ),
+    ).toBe(false);
+    fetchSpy.mockRestore();
+  });
+
   it('an toàn tuyệt đối không văng lỗi khi existingGraph có node rỗng hoặc thiếu title', async () => {
     const brokenGraph = {
       nodes: [

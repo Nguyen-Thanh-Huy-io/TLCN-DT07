@@ -329,30 +329,64 @@ function shouldKeepExistingNode(
   return ctx.edges.some((e) => e.fromId === node.id);
 }
 
+function resolveAiEdgeFromId(
+  rawFromId: string,
+  toId: string,
+  existingNodeIds: Set<string>,
+  branchTargetParentId?: string,
+): string {
+  if (
+    branchTargetParentId &&
+    !existingNodeIds.has(toId) &&
+    existingNodeIds.has(rawFromId) &&
+    rawFromId !== branchTargetParentId
+  ) {
+    return branchTargetParentId;
+  }
+  return rawFromId;
+}
+
 function appendAiEdgesToMerged(
   mergedEdges: MindmapEdgeData[],
   aiEdges: MindmapEdgeData[],
   idRemap: Map<string, string>,
   validNodeIds: Set<string>,
+  existingNodeIds: Set<string>,
   seedSeq: number,
+  branchTargetParentId?: string,
 ): void {
   const edgeKeys = new Set(mergedEdges.map((e) => `${e.fromId}->${e.toId}`));
+  const incomingTreeTargets = new Set(
+    mergedEdges.filter((e) => !e.isCrossLink).map((e) => e.toId),
+  );
   let seq = seedSeq;
 
   for (const aiEdge of aiEdges) {
-    const fromId = idRemap.get(aiEdge.fromId) ?? aiEdge.fromId;
+    const mappedFrom = idRemap.get(aiEdge.fromId) ?? aiEdge.fromId;
     const toId = idRemap.get(aiEdge.toId) ?? aiEdge.toId;
+    const fromId = resolveAiEdgeFromId(
+      mappedFrom,
+      toId,
+      existingNodeIds,
+      branchTargetParentId,
+    );
     const key = `${fromId}->${toId}`;
-    if (
+    const isInvalid =
       fromId === toId ||
       !validNodeIds.has(fromId) ||
       !validNodeIds.has(toId) ||
-      edgeKeys.has(key)
-    ) {
+      (existingNodeIds.has(fromId) && existingNodeIds.has(toId)) ||
+      (!aiEdge.isCrossLink && incomingTreeTargets.has(toId)) ||
+      edgeKeys.has(key);
+    if (isInvalid) {
       continue;
     }
+
     seq += 1;
     edgeKeys.add(key);
+    if (!aiEdge.isCrossLink) {
+      incomingTreeTargets.add(toId);
+    }
     mergedEdges.push({ ...aiEdge, id: `e-ai-${seq}`, fromId, toId });
   }
 }
@@ -393,9 +427,24 @@ function mergePreservingExistingGraph(
   const targetParentId = isBranchExpansion ? ctx.focusNodeId : ctx.rootId;
   const targetParentNode = mergedNodes.get(targetParentId);
 
+  const existingNodeIds = new Set(mergedNodes.keys());
   const idRemap = new Map<string, string>();
   if (aiRoot) {
-    idRemap.set(aiRoot.id, targetParentId);
+    const cleanAiRootTitle = (aiRoot.title || '').trim().toLowerCase();
+    const matchedExistingRootId =
+      (mergedNodes.has(aiRoot.id) ? aiRoot.id : undefined) ??
+      (cleanAiRootTitle ? existingTitles.get(cleanAiRootTitle) : undefined);
+
+    if (
+      isBranchExpansion &&
+      matchedExistingRootId &&
+      matchedExistingRootId !== targetParentId
+    ) {
+      // AI trả lại toàn bộ sơ đồ bắt đầu từ node gốc A -> giữ nguyên ánh xạ A -> A, KHÔNG remap A sang B
+      idRemap.set(aiRoot.id, matchedExistingRootId);
+    } else {
+      idRemap.set(aiRoot.id, targetParentId);
+    }
   }
 
   let newSeq = Date.now() % 100000;
@@ -458,7 +507,15 @@ function mergePreservingExistingGraph(
   const mergedEdges = ctx.edges.filter(
     (e) => validNodeIds.has(e.fromId) && validNodeIds.has(e.toId),
   );
-  appendAiEdgesToMerged(mergedEdges, aiEdges, idRemap, validNodeIds, newSeq);
+  appendAiEdgesToMerged(
+    mergedEdges,
+    aiEdges,
+    idRemap,
+    validNodeIds,
+    existingNodeIds,
+    newSeq,
+    isBranchExpansion ? targetParentId : undefined,
+  );
 
   return {
     nodes: Array.from(mergedNodes.values()),

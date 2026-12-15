@@ -49,8 +49,8 @@ function createInitialMessages(): ChatMessageItem[] {
       role: AssistantChatRole.ASSISTANT,
       content: AI_ASSISTANT_WELCOME_MESSAGE,
       quickActions: [
-        { label: 'Thẻ ghi nhớ AI', href: '/tai-khoan?tab=the-ghi-nho' },
-        { label: 'Sơ đồ tư duy AI', href: '/tai-khoan?tab=so-do-tu-duy' },
+        { label: 'Thẻ ghi nhớ AI', href: '/the-ghi-nho' },
+        { label: 'Sơ đồ tư duy AI', href: '/so-do-tu-duy' },
         { label: 'Phòng Luyện tập', href: '/luyen-tap' },
       ],
     },

@@ -133,6 +133,21 @@ export interface QuizAttemptResult {
   questions: QuizQuestion[];
 }
 
+export interface ServerQuizSessionPayload {
+  quizId: string;
+  startedAt: number;
+  expiresAt: number;
+  answers: Record<string, UserQuizAnswer>;
+  touchedIds: string[];
+  questionOrder: string[];
+  updatedAt: number;
+}
+
+export interface ServerQuizSessionResponse {
+  session: ServerQuizSessionPayload | null;
+  serverNow: number;
+}
+
 export class QuizApiService {
   /** Lấy danh sách toàn bộ đề thi / bộ Quiz độc lập trong hệ thống */
   static async getAllQuizzes(params?: {
@@ -196,6 +211,39 @@ export class QuizApiService {
     const res = await api.get(PUBLIC_QUIZZES_PATH, { params: topicId ? { topicId } : undefined });
     const data = res.data?.data ?? res.data;
     return Array.isArray(data) ? data : [];
+  }
+
+  /** Lấy phiên làm bài đang dở trên Redis (chống mất bài & reset giờ khi F5). */
+  static async getActiveExamSession(quizId: string): Promise<ServerQuizSessionResponse> {
+    const res = await api.get(`/quizzes/${quizId}/session`);
+    return res.data?.data ?? res.data;
+  }
+
+  /** Khởi tạo hoặc tiếp tục phiên làm bài trên Redis (server chốt expiresAt chuẩn). */
+  static async startExamSession(
+    quizId: string,
+    questionOrder?: string[],
+  ): Promise<ServerQuizSessionResponse> {
+    const res = await api.post(`/quizzes/${quizId}/session/start`, { questionOrder });
+    return res.data?.data ?? res.data;
+  }
+
+  /** Đồng bộ nháp đáp án lên Redis (giữ nguyên expiresAt ban đầu). */
+  static async saveExamDraft(
+    quizId: string,
+    payload: {
+      answers: Record<string, UserQuizAnswer>;
+      touchedIds: string[];
+      questionOrder?: string[];
+    },
+  ): Promise<ServerQuizSessionResponse> {
+    const res = await api.put(`/quizzes/${quizId}/session`, payload);
+    return res.data?.data ?? res.data;
+  }
+
+  /** Xóa phiên làm bài trên Redis sau khi nộp hoặc bỏ bài. */
+  static async clearExamSession(quizId: string): Promise<void> {
+    await api.delete(`/quizzes/${quizId}/session`);
   }
 }
 

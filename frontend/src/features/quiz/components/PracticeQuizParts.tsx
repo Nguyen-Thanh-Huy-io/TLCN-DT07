@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { Search, X, ArrowRight, BookOpen, HelpCircle, Clock, SearchX, Trophy, ShieldCheck, Play, User, Info, CheckCircle2, XCircle, Filter } from 'lucide-react';
 import { ALL_TOPICS_ID, QuizTopicOption, formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
 import type { PracticeQuizItem } from '@/services/entities/quiz.service';
@@ -38,53 +39,94 @@ export function QuizFilterBar({
   filteredCount,
   disabled,
 }: QuizFilterBarProps) {
+  const quickTopics = topics.filter((t) => t.depth === 0).slice(0, 8);
+
   return (
-    <div className="flex flex-col sm:flex-row gap-3 mb-5">
-      <div className="relative flex-1">
-        <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-        <input
-          type="search"
-          value={query}
-          disabled={disabled}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Tìm đề theo tên hoặc chủ đề..."
-          aria-label="Tìm kiếm đề luyện tập"
-          className="w-full pl-10 pr-9 py-2.5 bg-white text-stone-900 placeholder-stone-400 text-sm rounded-xl border border-stone-200 focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none disabled:opacity-60"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => onQueryChange('')}
-            aria-label="Xóa từ khóa tìm kiếm"
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1 cursor-pointer"
+    <div className="space-y-3 mb-6">
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+          <input
+            type="search"
+            value={query}
+            disabled={disabled}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Tìm đề theo tên hoặc chủ đề..."
+            aria-label="Tìm kiếm đề luyện tập"
+            className="w-full pl-10 pr-9 py-2.5 bg-white text-stone-900 placeholder-stone-400 text-sm rounded-xl border border-[var(--border,#E2D5B8)] focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none disabled:opacity-60 shadow-2xs"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => onQueryChange('')}
+              aria-label="Xóa từ khóa tìm kiếm"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="relative sm:w-72">
+          <BookOpen size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+          <select
+            value={selectedTopicId}
+            disabled={disabled}
+            onChange={(e) => onSelectTopic(e.target.value)}
+            aria-label="Lọc theo chủ đề"
+            className="w-full pl-10 pr-4 py-2.5 bg-white text-stone-900 text-sm rounded-xl border border-[var(--border,#E2D5B8)] focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none cursor-pointer disabled:opacity-60 shadow-2xs"
           >
-            <X size={14} />
-          </button>
+            <option value={ALL_TOPICS_ID}>Tất cả chủ đề ({totalCount})</option>
+            {topics.map((topic) => (
+              <option key={topic.id} value={topic.id}>
+                {topicOptionLabel(topic)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {!disabled && filteredCount !== totalCount && (
+          <p className="sm:hidden text-xs text-stone-500">
+            Đang hiện {filteredCount}/{totalCount} đề
+          </p>
         )}
       </div>
 
-      <div className="relative sm:w-72">
-        <BookOpen size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-        <select
-          value={selectedTopicId}
-          disabled={disabled}
-          onChange={(e) => onSelectTopic(e.target.value)}
-          aria-label="Lọc theo chủ đề"
-          className="w-full pl-10 pr-4 py-2.5 bg-white text-stone-900 text-sm rounded-xl border border-stone-200 focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none cursor-pointer disabled:opacity-60"
-        >
-          <option value={ALL_TOPICS_ID}>Tất cả chủ đề ({totalCount})</option>
-          {topics.map((topic) => (
-            <option key={topic.id} value={topic.id}>
-              {topicOptionLabel(topic)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {!disabled && filteredCount !== totalCount && (
-        <p className="sm:hidden text-xs text-stone-500">
-          Đang hiện {filteredCount}/{totalCount} đề
-        </p>
+      {/* Chip lọc nhanh theo chủ đề gốc */}
+      {!disabled && quickTopics.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onSelectTopic(ALL_TOPICS_ID)}
+            className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+              selectedTopicId === ALL_TOPICS_ID
+                ? 'bg-[#7A1F24] text-white shadow-2xs'
+                : 'border border-[var(--border,#E2D5B8)] bg-white text-stone-700 hover:border-[#B8893F]'
+            }`}
+          >
+            Tất cả ({totalCount})
+          </button>
+          {quickTopics.map((topic) => {
+            const active = selectedTopicId === topic.id;
+            return (
+              <button
+                key={topic.id}
+                type="button"
+                onClick={() => onSelectTopic(topic.id)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                  active
+                    ? 'bg-[#7A1F24] text-white shadow-2xs'
+                    : 'border border-[var(--border,#E2D5B8)] bg-white text-stone-700 hover:border-[#B8893F]'
+                }`}
+              >
+                {topic.name}{' '}
+                <span className={active ? 'text-[#F3DEAB]' : 'text-stone-400'}>
+                  ({topic.count})
+                </span>
+              </button>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -108,16 +150,71 @@ export function QuizGridSkeleton() {
   );
 }
 
+export enum QuizAttemptStatus {
+  NOT_ATTEMPTED = 'not_attempted',
+  ATTEMPTED_FAILED = 'attempted_failed',
+  PASSED = 'passed',
+}
+
+export interface QuizAttemptInfo {
+  readonly status: QuizAttemptStatus;
+  readonly bestScore: number | null;
+}
+
+export function resolveQuizAttemptInfo(
+  quiz: Pick<PracticeQuizItem, 'id' | 'passingScorePercent'>,
+  bestQuizScores?: Record<string, number>,
+  isQuizPassed?: (quizId: string) => boolean,
+): QuizAttemptInfo {
+  const rawScore = bestQuizScores?.[quiz.id];
+  const bestScore = typeof rawScore === 'number' && Number.isFinite(rawScore) ? Math.round(rawScore) : null;
+  const passing = quiz.passingScorePercent ?? 70;
+  if (isQuizPassed?.(quiz.id) || (bestScore !== null && bestScore >= passing)) {
+    return { status: QuizAttemptStatus.PASSED, bestScore };
+  }
+  if (bestScore !== null) {
+    return { status: QuizAttemptStatus.ATTEMPTED_FAILED, bestScore };
+  }
+  return { status: QuizAttemptStatus.NOT_ATTEMPTED, bestScore: null };
+}
+
 interface QuizSelectorGridProps {
   quizzes: PracticeQuizItem[];
   onOpenQuiz: (id: string) => void;
   onClearFilters: () => void;
+  bestQuizScores?: Record<string, number>;
+  isQuizPassed?: (quizId: string) => boolean;
 }
 
-export function QuizSelectorGrid({ quizzes, onOpenQuiz, onClearFilters }: QuizSelectorGridProps) {
+function QuizAttemptBadge({ attempt }: { readonly attempt: QuizAttemptInfo }) {
+  if (attempt.status === QuizAttemptStatus.PASSED) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
+        <CheckCircle2 size={11} />
+        <span>{attempt.bestScore !== null ? `Đã đạt · ${attempt.bestScore}%` : 'Đã đạt'}</span>
+      </span>
+    );
+  }
+  if (attempt.status === QuizAttemptStatus.ATTEMPTED_FAILED) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+        <span>Đã làm · {attempt.bestScore}%</span>
+      </span>
+    );
+  }
+  return null;
+}
+
+export function QuizSelectorGrid({
+  quizzes,
+  onOpenQuiz,
+  onClearFilters,
+  bestQuizScores,
+  isQuizPassed,
+}: QuizSelectorGridProps) {
   if (quizzes.length === 0) {
     return (
-      <div className="p-10 text-center bg-white rounded-2xl border border-dashed border-stone-300">
+      <div className="p-10 text-center bg-white rounded-2xl border border-dashed border-[var(--border,#E2D5B8)]">
         <SearchX size={36} className="mx-auto text-stone-300 mb-2.5" />
         <p className="text-sm font-semibold text-stone-700">Không có đề nào khớp với từ khoá hoặc chủ đề đã chọn.</p>
         <button
@@ -133,36 +230,59 @@ export function QuizSelectorGrid({ quizzes, onOpenQuiz, onClearFilters }: QuizSe
 
   return (
     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {quizzes.map((quiz) => (
-        <button
-          key={quiz.id}
-          type="button"
-          onClick={() => onOpenQuiz(quiz.id)}
-          className="group text-left p-5 rounded-2xl border border-stone-200 bg-white hover:border-[#8B261E]/50 hover:shadow-md transition-all flex flex-col cursor-pointer"
-        >
-          <span className="text-xs font-semibold text-[#8B261E] line-clamp-2">{topicLabelOf(quiz)}</span>
-          <span className="mt-1.5 text-base font-serif font-bold text-stone-900 leading-snug line-clamp-2">
-            {quiz.title}
-          </span>
+      {quizzes.map((quiz) => {
+        const attempt = resolveQuizAttemptInfo(quiz, bestQuizScores, isQuizPassed);
+        const isPassed = attempt.status === QuizAttemptStatus.PASSED;
+        const isAttemptedFailed = attempt.status === QuizAttemptStatus.ATTEMPTED_FAILED;
+        const ctaLabel = isPassed ? 'Làm lại' : isAttemptedFailed ? 'Thi lại' : 'Làm bài';
 
-          <span className="mt-auto pt-4 flex items-center justify-between gap-2">
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
-              <span className="inline-flex items-center gap-1">
-                <HelpCircle size={13} /> {quiz.questions.length} câu
+        return (
+          <button
+            key={quiz.id}
+            type="button"
+            onClick={() => onOpenQuiz(quiz.id)}
+            className={`group relative overflow-hidden text-left p-5 rounded-2xl border hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 flex flex-col cursor-pointer ${
+              isPassed
+                ? 'border-emerald-300/80 bg-emerald-50/15 hover:border-emerald-400'
+                : 'border-[var(--border,#E2D5B8)] bg-white hover:border-[#B8893F]'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2 w-full">
+              <span className="text-[11px] font-bold uppercase tracking-wide text-[#7A1F24] line-clamp-1">
+                {topicLabelOf(quiz)}
               </span>
-              <span className="inline-flex items-center gap-1">
-                <Clock size={13} /> {quiz.timeLimitMinutes} phút
+              <QuizAttemptBadge attempt={attempt} />
+            </div>
+
+            <span className="mt-2 text-base font-serif font-bold text-stone-900 leading-snug line-clamp-2 group-hover:text-[#7A1F24] transition-colors">
+              {quiz.title}
+            </span>
+
+            <span className="mt-auto pt-4 flex items-center justify-between gap-2 border-t border-[var(--border,#E2D5B8)]/50 w-full mt-4">
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-500">
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <HelpCircle size={13} className="text-[#B8893F]" /> {quiz.questions.length} câu
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <Clock size={13} className="text-[#B8893F]" /> {quiz.timeLimitMinutes}p
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <Trophy size={13} className="text-emerald-600" /> {quiz.passingScorePercent}%
+                </span>
               </span>
-              <span className="inline-flex items-center gap-1">
-                <Trophy size={13} /> Đạt {quiz.passingScorePercent}%
+              <span
+                className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  isPassed
+                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 group-hover:bg-emerald-100'
+                    : 'bg-gradient-to-r from-[#7A1F24] to-[#91252B] text-white shadow-2xs group-hover:brightness-110'
+                }`}
+              >
+                {ctaLabel} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
               </span>
             </span>
-            <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#8B261E]/10 text-[#8B261E] text-xs font-bold group-hover:bg-[#8B261E] group-hover:text-white transition-colors">
-              Làm bài <ArrowRight size={13} />
-            </span>
-          </span>
-        </button>
-      ))}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -272,6 +392,10 @@ interface ExamMobileBarProps {
   wrongCount: number;
   showWrongOnly: boolean;
   onToggleWrongOnly: () => void;
+  /** Chỉ hiện nút quay lại khi đi từ Chặng học / Chuyên đề sang làm bài. */
+  returnHref?: string | null;
+  returnLabel?: string;
+  passed?: boolean;
 }
 
 /** Thanh dính đáy màn hình điện thoại: khung bên phải của desktop nằm cuối trang nên không thấy giờ. */
@@ -287,6 +411,9 @@ export function ExamMobileBar({
   wrongCount,
   showWrongOnly,
   onToggleWrongOnly,
+  returnHref,
+  returnLabel,
+  passed,
 }: ExamMobileBarProps) {
   return (
     <div
@@ -309,6 +436,17 @@ export function ExamMobileBar({
             >
               <Filter size={13} /> {showWrongOnly ? 'Xem tất cả' : `${wrongCount} câu sai`}
             </button>
+          )}
+          {returnHref && returnLabel && (
+            <Link
+              href={returnHref}
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-white ${
+                passed ? 'bg-emerald-700' : 'bg-[#7A1F24]'
+              }`}
+            >
+              <span>{returnLabel}</span>
+              <ArrowRight size={13} />
+            </Link>
           )}
         </>
       ) : (

@@ -1,5 +1,6 @@
 import {
   ExtractedGroundingMetadata,
+  GenerateGroundedJsonOptions,
   GoogleServiceAccountCredentials,
   RagGroundingChunk,
 } from './google-ai.types';
@@ -131,6 +132,18 @@ export function buildGeminiApiGenerateEndpoint(
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 }
 
+export function shouldUseLowRagThinking(
+  options: GenerateGroundedJsonOptions,
+  model: string,
+): boolean {
+  return (
+    options.useLowRagThinking !== false &&
+    Boolean(options.ragCorpus?.trim()) &&
+    !options.enableGoogleSearch &&
+    /^gemini-3(?:\.\d+)?-flash(?:-|$)/i.test(model)
+  );
+}
+
 export function extractCandidateText(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object') return null;
   const candidates = (payload as { candidates?: unknown }).candidates;
@@ -230,7 +243,7 @@ export function cleanGroundedSegmentSnippet(rawSegment: string): string {
 }
 
 function attachSupportMetadata(
-  chunks: RagGroundingChunk[],
+  chunks: (RagGroundingChunk | null)[],
   rawSupports: unknown,
 ): void {
   if (!Array.isArray(rawSupports) || chunks.length === 0) return;
@@ -241,15 +254,18 @@ function attachSupportMetadata(
     const indices = Array.isArray(sup?.groundingChunkIndices)
       ? sup.groundingChunkIndices
       : [];
-    for (const idx of indices) {
-      if (typeof idx !== 'number') continue;
+    indices.forEach((idx: unknown) => {
+      if (typeof idx !== 'number') return;
       const target = chunks[idx];
-      if (!target) continue;
+      if (!target) return;
       target.cited = true;
       if (target.isWeb && !target.text && cleanSeg) {
         target.text = cleanSeg;
       }
-    }
+      if (!target.isWeb && cleanSeg) {
+        (target.supportedSegments ??= []).push(cleanSeg);
+      }
+    });
   }
 }
 
@@ -276,11 +292,12 @@ export function extractGroundingMetadata(
   const rawChunks = Array.isArray(meta?.groundingChunks)
     ? meta.groundingChunks
     : [];
-  const groundingChunks = rawChunks
-    .map(toGroundingChunk)
-    .filter((chunk): chunk is RagGroundingChunk => chunk !== null);
+  const indexedChunks = rawChunks.map(toGroundingChunk);
+  attachSupportMetadata(indexedChunks, meta?.groundingSupports);
 
-  attachSupportMetadata(groundingChunks, meta?.groundingSupports);
+  const groundingChunks = indexedChunks.filter(
+    (chunk): chunk is RagGroundingChunk => chunk !== null,
+  );
 
   const webSearchQueries = Array.isArray(meta?.webSearchQueries)
     ? meta.webSearchQueries

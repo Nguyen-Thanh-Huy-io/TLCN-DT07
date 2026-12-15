@@ -1,7 +1,5 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
 import {
   ArrowUp,
   Globe,
@@ -14,263 +12,20 @@ import {
   X,
 } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
-import { useAuthSession } from '@/services/auth/use-auth-session';
-import { extractErrorMessage } from '@/services/api';
-import {
-  AI_ASSISTANT_WELCOME_MESSAGE,
-  AssistantChatRole,
-  AssistantEngine,
-  resolveContextQuickPrompts,
-} from '../constants/ai-assistant.constants';
-import {
-  EcosystemCustomEvent,
-  type OpenAiAssistantDetail,
-} from '@/services/navigation/ecosystem-bridge.facade';
-import { AiAssistantApiService } from '../services/ai-assistant.service';
-import {
-  AssistantMessageAttachments,
-  type ChatMessageItem,
-  renderFormattedText,
-} from './HisgoAiChatWidgetParts';
+import { useHisgoAiChatWidget } from '../hooks/useHisgoAiChatWidget';
+import { AssistantChatMessages } from './HisgoAiChatWidgetParts';
 
 const HEADER_ICON_BTN_CLASS =
   'rounded-lg p-1.5 text-white/75 hover:bg-white/15 hover:text-white cursor-pointer';
 
-let chatMsgSeq = 0;
-function nextMessageId(prefix: string): string {
-  chatMsgSeq += 1;
-  return `${prefix}-${Date.now()}-${chatMsgSeq}`;
-}
-
-function createInitialMessages(): ChatMessageItem[] {
-  return [
-    {
-      id: 'welcome-msg',
-      role: AssistantChatRole.ASSISTANT,
-      content: AI_ASSISTANT_WELCOME_MESSAGE,
-      quickActions: [
-        { label: 'Thẻ ghi nhớ AI', href: '/tai-khoan?tab=the-ghi-nho' },
-        { label: 'Sơ đồ tư duy AI', href: '/tai-khoan?tab=so-do-tu-duy' },
-        { label: 'Phòng Luyện tập', href: '/luyen-tap' },
-      ],
-    },
-  ];
-}
-
-/** Trích xuất tiêu đề và nội dung chính đang hiển thị trên màn hình để AI hiểu ngữ cảnh trang. */
-function extractCurrentPageDomContext(): string {
-  if (typeof document === 'undefined') return '';
-  const headings: string[] = [];
-  const root = document.querySelector('main') ?? document.body;
-  root.querySelectorAll('h1, h2, h3').forEach((el) => {
-    if (el.closest('[role="dialog"]')) return;
-    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-    if (text && text.length >= 3 && !headings.includes(text)) {
-      headings.push(text);
-    }
-  });
-  const paragraphs: string[] = [];
-  root.querySelectorAll('p').forEach((el) => {
-    if (el.closest('[role="dialog"]')) return;
-    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-    if (text && text.length >= 25 && paragraphs.length < 5) {
-      paragraphs.push(text);
-    }
-  });
-  return [
-    headings.length > 0
-      ? `Các mục tiêu đề trên trang: ${headings.slice(0, 8).join(' | ')}`
-      : '',
-    paragraphs.length > 0 ? `Nội dung chính: ${paragraphs.join(' — ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('. ')
-    .slice(0, 1400);
-}
-
-const EDITOR_FULLSCREEN_PREFIXES = [
-  '/lessons/',
-  '/articles/create',
-  '/topics/create',
-  '/timelines/create',
-] as const;
-
-const BLOCKING_OVERLAY_SELECTOR = [
-  '[role="dialog"]:not([data-ai-chat-dialog="true"])',
-  '[data-fullscreen-studio="true"]',
-  '[data-exam-active="true"]',
-  'aside[aria-label="Ngăn đọc Bài viết và Bài học"]',
-  'aside[aria-label="Bảng thiết kế Sơ đồ tư duy"]',
-  '.sk-toc-drawer',
-].join(', ');
-
-const MOBILE_BOTTOM_BAR_SELECTOR = '[data-exam-mobile-bar="true"]';
-
-function useOverlayLayoutState(pathname: string | null): {
-  hasBlockingOverlay: boolean;
-  hasMobileBottomBar: boolean;
-} {
-  const [state, setState] = useState({
-    hasBlockingOverlay: false,
-    hasMobileBottomBar: false,
-  });
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-    const check = () => {
-      const hasBlockingOverlay = Boolean(
-        document.querySelector(BLOCKING_OVERLAY_SELECTOR),
-      );
-      const hasMobileBottomBar = Boolean(
-        document.querySelector(MOBILE_BOTTOM_BAR_SELECTOR),
-      );
-      setState((prev) =>
-        prev.hasBlockingOverlay === hasBlockingOverlay &&
-        prev.hasMobileBottomBar === hasMobileBottomBar
-          ? prev
-          : { hasBlockingOverlay, hasMobileBottomBar },
-      );
-    };
-    check();
-    const observer = new MutationObserver(check);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-exam-active', 'data-exam-mobile-bar'],
-    });
-    return () => observer.disconnect();
-  }, [pathname]);
-
-  return state;
-}
-
-/** Biểu tượng Chatbox AI cố định ở góc dưới bên phải mọi trang của HISGO. */
 export function HisgoAiChatWidget() {
-  const pathname = usePathname();
-  const user = useAuthSession();
-  const quickPrompts = resolveContextQuickPrompts(pathname, Boolean(user));
-  const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [messages, setMessages] = useState<ChatMessageItem[]>(
-    createInitialMessages,
-  );
-  const [input, setInput] = useState('');
-  const [useGoogleSearch, setUseGoogleSearch] = useState(false);
-  const [sending, setSending] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const { hasBlockingOverlay, hasMobileBottomBar } =
-    useOverlayLayoutState(pathname);
-  const isEditorRoute = EDITOR_FULLSCREEN_PREFIXES.some((prefix) =>
-    pathname?.startsWith(prefix),
-  );
+  const {
+    expanded, handleReset, handleSend, hasMobileBottomBar, hidden, input,
+    messages, open, quickPrompts, scrollRef, sending, setExpanded, setInput,
+    setOpen, setUseGoogleSearch, useGoogleSearch,
+  } = useHisgoAiChatWidget();
 
-  useEffect(() => {
-    if (!open) return;
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: 'smooth',
-    });
-  }, [messages, open, sending]);
-
-  const handleSend = async (rawText?: string, forceGoogleSearch = false) => {
-    const text = (rawText ?? input).trim();
-    if (!text || sending) return;
-
-    const effectiveGoogleSearch = forceGoogleSearch || useGoogleSearch;
-    if (forceGoogleSearch && !useGoogleSearch) {
-      setUseGoogleSearch(true);
-    }
-
-    const userMsg: ChatMessageItem = {
-      id: nextMessageId('u'),
-      role: AssistantChatRole.USER,
-      content: text,
-    };
-
-    const recentHistory = messages
-      .slice(-6)
-      .map((m) => ({ role: m.role, content: m.content }));
-
-    setMessages((prev) => [...prev, userMsg]);
-    if (!rawText) setInput('');
-    setSending(true);
-
-    try {
-      const pageContext = extractCurrentPageDomContext();
-      const res = await AiAssistantApiService.chat({
-        message: text,
-        currentPath: pathname || '/',
-        ...(pageContext ? { pageContext } : {}),
-        history: recentHistory,
-        useGoogleSearch: effectiveGoogleSearch,
-      });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: nextMessageId('a'),
-          role: AssistantChatRole.ASSISTANT,
-          content: res.reply || 'Sử Gia AI chưa nhận được phản hồi hợp lệ.',
-          engine: res.engine,
-          suggestGoogleFallback: res.suggestGoogleFallback,
-          retryPrompt: res.suggestGoogleFallback ? text : undefined,
-          suggestedLinks: res.suggestedLinks,
-          sourceCitations: res.sourceCitations,
-          webSources: res.webSources,
-          webSearchQueries: res.webSearchQueries,
-          quickActions: res.quickActions,
-        },
-      ]);
-    } catch (err) {
-      const rawError = extractErrorMessage(err, '');
-      const isTechnicalError =
-        !rawError ||
-        /^(Request failed|timeout of|Network Error|canceled)/i.test(rawError);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: nextMessageId('err'),
-          role: AssistantChatRole.ASSISTANT,
-          content: isTechnicalError
-            ? 'Xin lỗi, kết nối tới Sử Gia AI đang tạm gián đoạn hoặc phản hồi chậm. Bạn vui lòng thử lại sau giây lát nhé!'
-            : rawError,
-        },
-      ]);
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const handleReset = () => {
-    setMessages(createInitialMessages());
-  };
-
-  const sendRef = useRef(handleSend);
-  useEffect(() => {
-    sendRef.current = handleSend;
-  });
-
-  useEffect(() => {
-    const onOpenAi = (event: Event) => {
-      const custom = event as CustomEvent<OpenAiAssistantDetail>;
-      const promptText = custom.detail?.prompt?.trim();
-      if (!promptText) return;
-      setOpen(true);
-      if (custom.detail?.autoSend !== false) {
-        setTimeout(() => {
-          void sendRef.current(promptText);
-        }, 60);
-      } else {
-        setInput(promptText);
-      }
-    };
-    window.addEventListener(EcosystemCustomEvent.OPEN_AI_CHAT, onOpenAi);
-    return () => window.removeEventListener(EcosystemCustomEvent.OPEN_AI_CHAT, onOpenAi);
-  }, []);
-
-  if (!open && (isEditorRoute || hasBlockingOverlay)) {
-    return null;
-  }
+  if (hidden) return null;
 
   return (
     <div
@@ -335,66 +90,11 @@ export function HisgoAiChatWidget() {
             ref={scrollRef}
             className="flex-1 space-y-4 overflow-y-auto p-4 text-sm"
           >
-            {messages.map((msg) => {
-              const isUser = msg.role === AssistantChatRole.USER;
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div
-                    className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-2xs ${
-                      isUser
-                        ? 'rounded-br-xs bg-gradient-to-r from-[#7A1F24] to-[#91252B] text-white'
-                        : 'rounded-bl-xs border border-[var(--border,#E2D5B8)] bg-white text-stone-800'
-                    }`}
-                  >
-                    {isUser ? (
-                      <p>{msg.content}</p>
-                    ) : (
-                      <>
-                        {(msg.engine === AssistantEngine.VERTEX_RAG ||
-                          msg.engine === AssistantEngine.GOOGLE_GROUNDED) && (
-                          <div className="mb-1.5 flex items-center gap-1.5">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
-                                msg.engine === AssistantEngine.GOOGLE_GROUNDED
-                                  ? 'border-sky-300 bg-sky-50 text-sky-900'
-                                  : 'border-[#D4AE67]/70 bg-[#FAF5E6] text-[#7A1F24]'
-                              }`}
-                            >
-                              {msg.engine === AssistantEngine.GOOGLE_GROUNDED ? (
-                                <>
-                                  <Globe size={10} /> Google Search
-                                </>
-                              ) : (
-                                <>
-                                  <Sparkles size={10} /> HISGO RAG
-                                </>
-                              )}
-                            </span>
-                          </div>
-                        )}
-                        {renderFormattedText(msg.content)}
-                        <AssistantMessageAttachments
-                          links={msg.suggestedLinks}
-                          citations={msg.sourceCitations}
-                          webSources={msg.webSources}
-                          webSearchQueries={msg.webSearchQueries}
-                          actions={msg.quickActions}
-                          suggestGoogleFallback={msg.suggestGoogleFallback}
-                          retryPrompt={msg.retryPrompt}
-                          onRetryWithGoogle={(prompt) =>
-                            void handleSend(prompt, true)
-                          }
-                          onNavigate={() => setOpen(false)}
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+            <AssistantChatMessages
+              messages={messages}
+              onNavigate={() => setOpen(false)}
+              onRetryWithGoogle={(prompt) => void handleSend(prompt, true)}
+            />
 
             {sending && (
               <div className="flex justify-start">

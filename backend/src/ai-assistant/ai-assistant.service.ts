@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import config from '../common/config/app.config';
 import {
@@ -5,6 +6,11 @@ import {
   RagGroundingChunk,
 } from '../common/services/google-ai.service';
 import { PrismaService } from '../common/services/prisma.service';
+import { shouldUseLowRagThinking } from '../common/services/google-ai.helper';
+import type {
+  GenerateGroundedJsonOptions,
+  GroundedJsonResult,
+} from '../common/services/google-ai.types';
 import {
   AI_ASSISTANT_LIMITS,
   AI_ASSISTANT_MESSAGES,
@@ -14,8 +20,10 @@ import {
   HISGO_SYSTEM_PROMPT,
 } from './ai-assistant.constant';
 import {
+  isWikipediaChunk,
   mergeAssistantSuggestedLinks,
   resolveRagGroundingAttachments,
+  resolveRagInlineCitations,
   selectStrictHisgoRagChunks,
   verifyRagSuggestedLinksInDb,
 } from './ai-assistant.rag';
@@ -58,6 +66,17 @@ interface RawGeminiAssistantPayload {
   isHistoricalScope?: unknown;
   reply?: unknown;
   quickActions?: Array<{ label?: unknown; href?: unknown }>;
+}
+
+function hasStrictRagEvidence(
+  grounded: GroundedJsonResult<RawGeminiAssistantPayload>,
+): boolean {
+  return (
+    grounded.data?.groundedInCorpus !== false &&
+    grounded.groundingChunks.some(
+      (chunk) => !chunk.isWeb && !isWikipediaChunk(chunk),
+    )
+  );
 }
 
 function resolveWebHostname(uri: string, explicitDomain?: string): string {
@@ -263,76 +282,41 @@ export class AiAssistantService {
       : '';
 
     if (this.googleAi.isConfigured() && (!useRagSearch || Boolean(ragCorpus))) {
-      const grounded =
-        await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>({
-          systemPrompt: this.buildContextualSystemPrompt(
-            HISGO_SYSTEM_PROMPT,
-            message,
-            currentPath,
-            history,
-            pageSnapshot,
-            userSnapshot,
-            false,
-          ),
-          userPrompt: message,
-          temperature: 0.25,
-          timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
-          contextLabel: 'assistant-rag',
-          ...(ragCorpus
-            ? {
-                ragCorpus,
-                topK: Math.max(
-                  config.google_cloud_rag_top_k,
-                  AI_ASSISTANT_LIMITS.RAG_TOP_K,
-                ),
-                vectorDistanceThreshold:
-                  AI_ASSISTANT_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
-                disableUngroundedFallback: true,
-              }
-            : {}),
-        });
+      const grounded = await this.generateAssistantGroundedReply({
+        systemPrompt: this.buildContextualSystemPrompt(
+          HISGO_SYSTEM_PROMPT,
+          message,
+          currentPath,
+          history,
+          pageSnapshot,
+          userSnapshot,
+          false,
+        ),
+        userPrompt: message,
+        temperature: 0.25,
+        timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
+        contextLabel: 'assistant-rag',
+        ...(ragCorpus
+          ? {
+              ragCorpus,
+              topK: Math.max(
+                config.google_cloud_rag_top_k,
+                AI_ASSISTANT_LIMITS.RAG_TOP_K,
+              ),
+              vectorDistanceThreshold:
+                AI_ASSISTANT_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
+              disableUngroundedFallback: true,
+            }
+          : {}),
+      });
 
       if (grounded) {
-        const allRagChunks = grounded.groundingChunks.filter((c) => !c.isWeb);
-        const groundedInCorpus = grounded.data?.groundedInCorpus !== false;
-        const { hisgoChunks, relevantChunks } =
-          selectStrictHisgoRagChunks(allRagChunks);
-
-        if (useRagSearch && (hisgoChunks.length === 0 || !groundedInCorpus)) {
-          return this.buildOutOfCorpusRagReply(pageSnapshot);
-        }
-
-        const parsed = this.parseGeminiChatResponse(grounded.data);
-        if (parsed) {
-          const ragAttachments = resolveRagGroundingAttachments(relevantChunks);
-          const verifiedRagLinks = await verifyRagSuggestedLinksInDb(
-            this.prisma,
-            ragAttachments.links,
-          );
-          const includeCurrentPage =
-            Boolean(pageSnapshot) &&
-            (pageSnapshot?.kind !== AssistantLinkKind.ROUTE || !useRagSearch);
-
-          const suggestedLinks = mergeAssistantSuggestedLinks(
-            includeCurrentPage ? pageSnapshot : null,
-            verifiedRagLinks,
-            [],
-          );
-
-          return {
-            reply: parsed.reply,
-            engine:
-              useRagSearch && hisgoChunks.length > 0
-                ? AssistantEngine.VERTEX_RAG
-                : AssistantEngine.GEMINI_FLASH,
-            contextLabel: pageSnapshot?.title,
-            suggestedLinks,
-            sourceCitations: ragAttachments.citations,
-            webSources: [],
-            webSearchQueries: [],
-            quickActions: parsed.quickActions,
-          };
-        }
+        const reply = await this.buildStrictGroundedReply(
+          grounded,
+          useRagSearch,
+          pageSnapshot,
+        );
+        if (reply) return reply;
       } else if (useRagSearch) {
         return {
           reply: AI_ASSISTANT_MESSAGES.RAG_TEMPORARILY_UNAVAILABLE,
@@ -369,6 +353,88 @@ export class AiAssistantService {
       webSources: [],
       webSearchQueries: [],
       quickActions: fallback.quickActions,
+    };
+  }
+
+  private async generateAssistantGroundedReply(
+    options: GenerateGroundedJsonOptions,
+  ): Promise<GroundedJsonResult<RawGeminiAssistantPayload> | null> {
+    const startedAt = performance.now();
+    const grounded =
+      await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>(
+        options,
+      );
+    if (
+      !grounded ||
+      !shouldUseLowRagThinking(options, config.gemini_model) ||
+      hasStrictRagEvidence(grounded)
+    ) {
+      return grounded;
+    }
+
+    const remainingMs = Math.floor(
+      AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS - (performance.now() - startedAt),
+    );
+    if (remainingMs < AI_ASSISTANT_LIMITS.MIN_RAG_RETRY_BUDGET_MS)
+      return grounded;
+
+    const retry =
+      await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>({
+        ...options,
+        useLowRagThinking: false,
+        timeoutMs: remainingMs,
+      });
+    return retry ?? grounded;
+  }
+
+  private async buildStrictGroundedReply(
+    grounded: GroundedJsonResult<RawGeminiAssistantPayload>,
+    useRagSearch: boolean,
+    pageSnapshot: PageContentSnapshot | null,
+  ): Promise<AiAssistantChatResponse | null> {
+    const allRagChunks = grounded.groundingChunks.filter((c) => !c.isWeb);
+    const { hisgoChunks, relevantChunks } =
+      selectStrictHisgoRagChunks(allRagChunks);
+
+    if (useRagSearch && !hasStrictRagEvidence(grounded)) {
+      return this.buildOutOfCorpusRagReply(pageSnapshot);
+    }
+
+    const parsed = this.parseGeminiChatResponse(grounded.data);
+    if (!parsed) return null;
+
+    const ragAttachments = resolveRagGroundingAttachments(relevantChunks);
+    const verifiedRagLinks = await verifyRagSuggestedLinksInDb(
+      this.prisma,
+      ragAttachments.links,
+    );
+    const includeCurrentPage =
+      Boolean(pageSnapshot) &&
+      (pageSnapshot?.kind !== AssistantLinkKind.ROUTE || !useRagSearch);
+
+    const suggestedLinks = mergeAssistantSuggestedLinks(
+      includeCurrentPage ? pageSnapshot : null,
+      verifiedRagLinks,
+      [],
+    );
+
+    return {
+      reply: parsed.reply,
+      engine:
+        useRagSearch && hisgoChunks.length > 0
+          ? AssistantEngine.VERTEX_RAG
+          : AssistantEngine.GEMINI_FLASH,
+      contextLabel: pageSnapshot?.title,
+      suggestedLinks,
+      sourceCitations: ragAttachments.citations,
+      inlineCitations: resolveRagInlineCitations(
+        parsed.reply,
+        relevantChunks,
+        verifiedRagLinks,
+      ),
+      webSources: [],
+      webSearchQueries: [],
+      quickActions: parsed.quickActions,
     };
   }
 

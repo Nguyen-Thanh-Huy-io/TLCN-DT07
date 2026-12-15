@@ -28,6 +28,7 @@ import {
   type MindmapGraph,
   type MindmapNode,
 } from '../services/mindmap.service';
+import { exportMindmapToPngFile } from '../utils/mindmap-export-image.util';
 import { computeMindmapLayout } from '../utils/mindmap-layout.strategy';
 import {
   addChildNodeToGraph,
@@ -652,6 +653,31 @@ function MindmapCanvasInner({
     [commitGraph],
   );
 
+  const [isExportingPng, setIsExportingPng] = useState(false);
+
+  const handleExportPng = useCallback(async () => {
+    if (isExportingPng) return;
+    setIsExportingPng(true);
+    try {
+      const exported = await exportMindmapToPngFile({
+        title,
+        periodLabel: initialMindmap.periodLabel,
+        graph,
+        tree,
+        layout,
+      });
+      const link = document.createElement('a');
+      link.href = exported.previewUrl;
+      link.download = exported.file.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(exported.previewUrl), 2000);
+    } finally {
+      setIsExportingPng(false);
+    }
+  }, [graph, initialMindmap.periodLabel, isExportingPng, layout, title, tree]);
+
   const toggleFullscreen = async () => {
     if (!studioRef.current) return;
     if (!document.fullscreenElement) {
@@ -722,6 +748,8 @@ function MindmapCanvasInner({
         }}
         onToggleSidebar={handleToggleSidebar}
         onPrint={() => window.print()}
+        onExportPng={() => void handleExportPng()}
+        isExportingPng={isExportingPng}
         onExportFlashcards={() => setExportFlashcardsOpen(true)}
         onShareToCommunity={() => setShareOpen(true)}
       />

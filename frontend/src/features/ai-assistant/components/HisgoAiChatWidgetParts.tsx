@@ -14,6 +14,7 @@ import {
   Landmark,
   Newspaper,
   Search,
+  Sparkles,
   Swords,
   User,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import {
   AssistantLinkKind,
 } from '../constants/ai-assistant.constants';
 import type {
+  AssistantInlineCitation,
   AssistantQuickAction,
   AssistantSourceCitation,
   AssistantSuggestedLink,
@@ -40,9 +42,87 @@ export interface ChatMessageItem {
   retryPrompt?: string;
   suggestedLinks?: AssistantSuggestedLink[];
   sourceCitations?: AssistantSourceCitation[];
+  inlineCitations?: AssistantInlineCitation[];
   webSources?: AssistantWebSource[];
   webSearchQueries?: string[];
   quickActions?: AssistantQuickAction[];
+}
+
+export function AssistantChatMessages({
+  messages,
+  onNavigate,
+  onRetryWithGoogle,
+}: {
+  messages: ChatMessageItem[];
+  onNavigate: () => void;
+  onRetryWithGoogle: (prompt: string) => void;
+}): React.ReactNode {
+  return (
+    <>
+      {messages.map((msg) => {
+        const isUser = msg.role === AssistantChatRole.USER;
+        return (
+          <div
+            key={msg.id}
+            className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+          >
+            <div
+              className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-2xs ${
+                isUser
+                  ? 'rounded-br-xs bg-gradient-to-r from-[#7A1F24] to-[#91252B] text-white'
+                  : 'rounded-bl-xs border border-[var(--border,#E2D5B8)] bg-white text-stone-800'
+              }`}
+            >
+              {isUser ? (
+                <p>{msg.content}</p>
+              ) : (
+                <>
+                  {(msg.engine === AssistantEngine.VERTEX_RAG ||
+                    msg.engine === AssistantEngine.GOOGLE_GROUNDED) && (
+                    <div className="mb-1.5 flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase ${
+                          msg.engine === AssistantEngine.GOOGLE_GROUNDED
+                            ? 'border-sky-300 bg-sky-50 text-sky-900'
+                            : 'border-[#D4AE67]/70 bg-[#FAF5E6] text-[#7A1F24]'
+                        }`}
+                      >
+                        {msg.engine === AssistantEngine.GOOGLE_GROUNDED ? (
+                          <>
+                            <Globe size={10} /> Google Search
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles size={10} /> HISGO RAG
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {renderFormattedText(
+                    msg.content,
+                    msg.inlineCitations,
+                    onNavigate,
+                  )}
+                  <AssistantMessageAttachments
+                    links={msg.suggestedLinks}
+                    citations={msg.sourceCitations}
+                    webSources={msg.webSources}
+                    webSearchQueries={msg.webSearchQueries}
+                    actions={msg.quickActions}
+                    suggestGoogleFallback={msg.suggestGoogleFallback}
+                    retryPrompt={msg.retryPrompt}
+                    onRetryWithGoogle={onRetryWithGoogle}
+                    onNavigate={onNavigate}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 const SECTION_LABEL_CLASS =
@@ -51,8 +131,23 @@ const SECTION_LABEL_CLASS =
 const LINK_CARD_CLASS =
   'flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border,#E2D5B8)] bg-[#FFFCF5] px-3 py-2 text-left transition hover:border-[var(--gold,#B8893F)] hover:bg-[var(--bg-page,#F5EEDC)]';
 
-export function renderFormattedText(text: string): React.ReactNode {
+export function renderFormattedText(
+  text: string,
+  citations: readonly AssistantInlineCitation[] = [],
+  onNavigate?: () => void,
+): React.ReactNode {
   const lines = text.split('\n');
+  const sourceNumbers = new Map<string, number>();
+  const sourcesByLine = new Map<number, Map<number, AssistantInlineCitation>>();
+  for (const citation of [...citations].sort((a, b) => a.lineIndex - b.lineIndex)) {
+    const sourceKey = citation.href ?? citation.title;
+    const number = sourceNumbers.get(sourceKey) ?? sourceNumbers.size + 1;
+    sourceNumbers.set(sourceKey, number);
+    const lineSources = sourcesByLine.get(citation.lineIndex) ?? new Map<number, AssistantInlineCitation>();
+    lineSources.set(number, citation);
+    sourcesByLine.set(citation.lineIndex, lineSources);
+  }
+
   return lines.map((line, lIdx) => {
     const segments = line.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
     return (
@@ -74,9 +169,65 @@ export function renderFormattedText(text: string): React.ReactNode {
           }
           return <React.Fragment key={sIdx}>{seg}</React.Fragment>;
         })}
+        {Array.from(
+          sourcesByLine.get(lIdx) ?? [],
+          ([number, citation]) => (
+            <AssistantInlineSource
+              key={number}
+              citation={citation}
+              number={number}
+              onNavigate={onNavigate}
+            />
+          ),
+        )}
       </p>
     );
   });
+}
+
+function AssistantInlineSource({
+  citation,
+  number,
+  onNavigate,
+}: {
+  citation: AssistantInlineCitation;
+  number: number;
+  onNavigate?: () => void;
+}) {
+  const className =
+    'peer ml-1 inline-block align-super text-[11px] leading-none font-semibold text-[#7A1F24] focus-visible:rounded-sm focus-visible:outline-2';
+  const label = 'Nguồn: ' + citation.title;
+  const marker = '[' + number + ']';
+  return (
+    <span className="inline">
+      {citation.href && /^\/(?![/\\])/.test(citation.href) ? (
+        <Link
+          href={citation.href}
+          onClick={onNavigate}
+          className={className + ' hover:underline'}
+          title={label}
+          aria-label={marker + ' ' + label}
+        >
+          {marker}
+        </Link>
+      ) : (
+        <span
+          tabIndex={0}
+          className={className + ' cursor-help'}
+          title={label}
+          aria-label={marker + ' ' + label}
+        >
+          {marker}
+        </span>
+      )}
+      <span
+        aria-hidden="true"
+        className="ml-1 hidden rounded bg-[#FAF5E6] px-1 text-xs text-[#7A1F24] peer-focus-visible:inline"
+      >
+        {label}
+      </span>
+    </span>
+  );
 }
 
 function isExternalUrl(link: AssistantSuggestedLink): boolean {

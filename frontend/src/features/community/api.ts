@@ -424,6 +424,7 @@ export interface RawCommunityComment {
   likes?: number;
   likeCount?: number;
   likedByMe?: boolean;
+  replies?: RawCommunityComment[];
 }
 
 // ============================================================
@@ -445,7 +446,7 @@ export const CommunityApi = {
 
   async listShareableBlogs(): Promise<SharedBlogEmbed[]> {
     const res = await api.get(POSTS_BASE_PATH, {
-      params: { limit: 50, sort: 'latest' },
+      params: { limit: 50, sort: 'latest', type: 'LONG_FORM' },
     });
     const data = unwrapData<RawCommunityPost[]>(res);
     const list = Array.isArray(data) ? data : [];
@@ -470,6 +471,7 @@ export const CommunityApi = {
     const videos = payload.video ? [payload.video] : [];
 
     const res = await api.post(POSTS_BASE_PATH, {
+      postType: 'QUICK_POST',
       title: payload.title,
       excerpt: payload.content,
       coverImageUrl: normalizedImages[0]?.url ?? null,
@@ -503,6 +505,10 @@ export const CommunityApi = {
   async reportPost(postId: string, reason?: string): Promise<ReportPostResult> {
     const res = await api.post(`${postPath(postId)}/report`, reason ? { reason } : {});
     return unwrapData(res);
+  },
+
+  async deletePost(postId: string): Promise<void> {
+    await api.delete(postPath(postId));
   },
 
   async incrementView(postId: string): Promise<void> {

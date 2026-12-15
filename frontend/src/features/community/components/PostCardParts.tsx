@@ -234,7 +234,11 @@ export function PostPreviewCommentBox({
           className="inline-flex items-center gap-1.5 font-semibold text-[#7A1F24] transition-colors hover:text-[#14233F] hover:underline"
         >
           <MessageSquare size={13} />
-          <span>Xem tất cả {commentCount} bình luận trước đó...</span>
+          <span>
+            {commentCount > 1
+              ? `Xem tất cả ${commentCount} bình luận`
+              : 'Xem chi tiết & phản hồi'}
+          </span>
         </button>
         <button
           type="button"

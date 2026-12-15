@@ -20,8 +20,8 @@ export enum ArticleSortOption {
 
 export const ARTICLE_SORT_LABELS: Record<ArticleSortOption, string> = {
   [ArticleSortOption.FEATURED]: 'Tiêu biểu',
-  [ArticleSortOption.YEAR_ASC]: 'Cũ → mới',
-  [ArticleSortOption.YEAR_DESC]: 'Mới → cũ',
+  [ArticleSortOption.YEAR_ASC]: 'Cổ nhất trước',
+  [ArticleSortOption.YEAR_DESC]: 'Gần đây nhất trước',
   [ArticleSortOption.NAME]: 'Tên A–Z',
 };
 

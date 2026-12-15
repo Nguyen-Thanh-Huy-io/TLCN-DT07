@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { BookOpen, ExternalLink, ShieldCheck, X } from 'lucide-react';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { UploadApiService } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
 import { ComposerMode } from '@/constants/enums';
 import {
   EcosystemBridgeFacade,
@@ -27,6 +28,7 @@ import {
   resolvePostTitlesAndContent,
   SharedBlogSelectorPane,
 } from './QuickComposerParts';
+import { CommunityEmojiPickerButton } from './CommentModalParts';
 import {
   ComposerAttachmentsPanel,
   MAX_COMMUNITY_IMAGES,
@@ -347,6 +349,7 @@ export function QuickComposer({
 
       resetForm();
       onCreated(created);
+      appToast.success('Đăng bài thành công', `Bài viết "${created.title}" đã được xuất bản lên Cộng đồng.`);
       onClose();
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : 'Không thể đăng bài viết lúc này.');
@@ -463,9 +466,15 @@ export function QuickComposer({
           </div>
 
           <div>
-            <label htmlFor="qc-content" className="mb-2 block text-[14px] font-medium text-[#14233F]">
-              {copy.contentLabel}
-            </label>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label htmlFor="qc-content" className="block text-[14px] font-medium text-[#14233F]">
+                {copy.contentLabel}
+              </label>
+              <CommunityEmojiPickerButton
+                label="Emoji"
+                onSelect={(emoji) => setContent((prev) => `${prev}${emoji}`)}
+              />
+            </div>
             <textarea
               id="qc-content"
               rows={copy.contentRows}

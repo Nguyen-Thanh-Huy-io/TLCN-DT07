@@ -5,6 +5,7 @@ import { Sidebar, PageHeader } from "@/components/layout/Sidebar";
 import { usePathname, useRouter } from "next/navigation";
 import { ScrollToTopButton, HeritageAmbientBackground } from "@/components/hisgo/Footer";
 import { HisgoAiChatWidget } from "@/features/ai-assistant/components/HisgoAiChatWidget";
+import { AppToastHost } from "@/components/common/AppToastHost";
 import { Icon } from "@/components/icons/Icon";
 import { Avatar } from "@/components/common/CommonUi";
 import { IconName } from "@/constants/enums";
@@ -137,6 +138,7 @@ const DASHBOARD_PAGE_KEY = 'dashboard';
 const PUBLIC_ROUTE_PREFIXES = [
   '/login',
   '/dang-ky',
+  '/quen-mat-khau',
   '/auth',
   '/tai-khoan',
   '/chuong-trinh-hoc',
@@ -146,6 +148,8 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/dong-thoi-gian',
   '/giai-doan',
   '/luyen-tap',
+  '/the-ghi-nho',
+  '/so-do-tu-duy',
   '/cong-dong',
   '/kham-pha-khai-niem',
 ];
@@ -197,6 +201,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
         {children}
         <HisgoAiChatWidget />
         <ScrollToTopButton />
+        <AppToastHost />
       </>
     );
   }
@@ -241,6 +246,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
     </div>
     <HisgoAiChatWidget />
     <ScrollToTopButton />
+    <AppToastHost />
     </CmsAccessGate>
   );
 }

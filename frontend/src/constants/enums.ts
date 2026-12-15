@@ -58,6 +58,7 @@ export enum KeyboardKey {
   HOME = 'Home',
   END = 'End',
   COMMA = ',',
+  BACKSPACE = 'Backspace',
 }
 
 /**
@@ -159,6 +160,8 @@ export enum NotificationType {
   POST_LIKED = 'POST_LIKED',
   NEW_FOLLOWER = 'NEW_FOLLOWER',
   CONTENT_VIOLATION = 'CONTENT_VIOLATION',
+  ACHIEVEMENT_UNLOCKED = 'ACHIEVEMENT_UNLOCKED',
+  GOAL_COMPLETED = 'GOAL_COMPLETED',
 }
 
 /**
@@ -322,6 +325,8 @@ export enum NavLinkId {
   BLOG = 'blog',
   COMMUNITY = 'community',
   QUIZ = 'quiz',
+  FLASHCARDS = 'flashcards',
+  MINDMAPS = 'mindmaps',
 }
 
 export enum NavigationPillarId {

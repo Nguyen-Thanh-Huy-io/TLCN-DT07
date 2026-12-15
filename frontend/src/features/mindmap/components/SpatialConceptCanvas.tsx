@@ -18,7 +18,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { APP_ROUTES, AccountTabKey, accountTabRoute } from '@/constants/routes';
+import { APP_ROUTES, LEARNING_ROUTES } from '@/constants/routes';
 import { extractErrorMessage } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { ReaderSourceKind } from '../constants/mindmap.constants';
@@ -363,7 +363,7 @@ function SpatialConceptCanvasInner({
       const payload = convertSpatialNodesToMindmapPayload(nodesRef.current);
       const created = await MindmapApiService.create(payload);
       router.push(
-        `${accountTabRoute(AccountTabKey.MINDMAPS)}&${MINDMAP_OPEN_ID_PARAM}=${encodeURIComponent(created.id)}`,
+        `${LEARNING_ROUTES.MINDMAPS}?${MINDMAP_OPEN_ID_PARAM}=${encodeURIComponent(created.id)}`,
       );
     } catch (err) {
       setBannerError(extractErrorMessage(err, 'Không thể lưu sang Mindmap Studio lúc này.'));

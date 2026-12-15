@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 // === BlogComposerBar.tsx ===
-export function BlogComposerBar() {
+export function BlogComposerBar({ className = '' }: { className?: string }) {
   const currentUser = useAuthSession();
   const name = currentUser?.displayName?.trim() || currentUser?.username?.trim() || 'Bạn';
   const initials = name
@@ -29,7 +29,9 @@ export function BlogComposerBar() {
     .join('') || 'U';
 
   return (
-    <div className="mb-8 rounded-[28px] border border-[#d8d0c5] bg-[#f4efe9] p-3 shadow-[0_12px_28px_rgba(32,29,20,0.06)]">
+    <div
+      className={`rounded-[28px] border border-[#d8d0c5] bg-[#f4efe9] p-2.5 shadow-[0_12px_28px_rgba(32,29,20,0.06)] ${className}`}
+    >
       <div className="flex items-center gap-3">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#f3e2c8] to-[#d0d9d2] text-sm font-bold text-[#2a352f] shadow-inner">
           {initials}
@@ -37,7 +39,7 @@ export function BlogComposerBar() {
 
         <Link
           href="/blog/create"
-          className="flex flex-1 items-center rounded-full border border-[#ddd2c5] bg-[#f7f2ea] px-4 py-3 text-left text-base text-[#6a6b69] transition hover:border-[#b9804b] hover:text-[#2d352f]"
+          className="flex min-h-[44px] flex-1 items-center rounded-full border border-[#ddd2c5] bg-[#f7f2ea] px-4 py-2.5 text-left text-sm text-[#6a6b69] transition hover:border-[#b9804b] hover:text-[#2d352f] sm:text-base"
         >
           What&apos;s on your mind, {name}?
         </Link>
@@ -430,10 +432,10 @@ export function BlogPostRow({
   priorityImage: boolean;
 }) {
   return (
-    <article className="group flex flex-col gap-5 py-6 sm:flex-row sm:items-start sm:gap-7">
+    <article className="group flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:gap-5">
       <Link
         href={`/blog/${post.slug}`}
-        className="relative block aspect-[16/10] w-full shrink-0 overflow-hidden rounded-[14px] border border-[#e6d9c7] bg-[#efe5d2] sm:w-[270px] md:w-[340px] lg:w-[370px]"
+        className="relative block h-44 w-full shrink-0 overflow-hidden rounded-xl border border-[#e2d4bf] bg-[#efe5d2] sm:h-32 sm:w-48 md:h-36 md:w-56"
       >
         {post.image ? (
           /* eslint-disable-next-line @next/next/no-img-element */
@@ -448,14 +450,14 @@ export function BlogPostRow({
           <div className={`h-full w-full bg-gradient-to-br ${post.accent}`} />
         )}
         {post.tags.length > 0 ? (
-          <span className="absolute bottom-2.5 left-2.5 rounded-full border border-white/30 bg-black/45 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-sm">
+          <span className="absolute bottom-2 left-2 rounded-full border border-white/30 bg-black/45 px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-white backdrop-blur-sm">
             #{post.tags[0]}
           </span>
         ) : null}
       </Link>
 
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#7d5d3d]">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#7d5d3d]">
           <time className="italic">{post.date}</time>
           <span>•</span>
           <span className="font-semibold uppercase tracking-[0.12em]">
@@ -463,27 +465,23 @@ export function BlogPostRow({
           </span>
         </div>
 
-        <h3 className="mt-1.5 font-[family-name:var(--font-heading)] text-xl font-bold leading-snug text-[#1f2a2b] transition-colors group-hover:text-[#8a4d2d] md:text-[26px]">
+        <h3 className="mt-1 line-clamp-2 font-[family-name:var(--font-heading)] text-lg font-bold leading-snug text-[#1f2a2b] transition-colors group-hover:text-[#8a4d2d] md:text-xl">
           <Link href={`/blog/${post.slug}`}>{post.title}</Link>
         </h3>
 
-        <p className="mt-2.5 line-clamp-3 text-sm leading-relaxed text-[#4f5d59] md:text-[15px]">
+        <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-[#4f5d59]">
           {post.excerpt}
         </p>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {typeof post.viewCount === 'number' ? (
               <span
-                className="relative inline-flex items-center"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#536560] tabular-nums"
                 title={`${post.viewCount} lượt đọc`}
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#e2d4bf] bg-[#f7f1e7] text-[#536560]">
-                  <Eye size={14} />
-                </span>
-                <span className="-ml-2 -mt-5 rounded-full bg-[#68b62c] px-2 py-0.5 text-[11px] font-bold leading-none text-white tabular-nums shadow-xs">
-                  {post.viewCount}
-                </span>
+                <Eye size={13} className="text-[#7d5d3d]" />
+                <span>{post.viewCount}</span>
               </span>
             ) : null}
 
@@ -510,20 +508,20 @@ export function BlogPostRow({
 export function BlogRowSkeletonList({ count = 2 }: { count?: number }) {
   return (
     <div
-      className="divide-y divide-[#e8dccb] border-t border-[#e8dccb]"
+      className="divide-y divide-[#dfd2be] border-t border-[#dfd2be]"
       aria-hidden="true"
     >
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="flex animate-pulse flex-col gap-5 py-6 sm:flex-row sm:items-start sm:gap-7"
+          className="flex animate-pulse flex-col gap-4 py-4 sm:flex-row sm:items-center sm:gap-5"
         >
-          <div className="aspect-[16/10] w-full shrink-0 rounded-[14px] bg-[#efe5d2] sm:w-[270px] md:w-[340px] lg:w-[370px]" />
-          <div className="min-w-0 flex-1 space-y-3">
-            <div className="h-3.5 w-32 rounded bg-[#efe5d2]" />
-            <div className="h-6 w-3/4 rounded bg-[#e8dccb]" />
-            <div className="h-4 w-full rounded bg-[#f3eadc]" />
-            <div className="h-4 w-2/3 rounded bg-[#f3eadc]" />
+          <div className="h-44 w-full shrink-0 rounded-xl bg-[#efe5d2] sm:h-32 sm:w-48 md:h-36 md:w-56" />
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="h-3 w-28 rounded bg-[#efe5d2]" />
+            <div className="h-5 w-3/4 rounded bg-[#e8dccb]" />
+            <div className="h-3.5 w-full rounded bg-[#f3eadc]" />
+            <div className="h-3.5 w-2/3 rounded bg-[#f3eadc]" />
           </div>
         </div>
       ))}

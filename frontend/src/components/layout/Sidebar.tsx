@@ -233,7 +233,7 @@ const STATIC_PAGE_HEADERS: Record<string, PageHeaderInfo> = {
   [APP_ROUTES.TAGS.LIST]: { title: 'Tag', subtitle: 'Từ khoá gắn bài viết và bài học để tìm kiếm, gợi ý bài liên quan' },
   [APP_ROUTES.REVIEW]: { title: 'Hàng chờ duyệt', subtitle: 'Mọi việc cần duyệt ở một nơi: bản sửa, bài viết, bài học, blog, báo cáo cộng đồng' },
   [APP_ROUTES.USERS]: { title: 'Người dùng & Quyền', subtitle: 'Quản lý tài khoản biên tập viên và phân quyền hệ thống' },
-  [APP_ROUTES.GAMIFICATION]: { title: 'Gamification & Huy hiệu', subtitle: 'Quản lý danh mục huy hiệu thành tựu và theo dõi nhịp học viên' },
+  [APP_ROUTES.GAMIFICATION]: { title: 'Thành tựu & Huy hiệu', subtitle: 'Quản lý danh mục huy hiệu thành tựu và theo dõi nhịp học viên' },
   [APP_ROUTES.QUIZZES]: { title: 'Đề thi & Ngân hàng câu hỏi', subtitle: 'Soạn câu hỏi theo chủ đề và ghép thành đề thi có chấm điểm' },
 };
 

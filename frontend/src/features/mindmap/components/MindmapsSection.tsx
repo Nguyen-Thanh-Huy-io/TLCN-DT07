@@ -2,9 +2,14 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, Network, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, GitBranch, Loader2, Network, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
-import { AccountCard } from '@/components/common/AccountCard';
+import { appToast } from '@/components/common/AppToastHost';
+import {
+  LEARNING_SIDEBAR_ALL_ID,
+  LearningSplitWorkspace,
+  type LearningSidebarItem,
+} from '@/components/hisgo/LearningSplitWorkspace';
 import {
   MindmapTemplateType,
   TEMPLATE_OPTIONS,
@@ -14,13 +19,78 @@ import {
   type MindmapDetail,
   type MindmapSummary,
 } from '../services/mindmap.service';
-import {
-  BridgeAccountTabValue,
-  BridgeQueryParam,
-} from '@/services/navigation/ecosystem-bridge.facade';
+import { LEARNING_ROUTES } from '@/constants/routes';
+import { BridgeQueryParam } from '@/services/navigation/ecosystem-bridge.facade';
 import { MindmapCanvas } from './MindmapCanvas';
 
 export const MINDMAP_OPEN_ID_PARAM = 'mindmapId';
+
+const DOT_GRID_STYLE: React.CSSProperties = {
+  backgroundImage: 'radial-gradient(rgba(122, 31, 36, 0.14) 1px, transparent 1px)',
+  backgroundSize: '14px 14px',
+};
+
+/** Hình vẽ SVG thu nhỏ minh hoạ trực quan cấu trúc từng mẫu sơ đồ tư duy. */
+function TemplateMiniDiagram({ type }: { type: MindmapTemplateType }) {
+  if (type === MindmapTemplateType.TREE) {
+    return (
+      <svg viewBox="0 0 120 56" className="h-12 w-full" aria-hidden="true">
+        <path d="M60 16 V28 M26 28 H94 M26 28 V38 M60 28 V38 M94 28 V38" stroke="#B8893F" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+        <rect x="40" y="6" width="40" height="12" rx="4" fill="#7A1F24" />
+        <rect x="12" y="38" width="28" height="11" rx="3.5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+        <rect x="46" y="38" width="28" height="11" rx="3.5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+        <rect x="80" y="38" width="28" height="11" rx="3.5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (type === MindmapTemplateType.FLOW) {
+    return (
+      <svg viewBox="0 0 120 56" className="h-12 w-full" aria-hidden="true">
+        <path d="M28 16 C38 16, 40 28, 48 28 M28 40 C38 40, 40 28, 48 28 M72 28 C80 28, 82 16, 92 16 M72 28 C80 28, 82 40, 92 40" stroke="#B8893F" strokeWidth="1.8" fill="none" />
+        <rect x="6" y="10" width="22" height="12" rx="3.5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+        <rect x="6" y="34" width="22" height="12" rx="3.5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+        <rect x="46" y="21" width="28" height="14" rx="5" fill="#7A1F24" />
+        <rect x="92" y="10" width="22" height="12" rx="3.5" fill="#E6F4EE" stroke="#15803D" strokeWidth="1.2" />
+        <rect x="92" y="34" width="22" height="12" rx="3.5" fill="#E6F4EE" stroke="#15803D" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (type === MindmapTemplateType.DOUBLE_BUBBLE) {
+    return (
+      <svg viewBox="0 0 120 56" className="h-12 w-full" aria-hidden="true">
+        <path d="M36 28 L60 15 L84 28 M36 28 L60 41 L84 28 M36 28 L16 18 M84 28 L104 38" stroke="#B8893F" strokeWidth="1.6" fill="none" />
+        <circle cx="36" cy="28" r="10" fill="#7A1F24" />
+        <circle cx="84" cy="28" r="10" fill="#B8893F" />
+        <circle cx="60" cy="15" r="6" fill="#F3E6CC" stroke="#7A1F24" strokeWidth="1.2" />
+        <circle cx="60" cy="41" r="6" fill="#F3E6CC" stroke="#7A1F24" strokeWidth="1.2" />
+        <circle cx="16" cy="18" r="5" fill="#FFFFFF" stroke="#B8893F" strokeWidth="1.2" />
+        <circle cx="104" cy="38" r="5" fill="#FFFFFF" stroke="#B8893F" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (type === MindmapTemplateType.SPIDER) {
+    return (
+      <svg viewBox="0 0 120 56" className="h-12 w-full" aria-hidden="true">
+        <path d="M60 28 L24 14 M60 28 L24 42 M60 28 L96 14 M60 28 L96 42" stroke="#B8893F" strokeWidth="1.8" fill="none" />
+        <ellipse cx="60" cy="28" rx="16" ry="9" fill="#7A1F24" />
+        <rect x="10" y="9" width="24" height="10" rx="5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+        <rect x="10" y="37" width="24" height="10" rx="5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+        <rect x="86" y="9" width="24" height="10" rx="5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+        <rect x="86" y="37" width="24" height="10" rx="5" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 120 56" className="h-12 w-full" aria-hidden="true">
+      <path d="M44 28 C34 28, 30 16, 20 16 M44 28 C34 28, 30 40, 20 40 M76 28 C86 28, 90 16, 100 16 M76 28 C86 28, 90 40, 100 40" stroke="#B8893F" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+      <rect x="44" y="20" width="32" height="16" rx="6" fill="#7A1F24" />
+      <rect x="6" y="11" width="18" height="10" rx="3" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+      <rect x="6" y="35" width="18" height="10" rx="3" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+      <rect x="96" y="11" width="18" height="10" rx="3" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+      <rect x="96" y="35" width="18" height="10" rx="3" fill="#F3E6CC" stroke="#B8893F" strokeWidth="1.2" />
+    </svg>
+  );
+}
 
 /** Tab "Sơ đồ tư duy" trên trang /tai-khoan: danh sách, tạo theo mẫu và mở Studio (có hộp thoại AI nổi song song ngay trên Canvas). */
 export function MindmapsSection({ onCountChange }: { onCountChange?: (count: number) => void }) {
@@ -74,9 +144,13 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     (id: string | null) => {
       const next = new URLSearchParams(searchParams.toString());
       next.delete(BridgeQueryParam.AI_PROMPT);
+      next.delete(BridgeQueryParam.TAB);
       if (id) next.set(MINDMAP_OPEN_ID_PARAM, id);
       else next.delete(MINDMAP_OPEN_ID_PARAM);
-      router.replace(`/tai-khoan?${next.toString()}`, { scroll: false });
+      const qs = next.toString();
+      router.replace(qs ? `${LEARNING_ROUTES.MINDMAPS}?${qs}` : LEARNING_ROUTES.MINDMAPS, {
+        scroll: false,
+      });
     },
     [router, searchParams],
   );
@@ -142,6 +216,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
       setActiveMindmap(created);
       autoOpenedIdRef.current = created.id;
       syncMindmapUrl(created.id);
+      appToast.success('Tạo sơ đồ tư duy thành công', `Đã tạo "${created.title}" và mở không gian Studio.`);
       await reloadList();
     } catch (err) {
       setError(extractErrorMessage(err, 'Không tạo được sơ đồ mới.'));
@@ -169,7 +244,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
           setActiveMindmap(null);
           setPendingAiPrompt(null);
           autoOpenedIdRef.current = null;
-          router.replace(`/tai-khoan?${BridgeQueryParam.TAB}=${BridgeAccountTabValue.MINDMAPS}`, {
+          router.replace(LEARNING_ROUTES.MINDMAPS, {
             scroll: false,
           });
           void reloadList();
@@ -178,138 +253,245 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     );
   }
 
+  const totalMindmapNodes = mindmaps.reduce((s, m) => s + m.nodeCount, 0);
+  const totalMindmapEdges = mindmaps.reduce((s, m) => s + m.edgeCount, 0);
+  const mindmapSidebarItems: LearningSidebarItem[] = [
+    {
+      id: LEARNING_SIDEBAR_ALL_ID,
+      indexLabel: '00',
+      title: 'Tất cả sơ đồ của tôi',
+      subtitle: `${mindmaps.length} sơ đồ · ${totalMindmapNodes} nút`,
+    },
+    ...mindmaps.map((mm, idx) => ({
+      id: mm.id,
+      indexLabel: String(idx + 1).padStart(2, '0'),
+      title: mm.title,
+      subtitle: `${mm.nodeCount} nút · ${mm.edgeCount} nhánh`,
+    })),
+  ];
+
+  const handleSelectSidebarMindmap = (id: string) => {
+    if (id === LEARNING_SIDEBAR_ALL_ID) return;
+    void openMindmap(id);
+  };
+
   return (
-    <AccountCard
-      id="so-do-tu-duy"
-      icon={Network}
-      eyebrow="Hệ thống hoá tri thức"
-      title="Sơ đồ tư duy Lịch sử"
-      action={
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:brightness-110 cursor-pointer"
-        >
-          <Plus size={13} /> Tạo sơ đồ mới
-        </button>
-      }
-    >
+    <div id="so-do-tu-duy" className="space-y-6">
       {error && (
-        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
           {error}
         </p>
       )}
 
-      {showCreate && (
+      <LearningSplitWorkspace
+        sidebarEyebrow="Sơ đồ tư duy Studio"
+        sidebarTitle="Chọn sơ đồ"
+        sidebarSubtitle={`${mindmaps.length} sơ đồ đã lưu`}
+        sidebarItems={mindmapSidebarItems}
+        activeSidebarId="all"
+        onSelectSidebar={handleSelectSidebarMindmap}
+        stageEyebrow="KHÔNG GIAN HỆ THỐNG HÓA TRI THỨC"
+        kpiStats={[
+          { value: `${mindmaps.length}`, label: 'sơ đồ' },
+          { value: `${totalMindmapNodes}`, label: 'nút kiến thức' },
+          { value: `${totalMindmapEdges}`, label: 'nhánh nối' },
+        ]}
+        heroBanner={
+          mindmaps.length > 0
+            ? {
+                title: `Tiếp tục với: ${mindmaps[0].title}`,
+                description:
+                  'Mở ngay sơ đồ gần nhất trong Studio để vẽ tiếp nhánh, dùng AI gợi ý mở rộng hoặc luyện Active Recall.',
+                ctaLabel: 'Mở Studio',
+                onCtaClick: () => void openMindmap(mindmaps[0].id),
+              }
+            : null
+        }
+      >
+      <div className="space-y-6">
+
+      {/* 1. Thư viện mẫu khởi tạo nhanh (Visual Template Gallery) */}
+      <section className="rounded-2xl border border-[var(--border,#E2D5B8)] bg-white p-5 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#B8893F]">
+              Khởi tạo nhanh Studio
+            </p>
+            <h2 className="font-[family-name:var(--font-heading)] text-base font-extrabold text-[var(--text-body,#2D1A10)]">
+              Chọn cấu trúc sơ đồ tư duy
+            </h2>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AE67]/50 bg-[#FFF9EC] px-3 py-1 text-[11px] font-bold text-[#7A1F24]">
+            <Sparkles size={12} className="text-[#B8893F]" /> Hỗ trợ gợi ý nhánh AI ngay trên Canvas
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {TEMPLATE_OPTIONS.map((opt) => {
+            const isSelected = template === opt.type;
+            return (
+              <button
+                key={opt.type}
+                type="button"
+                onClick={() => {
+                  setTemplate(opt.type);
+                  setShowCreate(true);
+                }}
+                className={`group flex flex-col items-center rounded-xl border p-3 text-center transition-all cursor-pointer ${
+                  isSelected
+                    ? 'border-[#7A1F24] bg-[#FFF9EC] ring-2 ring-[#7A1F24]/15 shadow-xs'
+                    : 'border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/35 hover:border-[var(--gold,#B8893F)] hover:bg-white'
+                }`}
+              >
+                <div className="w-full rounded-lg bg-white/90 px-2 py-2 border border-[var(--border,#E2D5B8)]/60">
+                  <TemplateMiniDiagram type={opt.type} />
+                </div>
+                <span className="mt-2 text-xs font-extrabold text-[var(--text-body,#2D1A10)] line-clamp-1">
+                  {opt.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         <form
           onSubmit={(e) => void handleCreate(e)}
-          className="mb-5 flex flex-wrap items-center gap-2.5 rounded-2xl border border-[var(--border,#E2D5B8)] bg-white p-3.5 text-xs shadow-2xs"
+          className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/45 p-2.5 text-xs"
         >
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Nhập tên chủ đề (mặc định: Chủ đề mới)…"
+            placeholder={`Đặt tên sơ đồ theo mẫu "${TEMPLATE_OPTIONS.find((t) => t.type === template)?.label ?? 'Trống'}" (VD: Kháng chiến chống Nguyên – Mông)…`}
             maxLength={150}
-            className="min-w-[200px] flex-1 rounded-xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 px-3 py-2 font-semibold outline-none focus:border-[var(--gold,#B8893F)]"
+            className="min-w-[220px] flex-1 rounded-xl border border-[var(--border,#E2D5B8)] bg-white px-3.5 py-2 font-medium outline-none focus:border-[var(--gold,#B8893F)]"
           />
-          <select
-            aria-label="Mẫu khởi tạo"
-            value={template}
-            onChange={(e) => setTemplate(e.target.value as MindmapTemplateType)}
-            className="rounded-xl border border-[var(--border,#E2D5B8)] bg-white px-3 py-2 font-semibold text-stone-700 outline-none focus:border-[var(--gold,#B8893F)] cursor-pointer"
-          >
-            {TEMPLATE_OPTIONS.map((opt) => (
-              <option key={opt.type} value={opt.type}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => setShowCreate(false)}
-            className="rounded-xl px-3 py-2 font-semibold text-stone-600 hover:bg-stone-100 cursor-pointer"
-          >
-            Huỷ
-          </button>
+          {showCreate && title && (
+            <button
+              type="button"
+              onClick={() => {
+                setTitle('');
+                setShowCreate(false);
+              }}
+              className="rounded-xl px-3 py-2 font-semibold text-stone-600 hover:bg-white cursor-pointer"
+            >
+              Xoá tên
+            </button>
+          )}
           <button
             type="submit"
             disabled={creating}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#7A1F24] px-4 py-2 font-bold text-white hover:brightness-110 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-4 py-2 font-bold text-white shadow-xs hover:brightness-110 disabled:opacity-50 cursor-pointer"
           >
-            {creating && <Loader2 size={13} className="animate-spin" />}
-            Mở Studio
+            {creating ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+            Tạo & Mở Studio
           </button>
         </form>
-      )}
+      </section>
 
-      {loading ? (
-        <div className="h-32 animate-pulse rounded-2xl bg-[#EAE0CB]" />
-      ) : mindmaps.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--border,#E2D5B8)] bg-white/40 p-10 text-center">
-          <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[var(--bg-page,#F5EEDC)] text-[var(--gold,#B8893F)]">
-            <Network size={26} />
-          </div>
-          <h3 className="mt-4 font-[family-name:var(--font-heading)] text-lg font-bold text-[var(--text-body,#2D1A10)]">
-            Chưa có sơ đồ tư duy nào
-          </h3>
-          <p className="mt-1 mx-auto max-w-md text-xs text-[var(--text-muted,#7A6B57)]">
-            Bấm <strong>Tạo sơ đồ mới</strong> để chọn Sơ đồ tư duy 2 bên, Sơ đồ tổ chức, Cây logic hoặc Đối chiếu và tự do kéo thả, hoặc dùng hộp thoại AI ngay trên Canvas.
-          </p>
+      {/* 2. Danh sách sơ đồ đã lưu với khung Mini Canvas Preview */}
+      <section className="space-y-3.5">
+        <div className="flex items-center justify-between">
+          <h2 className="font-[family-name:var(--font-heading)] text-base font-extrabold text-[var(--text-body,#2D1A10)]">
+            Thư viện sơ đồ của bạn ({mindmaps.length})
+          </h2>
         </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {mindmaps.map((mm) => {
-            const tplLabel = TEMPLATE_OPTIONS.find((t) => t.type === mm.template)?.label ?? mm.template;
-            return (
-              <article
-                key={mm.id}
-                className="flex flex-col justify-between rounded-2xl border border-[var(--border,#E2D5B8)] bg-white p-4 transition hover:border-[var(--gold,#B8893F)]"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="inline-block rounded border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)] px-2 py-0.5 text-[10px] font-bold text-[var(--primary,#7A1F24)]">
-                        {tplLabel}
-                      </span>
-                      <h3 className="mt-1.5 font-[family-name:var(--font-heading)] text-base font-bold text-[var(--text-body,#2D1A10)]">
-                        {mm.title}
-                      </h3>
+
+        {loading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((k) => (
+              <div key={k} className="h-52 animate-pulse rounded-2xl border border-[var(--border,#E2D5B8)] bg-white/70" />
+            ))}
+          </div>
+        ) : mindmaps.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[var(--border,#E2D5B8)] bg-white/70 p-12 text-center">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#EFE3C7] text-[#7A1F24]">
+              <Network size={26} />
+            </div>
+            <h3 className="mt-4 font-[family-name:var(--font-heading)] text-lg font-bold text-[var(--text-body,#2D1A10)]">
+              Chưa có sơ đồ tư duy nào
+            </h3>
+            <p className="mt-1 mx-auto max-w-md text-xs text-[var(--text-muted,#7A6B57)]">
+              Chọn một mẫu cấu trúc phía trên, nhập chủ đề và bấm <strong>Tạo & Mở Studio</strong> để bắt đầu phác thảo trực quan.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {mindmaps.map((mm) => {
+              const tplLabel = TEMPLATE_OPTIONS.find((t) => t.type === mm.template)?.label ?? mm.template;
+              return (
+                <article
+                  key={mm.id}
+                  className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border,#E2D5B8)] bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--gold,#B8893F)] hover:shadow-md"
+                >
+                  {/* Khung xem trước nền lưới chấm dot-grid */}
+                  <div
+                    style={DOT_GRID_STYLE}
+                    className="relative flex items-center justify-center border-b border-[var(--border,#E2D5B8)]/70 bg-[#FAF6EA] px-5 py-5"
+                  >
+                    <div className="w-36 opacity-90 transition-transform duration-300 group-hover:scale-105">
+                      <TemplateMiniDiagram type={mm.template} />
                     </div>
+                    <span className="absolute left-3 top-3 rounded-full border border-[var(--border,#E2D5B8)] bg-white/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[#7A1F24] shadow-2xs">
+                      {tplLabel}
+                    </span>
                     <button
                       type="button"
                       onClick={() => void handleDelete(mm.id)}
                       aria-label="Xoá sơ đồ"
-                      className="rounded p-1 text-[var(--text-muted,#7A6B57)] hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+                      className="absolute right-2.5 top-2.5 rounded-lg bg-white/85 p-1.5 text-[var(--text-muted,#7A6B57)] opacity-75 transition hover:bg-rose-50 hover:text-rose-700 hover:opacity-100 cursor-pointer"
                     >
                       <Trash2 size={13} />
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-[var(--text-muted,#7A6B57)]">
-                    {mm.periodLabel ? `${mm.periodLabel} · ` : ''}
-                    {mm.nodeCount} node · {mm.edgeCount} liên kết
-                  </p>
-                </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-[var(--border,#E2D5B8)]/50 pt-3">
-                  <span className="text-[11px] text-[var(--text-muted,#7A6B57)]">
-                    Cập nhật {new Date(mm.updatedAt).toLocaleDateString('vi-VN')}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={openingId === mm.id}
-                    onClick={() => void openMindmap(mm.id)}
-                    className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:brightness-110 disabled:opacity-50 cursor-pointer"
-                  >
-                    {openingId === mm.id && <Loader2 size={12} className="animate-spin" />}
-                    Mở Canvas
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </AccountCard>
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <h3 className="font-[family-name:var(--font-heading)] text-base font-bold text-[var(--text-body,#2D1A10)] line-clamp-2 leading-snug">
+                        {mm.title}
+                      </h3>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted,#7A6B57)]">
+                        {mm.periodLabel && (
+                          <span className="rounded bg-[#F5EEDC] px-2 py-0.5 font-semibold text-[#5C4E3C]">
+                            {mm.periodLabel}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1">
+                          <GitBranch size={11} className="text-[#B8893F]" />
+                          {mm.nodeCount} nút · {mm.edgeCount} nhánh
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-[var(--border,#E2D5B8)]/50 pt-3">
+                      <span className="text-[11px] text-[var(--text-muted,#7A6B57)]">
+                        {new Date(mm.updatedAt).toLocaleDateString('vi-VN')}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={openingId === mm.id}
+                        onClick={() => void openMindmap(mm.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                      >
+                        {openingId === mm.id ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <>
+                            <span>Mở Studio</span>
+                            <ArrowRight size={12} />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+      </div>
+      </LearningSplitWorkspace>
+    </div>
   );
 }

@@ -38,6 +38,8 @@ const BASE_PATHS = {
   LOGIN: '/login',
   CURRICULUM: '/chuong-trinh-hoc',
   PRACTICE: '/luyen-tap',
+  FLASHCARDS: '/the-ghi-nho',
+  MINDMAPS: '/so-do-tu-duy',
   ARTICLES: '/bai-viet',
   TIMELINE: '/dong-thoi-gian',
   PERIOD_PREFIX: '/giai-doan',
@@ -98,25 +100,25 @@ export const EcosystemBridgeFacade = {
   },
 
   mindmapAiCreate(prompt: string, isAuthenticated: boolean): string {
-    const params = new URLSearchParams({
-      [BridgeQueryParam.TAB]: BridgeAccountTabValue.MINDMAPS,
-    });
+    const params = new URLSearchParams();
     const clean = prompt.trim();
     if (clean) params.set(BridgeQueryParam.AI_PROMPT, clean.slice(0, 150));
-    return withAuthRedirect(isAuthenticated, `${BASE_PATHS.ACCOUNT}?${params.toString()}`);
+    const qs = params.toString();
+    const target = qs ? `${BASE_PATHS.MINDMAPS}?${qs}` : BASE_PATHS.MINDMAPS;
+    return withAuthRedirect(isAuthenticated, target);
   },
 
   flashcardAiCreate(
     options: { topic?: string | null; fromWrongQuiz?: boolean },
     isAuthenticated: boolean,
   ): string {
-    const params = new URLSearchParams({
-      [BridgeQueryParam.TAB]: BridgeAccountTabValue.FLASHCARDS,
-    });
+    const params = new URLSearchParams();
     const cleanTopic = options.topic?.trim();
     if (cleanTopic) params.set(BridgeQueryParam.AI_TOPIC, cleanTopic.slice(0, 180));
     if (options.fromWrongQuiz) params.set(BridgeQueryParam.FROM_WRONG_QUIZ, '1');
-    return withAuthRedirect(isAuthenticated, `${BASE_PATHS.ACCOUNT}?${params.toString()}`);
+    const qs = params.toString();
+    const target = qs ? `${BASE_PATHS.FLASHCARDS}?${qs}` : BASE_PATHS.FLASHCARDS;
+    return withAuthRedirect(isAuthenticated, target);
   },
 
   communityAsk(

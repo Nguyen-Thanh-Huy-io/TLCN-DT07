@@ -33,7 +33,9 @@ describe('FlashcardService', () => {
     service = new FlashcardService(mockPrisma, new Sm2Scheduler());
   });
 
-  it('listDecks trả danh sách kèm tổng thẻ và số thẻ đến hạn', async () => {
+  it('listDecks trả danh sách kèm tổng thẻ, phân bố trạng thái và số thẻ đến hạn', async () => {
+    const past = new Date(Date.now() - 60_000);
+    const future = new Date(Date.now() + 86_400_000);
     mockPrisma.flashcardDeck.findMany.mockResolvedValue([
       {
         id: 'deck-1',
@@ -44,14 +46,48 @@ describe('FlashcardService', () => {
         updatedAt: new Date(),
       },
     ]);
-    mockPrisma.flashcard.groupBy.mockResolvedValue([
-      { deckId: 'deck-1', _count: { _all: 2 } },
+    mockPrisma.flashcard.findMany.mockResolvedValue([
+      {
+        deckId: 'deck-1',
+        intervalDays: 0,
+        nextReviewAt: past,
+        lastReviewedAt: null,
+      },
+      {
+        deckId: 'deck-1',
+        intervalDays: 2,
+        nextReviewAt: past,
+        lastReviewedAt: past,
+      },
+      {
+        deckId: 'deck-1',
+        intervalDays: 3,
+        nextReviewAt: future,
+        lastReviewedAt: past,
+      },
+      {
+        deckId: 'deck-1',
+        intervalDays: 10,
+        nextReviewAt: future,
+        lastReviewedAt: past,
+      },
+      {
+        deckId: 'deck-1',
+        intervalDays: 14,
+        nextReviewAt: future,
+        lastReviewedAt: past,
+      },
     ]);
 
     const decks = await service.listDecks('user-1');
     expect(decks).toHaveLength(1);
     expect(decks[0].totalCards).toBe(5);
     expect(decks[0].dueCards).toBe(2);
+    expect(decks[0].dueReviewCards).toBe(1);
+    expect(decks[0].newCards).toBe(1);
+    expect(decks[0].learningCards).toBe(2);
+    expect(decks[0].masteredCards).toBe(2);
+    expect(decks[0].nextDueAt).toEqual(future);
   });
 
   it('createCard báo NotFoundException nếu deck không thuộc owner', async () => {

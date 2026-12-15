@@ -333,6 +333,7 @@
   position: absolute;
   width: 2px;
   left: 50%;
+  margin-left: -1px;
   top: 76px;
   bottom: 30px;
   transform-origin: top;
@@ -392,6 +393,7 @@
   bottom: 0;
   width: 2px;
   left: 50%;
+  margin-left: -1px;
   background: linear-gradient(180deg, var(--border) 0%, var(--gold) 50%, var(--border) 100%);
 }
 .sk-timeline-node {

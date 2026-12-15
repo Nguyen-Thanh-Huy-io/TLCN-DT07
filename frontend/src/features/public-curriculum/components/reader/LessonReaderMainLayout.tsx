@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { DEFAULT_COVER_IMAGES, PUBLIC_DIFFICULTY_META, PUBLIC_CURRICULUM_ROUTES, LessonAccessState } from '../../facades/usePublicCurriculumFacade';
+import { DEFAULT_COVER_IMAGES, PUBLIC_CURRICULUM_ROUTES, LessonAccessState } from '../../facades/usePublicCurriculumFacade';
 import { LessonToc } from '../hub/HubReaderParts';
 import { LessonRelated, type RelatedEntities } from '../hub/HubReaderParts';
 import { DiscussionSection } from '@/features/discussions/components/DiscussionSection';
@@ -439,7 +439,6 @@ export function LessonReaderHeader({
   currentChapter,
   done,
 }: LessonReaderHeaderProps) {
-  const difficulty = lesson.difficulty ? PUBLIC_DIFFICULTY_META[lesson.difficulty] : null;
   const publishedBaseline = lesson.publishedAt ?? lesson.createdAt;
   const publishedDateLabel = formatPublishedDate(publishedBaseline);
   const updatedDateLabel = hasMeaningfulUpdate(publishedBaseline, lesson.updatedAt)
@@ -469,7 +468,6 @@ export function LessonReaderHeader({
         <span className="flex items-center gap-1 text-xs text-lh-muted">
           <Clock3 className="size-3.5" /> ~{lesson.estimatedReadMinutes || 3} phút
         </span>
-        {difficulty && <HubBadge tone="gold">{difficulty.label}</HubBadge>}
         {done && (
           <HubBadge tone="brand">
             <CheckCircle2 className="size-3.5" /> Đã hoàn thành

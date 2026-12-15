@@ -68,20 +68,52 @@ export interface LayoutStrategyContext {
 }
 
 const GAP = {
-  MIND_X: 64,
-  MIND_Y: 22,
-  MIND_ROOT_SIDE_GAP: 84,
+  MIND_X: 88,
+  MIND_Y: 34,
+  MIND_ROOT_SIDE_GAP: 104,
   TREE_INDENT_X: 38,
   TREE_ROW_Y: 18,
   TREE_TRUNK_OFFSET: 24,
-  ORG_X: 36,
-  ORG_Y: 56,
-  FISH_COL: 260,
-  FISH_CHILD_Y: 46,
+  ORG_X: 48,
+  ORG_Y: 68,
+  FISH_COL: 270,
+  FISH_CHILD_Y: 52,
   BUBBLE_RING_GAP: 76,
   BUBBLE_ARC_PADDING: 38,
   BUBBLE_SUB_GAP: 64,
 } as const;
+
+const EDGE_LABEL_MIN_WIDTH = 76;
+const EDGE_LABEL_CHAR_WIDTH = 6.8;
+const EDGE_LABEL_PADDING_X = 24;
+const EDGE_LABEL_EXTRA_GAP = 64;
+const HORIZONTAL_TRUNK_OFFSET = 26;
+
+export function estimateEdgeLabelWidth(label?: string | null): number {
+  const trimmed = label?.trim();
+  if (!trimmed) return 0;
+  return Math.max(
+    EDGE_LABEL_MIN_WIDTH,
+    Math.round(trimmed.length * EDGE_LABEL_CHAR_WIDTH + EDGE_LABEL_PADDING_X),
+  );
+}
+
+function resolveHorizontalBranchGap(
+  parentId: string,
+  childIds: string[],
+  ctx: LayoutStrategyContext,
+  baseGap: number,
+): number {
+  if (childIds.length === 0) return baseGap;
+  const childSet = new Set(childIds);
+  let maxLabelWidth = 0;
+  for (const edge of ctx.graph.edges) {
+    if (edge.fromId === parentId && childSet.has(edge.toId) && edge.label?.trim()) {
+      maxLabelWidth = Math.max(maxLabelWidth, estimateEdgeLabelWidth(edge.label));
+    }
+  }
+  return maxLabelWidth > 0 ? Math.max(baseGap, maxLabelWidth + EDGE_LABEL_EXTRA_GAP) : baseGap;
+}
 
 export function estimateNodeSize(
   node: MindmapNode,
@@ -225,7 +257,8 @@ function placeHorizontalSubtree(
     0,
   );
   let cursorY = centerY - totalH / 2;
-  const nextAnchorX = side === MindmapBranchSide.LEFT ? x - GAP.MIND_X : x + size.width + GAP.MIND_X;
+  const branchGapX = resolveHorizontalBranchGap(nodeId, children, ctx, GAP.MIND_X);
+  const nextAnchorX = side === MindmapBranchSide.LEFT ? x - branchGapX : x + size.width + branchGapX;
 
   for (const childId of children) {
     const childH = computeSubtreeSpan(childId, ctx, SpanAxis.HEIGHT, GAP.MIND_Y, heightCache);
@@ -289,6 +322,29 @@ function computeFlowEdgePath(
   return { d, midX, midY };
 }
 
+function computeHorizontalStepEdge(
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+  isLeft: boolean,
+): { d: string; midX: number; midY: number } {
+  const spanX = Math.abs(tx - sx);
+  const trunkOffset = Math.min(HORIZONTAL_TRUNK_OFFSET, Math.max(14, spanX * 0.25));
+  const trunkX = isLeft ? sx - trunkOffset : sx + trunkOffset;
+  const [d] = getSmoothStepPath({
+    sourceX: sx,
+    sourceY: sy,
+    sourcePosition: isLeft ? Position.Left : Position.Right,
+    targetX: tx,
+    targetY: ty,
+    targetPosition: isLeft ? Position.Right : Position.Left,
+    borderRadius: 6,
+    centerX: trunkX,
+  });
+  return { d, midX: (trunkX + tx) / 2, midY: ty };
+}
+
 function buildHorizontalEdgeGeometry(
   from: NodeLayoutPlacement,
   to: NodeLayoutPlacement,
@@ -303,20 +359,30 @@ function buildHorizontalEdgeGeometry(
   const tx = isLeft ? to.x + to.width : to.x;
   const ty = toUnderline ? to.y + to.height : to.y + to.height / 2;
 
-  const { d, midX, midY } = computeFlowEdgePath(
-    sx,
-    sy,
-    isLeft ? Position.Left : Position.Right,
-    tx,
-    ty,
-    isLeft ? Position.Right : Position.Left,
-    edgeStyle,
-  );
+  const routed =
+    edgeStyle === MindmapEdgeStyle.STEP
+      ? computeHorizontalStepEdge(sx, sy, tx, ty, isLeft)
+      : (() => {
+          const computed = computeFlowEdgePath(
+            sx,
+            sy,
+            isLeft ? Position.Left : Position.Right,
+            tx,
+            ty,
+            isLeft ? Position.Right : Position.Left,
+            edgeStyle,
+          );
+          return {
+            d: computed.d,
+            midX: sx + (tx - sx) * 0.58,
+            midY: sy + (ty - sy) * 0.72,
+          };
+        })();
 
   const underlineSegment = toUnderline
     ? `M ${tx} ${ty} L ${isLeft ? to.x : to.x + to.width} ${ty}`
     : undefined;
-  return { d, midX, midY, underlineSegment };
+  return { ...routed, underlineSegment };
 }
 
 function buildVerticalEdgeGeometry(
@@ -498,10 +564,11 @@ class MindMapSideLayoutStrategy implements MindmapLayoutStrategy {
         0,
       );
       let cursorY = -totalH / 2;
+      const rootGapX = resolveHorizontalBranchGap(tree.rootId ?? '', ids, ctx, GAP.MIND_ROOT_SIDE_GAP);
       const anchorX =
         side === MindmapBranchSide.LEFT
-          ? rootX - GAP.MIND_ROOT_SIDE_GAP
-          : rootX + rootSize.width + GAP.MIND_ROOT_SIDE_GAP;
+          ? rootX - rootGapX
+          : rootX + rootSize.width + rootGapX;
 
       for (const id of ids) {
         const subH = computeSubtreeSpan(id, ctx, SpanAxis.HEIGHT, GAP.MIND_Y * 1.4, heightCache);

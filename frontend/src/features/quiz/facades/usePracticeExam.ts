@@ -8,6 +8,7 @@ import {
   prepareQuizSessionForLearner,
   type UserQuizAnswer,
 } from '@/features/public-curriculum/strategies/public-curriculum.strategies';
+import { PublicAuthService } from '@/services/auth/public-auth.service';
 import {
   QuizApiService,
   type PracticeQuizItem,
@@ -16,6 +17,13 @@ import {
 import { extractErrorMessage } from '@/services/api';
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import { refreshLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
+import {
+  clearLocalExamSession,
+  computeRemainingSeconds,
+  readLocalExamSession,
+  reorderQuestionsByIds,
+  writeLocalExamSession,
+} from '../utils/exam-session-cache.util';
 import {
   isQuestionAnswered,
   pickAnsweredAnswers,
@@ -26,6 +34,7 @@ export const DEFAULT_TIME_LIMIT_MINUTES = 15;
 
 const SECONDS_PER_MINUTE = 60;
 const TICK_MS = 1000;
+const SERVER_DRAFT_SYNC_DEBOUNCE_MS = 1500;
 
 /** Hộp thoại của phòng thi; không có `cancelLabel` = chỉ thông báo, một nút. */
 export interface ExamDialog {
@@ -53,7 +62,6 @@ function internalLinkOf(event: MouseEvent): string | null {
   if (event.defaultPrevented || event.button !== 0) return null;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
   const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
-  // Có `target` (mở tab / khung khác) thì trang hiện tại không bị rời đi.
   if (!(anchor instanceof HTMLAnchorElement) || anchor.target) return null;
   const url = new URL(anchor.href, window.location.href);
   if (url.origin !== window.location.origin) return null;
@@ -61,8 +69,9 @@ function internalLinkOf(event: MouseEvent): string | null {
 }
 
 /**
- * Phòng thi luyện tập: đồng hồ, bài làm, nộp bài, xem lại câu sai và chặn rời trang khi
- * đang làm dở (đóng tab / tải lại qua `beforeunload`, bấm link trong trang qua hộp thoại).
+ * Phòng thi luyện tập có Hybrid Cache (localStorage + Redis):
+ * - Bấm F5 hoặc lỡ đóng tab vẫn giữ nguyên đồng hồ `expiresAt`, thứ tự câu đã xáo và đáp án đã chọn.
+ * - Với tài khoản đã đăng nhập, đồng hồ `expiresAt` chốt trên Redis (chống F5 reset giờ).
  */
 export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: UsePracticeExamOptions) {
   const router = useRouter();
@@ -70,15 +79,24 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
   const [timeLeft, setTimeLeft] = useState(0);
   const [answers, setAnswers] = useState<Record<string, UserQuizAnswer>>({});
   const [touchedIds, setTouchedIds] = useState<ReadonlySet<string>>(() => new Set());
-  // Câu hỏi đã xáo lựa chọn / thứ tự cho lượt làm hiện tại (giống trang đọc bài học).
   const [sessionQuestions, setSessionQuestions] = useState<QuizQuestion[] | null>(null);
   const [result, setResult] = useState<QuizAttemptResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showWrongOnly, setShowWrongOnly] = useState(false);
   const [dialog, setDialog] = useState<ExamDialog | null>(null);
+
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onTimeUpRef = useRef<() => void>(() => {});
+  const startedAtRef = useRef<number>(0);
+  const expiresAtRef = useRef<number>(0);
+  const clockOffsetRef = useRef<number>(0);
+  const briefingRef = useRef<QuizQuestion[]>(briefingQuestions);
+
+  useEffect(() => {
+    briefingRef.current = briefingQuestions;
+  }, [briefingQuestions]);
 
   const submitted = result !== null;
   const inProgress = examStarted && !submitted;
@@ -90,43 +108,171 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
   const unansweredCount = answered.filter((isDone) => !isDone).length;
   const wrongCount = result ? questions.filter((q) => !result.results[q.id]).length : 0;
 
-  const stopTimer = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-  };
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
 
-  const reset = useCallback(() => {
-    stopTimer();
-    setExamStarted(false);
-    setTimeLeft(timeLimitSecondsOf(quiz));
-    setAnswers({});
-    setTouchedIds(new Set());
-    setSessionQuestions(null);
-    setResult(null);
-    setSubmitError(null);
-    setShowWrongOnly(false);
-  }, [quiz]);
+  const clearPendingSync = useCallback(() => {
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+  }, []);
 
-  const start = () => {
-    setTimeLeft(timeLimitSecondsOf(quiz));
+  const clearPersistedSession = useCallback(
+    (quizId?: string) => {
+      clearPendingSync();
+      if (!quizId) return;
+      clearLocalExamSession(quizId);
+      if (PublicAuthService.isLoggedIn()) {
+        void QuizApiService.clearExamSession(quizId).catch(() => {});
+      }
+    },
+    [clearPendingSync],
+  );
+
+  const scheduleServerDraftSync = useCallback(
+    (
+      quizId: string,
+      nextAnswers: Record<string, UserQuizAnswer>,
+      nextTouched: ReadonlySet<string>,
+      currentQuestions: QuizQuestion[],
+    ) => {
+      if (!PublicAuthService.isLoggedIn()) return;
+      clearPendingSync();
+      syncTimerRef.current = setTimeout(() => {
+        void QuizApiService.saveExamDraft(quizId, {
+          answers: nextAnswers,
+          touchedIds: Array.from(nextTouched),
+          questionOrder: currentQuestions.map((q) => q.id),
+        }).catch(() => {});
+      }, SERVER_DRAFT_SYNC_DEBOUNCE_MS);
+    },
+    [clearPendingSync],
+  );
+
+  const persistLocalSnapshot = useCallback(
+    (
+      quizId: string,
+      nextAnswers: Record<string, UserQuizAnswer>,
+      nextTouched: ReadonlySet<string>,
+      currentQuestions: QuizQuestion[],
+    ) => {
+      if (!expiresAtRef.current) return;
+      writeLocalExamSession({
+        quizId,
+        startedAt: startedAtRef.current,
+        expiresAt: expiresAtRef.current,
+        answers: nextAnswers,
+        touchedIds: Array.from(nextTouched),
+        sessionQuestions: currentQuestions,
+        updatedAt: Date.now(),
+      });
+    },
+    [],
+  );
+
+  const reset = useCallback(
+    (clearCache = true) => {
+      stopTimer();
+      clearPendingSync();
+      if (clearCache && quiz?.id) {
+        clearPersistedSession(quiz.id);
+      }
+      startedAtRef.current = 0;
+      expiresAtRef.current = 0;
+      setExamStarted(false);
+      setTimeLeft(timeLimitSecondsOf(quiz));
+      setAnswers({});
+      setTouchedIds(new Set());
+      setSessionQuestions(null);
+      setResult(null);
+      setSubmitError(null);
+      setShowWrongOnly(false);
+    },
+    [clearPendingSync, clearPersistedSession, quiz, stopTimer],
+  );
+
+  const start = useCallback(() => {
+    const limitSec = timeLimitSecondsOf(quiz);
+    const now = Date.now();
+    const expiresAt = now + limitSec * 1000;
+    startedAtRef.current = now;
+    expiresAtRef.current = expiresAt;
+    clockOffsetRef.current = 0;
+
+    const { preparedQuiz, initialAnswers } = prepareQuizSessionForLearner({
+      questions: briefingRef.current,
+    });
+    const emptyTouched = new Set<string>();
+    setTimeLeft(limitSec);
     setExamStarted(true);
     setResult(null);
-    const { preparedQuiz, initialAnswers } = prepareQuizSessionForLearner({ questions: briefingQuestions });
     setSessionQuestions(preparedQuiz.questions);
     setAnswers(initialAnswers);
-    setTouchedIds(new Set());
-  };
+    setTouchedIds(emptyTouched);
+
+    if (!quiz?.id) return;
+    writeLocalExamSession({
+      quizId: quiz.id,
+      startedAt: now,
+      expiresAt,
+      answers: initialAnswers,
+      touchedIds: [],
+      sessionQuestions: preparedQuiz.questions,
+      updatedAt: now,
+    });
+
+    if (PublicAuthService.isLoggedIn()) {
+      const order = preparedQuiz.questions.map((q) => q.id);
+      void QuizApiService.startExamSession(quiz.id, order)
+        .then((res) => {
+          if (!res.session) return;
+          const offset = res.serverNow - Date.now();
+          clockOffsetRef.current = offset;
+          startedAtRef.current = res.session.startedAt;
+          expiresAtRef.current = res.session.expiresAt;
+          setTimeLeft(computeRemainingSeconds(res.session.expiresAt, offset));
+          writeLocalExamSession({
+            quizId: quiz.id,
+            startedAt: res.session.startedAt,
+            expiresAt: res.session.expiresAt,
+            answers: initialAnswers,
+            touchedIds: [],
+            sessionQuestions: preparedQuiz.questions,
+            updatedAt: Date.now(),
+          });
+        })
+        .catch(() => {});
+    }
+  }, [quiz]);
 
   const submit = async () => {
     if (!quiz) return;
     setSubmitting(true);
     setSubmitError(null);
     stopTimer();
+    clearPendingSync();
+    const elapsedSeconds = startedAtRef.current
+      ? Math.max(
+          1,
+          Math.min(
+            timeLimitSecondsOf(quiz),
+            Math.round((Date.now() + clockOffsetRef.current - startedAtRef.current) / 1000),
+          ),
+        )
+      : Math.max(1, timeLimitSecondsOf(quiz) - timeLeft);
+
     try {
       const graded = await QuizApiService.submitQuizAttempt(quiz.id, {
         learnerName: guestLearnerName,
-        timeSpentSeconds: Math.max(1, timeLimitSecondsOf(quiz) - timeLeft),
+        timeSpentSeconds: elapsedSeconds,
         answers: pickAnsweredAnswers(answers, touchedIds),
       });
+      clearPersistedSession(quiz.id);
       setResult(graded);
       setSessionQuestions(revealAnswers(questions, graded.questions));
       refreshLessonProgress();
@@ -137,6 +283,71 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
       setSubmitting(false);
     }
   };
+
+  // Khôi phục phiên thi đang làm dở (Hybrid: localStorage tức thì -> đối chiếu Redis chống gian lận giờ)
+  useEffect(() => {
+    const quizId = quiz?.id;
+    if (!quizId) return;
+    let alive = true;
+
+    const local = readLocalExamSession(quizId);
+    if (local) {
+      startedAtRef.current = local.startedAt;
+      expiresAtRef.current = local.expiresAt;
+      clockOffsetRef.current = 0;
+      setSessionQuestions(
+        local.sessionQuestions.length > 0 ? local.sessionQuestions : briefingRef.current,
+      );
+      setAnswers(local.answers);
+      setTouchedIds(new Set(local.touchedIds));
+      setTimeLeft(computeRemainingSeconds(local.expiresAt));
+      setResult(null);
+      setExamStarted(true);
+    }
+
+    if (!PublicAuthService.isLoggedIn()) return;
+
+    void QuizApiService.getActiveExamSession(quizId)
+      .then((res) => {
+        if (!alive || !res.session) return;
+        const srv = res.session;
+        const offset = res.serverNow - Date.now();
+        clockOffsetRef.current = offset;
+        startedAtRef.current = srv.startedAt;
+        expiresAtRef.current = srv.expiresAt;
+
+        const useLocalAnswers = Boolean(local && local.updatedAt > srv.updatedAt);
+        const mergedAnswers = useLocalAnswers ? local!.answers : srv.answers;
+        const mergedTouched = useLocalAnswers ? local!.touchedIds : srv.touchedIds;
+        const mergedQuestions =
+          local && local.sessionQuestions.length > 0
+            ? local.sessionQuestions
+            : reorderQuestionsByIds(briefingRef.current, srv.questionOrder);
+
+        setSessionQuestions(mergedQuestions);
+        setAnswers(mergedAnswers);
+        setTouchedIds(new Set(mergedTouched));
+        setResult(null);
+        setExamStarted(true);
+
+        const remaining = computeRemainingSeconds(srv.expiresAt, offset);
+        setTimeLeft(remaining);
+        writeLocalExamSession({
+          quizId,
+          startedAt: srv.startedAt,
+          expiresAt: srv.expiresAt,
+          answers: mergedAnswers,
+          touchedIds: mergedTouched,
+          sessionQuestions: mergedQuestions,
+          updatedAt: Math.max(local?.updatedAt ?? 0, srv.updatedAt),
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      alive = false;
+    };
+  }, [quiz?.id]);
 
   const closeDialog = () => setDialog(null);
 
@@ -168,17 +379,28 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
         confirmLabel,
         cancelLabel: 'Ở lại làm tiếp',
         tone: 'danger',
-        onConfirm: action,
+        onConfirm: () => {
+          if (quiz?.id) clearPersistedSession(quiz.id);
+          action();
+        },
       });
     },
-    [inProgress],
+    [clearPersistedSession, inProgress, quiz],
   );
 
   const setAnswer = (questionId: string, answer: UserQuizAnswer) => {
     if (submitted) return;
     if (!examStarted) start();
-    setAnswers((prev) => ({ ...prev, [questionId]: answer }));
-    setTouchedIds((prev) => (prev.has(questionId) ? prev : new Set(prev).add(questionId)));
+    const nextAnswers = { ...answers, [questionId]: answer };
+    const nextTouched = touchedIds.has(questionId)
+      ? touchedIds
+      : new Set(touchedIds).add(questionId);
+    setAnswers(nextAnswers);
+    setTouchedIds(nextTouched);
+    if (quiz?.id) {
+      persistLocalSnapshot(quiz.id, nextAnswers, nextTouched, questions);
+      scheduleServerDraftSync(quiz.id, nextAnswers, nextTouched, questions);
+    }
   };
 
   const moveOrderingItem = (questionId: string, fromIdx: number, direction: 'UP' | 'DOWN') => {
@@ -208,20 +430,24 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
 
   useEffect(() => {
     if (!inProgress) return;
-    timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev > 1) return prev - 1;
+    const syncClock = () => {
+      if (!expiresAtRef.current) return;
+      const remaining = computeRemainingSeconds(expiresAtRef.current, clockOffsetRef.current);
+      setTimeLeft(remaining);
+      if (remaining <= 0) {
         stopTimer();
         onTimeUpRef.current();
-        return 0;
-      });
-    }, TICK_MS);
+      }
+    };
+    syncClock();
+    timerRef.current = setInterval(syncClock, TICK_MS);
     return stopTimer;
-  }, [inProgress]);
+  }, [inProgress, stopTimer]);
+
+  useEffect(() => () => clearPendingSync(), [clearPendingSync]);
 
   useEffect(() => {
     if (!inProgress) return;
-    const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
     const guardLinkClick = (event: MouseEvent) => {
       const href = internalLinkOf(event);
       if (!href) return;
@@ -229,11 +455,8 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
       event.stopPropagation();
       confirmDiscard(() => router.push(href), 'Rời trang');
     };
-    window.addEventListener('beforeunload', warnBeforeUnload);
-    // Pha capture để chặn trước khi <Link> của Next điều hướng phía client.
     document.addEventListener('click', guardLinkClick, true);
     return () => {
-      window.removeEventListener('beforeunload', warnBeforeUnload);
       document.removeEventListener('click', guardLinkClick, true);
     };
   }, [inProgress, confirmDiscard, router]);
@@ -248,15 +471,17 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
     submitted,
     submitting,
     submitError,
-    wrongCount,
     showWrongOnly,
-    setShowWrongOnly,
     dialog,
-    closeDialog,
+    inProgress,
+    unansweredCount,
+    wrongCount,
+    setShowWrongOnly,
     start,
     reset,
     requestSubmit,
     confirmDiscard,
+    closeDialog,
     setAnswer,
     moveOrderingItem,
   };

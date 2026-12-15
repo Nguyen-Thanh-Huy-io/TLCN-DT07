@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Check, Loader2, Sparkles, X } from 'lucide-react';
 import { useSavedMaterialsSnapshot } from '@/features/saved-materials/services/saved-material.service';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
 import {
   AI_CARD_COUNT_OPTIONS,
   AI_SUGGESTED_TOPICS,
@@ -219,6 +220,10 @@ export function AiFlashcardGeneratorModal({
         title: deckTitle.trim(),
         cards,
       });
+      appToast.success(
+        'Tạo bộ thẻ AI thành công',
+        `Đã lưu "${deckTitle.trim()}" với ${cards.length} thẻ ghi nhớ SM-2.`,
+      );
       await onCreated();
       onClose();
     } catch (err) {

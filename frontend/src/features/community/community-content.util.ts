@@ -27,6 +27,7 @@ export interface CommunityVideoItem {
 export interface CommunityAuthor {
   id: string;
   username: string;
+  displayName?: string | null;
   bio: string | null;
   avatarUrl: string | null;
   followerCount: number;
@@ -282,6 +283,38 @@ export async function collectMatchingPostsBatch({
   };
 }
 
+/** Chuẩn hóa chuỗi tìm kiếm: chữ thường, bỏ dấu tiếng Việt (kể cả đ/Đ) để tìm có dấu hoặc không dấu đều khớp. */
+export function normalizeSearchText(value?: string | null): string {
+  if (!value) return '';
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+}
+
+function matchesPostSearchQuery(
+  post: CommunityPost,
+  parsed: CommunityContentParsed,
+  rawQuery: string,
+): boolean {
+  const q = normalizeSearchText(rawQuery);
+  if (!q) return true;
+  const haystacks = [
+    post.title,
+    post.excerpt,
+    post.author?.username,
+    post.author?.displayName,
+    parsed.period,
+    parsed.locations,
+    parsed.sharedBlog?.title,
+    ...parsed.tags,
+    ...parsed.paragraphs,
+  ];
+  return haystacks.some((field) => normalizeSearchText(field).includes(q));
+}
+
 export function matchesPostFilter(
   post: CommunityPost,
   activeTab: CommunityTabKey,
@@ -303,17 +336,7 @@ export function matchesPostFilter(
     if (!hasTag) return false;
   }
 
-  if (searchQuery.trim()) {
-    const q = searchQuery.trim().toLowerCase();
-    const inTitle = post.title.toLowerCase().includes(q);
-    const inExcerpt = (post.excerpt || '').toLowerCase().includes(q);
-    const inAuthor = (post.author?.username || '').toLowerCase().includes(q);
-    const inTags = parsed.tags.some((t) => t.toLowerCase().includes(q));
-    const inSharedTitle = (parsed.sharedBlog?.title || '').toLowerCase().includes(q);
-    return inTitle || inExcerpt || inAuthor || inTags || inSharedTitle;
-  }
-
-  return true;
+  return matchesPostSearchQuery(post, parsed, searchQuery);
 }
 
 export function computePopularTags(posts: CommunityPost[]): Array<[string, number]> {

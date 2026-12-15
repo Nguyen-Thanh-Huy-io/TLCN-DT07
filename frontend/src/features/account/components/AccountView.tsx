@@ -10,11 +10,9 @@ import {
   Calendar,
   History,
   KeyRound,
-  Layers,
   LayoutDashboard,
   LogOut,
   Mail,
-  Network,
   ShieldCheck,
   Sparkles,
   Target,
@@ -30,8 +28,6 @@ import { extractErrorMessage } from '@/services/api';
 import { ProfileSection, SecuritySection } from './AccountSections';
 import { LearningSection, SavedBookmarksSection } from './AccountLearningSections';
 import { LearnerActivityHistoryPanel } from './LearnerActivityHistoryPanel';
-import { FlashcardsSection } from '@/features/flashcards/components/FlashcardsSection';
-import { MindmapsSection } from '@/features/mindmap/components/MindmapsSection';
 import { GamificationKpiBar } from '@/features/gamification/components/ArticleReadCompleteButton';
 import { GamificationSection } from '@/features/gamification/components/GamificationSection';
 import { GoalAimModal } from '@/features/gamification/components/GoalAimModal';
@@ -44,6 +40,7 @@ import {
   AccountTabKey,
   ACCOUNT_BASE_ROUTE,
   ACCOUNT_TAB_PARAM,
+  LEGACY_ACCOUNT_TAB_REDIRECTS,
   accountTabRoute,
 } from '@/constants/routes';
 
@@ -76,8 +73,6 @@ export function AccountView() {
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AccountTabKey>(() => resolveAccountTab(urlTab));
-  const [flashcardDueCount, setFlashcardDueCount] = useState<number>(0);
-  const [mindmapCount, setMindmapCount] = useState<number>(0);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [goalModalPrimary, setGoalModalPrimary] = useState(true);
   const [savedCountOverride, setSavedCountOverride] = useState<number | null>(null);
@@ -91,6 +86,8 @@ export function AccountView() {
   const { enrolledPathIds, completedIds } = useLessonProgress();
   const { overview: gamificationOverview, reload: reloadGamification } = useGamificationOverview(Boolean(user?.id));
 
+  const legacyRedirectPath = urlTab ? LEGACY_ACCOUNT_TAB_REDIRECTS[urlTab] : undefined;
+
   const handleSelectTab = useCallback(
     (nextTab: AccountTabKey) => {
       setActiveTab(nextTab);
@@ -100,13 +97,29 @@ export function AccountView() {
   );
 
   useEffect(() => {
-    const resolved = resolveAccountTab(urlTab);
-    void Promise.resolve().then(() => setActiveTab(resolved));
-  }, [urlTab]);
+    if (!legacyRedirectPath) return;
+    const forwardedParams = new URLSearchParams(searchParams.toString());
+    forwardedParams.delete(ACCOUNT_TAB_PARAM);
+    const qs = forwardedParams.toString();
+    const targetUrl = qs ? `${legacyRedirectPath}?${qs}` : legacyRedirectPath;
+    if (user === null) {
+      router.replace(`/login?redirect=${encodeURIComponent(targetUrl)}`);
+      return;
+    }
+    router.replace(targetUrl);
+  }, [legacyRedirectPath, router, searchParams, user]);
 
   useEffect(() => {
-    if (user === null) router.replace('/login?redirect=%2Ftai-khoan');
-  }, [user, router]);
+    if (legacyRedirectPath) return;
+    const resolved = resolveAccountTab(urlTab);
+    void Promise.resolve().then(() => setActiveTab(resolved));
+  }, [legacyRedirectPath, urlTab]);
+
+  useEffect(() => {
+    if (user === null && !legacyRedirectPath) {
+      router.replace('/login?redirect=%2Ftai-khoan');
+    }
+  }, [legacyRedirectPath, user, router]);
 
   const userId = user?.id;
   useEffect(() => {
@@ -134,8 +147,6 @@ export function AccountView() {
     { id: AccountTabKey.HISTORY, label: 'Lịch sử học tập', icon: History },
     { id: AccountTabKey.GAMIFICATION, label: 'Mục tiêu & Thành tựu', icon: Target },
     { id: AccountTabKey.BOOKMARKS, label: 'Tư liệu đã lưu', icon: Bookmark, badge: savedCount },
-    { id: AccountTabKey.FLASHCARDS, label: 'Thẻ ghi nhớ', icon: Layers, badge: flashcardDueCount },
-    { id: AccountTabKey.MINDMAPS, label: 'Sơ đồ tư duy', icon: Network, badge: mindmapCount },
     { id: AccountTabKey.SECURITY, label: 'Bảo mật & Phiên', icon: KeyRound },
   ];
 
@@ -361,8 +372,6 @@ export function AccountView() {
                     AccountTabKey.HISTORY,
                     AccountTabKey.GAMIFICATION,
                     AccountTabKey.BOOKMARKS,
-                    AccountTabKey.FLASHCARDS,
-                    AccountTabKey.MINDMAPS,
                   ],
                 },
                 {
@@ -426,8 +435,6 @@ export function AccountView() {
                 />
               )}
               {activeTab === AccountTabKey.BOOKMARKS && <SavedBookmarksSection onCountChange={setSavedCountOverride} />}
-              {activeTab === AccountTabKey.FLASHCARDS && <FlashcardsSection onDueCountChange={setFlashcardDueCount} />}
-              {activeTab === AccountTabKey.MINDMAPS && <MindmapsSection onCountChange={setMindmapCount} />}
               {activeTab === AccountTabKey.SECURITY && <SecuritySection profile={profile} />}
             </div>
           </div>

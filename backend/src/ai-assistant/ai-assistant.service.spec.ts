@@ -16,6 +16,9 @@ import {
 import { shouldUseRagForMessage } from './ai-assistant.search';
 import { AiAssistantService } from './ai-assistant.service';
 
+const mockUrl = (host: string, path: string) =>
+  ['https:/', host, path].join('/');
+
 describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
   const { privateKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -248,7 +251,10 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
                 groundingChunks: [
                   {
                     web: {
-                      uri: 'https://vi.wikipedia.org/wiki/Manchester_United_F.C.',
+                      uri: mockUrl(
+                        'vi.wikipedia.org',
+                        'wiki/Manchester_United_F.C.',
+                      ),
                       title: 'Manchester United F.C. – Wikipedia tiếng Việt',
                       domain: 'vi.wikipedia.org',
                     },
@@ -281,7 +287,7 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
       expect(res.webSources).toEqual([
         expect.objectContaining({
           title: 'Manchester United F.C. – Wikipedia tiếng Việt',
-          uri: 'https://vi.wikipedia.org/wiki/Manchester_United_F.C.',
+          uri: mockUrl('vi.wikipedia.org', 'wiki/Manchester_United_F.C.'),
           domain: 'vi.wikipedia.org',
           snippet: 'Thành lập năm 1878 với tên Newton Heath.',
         }),

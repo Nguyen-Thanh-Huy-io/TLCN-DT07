@@ -598,7 +598,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     const studyDueBtn = page.getByRole('button', { name: /Ôn đến hạn \(1\)|Ôn tất cả \(1\)/i }).first();
     await expect(studyDueBtn).toBeVisible({ timeout: 10000 });
     await studyDueBtn.click();
-    await page.getByRole('button', { name: /Xem đáp án|Hiện đáp án/i }).click();
+    await page.getByRole('button', { name: /^(Xem đáp án|Hiện đáp án)/i }).click();
 
     await page.getByRole('button', { name: /Hỏi Sử Gia AI giải thích sâu/i }).click();
     const aiDialog = page.locator('[data-ai-chat-dialog="true"]');
@@ -608,9 +608,9 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
 
     // Bấm "Quên" -> phiên chưa kết thúc mà hiện lại thẻ để ôn tiếp
     await page.getByRole('button', { name: /Quên/i }).click();
-    await expect(page.getByRole('button', { name: /Xem đáp án|Hiện đáp án/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Xem đáp án|Hiện đáp án)/i })).toBeVisible();
 
-    await page.getByRole('button', { name: /Xem đáp án|Hiện đáp án/i }).click();
+    await page.getByRole('button', { name: /^(Xem đáp án|Hiện đáp án)/i }).click();
     await page.getByRole('button', { name: /Dễ/i }).click();
     await expect(page.locator('body')).toContainText(/Hoàn thành phiên ôn tập/i);
     await page.getByRole('button', { name: /Về danh sách bộ thẻ/i }).click();

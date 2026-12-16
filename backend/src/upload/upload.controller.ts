@@ -35,6 +35,8 @@ import {
 } from './upload.constant';
 import { UploadService } from './upload.service';
 
+const MULTIPART_FORM_DATA = 'multipart/form-data';
+
 function createMemoryUploadOptions(
   maxBytes: number,
   allowedExtensions: readonly string[],
@@ -65,7 +67,7 @@ export class UploadController {
   @ApiOperation({
     summary: 'Tải lên hình ảnh tư liệu lịch sử / Cộng đồng (lưu Cloudinary)',
   })
-  @ApiConsumes('multipart/form-data')
+  @ApiConsumes(MULTIPART_FORM_DATA)
   @ApiBody({
     schema: {
       type: 'object',
@@ -101,7 +103,7 @@ export class UploadController {
     summary:
       'Tải lên file âm thanh ghi chú / lời thoại (.mp3, .wav, .ogg, .m4a ≤ 20MB)',
   })
-  @ApiConsumes('multipart/form-data')
+  @ApiConsumes(MULTIPART_FORM_DATA)
   @ApiBody({
     schema: {
       type: 'object',
@@ -137,7 +139,7 @@ export class UploadController {
     summary:
       'Tải lên video tư liệu Cộng đồng lên Cloudinary (.mp4, .webm, .mov ≤ 50MB)',
   })
-  @ApiConsumes('multipart/form-data')
+  @ApiConsumes(MULTIPART_FORM_DATA)
   @ApiBody({
     schema: {
       type: 'object',
@@ -171,7 +173,7 @@ export class UploadController {
   @ApiOperation({
     summary: 'Tải lên tài liệu nghiên cứu lịch sử (PDF, DOC, DOCX, TXT)',
   })
-  @ApiConsumes('multipart/form-data')
+  @ApiConsumes(MULTIPART_FORM_DATA)
   @ApiBody({
     schema: {
       type: 'object',

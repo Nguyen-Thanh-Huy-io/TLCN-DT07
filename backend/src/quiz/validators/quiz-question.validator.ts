@@ -261,6 +261,94 @@ class FillInBlankValidationStrategy implements IQuestionValidationStrategy {
 
 const singleChoiceValidator = new SingleChoiceValidationStrategy();
 
+function buildSubQuestionBase(
+  rawSub: unknown,
+  subIdx: number,
+  index: number,
+  seenSubIds: Set<string>,
+): { sub: Record<string, unknown>; subBase: BaseValidatedQuestion } {
+  if (typeof rawSub !== 'object' || rawSub === null) {
+    fail(index, `câu hỏi con #${subIdx + 1} phải là object.`);
+  }
+  const sub = rawSub as Record<string, unknown>;
+  if (typeof sub.id !== 'string' || !sub.id.trim()) {
+    fail(index, `câu hỏi con #${subIdx + 1} thiếu \`id\`.`);
+  }
+  if (seenSubIds.has(sub.id)) {
+    fail(index, `câu hỏi con #${subIdx + 1} bị trùng \`id\` "${sub.id}".`);
+  }
+  seenSubIds.add(sub.id);
+
+  if (typeof sub.prompt !== 'string' || !sub.prompt.trim()) {
+    fail(index, `câu hỏi con #${subIdx + 1} thiếu \`prompt\`.`);
+  }
+  if (sub.explanation !== undefined && typeof sub.explanation !== 'string') {
+    fail(
+      index,
+      `câu hỏi con #${subIdx + 1} có \`explanation\` không phải chuỗi.`,
+    );
+  }
+  const explanation =
+    typeof sub.explanation === 'string' && sub.explanation.trim()
+      ? sub.explanation.trim()
+      : undefined;
+  return {
+    sub,
+    subBase: {
+      id: sub.id.trim(),
+      prompt: sub.prompt.trim(),
+      ...(explanation ? { explanation } : {}),
+    },
+  };
+}
+
+function validatePassageSubQuestion(
+  rawSub: unknown,
+  subIdx: number,
+  index: number,
+  seenSubIds: Set<string>,
+): PassageSubQuestion {
+  const { sub, subBase } = buildSubQuestionBase(
+    rawSub,
+    subIdx,
+    index,
+    seenSubIds,
+  );
+  if (sub.type === QuizQuestionType.SINGLE_CHOICE) {
+    const validated = singleChoiceValidator.validateAndNormalize(
+      sub,
+      subBase,
+      index,
+    ) as SingleChoiceQuestion;
+    return {
+      id: validated.id,
+      type: QuizQuestionType.SINGLE_CHOICE,
+      prompt: validated.prompt,
+      options: validated.options,
+      ...(validated.explanation ? { explanation: validated.explanation } : {}),
+    };
+  }
+  if (sub.type === QuizQuestionType.TRUE_FALSE) {
+    if (typeof sub.correctAnswer !== 'boolean') {
+      fail(
+        index,
+        `câu hỏi con #${subIdx + 1} (TRUE_FALSE) cần \`correctAnswer\` là boolean.`,
+      );
+    }
+    return {
+      id: subBase.id,
+      type: QuizQuestionType.TRUE_FALSE,
+      prompt: subBase.prompt,
+      correctAnswer: sub.correctAnswer,
+      ...(subBase.explanation ? { explanation: subBase.explanation } : {}),
+    };
+  }
+  fail(
+    index,
+    `câu hỏi con #${subIdx + 1} chỉ hỗ trợ SINGLE_CHOICE hoặc TRUE_FALSE.`,
+  );
+}
+
 class PassageGroupValidationStrategy implements IQuestionValidationStrategy {
   validateAndNormalize(
     q: Record<string, unknown>,
@@ -276,79 +364,9 @@ class PassageGroupValidationStrategy implements IQuestionValidationStrategy {
     }
 
     const seenSubIds = new Set<string>();
-    const subQuestions: PassageSubQuestion[] = rawSubs.map((rawSub, subIdx) => {
-      if (typeof rawSub !== 'object' || rawSub === null) {
-        fail(index, `câu hỏi con #${subIdx + 1} phải là object.`);
-      }
-      const sub = rawSub as Record<string, unknown>;
-      if (typeof sub.id !== 'string' || !sub.id.trim()) {
-        fail(index, `câu hỏi con #${subIdx + 1} thiếu \`id\`.`);
-      }
-      if (seenSubIds.has(sub.id)) {
-        fail(index, `câu hỏi con #${subIdx + 1} bị trùng \`id\` "${sub.id}".`);
-      }
-      seenSubIds.add(sub.id);
-
-      if (typeof sub.prompt !== 'string' || !sub.prompt.trim()) {
-        fail(index, `câu hỏi con #${subIdx + 1} thiếu \`prompt\`.`);
-      }
-      if (
-        sub.explanation !== undefined &&
-        typeof sub.explanation !== 'string'
-      ) {
-        fail(
-          index,
-          `câu hỏi con #${subIdx + 1} có \`explanation\` không phải chuỗi.`,
-        );
-      }
-
-      const subExplanation =
-        typeof sub.explanation === 'string' && sub.explanation.trim()
-          ? { explanation: sub.explanation.trim() }
-          : {};
-      const subBase: BaseValidatedQuestion = {
-        id: sub.id.trim(),
-        prompt: sub.prompt.trim(),
-        ...subExplanation,
-      };
-
-      if (sub.type === QuizQuestionType.SINGLE_CHOICE) {
-        const validated = singleChoiceValidator.validateAndNormalize(
-          sub,
-          subBase,
-          index,
-        ) as SingleChoiceQuestion;
-        return {
-          id: validated.id,
-          type: QuizQuestionType.SINGLE_CHOICE,
-          prompt: validated.prompt,
-          options: validated.options,
-          ...(validated.explanation
-            ? { explanation: validated.explanation }
-            : {}),
-        };
-      }
-      if (sub.type === QuizQuestionType.TRUE_FALSE) {
-        if (typeof sub.correctAnswer !== 'boolean') {
-          fail(
-            index,
-            `câu hỏi con #${subIdx + 1} (TRUE_FALSE) cần \`correctAnswer\` là boolean.`,
-          );
-        }
-        return {
-          id: subBase.id,
-          type: QuizQuestionType.TRUE_FALSE,
-          prompt: subBase.prompt,
-          correctAnswer: sub.correctAnswer,
-          ...(subBase.explanation ? { explanation: subBase.explanation } : {}),
-        };
-      }
-
-      fail(
-        index,
-        `câu hỏi con #${subIdx + 1} chỉ hỗ trợ SINGLE_CHOICE hoặc TRUE_FALSE.`,
-      );
-    });
+    const subQuestions: PassageSubQuestion[] = rawSubs.map((rawSub, subIdx) =>
+      validatePassageSubQuestion(rawSub, subIdx, index, seenSubIds),
+    );
 
     const passageSource =
       typeof q.passageSource === 'string' && q.passageSource.trim()

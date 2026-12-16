@@ -74,6 +74,29 @@ export function isContentStatus(value: unknown): value is ContentStatus {
   );
 }
 
+function assertNewContentStatus(to: ContentStatus, isReviewer: boolean): void {
+  if (to === ContentStatus.ARCHIVED) {
+    throw new BadRequestException(ACCESS_MESSAGES.ARCHIVE_ONLY_PUBLISHED);
+  }
+  const allowedForEditor =
+    to === ContentStatus.DRAFT || to === ContentStatus.PENDING_REVIEW;
+  if (!isReviewer && !allowedForEditor) {
+    throw new ForbiddenException(ACCESS_MESSAGES.EDITOR_CANNOT_PUBLISH);
+  }
+}
+
+function assertArchiveTransition(
+  from: ContentStatus,
+  isReviewer: boolean,
+): void {
+  if (!isReviewer) {
+    throw new ForbiddenException(ACCESS_MESSAGES.EDITOR_CANNOT_PUBLISH);
+  }
+  if (from !== ContentStatus.PUBLISHED) {
+    throw new BadRequestException(ACCESS_MESSAGES.ARCHIVE_ONLY_PUBLISHED);
+  }
+}
+
 /**
  * Kiểm tra chuyển trạng thái theo bảng State Machine tập trung.
  * - Khi tạo mới (`from === null`): Editor chỉ được DRAFT | PENDING_REVIEW;
@@ -94,36 +117,19 @@ export function assertContentStatusTransition(
   }
 
   // Chặn đặt PUBLISHED / REJECTED trực tiếp trên Editorial model (Lesson, Article) ngoài endpoint Review.
-  if (
-    isEditorial &&
-    !viaReviewEndpoint &&
-    (to === ContentStatus.PUBLISHED || to === ContentStatus.REJECTED)
-  ) {
+  const isEditorialReviewTarget =
+    to === ContentStatus.PUBLISHED || to === ContentStatus.REJECTED;
+  if (isEditorial && !viaReviewEndpoint && isEditorialReviewTarget) {
     throw new ForbiddenException(ACCESS_MESSAGES.EDITORIAL_PUBLISH_VIA_REVIEW);
   }
 
-  // Tạo mới nội dung (chưa có trạng thái cũ)
   if (from === null) {
-    if (to === ContentStatus.ARCHIVED) {
-      throw new BadRequestException(ACCESS_MESSAGES.ARCHIVE_ONLY_PUBLISHED);
-    }
-    if (
-      !isReviewer &&
-      to !== ContentStatus.DRAFT &&
-      to !== ContentStatus.PENDING_REVIEW
-    ) {
-      throw new ForbiddenException(ACCESS_MESSAGES.EDITOR_CANNOT_PUBLISH);
-    }
+    assertNewContentStatus(to, isReviewer);
     return;
   }
 
   if (to === ContentStatus.ARCHIVED) {
-    if (!isReviewer) {
-      throw new ForbiddenException(ACCESS_MESSAGES.EDITOR_CANNOT_PUBLISH);
-    }
-    if (from !== ContentStatus.PUBLISHED) {
-      throw new BadRequestException(ACCESS_MESSAGES.ARCHIVE_ONLY_PUBLISHED);
-    }
+    assertArchiveTransition(from, isReviewer);
     return;
   }
 

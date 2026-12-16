@@ -41,9 +41,14 @@ interface AppToastEntry extends Required<Pick<AppToastInput, 'id' | 'variant' | 
   readonly onLinkClick?: () => void;
 }
 
+enum ToastEventKind {
+  UPSERT = 'UPSERT',
+  DISMISS = 'DISMISS',
+}
+
 type ToastEvent =
-  | { readonly kind: 'UPSERT'; readonly entry: AppToastEntry }
-  | { readonly kind: 'DISMISS'; readonly id: string };
+  | { readonly kind: ToastEventKind.UPSERT; readonly entry: AppToastEntry }
+  | { readonly kind: ToastEventKind.DISMISS; readonly id: string };
 
 type ToastListener = (event: ToastEvent) => void;
 
@@ -132,7 +137,7 @@ function emitToast(input: AppToastInput): string {
   if (entry.variant !== AppToastVariant.LOADING) {
     playToastChime(entry.variant);
   }
-  listeners.forEach((listener) => listener({ kind: 'UPSERT', entry }));
+  listeners.forEach((listener) => listener({ kind: ToastEventKind.UPSERT, entry }));
   return id;
 }
 
@@ -207,7 +212,7 @@ export const appToast = {
   },
   dismiss(id: string): void {
     if (typeof window === 'undefined') return;
-    listeners.forEach((listener) => listener({ kind: 'DISMISS', id }));
+    listeners.forEach((listener) => listener({ kind: ToastEventKind.DISMISS, id }));
   },
   async promise<T>(
     promise: Promise<T>,
@@ -432,7 +437,7 @@ export function AppToastHost() {
 
   useEffect(() => {
     const onToast: ToastListener = (event) => {
-      if (event.kind === 'DISMISS') {
+      if (event.kind === ToastEventKind.DISMISS) {
         setToasts((prev) => prev.filter((item) => item.id !== event.id));
         return;
       }

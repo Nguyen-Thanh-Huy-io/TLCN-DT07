@@ -15,7 +15,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { StandaloneQuizItem, CreateStandaloneQuizDto } from '@/services/entities/quiz.service';
-import { QUIZ_SCOPE_META, QuizScope } from '@/constants/enums';
+import { KeyboardKey, QUIZ_SCOPE_META, QuizScope } from '@/constants/enums';
 import { TopicItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
 import {
@@ -91,7 +91,7 @@ export function StandaloneQuizEditorModal({
   useEffect(() => {
     if (!isOpen || isTopicModalOpen || isPickerOpen || closeConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleRequestClose();
+      if (e.key === KeyboardKey.ESCAPE) handleRequestClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);

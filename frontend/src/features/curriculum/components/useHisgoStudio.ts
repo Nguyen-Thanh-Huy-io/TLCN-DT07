@@ -8,6 +8,7 @@ import {
   ChapterItem,
   ChapterQuizInputDto,
   CurriculumTrackItem,
+  type LearningPathTypeValue,
 } from '@/services/entities/learner.service';
 import { LessonApiService } from '@/services/entities/learner.service';
 import { QuizApiService, type StandaloneQuizItem } from '@/services/entities/quiz.service';
@@ -21,7 +22,7 @@ import {
   useCmsAccess,
 } from '@/services/auth/use-cms-access';
 import { ContentRevisionApiService, isRevisionPending, type ContentRevisionItem } from '@/services/entities/content-revision.service';
-import { ContentStatus, StudioTab, SortDirection, CommonFilterOption, NoticeTone } from '@/constants/enums';
+import { ContentStatus, StudioTab, SortDirection, CommonFilterOption, NoticeTone, LearningPathType } from '@/constants/enums';
 
 export const LOCKED_STATUSES: string[] = [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED];
 
@@ -81,7 +82,7 @@ export function useHisgoStudio() {
   const [newPathDesc, setNewPathDesc] = useState<string>('');
   const [newPathCover, setNewPathCover] = useState<string>('');
   const [newPathSequential, setNewPathSequential] = useState<boolean>(false);
-  const [newPathType, setNewPathType] = useState<'CHRONOLOGICAL' | 'THEMATIC'>('CHRONOLOGICAL');
+  const [newPathType, setNewPathType] = useState<LearningPathTypeValue>(LearningPathType.CHRONOLOGICAL);
   const [newPathTrackId, setNewPathTrackId] = useState<string>('');
   const [newPathStageOrder, setNewPathStageOrder] = useState<number>(0);
   const [newPathPrerequisiteId, setNewPathPrerequisiteId] = useState<string>('');
@@ -93,7 +94,7 @@ export function useHisgoStudio() {
   const [editPathDesc, setEditPathDesc] = useState<string>('');
   const [editPathCover, setEditPathCover] = useState<string>('');
   const [editPathSequential, setEditPathSequential] = useState<boolean>(false);
-  const [editPathType, setEditPathType] = useState<'CHRONOLOGICAL' | 'THEMATIC'>('CHRONOLOGICAL');
+  const [editPathType, setEditPathType] = useState<LearningPathTypeValue>(LearningPathType.CHRONOLOGICAL);
   const [editPathTrackId, setEditPathTrackId] = useState<string>('');
   const [editPathPrerequisiteId, setEditPathPrerequisiteId] = useState<string>('');
   const [editPathStageExamQuizId, setEditPathStageExamQuizId] = useState<string>('');
@@ -459,7 +460,7 @@ export function useHisgoStudio() {
     setNewPathDesc('');
     setNewPathCover('');
     setNewPathSequential(true);
-    setNewPathType('CHRONOLOGICAL');
+    setNewPathType(LearningPathType.CHRONOLOGICAL);
     setNewPathTrackId(trackId);
     setNewPathStageOrder(nextStageOrder);
     setNewPathPrerequisiteId(lastStageId || '');
@@ -472,7 +473,7 @@ export function useHisgoStudio() {
     setNewPathDesc('');
     setNewPathCover('');
     setNewPathSequential(false);
-    setNewPathType('THEMATIC');
+    setNewPathType(LearningPathType.THEMATIC);
     setNewPathTrackId('');
     setNewPathStageOrder(0);
     setNewPathPrerequisiteId('');
@@ -487,7 +488,7 @@ export function useHisgoStudio() {
     }
     try {
       setActionLoading(true);
-      const isThematic = newPathType === 'THEMATIC';
+      const isThematic = newPathType === LearningPathType.THEMATIC;
       const created = await LearningPathApiService.createLearningPath({
         title: newPathTitle.trim(),
         description: newPathDesc.trim() || undefined,
@@ -507,7 +508,7 @@ export function useHisgoStudio() {
       setNewPathDesc('');
       setNewPathCover('');
       setNewPathSequential(false);
-      setNewPathType('CHRONOLOGICAL');
+      setNewPathType(LearningPathType.CHRONOLOGICAL);
       setNewPathTrackId('');
       setNewPathStageOrder(0);
       setNewPathPrerequisiteId('');
@@ -527,7 +528,7 @@ export function useHisgoStudio() {
       description?: string | null;
       coverImageUrl?: string | null;
       isSequential?: boolean;
-      pathType?: 'CHRONOLOGICAL' | 'THEMATIC';
+      pathType?: LearningPathTypeValue;
       trackId?: string | null;
       prerequisitePathId?: string | null;
       stageExamQuizId?: string | null;
@@ -537,7 +538,7 @@ export function useHisgoStudio() {
     setEditPathDesc(source.description || '');
     setEditPathCover(source.coverImageUrl ?? currentPath.coverImageUrl ?? '');
     setEditPathSequential(Boolean(source.isSequential ?? currentPath.isSequential));
-    setEditPathType(source.pathType ?? currentPath.pathType ?? 'CHRONOLOGICAL');
+    setEditPathType(source.pathType ?? currentPath.pathType ?? LearningPathType.CHRONOLOGICAL);
     setEditPathTrackId(source.trackId ?? currentPath.trackId ?? '');
     setEditPathPrerequisiteId(source.prerequisitePathId ?? currentPath.prerequisitePathId ?? '');
     setEditPathStageExamQuizId(source.stageExamQuizId ?? currentPath.stageExamQuizId ?? '');
@@ -556,7 +557,7 @@ export function useHisgoStudio() {
     }
     try {
       setActionLoading(true);
-      const isThematic = editPathType === 'THEMATIC';
+      const isThematic = editPathType === LearningPathType.THEMATIC;
       const saved = await LearningPathApiService.updateLearningPath(currentPath.id, {
         title: editPathTitle.trim(),
         description: editPathDesc.trim() || undefined,

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Check, Search, Tag, X } from 'lucide-react';
+import { KeyboardKey } from '@/constants/enums';
 import { TagApiService } from '@/services/entities/topic.service';
 import type { TagItem } from '@/types/models';
 
@@ -33,7 +34,7 @@ export function TagFilterModal({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === KeyboardKey.ESCAPE) onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);

@@ -267,6 +267,135 @@ function SidebarReturnLink({
   );
 }
 
+function QuizTimerCard({
+  displaySeconds,
+  examStarted,
+  submitted,
+  isTimeRunningOut,
+  onStartExam,
+}: {
+  readonly displaySeconds: number;
+  readonly examStarted: boolean;
+  readonly submitted: boolean;
+  readonly isTimeRunningOut: boolean;
+  readonly onStartExam: () => void;
+}) {
+  return (
+    <div className="hidden lg:block p-5 rounded-2xl bg-white border border-stone-200/90 shadow-sm text-center">
+      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1 flex items-center justify-center gap-1.5">
+        <Clock size={14} className="text-[#8B261E]" /> Thời gian làm bài
+      </div>
+
+      <div
+        className={`text-4xl font-mono font-bold my-2 tracking-tight ${
+          isTimeRunningOut ? 'text-rose-600 animate-pulse' : 'text-stone-900'
+        }`}
+      >
+        {formatExamTime(displaySeconds)}
+      </div>
+
+      {!examStarted && !submitted && (
+        <button
+          type="button"
+          onClick={onStartExam}
+          className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 text-white font-bold text-sm hover:bg-emerald-800 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+        >
+          <Play size={16} /> Bắt đầu tính giờ làm bài
+        </button>
+      )}
+
+      {examStarted && !submitted && (
+        <div className="text-xs text-emerald-700 font-medium flex items-center justify-center gap-1">
+          <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping" />
+          Đang tính giờ thi trực tiếp
+        </div>
+      )}
+
+      {submitted && <div className="text-xs text-stone-500 font-medium">Bài thi đã nộp thành công</div>}
+    </div>
+  );
+}
+
+function QuizSubmittedSummary({
+  scorePercent,
+  correctCount,
+  wrongCount,
+  totalQuestions,
+  showWrongOnly,
+  onToggleWrongOnly,
+  onResetExam,
+  isStaff,
+  onOpenStatistics,
+  returnHref,
+  returnLabel,
+  passed,
+}: {
+  readonly scorePercent: number;
+  readonly correctCount: number;
+  readonly wrongCount: number;
+  readonly totalQuestions: number;
+  readonly showWrongOnly: boolean;
+  readonly onToggleWrongOnly: () => void;
+  readonly onResetExam: () => void;
+  readonly isStaff: boolean;
+  readonly onOpenStatistics: () => void;
+  readonly returnHref?: string | null;
+  readonly returnLabel?: string;
+  readonly passed?: boolean;
+}) {
+  return (
+    <div className="pt-3 border-t border-stone-100">
+      <div className="flex items-center justify-between text-xs text-stone-600 mb-1">
+        <span>Điểm số đạt được:</span>
+        <strong className="text-base text-stone-900">{scorePercent}%</strong>
+      </div>
+      <div className="flex items-center justify-between text-xs text-stone-600 mb-3">
+        <span>Số câu đúng:</span>
+        <strong className="text-emerald-700 font-bold">
+          {correctCount}/{totalQuestions} câu
+        </strong>
+      </div>
+
+      <SidebarReturnLink href={returnHref} label={returnLabel} passed={passed} />
+
+      {wrongCount > 0 && (
+        <button
+          type="button"
+          onClick={onToggleWrongOnly}
+          aria-pressed={showWrongOnly}
+          className={`w-full py-2.5 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer mb-2 border ${
+            showWrongOnly
+              ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
+              : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+          }`}
+        >
+          <Filter size={14} />
+          {showWrongOnly ? 'Xem tất cả câu hỏi' : `Chỉ xem ${wrongCount} câu sai`}
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={onResetExam}
+        className="w-full py-2.5 rounded-xl bg-stone-100 text-stone-800 font-bold text-xs hover:bg-stone-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer mb-2"
+      >
+        <RotateCcw size={14} /> Làm lại đề này
+      </button>
+
+      {isStaff && (
+        <button
+          type="button"
+          onClick={onOpenStatistics}
+          className="w-full py-2 rounded-xl border border-stone-200 bg-white text-stone-700 font-bold text-xs hover:bg-stone-50 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+          title="Chỉ hiển thị cho Ban biên tập & Quản trị viên"
+        >
+          <BarChart3 size={14} className="text-[#8B261E]" /> Xem Phổ Điểm & Thống Kê (Editor)
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function QuizExamSidebar({
   timeLeft,
   totalTimeMinutes,
@@ -298,38 +427,13 @@ export function QuizExamSidebar({
 
   return (
     <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
-      <div className="hidden lg:block p-5 rounded-2xl bg-white border border-stone-200/90 shadow-sm text-center">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1 flex items-center justify-center gap-1.5">
-          <Clock size={14} className="text-[#8B261E]" /> Thời gian làm bài
-        </div>
-
-        <div
-          className={`text-4xl font-mono font-bold my-2 tracking-tight ${
-            isTimeRunningOut ? 'text-rose-600 animate-pulse' : 'text-stone-900'
-          }`}
-        >
-          {formatExamTime(displaySeconds)}
-        </div>
-
-        {!examStarted && !submitted && (
-          <button
-            type="button"
-            onClick={onStartExam}
-            className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 text-white font-bold text-sm hover:bg-emerald-800 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-          >
-            <Play size={16} /> Bắt đầu tính giờ làm bài
-          </button>
-        )}
-
-        {examStarted && !submitted && (
-          <div className="text-xs text-emerald-700 font-medium flex items-center justify-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping" />
-            Đang tính giờ thi trực tiếp
-          </div>
-        )}
-
-        {submitted && <div className="text-xs text-stone-500 font-medium">Bài thi đã nộp thành công</div>}
-      </div>
+      <QuizTimerCard
+        displaySeconds={displaySeconds}
+        examStarted={examStarted}
+        submitted={submitted}
+        isTimeRunningOut={isTimeRunningOut}
+        onStartExam={onStartExam}
+      />
 
       <div className="p-5 rounded-2xl bg-white border border-stone-200/90 shadow-sm">
         <div className="flex items-center justify-between mb-3 text-xs font-bold text-stone-700">
@@ -358,55 +462,20 @@ export function QuizExamSidebar({
         </div>
 
         {submitted ? (
-          <div className="pt-3 border-t border-stone-100">
-            <div className="flex items-center justify-between text-xs text-stone-600 mb-1">
-              <span>Điểm số đạt được:</span>
-              <strong className="text-base text-stone-900">{scorePercent}%</strong>
-            </div>
-            <div className="flex items-center justify-between text-xs text-stone-600 mb-3">
-              <span>Số câu đúng:</span>
-              <strong className="text-emerald-700 font-bold">
-                {correctCount}/{totalQuestions} câu
-              </strong>
-            </div>
-
-            <SidebarReturnLink href={returnHref} label={returnLabel} passed={passed} />
-
-            {wrongCount > 0 && (
-              <button
-                type="button"
-                onClick={onToggleWrongOnly}
-                aria-pressed={showWrongOnly}
-                className={`w-full py-2.5 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer mb-2 border ${
-                  showWrongOnly
-                    ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
-                    : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
-                }`}
-              >
-                <Filter size={14} />
-                {showWrongOnly ? 'Xem tất cả câu hỏi' : `Chỉ xem ${wrongCount} câu sai`}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onResetExam}
-              className="w-full py-2.5 rounded-xl bg-stone-100 text-stone-800 font-bold text-xs hover:bg-stone-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer mb-2"
-            >
-              <RotateCcw size={14} /> Làm lại đề này
-            </button>
-
-            {isStaff && (
-              <button
-                type="button"
-                onClick={onOpenStatistics}
-                className="w-full py-2 rounded-xl border border-stone-200 bg-white text-stone-700 font-bold text-xs hover:bg-stone-50 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                title="Chỉ hiển thị cho Ban biên tập & Quản trị viên"
-              >
-                <BarChart3 size={14} className="text-[#8B261E]" /> Xem Phổ Điểm & Thống Kê (Editor)
-              </button>
-            )}
-          </div>
+          <QuizSubmittedSummary
+            scorePercent={scorePercent}
+            correctCount={correctCount}
+            wrongCount={wrongCount}
+            totalQuestions={totalQuestions}
+            showWrongOnly={showWrongOnly}
+            onToggleWrongOnly={onToggleWrongOnly}
+            onResetExam={onResetExam}
+            isStaff={isStaff}
+            onOpenStatistics={onOpenStatistics}
+            returnHref={returnHref}
+            returnLabel={returnLabel}
+            passed={passed}
+          />
         ) : (
           <div>
             {submitError && (

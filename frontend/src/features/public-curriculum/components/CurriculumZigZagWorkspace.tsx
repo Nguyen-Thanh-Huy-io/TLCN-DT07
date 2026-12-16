@@ -349,6 +349,147 @@ function resolveStageBannerDescription(
   return `${stageExam.title} · Đạt từ ${stageExamPassScore}% để vượt cấp và mở khóa ngay chặng tiếp theo.`;
 }
 
+function StageExamBannerHeader({
+  stageLocked,
+  stageIndex,
+  stageExam,
+  stageExamPassed,
+  stageExamBestScore,
+  stageExamPassScore,
+  prereqPathTitle,
+  fallbackDescription,
+}: {
+  readonly stageLocked: boolean;
+  readonly stageIndex: number;
+  readonly stageExam: NonNullable<LearningPathItem['stageExamQuiz']> | null;
+  readonly stageExamPassed: boolean;
+  readonly stageExamBestScore: number | null;
+  readonly stageExamPassScore: number;
+  readonly prereqPathTitle: string | null;
+  readonly fallbackDescription: string | null | undefined;
+}) {
+  const heading = stageLocked
+    ? `Chặng ${stageIndex + 1} đang khóa`
+    : stageExam
+      ? `Kiểm tra kiến thức Chặng ${stageIndex + 1}`
+      : `Bắt đầu hành trình Chặng ${stageIndex + 1}`;
+
+  const lockedMessage = prereqPathTitle
+    ? `Hoàn thành toàn bộ bài học hoặc đậu bài vượt cấp của "${prereqPathTitle}" để mở khóa chặng này.`
+    : 'Hoàn thành chặng tiên quyết trước đó để mở khóa nội dung và bài thi của chặng này.';
+
+  return (
+    <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        {stageLocked ? (
+          <Lock size={16} className="shrink-0 text-[#E7C77E]" />
+        ) : (
+          <Trophy size={16} className="shrink-0 text-[#E7C77E]" />
+        )}
+        <h4 className="font-[family-name:var(--font-heading)] text-base font-extrabold sm:text-lg">
+          {heading}
+        </h4>
+        {stageExam && !stageLocked && (
+          <StageExamStatusPill passed={stageExamPassed} bestScore={stageExamBestScore} />
+        )}
+      </div>
+      <p className="text-xs leading-relaxed text-[#F5EEDC]/85 sm:text-[13px]">
+        {stageLocked
+          ? lockedMessage
+          : resolveStageBannerDescription(
+              stageExam,
+              stageExamPassed,
+              stageIndex,
+              stageExamPassScore,
+              fallbackDescription,
+            )}
+      </p>
+    </div>
+  );
+}
+
+function StageExamBannerActions({
+  activePathId,
+  stageIndex,
+  stageLocked,
+  prereqPath,
+  nextStagePath,
+  stageExam,
+  stageExamPassed,
+  nextUnlockedLesson,
+  onSelectPath,
+}: {
+  readonly activePathId: string;
+  readonly stageIndex: number;
+  readonly stageLocked: boolean;
+  readonly prereqPath: LearningPathItem | null;
+  readonly nextStagePath: LearningPathItem | null;
+  readonly stageExam: NonNullable<LearningPathItem['stageExamQuiz']> | null;
+  readonly stageExamPassed: boolean;
+  readonly nextUnlockedLesson: FlattenedStageLesson | undefined;
+  readonly onSelectPath: (path: LearningPathItem) => void;
+}) {
+  if (stageLocked) {
+    return (
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {prereqPath ? (
+          <button
+            type="button"
+            onClick={() => onSelectPath(prereqPath)}
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE]"
+          >
+            <span>Quay về chặng trước để mở khóa</span>
+            <ArrowRight size={14} />
+          </button>
+        ) : (
+          <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-[#F5EEDC]">
+            <Lock size={13} /> Chưa mở khóa
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  if (stageExam) {
+    return (
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {stageExamPassed && nextStagePath && (
+          <button
+            type="button"
+            onClick={() => onSelectPath(nextStagePath)}
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE]"
+          >
+            <span>Sang Chặng {stageIndex + 2}</span>
+            <ArrowRight size={14} />
+          </button>
+        )}
+        <Link
+          href={`/luyen-tap?quizId=${stageExam.id}&returnTo=${encodeURIComponent(`${PUBLIC_CURRICULUM_ROUTES.CURRICULUM}?tab=lo-trinh&pathId=${activePathId}`)}`}
+          className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-extrabold transition ${
+            stageExamPassed && nextStagePath
+              ? 'border border-[#F5DEC0]/40 bg-white/10 text-[#FFF8EC] hover:bg-white/20'
+              : 'border border-[#F5DEC0]/45 bg-[#FFF8EC] text-[#5C1218] shadow-xs hover:bg-[#F7E9CE]'
+          }`}
+        >
+          <span>{stageExamPassed ? 'Làm lại bài vượt cấp' : 'Làm bài vượt cấp'}</span>
+          <ArrowRight size={14} />
+        </Link>
+      </div>
+    );
+  }
+
+  if (!nextUnlockedLesson) return null;
+  return (
+    <Link
+      href={PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(nextUnlockedLesson.lesson.slug, activePathId)}
+      className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE]"
+    >
+      <span>Học bài tiếp theo</span>
+      <ArrowRight size={14} />
+    </Link>
+  );
+}
+
 function StageExamHeroBanner({
   activePath,
   stageIndex,
@@ -381,92 +522,27 @@ function StageExamHeroBanner({
 
   return (
     <div className="mt-5 flex flex-col justify-between gap-4 rounded-2xl border border-[#7A1F24]/25 bg-gradient-to-r from-[#7A1F24] via-[#6A181D] to-[#561216] p-5 text-[#FFF8EC] shadow-[0_10px_28px_rgba(122,31,36,0.18)] sm:flex-row sm:items-center">
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          {stageLocked ? (
-            <Lock size={16} className="shrink-0 text-[#E7C77E]" />
-          ) : (
-            <Trophy size={16} className="shrink-0 text-[#E7C77E]" />
-          )}
-          <h4 className="font-[family-name:var(--font-heading)] text-base font-extrabold sm:text-lg">
-            {stageLocked
-              ? `Chặng ${stageIndex + 1} đang khóa`
-              : stageExam
-                ? `Kiểm tra kiến thức Chặng ${stageIndex + 1}`
-                : `Bắt đầu hành trình Chặng ${stageIndex + 1}`}
-          </h4>
-          {stageExam && !stageLocked && (
-            <StageExamStatusPill passed={stageExamPassed} bestScore={stageExamBestScore} />
-          )}
-        </div>
-        <p className="text-xs leading-relaxed text-[#F5EEDC]/85 sm:text-[13px]">
-          {stageLocked
-            ? prereqPath
-              ? `Hoàn thành toàn bộ bài học hoặc đậu bài vượt cấp của "${prereqPath.title}" để mở khóa chặng này.`
-              : 'Hoàn thành chặng tiên quyết trước đó để mở khóa nội dung và bài thi của chặng này.'
-            : resolveStageBannerDescription(
-                stageExam,
-                stageExamPassed,
-                stageIndex,
-                stageExamPassScore,
-                activePath.description,
-              )}
-        </p>
-      </div>
-
-      {stageLocked ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {prereqPath ? (
-            <button
-              type="button"
-              onClick={() => onSelectPath(prereqPath)}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE]"
-            >
-              <span>Quay về chặng trước để mở khóa</span>
-              <ArrowRight size={14} />
-            </button>
-          ) : (
-            <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-[#F5EEDC]">
-              <Lock size={13} /> Chưa mở khóa
-            </span>
-          )}
-        </div>
-      ) : stageExam ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {stageExamPassed && nextStagePath && (
-            <button
-              type="button"
-              onClick={() => onSelectPath(nextStagePath)}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE]"
-            >
-              <span>Sang Chặng {stageIndex + 2}</span>
-              <ArrowRight size={14} />
-            </button>
-          )}
-          <Link
-            href={`/luyen-tap?quizId=${stageExam.id}&returnTo=${encodeURIComponent(`${PUBLIC_CURRICULUM_ROUTES.CURRICULUM}?tab=lo-trinh&pathId=${activePath.id}`)}`}
-            className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-xs font-extrabold transition ${
-              stageExamPassed && nextStagePath
-                ? 'border border-[#F5DEC0]/40 bg-white/10 text-[#FFF8EC] hover:bg-white/20'
-                : 'border border-[#F5DEC0]/45 bg-[#FFF8EC] text-[#5C1218] shadow-xs hover:bg-[#F7E9CE]'
-            }`}
-          >
-            <span>{stageExamPassed ? 'Làm lại bài vượt cấp' : 'Làm bài vượt cấp'}</span>
-            <ArrowRight size={14} />
-          </Link>
-        </div>
-      ) : nextUnlockedLesson ? (
-        <Link
-          href={PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(
-            nextUnlockedLesson.lesson.slug,
-            activePath.id,
-          )}
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE]"
-        >
-          <span>Học bài tiếp theo</span>
-          <ArrowRight size={14} />
-        </Link>
-      ) : null}
+      <StageExamBannerHeader
+        stageLocked={stageLocked}
+        stageIndex={stageIndex}
+        stageExam={stageExam}
+        stageExamPassed={stageExamPassed}
+        stageExamBestScore={stageExamBestScore}
+        stageExamPassScore={stageExamPassScore}
+        prereqPathTitle={prereqPath?.title ?? null}
+        fallbackDescription={activePath.description}
+      />
+      <StageExamBannerActions
+        activePathId={activePath.id}
+        stageIndex={stageIndex}
+        stageLocked={stageLocked}
+        prereqPath={prereqPath}
+        nextStagePath={nextStagePath}
+        stageExam={stageExam}
+        stageExamPassed={stageExamPassed}
+        nextUnlockedLesson={nextUnlockedLesson}
+        onSelectPath={onSelectPath}
+      />
     </div>
   );
 }

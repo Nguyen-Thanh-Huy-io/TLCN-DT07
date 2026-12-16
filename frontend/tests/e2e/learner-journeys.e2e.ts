@@ -66,6 +66,8 @@ test.describe('Learner Journeys, Curriculum, Quiz & Study Tools E2E (10 scenario
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.pathTitle,
     );
+
+    await page.getByRole('button', { name: 'Thư viện bài học' }).click();
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.lessonTitle,
     );
@@ -84,16 +86,13 @@ test.describe('Learner Journeys, Curriculum, Quiz & Study Tools E2E (10 scenario
     if ((await topicBtn.count()) > 0 && (await topicBtn.isVisible())) {
       await topicBtn.click();
     }
-    await expect(page.locator('body')).toContainText(
-      E2E_SEED_ACCOUNTS.pathTitle,
-    );
 
     const searchInput = page
       .locator("input[placeholder*='Tìm' i]")
       .first();
-    await searchInput.fill('chuoi_khong_khop_lo_trinh_9999');
+    await searchInput.fill('chuoi_khong_khop_bai_hoc_9999');
     await expect(page.locator('body')).toContainText(
-      /Chưa tìm thấy|Không tìm thấy/i,
+      /Chưa tìm thấy|Không tìm thấy|0 bài học/i,
     );
     tracker.expectNoErrors();
   });
@@ -166,7 +165,7 @@ test.describe('Learner Journeys, Curriculum, Quiz & Study Tools E2E (10 scenario
     await expect(page).toHaveURL(/\/cong-dong\/thanh-vien\/me/);
   });
 
-  test('18. Trang Tài khoản (/tai-khoan): chuyển qua toàn bộ 7 tab học tập & bảo mật không lỗi JS console', async ({
+  test('18. Trang Tài khoản (/tai-khoan): chuyển qua toàn bộ 6 tab học tập & bảo mật không lỗi JS console', async ({
     page,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
@@ -181,10 +180,9 @@ test.describe('Learner Journeys, Curriculum, Quiz & Study Tools E2E (10 scenario
 
     for (const tab of [
       AccountTabLabels.LEARNING,
+      AccountTabLabels.HISTORY,
       AccountTabLabels.GAMIFICATION,
       AccountTabLabels.BOOKMARKS,
-      AccountTabLabels.FLASHCARDS,
-      AccountTabLabels.MINDMAPS,
       AccountTabLabels.SECURITY,
       AccountTabLabels.PROFILE,
     ]) {
@@ -194,7 +192,7 @@ test.describe('Learner Journeys, Curriculum, Quiz & Study Tools E2E (10 scenario
     tracker.expectNoErrors();
   });
 
-  test('19. Công cụ Thẻ ghi nhớ (Flashcards) trong /tai-khoan: hiển thị giao diện quản lý bộ thẻ', async ({
+  test('19. Công cụ Thẻ ghi nhớ (Flashcards) (/the-ghi-nho): hiển thị giao diện quản lý bộ thẻ', async ({
     page,
   }) => {
     const loginPage = new LoginPage(page);
@@ -203,9 +201,7 @@ test.describe('Learner Journeys, Curriculum, Quiz & Study Tools E2E (10 scenario
       E2E_SEED_ACCOUNTS.password,
     );
 
-    const accountPage = new AccountPage(page);
-    await accountPage.openAccount();
-    await accountPage.switchTab(AccountTabLabels.FLASHCARDS);
+    await page.goto(E2eRoutes.FLASHCARDS, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('body')).toContainText(/Thẻ ghi nhớ|Bộ thẻ/i);
   });
 

@@ -94,7 +94,9 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     await page.goto('/luyen-tap?returnTo=//evil.example.com/phish', {
       waitUntil: 'domcontentloaded',
     });
-    await expect(page.getByRole('heading', { name: /Luyện tập lịch sử/i })).toBeVisible({
+    await expect(
+      page.getByRole('heading', { name: /Đề thi & Luyện tập|Luyện tập lịch sử/i }),
+    ).toBeVisible({
       timeout: 15000,
     });
     await expect(page.locator('a[href*="evil.example.com"]')).toHaveCount(0);
@@ -150,7 +152,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     await expect(passwordInput).toHaveValue(loginPassword);
     await page.locator('button[type="submit"]').click();
 
-    await page.waitForURL(/\/tai-khoan\?.*mindmapId=/, { timeout: 25000 });
+    await page.waitForURL(/\/so-do-tu-duy\?.*mindmapId=/, { timeout: 25000 });
     const firstUrl = new URL(page.url());
     expect(firstUrl.searchParams.get('aiPrompt')).toBeNull();
     const createdId = firstUrl.searchParams.get('mindmapId');
@@ -167,8 +169,11 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     const matchingCards = page.locator('article').filter({ hasText: '[E2E-M05] Test Reload' });
     await expect(matchingCards).toHaveCount(1, { timeout: 15000 });
 
-    page.once('dialog', (d) => d.accept());
     await matchingCards.locator('button[aria-label="Xoá sơ đồ"]').click();
+    await page
+      .locator('[role="dialog"][aria-label="Xoá sơ đồ tư duy"]')
+      .getByRole('button', { name: 'Xoá sơ đồ' })
+      .click();
     await expect(matchingCards).toHaveCount(0, { timeout: 15000 });
   });
 
@@ -512,13 +517,12 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     request,
   }) => {
     await injectEditorSession(page, request);
-    await page.goto('/tai-khoan?tab=so-do-tu-duy', { waitUntil: 'domcontentloaded' });
+    await page.goto(E2eRoutes.MINDMAPS, { waitUntil: 'domcontentloaded' });
 
-    const newBtn = page.getByRole('button', { name: /Tạo sơ đồ mới/i });
-    await expect(newBtn).toBeVisible({ timeout: 15000 });
-    await newBtn.click();
-    await page.locator('input[placeholder*="Nhập tên chủ đề" i]').fill('[E2E-M14] Sơ đồ 1 Node');
-    await page.getByRole('button', { name: /Mở Studio/i }).click();
+    const titleInput = page.locator('input[placeholder*="Đặt tên sơ đồ" i]');
+    await expect(titleInput).toBeVisible({ timeout: 15000 });
+    await titleInput.fill('[E2E-M14] Sơ đồ 1 Node');
+    await page.getByRole('button', { name: /Tạo & Mở Studio/i }).click();
 
     await expect(page.locator('[data-fullscreen-studio="true"]')).toBeVisible({ timeout: 15000 });
 
@@ -540,7 +544,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     await exportDialog.locator('button[aria-label="Đóng hộp thoại"]').click();
 
     // [M15] Thêm 1 nhánh con rồi bật / thoát chế độ Tự kiểm tra (Active Recall)
-    await page.getByRole('button', { name: 'Nhánh con', exact: true }).click();
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Escape');
 
     const recallBtn = page.getByRole('button', { name: /Tự kiểm tra|Ôn tập/i }).first();
@@ -556,8 +560,11 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     await page.getByRole('button', { name: /Danh sách/i }).click();
     const card = page.locator('article').filter({ hasText: '[E2E-M14] Sơ đồ 1 Node' });
     await expect(card).toBeVisible({ timeout: 15000 });
-    page.once('dialog', (d) => d.accept());
     await card.locator('button[aria-label="Xoá sơ đồ"]').click();
+    await page
+      .locator('[role="dialog"][aria-label="Xoá sơ đồ tư duy"]')
+      .getByRole('button', { name: 'Xoá sơ đồ' })
+      .click();
     await expect(card).toHaveCount(0, { timeout: 15000 });
   });
 
@@ -566,18 +573,22 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     request,
   }) => {
     await injectEditorSession(page, request);
-    await page.goto('/tai-khoan?tab=the-ghi-nho', { waitUntil: 'domcontentloaded' });
+    await page.goto(E2eRoutes.FLASHCARDS, { waitUntil: 'domcontentloaded' });
+
+    const toggleCreateBtn = page.getByRole('button', { name: /^Tạo bộ thẻ$/i });
+    await expect(toggleCreateBtn).toBeVisible({ timeout: 15000 });
+    await toggleCreateBtn.click();
 
     const deckInput = page.locator('input[placeholder*="Tên bộ thẻ mới" i]');
     await expect(deckInput).toBeVisible({ timeout: 15000 });
     await deckInput.fill('[E2E-M16] Bộ thẻ Quên lặp lại');
-    await page.getByRole('button', { name: /Tạo bộ thẻ$/i }).click();
+    await page.getByRole('button', { name: /Lưu bộ thẻ/i }).click();
 
     const deckCard = page.locator('article').filter({ hasText: '[E2E-M16] Bộ thẻ Quên lặp lại' });
     await expect(deckCard).toBeVisible({ timeout: 15000 });
-    await expect(deckCard.getByRole('button', { name: /Ôn ngay/i })).toBeDisabled();
+    await expect(deckCard.getByRole('button', { name: /Ôn lại tất cả|Ôn ngay/i })).toBeDisabled();
 
-    await deckCard.getByRole('button', { name: /Quản lý thẻ/i }).click();
+    await deckCard.getByRole('button', { name: /Chi tiết/i }).click();
     const addInputs = page.locator('textarea');
     await expect(addInputs.first()).toBeVisible({ timeout: 10000 });
     await addInputs.nth(0).fill('Ai biên soạn Đại Việt sử ký toàn thư?');
@@ -587,9 +598,9 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     const studyDueBtn = page.getByRole('button', { name: /Ôn đến hạn \(1\)|Ôn tất cả \(1\)/i }).first();
     await expect(studyDueBtn).toBeVisible({ timeout: 10000 });
     await studyDueBtn.click();
-    await page.getByRole('button', { name: /Hiện đáp án/i }).click();
+    await page.getByRole('button', { name: /Xem đáp án|Hiện đáp án/i }).click();
 
-    await page.getByRole('button', { name: /Hỏi Sử Gia AI giải thích sâu thẻ này/i }).click();
+    await page.getByRole('button', { name: /Hỏi Sử Gia AI giải thích sâu/i }).click();
     const aiDialog = page.locator('[data-ai-chat-dialog="true"]');
     await expect(aiDialog).toBeVisible();
     await expect(aiDialog.locator('em')).toContainText('Đại Việt sử ký toàn thư');
@@ -597,20 +608,23 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
 
     // Bấm "Quên" -> phiên chưa kết thúc mà hiện lại thẻ để ôn tiếp
     await page.getByRole('button', { name: /Quên/i }).click();
-    await expect(page.getByRole('button', { name: /Hiện đáp án/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Xem đáp án|Hiện đáp án/i })).toBeVisible();
 
-    await page.getByRole('button', { name: /Hiện đáp án/i }).click();
+    await page.getByRole('button', { name: /Xem đáp án|Hiện đáp án/i }).click();
     await page.getByRole('button', { name: /Dễ/i }).click();
     await expect(page.locator('body')).toContainText(/Hoàn thành phiên ôn tập/i);
     await page.getByRole('button', { name: /Về danh sách bộ thẻ/i }).click();
 
-    await page.goto('/tai-khoan?tab=the-ghi-nho', { waitUntil: 'domcontentloaded' });
+    await page.goto(E2eRoutes.FLASHCARDS, { waitUntil: 'domcontentloaded' });
     const targetDeck = page
       .locator('article')
       .filter({ hasText: '[E2E-M16] Bộ thẻ Quên lặp lại' });
     await expect(targetDeck).toBeVisible({ timeout: 15000 });
-    page.once('dialog', (d) => d.accept());
-    await targetDeck.locator('button[aria-label="Xoá bộ thẻ"]').click();
+    await targetDeck.locator('button[aria-label^="Xoá bộ thẻ"]').click();
+    await page
+      .locator('[role="dialog"][aria-labelledby="delete-deck-title"]')
+      .getByRole('button', { name: 'Xoá bộ thẻ' })
+      .click();
     await expect(targetDeck).toHaveCount(0, { timeout: 15000 });
   });
 
@@ -646,7 +660,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     await expect(page.locator('.sk-toc-drawer')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await page.locator('.sk-filter-bar').getByRole('button', { name: /Bộ lọc/i }).click();
+    await page.getByRole('button', { name: 'Bộ lọc', exact: true }).click();
     await expect(page.locator('.sk-fs-apply')).toBeVisible();
     await page.locator('.sk-fs-apply').click();
   });
@@ -744,7 +758,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     );
     expect(scrollbarWidth).toBe('none');
 
-    for (const tabLabel of ['Lịch sử học tập', 'Thẻ ghi nhớ', 'Sơ đồ tư duy', 'Tư liệu đã lưu']) {
+    for (const tabLabel of ['Lịch sử học tập', 'Lộ trình của tôi', 'Mục tiêu & Thành tựu', 'Tư liệu đã lưu']) {
       await mobileAccountNav.getByRole('button', { name: tabLabel }).click();
     }
     tracker.expectNoErrors();

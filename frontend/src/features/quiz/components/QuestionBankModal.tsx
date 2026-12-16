@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { TipTapContent } from '@/features/lessons/components/TipTapContent';
+import { KeyboardKey } from '@/constants/enums';
 import { ConfirmDialog } from '@/components/common/CommonUi';
 import { QUIZ_QUESTION_TYPE_META, QuizQuestionType, OrderingItem, PassageSubQuestion, generateQuizId } from '@/features/lessons/types/editor.types';
 import { CreateQuestionPayload, QuestionApiService, QuestionBankItem } from '@/services/entities/quiz.service';
@@ -123,7 +124,7 @@ export function QuestionBankModal({
   useEffect(() => {
     if (!isOpen || isTopicModalOpen || closeConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleRequestClose();
+      if (e.key === KeyboardKey.ESCAPE) handleRequestClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);

@@ -160,22 +160,23 @@ function LuyenTapContent() {
 
   useEffect(() => {
     if (!activeQuizId || listedActiveQuiz) {
-      setDirectQuiz(null);
-      setDirectQuizLoading(false);
       return;
     }
     let alive = true;
-    setDirectQuizLoading(true);
-    QuizApiService.getPublicQuizById(activeQuizId)
-      .then((item) => {
-        if (alive) setDirectQuiz(item);
-      })
-      .catch(() => {
-        if (alive) setDirectQuiz(null);
-      })
-      .finally(() => {
-        if (alive) setDirectQuizLoading(false);
-      });
+    void Promise.resolve().then(() => {
+      if (!alive) return;
+      setDirectQuizLoading(true);
+      QuizApiService.getPublicQuizById(activeQuizId)
+        .then((item) => {
+          if (alive) setDirectQuiz(item);
+        })
+        .catch(() => {
+          if (alive) setDirectQuiz(null);
+        })
+        .finally(() => {
+          if (alive) setDirectQuizLoading(false);
+        });
+    });
     return () => {
       alive = false;
     };
@@ -226,7 +227,7 @@ function LuyenTapContent() {
   };
 
   if (!activeQuiz) {
-    if (activeQuizId && (loading || directQuizLoading)) {
+    if (activeQuizId && (loading || (!listedActiveQuiz && directQuizLoading))) {
       return (
         <div className="min-h-screen bg-[#FAF7F2] flex flex-col font-[family-name:var(--font-body)] text-stone-800">
           <Header activeTab="quiz" />

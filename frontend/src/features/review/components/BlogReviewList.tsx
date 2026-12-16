@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ContentStatus } from '@/constants/enums';
+import { ContentStatus, KeyboardKey } from '@/constants/enums';
 import { BlogApiService, type BlogPostItem } from '@/services/entities/dashboard.service';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
@@ -239,15 +239,22 @@ export function ReviewModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setIsRejecting(false);
-    setRejectReason('');
-    setRejectError(null);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setIsRejecting(false);
+      setRejectReason('');
+      setRejectError(null);
+    });
+    return () => {
+      active = false;
+    };
   }, [isOpen, lessonTitle]);
 
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === KeyboardKey.ESCAPE) onClose();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);

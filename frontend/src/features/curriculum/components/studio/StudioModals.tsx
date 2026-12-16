@@ -1,13 +1,14 @@
 'use client';
 
 import React from 'react';
-import { KeyboardKey, IconName, QUIZ_SCOPE_META, QuizScope } from '@/constants/enums';
+import { KeyboardKey, IconName, LearningPathType, QUIZ_SCOPE_META, QuizScope } from '@/constants/enums';
 import { Icon } from '@/components/icons/Icon';
 import {
   ChapterItem,
   ChapterQuizInputDto,
   CurriculumTrackItem,
   LearningPathItem,
+  type LearningPathTypeValue,
 } from '@/services/entities/learner.service';
 import type { StandaloneQuizItem } from '@/services/entities/quiz.service';
 import { LessonItem } from '@/types/models';
@@ -493,8 +494,8 @@ interface LearningPathFormModalProps {
   onDescriptionChange: (value: string) => void;
   coverImageUrl?: string;
   onCoverImageUrlChange?: (url: string) => void;
-  pathType?: 'CHRONOLOGICAL' | 'THEMATIC';
-  onPathTypeChange?: (value: 'CHRONOLOGICAL' | 'THEMATIC') => void;
+  pathType?: LearningPathTypeValue;
+  onPathTypeChange?: (value: LearningPathTypeValue) => void;
   trackId?: string;
   onTrackIdChange?: (value: string) => void;
   availableTracks?: CurriculumTrackItem[];
@@ -591,22 +592,22 @@ export function LearningPathFormModal({
                 Phân loại lộ trình
               </label>
               <select
-                value={pathType || 'CHRONOLOGICAL'}
+                value={pathType || LearningPathType.CHRONOLOGICAL}
                 onChange={(e) => {
-                  const nextType = e.target.value as 'CHRONOLOGICAL' | 'THEMATIC';
+                  const nextType = e.target.value as LearningPathTypeValue;
                   onPathTypeChange(nextType);
-                  if (nextType === 'THEMATIC' && onPrerequisitePathIdChange) {
+                  if (nextType === LearningPathType.THEMATIC && onPrerequisitePathIdChange) {
                     onPrerequisitePathIdChange('');
                   }
                 }}
                 className="form-input !h-8 !text-xs w-full cursor-pointer bg-white"
                 aria-label="Phân loại lộ trình"
               >
-                <option value="CHRONOLOGICAL">Tiến trình lịch sử (Mạch niên biểu)</option>
-                <option value="THEMATIC">Chuyên đề chuyên sâu (Văn hóa, Quân sự, Danh nhân...)</option>
+                <option value={LearningPathType.CHRONOLOGICAL}>Tiến trình lịch sử (Mạch niên biểu)</option>
+                <option value={LearningPathType.THEMATIC}>Chuyên đề chuyên sâu (Văn hóa, Quân sự, Danh nhân...)</option>
               </select>
               <p className="mt-1 text-[11px] text-slate-500">
-                {pathType === 'THEMATIC'
+                {pathType === LearningPathType.THEMATIC
                   ? 'Hiển thị trong tab "Chuyên đề chuyên sâu", học theo chủ đề độc lập.'
                   : 'Hiển thị trong tab "Tiến trình lịch sử", xếp theo trục thời gian niên đại.'}
               </p>
@@ -614,7 +615,7 @@ export function LearningPathFormModal({
           )}
 
           {/* Mạch tiến trình (CurriculumTrack) — chỉ áp dụng cho CHRONOLOGICAL */}
-          {onTrackIdChange && availableTracks && pathType !== 'THEMATIC' && (
+          {onTrackIdChange && availableTracks && pathType !== LearningPathType.THEMATIC && (
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Thuộc mạch tiến trình
@@ -636,7 +637,7 @@ export function LearningPathFormModal({
           )}
 
           {/* Lộ trình tiên quyết: Chỉ áp dụng cho mạch Tiến trình lịch sử (CHRONOLOGICAL) */}
-          {onPrerequisitePathIdChange && availablePrerequisitePaths && pathType !== 'THEMATIC' && (
+          {onPrerequisitePathIdChange && availablePrerequisitePaths && pathType !== LearningPathType.THEMATIC && (
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Lộ trình tiên quyết (Điều kiện mở khóa)
@@ -649,7 +650,7 @@ export function LearningPathFormModal({
               >
                 <option value="">Không có (Bắt đầu tự do / Chặng đầu tiên)</option>
                 {availablePrerequisitePaths
-                  .filter((p) => p.pathType !== 'THEMATIC')
+                  .filter((p) => p.pathType !== LearningPathType.THEMATIC)
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {`${p.title} (Niên biểu)`}

@@ -277,7 +277,7 @@ export function ArticleCatalogPagination({
 }
 
 export function ArticleGridCard({ row: { item } }: { row: ArticleRow }) {
-  const strategy = getArticleCardMetaStrategy(item.kind);
+  const strategy = getArticleCardMetaStrategy();
   const href = PUBLIC_ROUTES.ARTICLE(item.slug);
   const primaryBadge = strategy.primaryBadgeOf(item);
   const locationBadge = strategy.locationBadgeOf(item);
@@ -335,7 +335,7 @@ export function ArticleGridCard({ row: { item } }: { row: ArticleRow }) {
 }
 
 export function ArticleListItem({ row: { item } }: { row: ArticleRow }) {
-  const strategy = getArticleCardMetaStrategy(item.kind);
+  const strategy = getArticleCardMetaStrategy();
   const href = PUBLIC_ROUTES.ARTICLE(item.slug);
   const primaryBadge = strategy.primaryBadgeOf(item);
   const metaRows = strategy.metaRowsOf(item);

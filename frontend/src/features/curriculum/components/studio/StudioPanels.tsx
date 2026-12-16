@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ContentStatus, IconName } from '@/constants/enums';
+import { ContentStatus, IconName, LearningPathType } from '@/constants/enums';
 import { Icon } from '@/components/icons/Icon';
 import {
   CurriculumTrackItem,
@@ -45,8 +45,8 @@ export function LearningPathListPanel({
     return <div className="py-12 text-center text-xs text-slate-600 font-medium">Đang tải danh sách lộ trình...</div>;
   }
 
-  const chronologicalPaths = paths.filter((p) => p.pathType !== 'THEMATIC');
-  const thematicPaths = paths.filter((p) => p.pathType === 'THEMATIC');
+  const chronologicalPaths = paths.filter((p) => p.pathType !== LearningPathType.THEMATIC);
+  const thematicPaths = paths.filter((p) => p.pathType === LearningPathType.THEMATIC);
 
   const sortStagesInTrack = (items: LearningPathItem[]) => {
     const byId = new Map(items.map((p) => [p.id, p]));
@@ -110,12 +110,12 @@ export function LearningPathListPanel({
               <StatusPill status={path.status} />
               <span
                 className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold ${
-                  path.pathType === 'THEMATIC'
+                  path.pathType === LearningPathType.THEMATIC
                     ? 'border-amber-200 bg-amber-50 text-amber-800'
                     : 'border-rose-200 bg-rose-50 text-rose-800'
                 }`}
               >
-                {path.pathType === 'THEMATIC' ? 'Chuyên đề' : 'Niên biểu'}
+                {path.pathType === LearningPathType.THEMATIC ? 'Chuyên đề' : 'Niên biểu'}
               </span>
               {path.stageExamQuiz && (
                 <span className="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800">

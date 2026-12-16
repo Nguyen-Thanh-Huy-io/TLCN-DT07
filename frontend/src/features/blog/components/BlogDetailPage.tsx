@@ -186,7 +186,7 @@ export async function BlogDetailPage({ slug }: { slug: string }) {
 
           <article className="space-y-8 text-[1.06rem] leading-[1.9] text-[var(--text-body)] md:text-[1.15rem]">
             <div
-              className="space-y-6 [&_h3]:mt-8 [&_h3]:mb-3 [&_h3]:font-[family-name:var(--font-heading)] [&_h3]:text-[1.8rem] [&_h3]:leading-[1.08] [&_h3]:tracking-[-0.03em] [&_h3]:text-[var(--ink)] [&_p]:mb-4 [&_blockquote]:border-l-4 [&_blockquote]:border-[var(--gold)] [&_blockquote]:pl-4 [&_blockquote]:italic [&_img]:mx-auto [&_img]:max-w-full [&_img]:rounded-[20px] [&_figure]:my-6 [&_figure]:overflow-hidden [&_figure]:rounded-[20px] [&_figure]:border [&_figure]:border-[var(--border)] [&_figure]:bg-[var(--bg-page)] [&_figure]:p-3 [&_figure]:text-center [&_figcaption]:mt-3 [&_figcaption]:text-center [&_figcaption]:text-sm [&_figcaption]:italic [&_figcaption]:text-[var(--text-muted)]"
+              className="hisgo-lesson-content tiptap-content-box !p-0 space-y-6 [&_h3]:mt-8 [&_h3]:mb-3 [&_h3]:font-[family-name:var(--font-heading)] [&_h3]:text-[1.8rem] [&_h3]:leading-[1.08] [&_h3]:tracking-[-0.03em] [&_h3]:text-[var(--ink)] [&_p]:mb-4 [&_blockquote]:border-l-4 [&_blockquote]:border-[var(--gold)] [&_blockquote]:pl-4 [&_blockquote]:italic [&_img]:mx-auto [&_img]:max-w-full [&_img]:rounded-[20px] [&_figure]:my-6 [&_figure]:overflow-hidden [&_figure]:rounded-[20px] [&_figure]:border [&_figure]:border-[var(--border)] [&_figure]:bg-[var(--bg-page)] [&_figure]:p-3 [&_figure]:text-center [&_figcaption]:mt-3 [&_figcaption]:text-center [&_figcaption]:text-sm [&_figcaption]:italic [&_figcaption]:text-[var(--text-muted)]"
               dangerouslySetInnerHTML={{ __html: articleBody }}
             />
           </article>

@@ -5,6 +5,7 @@ import {
   AlignLeft,
   BookOpen,
   CalendarDays,
+  GitBranch,
   Link2,
   Minus,
   Palette,
@@ -283,6 +284,7 @@ function NodeFloatingControls({
   isRoot,
   isSelected,
   isEditing,
+  isLinkSource,
   isSticky,
   collapsed,
   descendantCount,
@@ -291,6 +293,7 @@ function NodeFloatingControls({
   side,
   strokeColor,
   onOpenInspector,
+  onToggleLink,
   onDelete,
   onToggleCollapse,
   onAddChild,
@@ -299,6 +302,7 @@ function NodeFloatingControls({
   isRoot: boolean;
   isSelected: boolean;
   isEditing: boolean;
+  isLinkSource: boolean;
   isSticky: boolean;
   collapsed: boolean;
   descendantCount: number;
@@ -307,6 +311,7 @@ function NodeFloatingControls({
   side: MindmapBranchSide;
   strokeColor: string;
   onOpenInspector: (tab: MindmapInspectorTab) => void;
+  onToggleLink?: () => void;
   onDelete: () => void;
   onToggleCollapse: () => void;
   onAddChild: () => void;
@@ -363,6 +368,24 @@ function NodeFloatingControls({
           >
             <BookOpen size={12} />
           </button>
+          {onToggleLink && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleLink();
+              }}
+              title={isLinkSource ? 'Huỷ nối dây (Esc)' : 'Nối quan hệ chéo tới node khác'}
+              aria-label={isLinkSource ? 'Huỷ nối dây' : 'Nối dây'}
+              className={`grid size-6 place-items-center rounded-full cursor-pointer ${
+                isLinkSource
+                  ? 'bg-amber-100 text-amber-700'
+                  : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
+              }`}
+            >
+              <GitBranch size={12} />
+            </button>
+          )}
           {!isRoot && (
             <button
               type="button"
@@ -757,6 +780,7 @@ export function MindmapNodeCard({
   onToggleCollapse,
   onChangeNote,
   onOpenInspector,
+  onToggleLink,
   onOpenArticleInReader,
 }: {
   node: MindmapNode;
@@ -786,6 +810,7 @@ export function MindmapNodeCard({
   onToggleCollapse: () => void;
   onChangeNote: (note: string) => void;
   onOpenInspector: (tab: MindmapInspectorTab) => void;
+  onToggleLink?: () => void;
   onOpenArticleInReader: (slug: string) => void;
 }) {
   const [noteOpen, setNoteOpen] = useState(false);
@@ -823,6 +848,7 @@ export function MindmapNodeCard({
           isRoot={isRoot}
           isSelected={isSelected}
           isEditing={isEditing}
+          isLinkSource={isLinkSource}
           isSticky={Boolean(node.isStickyNote)}
           collapsed={Boolean(node.collapsed)}
           descendantCount={descendantCount}
@@ -831,6 +857,7 @@ export function MindmapNodeCard({
           side={placement.side}
           strokeColor={strokeColor}
           onOpenInspector={onOpenInspector}
+          onToggleLink={onToggleLink}
           onDelete={onDelete}
           onToggleCollapse={onToggleCollapse}
           onAddChild={onAddChild}

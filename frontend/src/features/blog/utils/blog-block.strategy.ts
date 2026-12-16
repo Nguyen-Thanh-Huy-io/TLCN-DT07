@@ -1,4 +1,65 @@
 import { BlogCalloutTone, StoryBlockTypeEnum } from '@/constants/enums';
+import { LessonBlockType } from '@/features/lessons/types/editor.types';
+import type {
+  CalloutBlockData,
+  HeadingBlockData,
+  ImageBlockData,
+  LessonBlockItem,
+  QuoteBlockData,
+  TextBlockData,
+  VideoBlockData,
+} from '@/features/lessons/types/block-builder.types';
+import { LessonBlockRegistry } from '@/features/lessons/plugins/block-plugin.registry';
+
+export const BLOG_BASIC_BLOCK_TYPES: readonly LessonBlockType[] = [
+  LessonBlockType.TEXT,
+  LessonBlockType.HEADING,
+  LessonBlockType.IMAGE,
+  LessonBlockType.VIDEO,
+  LessonBlockType.QUOTE,
+  LessonBlockType.CALLOUT,
+  LessonBlockType.DIVIDER,
+];
+
+const CMS_LESSON_BLOCK_VALUES = new Set<string>(Object.values(LessonBlockType));
+
+export function isCmsLessonBlockType(value: unknown): value is LessonBlockType {
+  return typeof value === 'string' && CMS_LESSON_BLOCK_VALUES.has(value);
+}
+
+const stripHtmlText = (value?: string): string =>
+  (value || '').replace(/<[^>]+>/g, '').trim();
+
+const CMS_NON_EMPTY_PREDICATES: Partial<
+  Record<LessonBlockType, (block: LessonBlockItem) => boolean>
+> = {
+  [LessonBlockType.DIVIDER]: () => true,
+  [LessonBlockType.TEXT]: (block) =>
+    stripHtmlText((block as TextBlockData).content).length > 0,
+  [LessonBlockType.HEADING]: (block) =>
+    Boolean((block as HeadingBlockData).text?.trim()),
+  [LessonBlockType.IMAGE]: (block) => {
+    const img = block as ImageBlockData;
+    return Boolean(img.src?.trim() || img.caption?.trim());
+  },
+  [LessonBlockType.VIDEO]: (block) => {
+    const vid = block as VideoBlockData;
+    return Boolean(vid.src?.trim() || vid.caption?.trim());
+  },
+  [LessonBlockType.QUOTE]: (block) =>
+    Boolean((block as QuoteBlockData).quoteText?.trim()),
+  [LessonBlockType.CALLOUT]: (block) => {
+    const callout = block as CalloutBlockData;
+    return Boolean(
+      callout.title?.trim() || stripHtmlText(callout.content).length > 0,
+    );
+  },
+};
+
+export function isCmsLessonBlockNonEmpty(block: LessonBlockItem): boolean {
+  const predicate = CMS_NON_EMPTY_PREDICATES[block.type];
+  return predicate ? predicate(block) : true;
+}
 
 export interface BlogKeyPointItem {
   id: string;
@@ -342,6 +403,10 @@ export function renderBlogBlocksToHtml(contentBlocks: unknown): string {
       if (!block || typeof block !== 'object') return '';
       const candidate = block as Record<string, unknown>;
       if (isMetadataBlock(candidate)) return '';
+
+      if (isCmsLessonBlockType(candidate.type)) {
+        return LessonBlockRegistry.blockToHtml(candidate as unknown as LessonBlockItem);
+      }
 
       const blockType = candidate.type as StoryBlockTypeEnum;
       const strategy = BLOG_BLOCK_HTML_STRATEGIES[blockType];

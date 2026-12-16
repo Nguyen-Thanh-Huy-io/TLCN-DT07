@@ -1,21 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { BlogApiService, type BlogPostItem } from '@/services/entities/dashboard.service';
 import { UploadApiService, extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
-import {
-  StoryBlockTypeEnum,
-  ContentStatus,
-  SortDirection,
-} from '@/constants/enums';
-import {
-  BLOG_BLOCK_REGISTRY,
-  isStoryBlockNonEmpty,
-  serializeStoryBlock,
-} from '@/features/blog/utils/blog-block.strategy';
+import { ContentStatus } from '@/constants/enums';
+import { useLessonBlockManager } from '@/features/lessons/facades/useLessonBlockManager';
+import { LessonBlockType } from '@/features/lessons/types/editor.types';
+import type { LessonBlockItem } from '@/features/lessons/types/block-builder.types';
+import { generateBlockId } from '@/features/lessons/plugins/block-plugin.registry';
+import { buildLessonTocAndHtml } from '@/features/lessons/utils/lesson-toc.util';
+import { isCmsLessonBlockNonEmpty } from '@/features/blog/utils/blog-block.strategy';
 import {
   type StoryBlock,
   type ReferenceItem,
@@ -24,6 +21,15 @@ import {
   BLOG_ACCENT_PALETTE,
   extractMetadataFromBlocks,
 } from '@/features/blog/utils/blog-metadata.util';
+import {
+  type BlogCreateDraftSnapshot,
+  clearBlogCreateDraft,
+  computeBlogReadingMetricsFromHtml,
+  countFilledHistoricalMeta,
+  hasAnyBlogDraftContent,
+  readBlogCreateDraft,
+  writeBlogCreateDraft,
+} from '@/features/blog/utils/blog-create.util';
 
 export {
   type StoryBlock,
@@ -34,16 +40,10 @@ export {
   extractMetadataFromBlocks,
 };
 
-const normalizeImageUrl = (url?: string | null) => resolveBackendAssetUrl(url);
+const IMAGE_MIME_PREFIX = 'image/';
+const DRAFT_AUTOSAVE_DELAY_MS = 600;
 
-const initialBlocks: StoryBlock[] = [
-  {
-    id: 'block-1',
-    type: StoryBlockTypeEnum.PARAGRAPH,
-    heading: '',
-    text: '',
-  },
-];
+const normalizeImageUrl = (url?: string | null) => resolveBackendAssetUrl(url);
 
 const slugify = (value: string) =>
   value
@@ -70,8 +70,31 @@ const parseListInput = (value: string) =>
     .map((item) => item.trim().replace(/^#/, ''))
     .filter(Boolean);
 
+const isValidImageFile = (file: File): boolean => {
+  if (file.type.startsWith(IMAGE_MIME_PREFIX)) return true;
+  appToast.error(
+    'Định dạng không hỗ trợ',
+    'Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP...).',
+  );
+  return false;
+};
+
 export function useBlogCreateFacade() {
   const currentUser = useAuthSession();
+  const blockManager = useLessonBlockManager();
+  const {
+    blocks,
+    setBlocks,
+    activeBlockId,
+    setActiveBlockId,
+    loadFromContent,
+    addBlock,
+    updateBlock,
+    removeBlock,
+    moveBlock,
+    moveBlockByDirection,
+  } = blockManager;
+
   const [title, setTitle] = useState('');
   const [excerpt, setExcerpt] = useState('');
   const [tagInput, setTagInput] = useState('');
@@ -82,48 +105,131 @@ export function useBlogCreateFacade() {
   const [locations, setLocations] = useState('');
   const [entities, setEntities] = useState('');
   const [historicalContext, setHistoricalContext] = useState('');
-  const [blocks, setBlocks] = useState<StoryBlock[]>(initialBlocks);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
+  const [coverImageUrl, setCoverImageUrl] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [showPreview, setShowPreview] = useState(false);
-  const [showHistoricalMeta, setShowHistoricalMeta] = useState(false);
-  const [coverImageUrl, setCoverImageUrl] = useState<string>('');
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [isDraftHydrated, setIsDraftHydrated] = useState(false);
 
-  const handleCoverImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const applyDraftSnapshot = useCallback(
+    (draft: BlogCreateDraftSnapshot) => {
+      setTitle(draft.title);
+      setExcerpt(draft.excerpt);
+      setTags(draft.tags);
+      setPeriod(draft.period);
+      setEvents(draft.events);
+      setCharacters(draft.characters);
+      setLocations(draft.locations);
+      setEntities(draft.entities);
+      setHistoricalContext(draft.historicalContext);
+      setReferences(draft.references);
+      setCoverImageUrl(draft.coverImageUrl);
+      setDraftSavedAt(draft.savedAt || null);
+      if (draft.blocks.length > 0) {
+        loadFromContent(draft.blocks);
+      }
+    },
+    [loadFromContent],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const draft = readBlogCreateDraft();
+      if (draft) {
+        applyDraftSnapshot(draft);
+      }
+      setIsDraftHydrated(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [applyDraftSnapshot]);
+
+  useEffect(() => {
+    if (!isDraftHydrated) return;
+
+    const snapshot: Omit<BlogCreateDraftSnapshot, 'savedAt'> = {
+      title,
+      excerpt,
+      tags,
+      period,
+      events,
+      characters,
+      locations,
+      entities,
+      historicalContext,
+      blocks,
+      references,
+      coverImageUrl,
+    };
+
+    const timer = window.setTimeout(() => {
+      if (!hasAnyBlogDraftContent(snapshot)) {
+        clearBlogCreateDraft();
+        setDraftSavedAt(null);
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      writeBlogCreateDraft({ ...snapshot, savedAt: nowIso });
+      setDraftSavedAt(nowIso);
+    }, DRAFT_AUTOSAVE_DELAY_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isDraftHydrated,
+    title,
+    excerpt,
+    tags,
+    period,
+    events,
+    characters,
+    locations,
+    entities,
+    historicalContext,
+    blocks,
+    references,
+    coverImageUrl,
+  ]);
+
+  const uploadCoverImageFile = async (file: File) => {
+    if (!isValidImageFile(file)) return;
+    setIsUploadingCover(true);
+    setSubmitError('');
 
     try {
       const uploadedUrl = normalizeImageUrl(await uploadImageToServer(file));
       setCoverImageUrl(uploadedUrl);
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Không thể tải ảnh bìa lên.');
+      const msg = error instanceof Error ? error.message : 'Không thể tải ảnh bìa lên.';
+      setSubmitError(msg);
+      appToast.error('Tải ảnh bìa thất bại', msg);
+    } finally {
+      setIsUploadingCover(false);
     }
   };
 
-  const handleBlockImageChange = async (blockId: string, event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCoverImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-
-    try {
-      const uploadedUrl = normalizeImageUrl(await uploadImageToServer(file));
-      setBlocks((current) =>
-        current.map((block) =>
-          block.id === blockId ? { ...block, imageUrl: uploadedUrl } : block
-        )
-      );
-    } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Không thể tải ảnh vào khối nội dung.');
-    }
+    await uploadCoverImageFile(file);
   };
 
-  const addTag = () => {
-    const values = parseListInput(tagInput);
+  const removeCoverImage = () => {
+    setCoverImageUrl('');
+  };
+
+  const addTag = (rawValue?: string) => {
+    const values = parseListInput(rawValue ?? tagInput);
     if (!values.length) return;
 
     const newTags = values.filter(
-      (value) => !tags.some((existing) => existing.toLowerCase() === value.toLowerCase())
+      (value) => !tags.some((existing) => existing.toLowerCase() === value.toLowerCase()),
     );
     if (!newTags.length) {
       setTagInput('');
@@ -150,51 +256,48 @@ export function useBlogCreateFacade() {
     ]);
   };
 
-  const updateReference = (id: string, field: keyof Omit<ReferenceItem, 'id'>, value: string) => {
+  const updateReference = (
+    id: string,
+    field: keyof Omit<ReferenceItem, 'id'>,
+    value: string,
+  ) => {
     setReferences((current) =>
       current.map((reference) =>
-        reference.id === id ? { ...reference, [field]: value } : reference
-      )
+        reference.id === id ? { ...reference, [field]: value } : reference,
+      ),
     );
   };
 
   const removeReference = (id: string) => {
-    setReferences((current) =>
-      current.length > 1 ? current.filter((reference) => reference.id !== id) : current
-    );
+    setReferences((current) => current.filter((reference) => reference.id !== id));
   };
 
-  const addBlock = (type: StoryBlockTypeEnum) => {
-    setBlocks((current) => [...current, BLOG_BLOCK_REGISTRY[type].createDefault()]);
-  };
-
-  const addParagraphBlock = () => addBlock(StoryBlockTypeEnum.PARAGRAPH);
-  const addImageBlock = () => addBlock(StoryBlockTypeEnum.IMAGE);
-
-  const updateBlockPatch = (id: string, patch: Partial<StoryBlock>) => {
-    setBlocks((current) =>
-      current.map((block) => (block.id === id ? { ...block, ...patch } : block))
-    );
-  };
-
-  const updateBlock = (id: string, field: 'heading' | 'text' | 'caption', value: string) => {
-    updateBlockPatch(id, { [field]: value });
-  };
-
-  const moveBlock = (id: string, direction: SortDirection) => {
-    setBlocks((current) => {
-      const idx = current.findIndex((b) => b.id === id);
-      if (idx < 0) return current;
-      const targetIdx = direction === SortDirection.UP ? idx - 1 : idx + 1;
-      if (targetIdx < 0 || targetIdx >= current.length) return current;
-      const copy = [...current];
-      [copy[idx], copy[targetIdx]] = [copy[targetIdx], copy[idx]];
-      return copy;
-    });
-  };
-
-  const removeBlock = (id: string) => {
-    setBlocks((current) => current.filter((block) => block.id !== id));
+  const resetDraft = (showToast = false) => {
+    setTitle('');
+    setExcerpt('');
+    setTagInput('');
+    setTags([]);
+    setPeriod('');
+    setEvents('');
+    setCharacters('');
+    setLocations('');
+    setEntities('');
+    setHistoricalContext('');
+    const freshBlock: LessonBlockItem = {
+      id: generateBlockId('text'),
+      type: LessonBlockType.TEXT,
+      content: '',
+    };
+    setBlocks([freshBlock]);
+    setActiveBlockId(freshBlock.id);
+    setReferences([]);
+    setCoverImageUrl('');
+    setSubmitError('');
+    setDraftSavedAt(null);
+    clearBlogCreateDraft();
+    if (showToast) {
+      appToast.info('Đã xóa bản nháp', 'Trang soạn thảo đã được làm mới.');
+    }
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -218,9 +321,7 @@ export function useBlogCreateFacade() {
       }
 
       const contentBlocks = [
-        ...blocks
-          .filter(isStoryBlockNonEmpty)
-          .map((block) => serializeStoryBlock(block, coverImageUrl)),
+        ...blocks.filter(isCmsLessonBlockNonEmpty),
         {
           id: 'blog-metadata',
           type: 'meta',
@@ -262,18 +363,58 @@ export function useBlogCreateFacade() {
         }),
       });
 
-      setTitle('');
-      setExcerpt('');
-      setBlocks(initialBlocks);
-      setReferences([]);
-      setCoverImageUrl('');
-      setSubmitError('');
+      resetDraft(false);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Có lỗi xảy ra khi đăng bài.');
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const { tocItems, html: previewHtml } = useMemo(
+    () => buildLessonTocAndHtml(blocks),
+    [blocks],
+  );
+
+  const readingMetrics = useMemo(
+    () => computeBlogReadingMetricsFromHtml(title, excerpt, previewHtml),
+    [title, excerpt, previewHtml],
+  );
+
+  const activeBlock = useMemo(() => {
+    if (!activeBlockId) return null;
+    return blocks.find((b) => b.id === activeBlockId) || null;
+  }, [blocks, activeBlockId]);
+
+  const activeBlockIndex = useMemo(() => {
+    if (!activeBlockId) return undefined;
+    const idx = blocks.findIndex((b) => b.id === activeBlockId);
+    return idx >= 0 ? idx : undefined;
+  }, [blocks, activeBlockId]);
+
+  const filledMetaCount = countFilledHistoricalMeta({
+    period,
+    events,
+    characters,
+    locations,
+    entities,
+    historicalContext,
+  });
+
+  const hasDraftContent = hasAnyBlogDraftContent({
+    title,
+    excerpt,
+    tags,
+    period,
+    events,
+    characters,
+    locations,
+    entities,
+    historicalContext,
+    blocks,
+    references,
+    coverImageUrl,
+  });
 
   return {
     title,
@@ -296,28 +437,37 @@ export function useBlogCreateFacade() {
     historicalContext,
     setHistoricalContext,
     blocks,
+    activeBlockId,
+    setActiveBlockId,
+    activeBlock,
+    activeBlockIndex,
+    tocItems,
+    previewHtml,
     references,
     isSubmitting,
+    isUploadingCover,
     submitError,
     showPreview,
     setShowPreview,
-    showHistoricalMeta,
-    setShowHistoricalMeta,
+    draftSavedAt,
+    hasDraftContent,
+    readingMetrics,
+    filledMetaCount,
     coverImageUrl,
+    uploadCoverImageFile,
     handleCoverImageChange,
-    handleBlockImageChange,
+    removeCoverImage,
     addTag,
     removeTag,
     addReference,
     updateReference,
     removeReference,
     addBlock,
-    addParagraphBlock,
-    addImageBlock,
-    updateBlockPatch,
     updateBlock,
-    moveBlock,
     removeBlock,
+    moveBlock,
+    moveBlockByDirection,
+    resetDraft,
     handleSubmit,
   };
 }

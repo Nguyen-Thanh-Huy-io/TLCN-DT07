@@ -566,7 +566,10 @@ function SpatialConceptCanvasInner({
         nodes.length > 0 ? 'h-[calc(100vh-76px)] min-h-[560px]' : 'min-h-[calc(100vh-76px)]'
       }`}
     >
-      <div className="relative h-full min-h-[inherit] min-w-0 flex-1 overflow-hidden">
+      <div
+        data-tour="explore-canvas"
+        className="relative h-full min-h-[inherit] min-w-0 flex-1 overflow-hidden"
+      >
         {nodes.length > 0 && (
           <SpatialCanvasToolbar
             drawerOpen={drawerOpen}

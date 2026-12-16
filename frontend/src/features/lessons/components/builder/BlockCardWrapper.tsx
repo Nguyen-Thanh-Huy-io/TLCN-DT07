@@ -176,12 +176,25 @@ export interface AddBlockDividerProps {
   insertIndex: number;
   onAddBlock: (type: LessonBlockType, atIndex: number) => void;
   className?: string;
+  allowedBlockTypes?: LessonBlockType[];
+}
+
+function filterAllowedBlockItems(
+  group: LessonBlockGroup,
+  allowedBlockTypes?: LessonBlockType[],
+) {
+  return LESSON_BLOCK_ITEMS.filter(
+    (item) =>
+      item.group === group &&
+      (!allowedBlockTypes || allowedBlockTypes.includes(item.type)),
+  );
 }
 
 export function AddBlockDivider({
   insertIndex,
   onAddBlock,
   className = '',
+  allowedBlockTypes,
 }: AddBlockDividerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -199,8 +212,11 @@ export function AddBlockDivider({
     return () => document.removeEventListener('mousedown', handleDocClick);
   }, [isOpen]);
 
-  const basicItems = LESSON_BLOCK_ITEMS.filter((i) => i.group === LessonBlockGroup.BASIC);
-  const specializedItems = LESSON_BLOCK_ITEMS.filter((i) => i.group === LessonBlockGroup.SPECIALIZED);
+  const basicItems = filterAllowedBlockItems(LessonBlockGroup.BASIC, allowedBlockTypes);
+  const specializedItems = filterAllowedBlockItems(
+    LessonBlockGroup.SPECIALIZED,
+    allowedBlockTypes,
+  );
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -290,29 +306,31 @@ export function AddBlockDivider({
               </div>
             </div>
 
-            <div className="pt-2 border-t border-stone-100">
-              <span className="text-xs font-semibold text-stone-600 uppercase px-1">Tri thức lịch sử</span>
-              <div className="grid grid-cols-2 gap-1.5 mt-1">
-                {specializedItems.map((item) => {
-                  const IconComp = BLOCK_TYPE_ICONS[item.type];
-                  return (
-                    <button
-                      key={item.type}
-                      type="button"
-                      data-testid={`btn-popover-block-${item.type}`}
-                      onClick={() => {
-                        onAddBlock(item.type, insertIndex);
-                        setIsOpen(false);
-                      }}
-                      className="p-2 text-left rounded-lg hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-2 min-w-0"
-                    >
-                      {IconComp && <IconComp className="w-4 h-4 text-stone-600 shrink-0" />}
-                      <span className="text-sm font-medium text-stone-800 truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
+            {specializedItems.length > 0 && (
+              <div className="pt-2 border-t border-stone-100">
+                <span className="text-xs font-semibold text-stone-600 uppercase px-1">Tri thức lịch sử</span>
+                <div className="grid grid-cols-2 gap-1.5 mt-1">
+                  {specializedItems.map((item) => {
+                    const IconComp = BLOCK_TYPE_ICONS[item.type];
+                    return (
+                      <button
+                        key={item.type}
+                        type="button"
+                        data-testid={`btn-popover-block-${item.type}`}
+                        onClick={() => {
+                          onAddBlock(item.type, insertIndex);
+                          setIsOpen(false);
+                        }}
+                        className="p-2 text-left rounded-lg hover:bg-stone-100 transition-colors cursor-pointer flex items-center gap-2 min-w-0"
+                      >
+                        {IconComp && <IconComp className="w-4 h-4 text-stone-600 shrink-0" />}
+                        <span className="text-sm font-medium text-stone-800 truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}

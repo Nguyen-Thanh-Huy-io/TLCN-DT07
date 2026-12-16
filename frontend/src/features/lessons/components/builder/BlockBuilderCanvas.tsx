@@ -117,6 +117,8 @@ interface BlockBuilderCanvasProps {
   onRemoveBlockFromColumn?: (rowId: string, columnId: string, blockId: string) => void;
   /** Chủ đề của bài học — khối Ôn tập dùng để lọc câu khi lấy từ Ngân hàng. */
   quizTopicId?: string;
+  /** Giới hạn tập loại khối hiển thị trong nút "+ Chèn khối" (ví dụ Blog chỉ dùng khối cơ bản). */
+  allowedBlockTypes?: LessonBlockType[];
 }
 
 export function BlockBuilderCanvas({
@@ -132,6 +134,7 @@ export function BlockBuilderCanvas({
   onUpdateBlockInColumn,
   onRemoveBlockFromColumn,
   quizTopicId,
+  allowedBlockTypes,
 }: BlockBuilderCanvasProps) {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
@@ -258,6 +261,7 @@ export function BlockBuilderCanvas({
     >
       <AddBlockDivider
         insertIndex={0}
+        allowedBlockTypes={allowedBlockTypes}
         onAddBlock={(type, atIndex) => handleDividerAddOrDrop(type, atIndex)}
       />
 
@@ -293,6 +297,7 @@ export function BlockBuilderCanvas({
 
             <AddBlockDivider
               insertIndex={nextInsertIndex}
+              allowedBlockTypes={allowedBlockTypes}
               onAddBlock={(type, atIndex) => handleDividerAddOrDrop(type, atIndex)}
             />
           </React.Fragment>

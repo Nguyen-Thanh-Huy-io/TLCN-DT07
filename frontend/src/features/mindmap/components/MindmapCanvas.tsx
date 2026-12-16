@@ -723,9 +723,6 @@ function MindmapCanvasInner({
         saveState={saveState}
         canUndo={history.canUndo && !recallSession.isStudyMode}
         canRedo={history.canRedo && !recallSession.isStudyMode}
-        hasSelectedNode={Boolean(selectedNode)}
-        isLinking={Boolean(linkFromId)}
-        isStudyMode={recallSession.isStudyMode}
         recallTriggerSlot={
           <button
             type="button"
@@ -759,9 +756,6 @@ function MindmapCanvasInner({
         }}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onAddChild={() => handleAddChild()}
-        onAddSibling={() => handleAddSibling()}
-        onToggleLink={() => setLinkFromId(linkFromId ? null : selectedNodeId ?? tree.rootId)}
         onToggleReader={() => {
           if (readerOpen) setReaderOpen(false);
           else openReaderWithAutoFit();
@@ -786,7 +780,10 @@ function MindmapCanvasInner({
           />
         )}
 
-        <div className="relative flex-1 overflow-hidden">
+        <div
+          data-tour="mindmap-canvas-stage"
+          className="relative flex-1 overflow-hidden"
+        >
           <MindmapFlowStage
             activeGraph={activeGraph}
             tree={tree}
@@ -824,6 +821,7 @@ function MindmapCanvasInner({
               setCopilotOpen(false);
               setSidebarOpen(true);
             }}
+            onToggleLink={(nodeId) => setLinkFromId((prev) => (prev === nodeId ? null : nodeId))}
             onOpenArticleInReader={openArticleInReader}
           />
 

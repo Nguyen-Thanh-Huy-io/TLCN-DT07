@@ -97,6 +97,7 @@ interface MindmapFlowNodeData extends Record<string, unknown> {
   onToggleCollapse: () => void;
   onChangeNote: (note: string) => void;
   onOpenInspector: (tab: MindmapInspectorTab) => void;
+  onToggleLink?: () => void;
   onOpenArticleInReader: (slug: string) => void;
 }
 
@@ -156,6 +157,7 @@ function MindmapFlowNodeRenderer({ data }: NodeProps<MindmapFlowNode>) {
         onToggleCollapse={data.onToggleCollapse}
         onChangeNote={data.onChangeNote}
         onOpenInspector={data.onOpenInspector}
+        onToggleLink={data.onToggleLink}
         onOpenArticleInReader={data.onOpenArticleInReader}
       />
     </div>
@@ -320,6 +322,7 @@ export interface MindmapFlowStageProps {
   onToggleCollapse: (nodeId: string) => void;
   onChangeNote: (nodeId: string, note: string) => void;
   onOpenInspector: (nodeId: string, tab: MindmapInspectorTab) => void;
+  onToggleLink?: (nodeId: string) => void;
   onOpenArticleInReader: (slug: string) => void;
 }
 
@@ -355,6 +358,7 @@ export function MindmapFlowStage({
   onToggleCollapse,
   onChangeNote,
   onOpenInspector,
+  onToggleLink,
   onOpenArticleInReader,
 }: MindmapFlowStageProps) {
   const reactFlow = useReactFlow();
@@ -410,6 +414,7 @@ export function MindmapFlowStage({
           onToggleCollapse: () => onToggleCollapse(node.id),
           onChangeNote: (note) => onChangeNote(node.id, note),
           onOpenInspector: (tab) => onOpenInspector(node.id, tab),
+          onToggleLink: onToggleLink ? () => onToggleLink(node.id) : undefined,
           onOpenArticleInReader,
         },
       });
@@ -439,6 +444,7 @@ export function MindmapFlowStage({
     onOpenInspector,
     onStopEditing,
     onToggleCollapse,
+    onToggleLink,
     registerNodeRef,
     selectedNodeId,
     structure,

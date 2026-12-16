@@ -14,6 +14,7 @@ import {
   BarChart3,
   Clock,
   Filter,
+  Loader2,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -230,6 +231,8 @@ export interface QuizExamSidebarProps {
   returnHref?: string | null;
   returnLabel?: string;
   passed?: boolean;
+  /** Danh sách các lần làm bài cũ — chỉ render sau khi đã nộp bài. */
+  pastAttemptsSlot?: React.ReactNode;
 }
 
 function gridCellClass(isAnswered: boolean, isCorrect: boolean | undefined): string {
@@ -287,6 +290,7 @@ export function QuizExamSidebar({
   returnHref,
   returnLabel,
   passed,
+  pastAttemptsSlot,
 }: QuizExamSidebarProps) {
   const displaySeconds = examStarted ? timeLeft : totalTimeMinutes * 60;
   const isTimeRunningOut = timeLeft <= TIME_WARNING_SECONDS && examStarted && !submitted;
@@ -414,12 +418,14 @@ export function QuizExamSidebar({
               disabled={submitting}
               className="w-full py-3 rounded-xl bg-[#8B261E] text-white font-bold text-sm hover:bg-[#721F18] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
             >
-              <ShieldCheck size={16} />{' '}
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}{' '}
               {submitting ? 'Đang nộp bài…' : submitError ? 'Thử nộp lại' : 'Nộp bài & Xem điểm'}
             </button>
           </div>
         )}
       </div>
+
+      {submitted && pastAttemptsSlot}
     </div>
   );
 }

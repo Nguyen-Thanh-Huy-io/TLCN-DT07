@@ -2,14 +2,24 @@
 
 import React from 'react';
 import { StoryBlock, ReferenceItem } from '../facades/useBlogCreateFacade';
-import { StoryBlockTypeEnum } from '@/constants/enums';
+import { SortDirection, StoryBlockTypeEnum } from '@/constants/enums';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
+import { BLOG_BLOCK_REGISTRY } from '../utils/blog-block.strategy';
+import {
+  BlogCalloutBlockEditor,
+  BlogKeyPointsBlockEditor,
+  BlogPreviewBlockItem,
+  BlogQuoteBlockEditor,
+} from './BlogBlockEditors';
 
 // === BlogStoryBlockItem.tsx ===
 interface BlogStoryBlockItemProps {
   block: StoryBlock;
   index: number;
+  total: number;
   onUpdateBlock: (id: string, field: 'heading' | 'text' | 'caption', value: string) => void;
+  onUpdateBlockPatch: (id: string, patch: Partial<StoryBlock>) => void;
+  onMoveBlock: (id: string, direction: SortDirection) => void;
   onBlockImageChange: (blockId: string, event: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveBlock: (id: string) => void;
 }
@@ -17,80 +27,150 @@ interface BlogStoryBlockItemProps {
 export function BlogStoryBlockItem({
   block,
   index,
+  total,
   onUpdateBlock,
+  onUpdateBlockPatch,
+  onMoveBlock,
   onBlockImageChange,
   onRemoveBlock,
 }: BlogStoryBlockItemProps) {
-  const isParagraph = block.type === StoryBlockTypeEnum.PARAGRAPH;
+  const defLabel = BLOG_BLOCK_REGISTRY[block.type]?.label ?? 'Khối nội dung';
+
+  const renderBlockBody = () => {
+    switch (block.type) {
+      case StoryBlockTypeEnum.PARAGRAPH:
+        return (
+          <div className="space-y-3">
+            <input
+              type="text"
+              value={block.heading ?? ''}
+              onChange={(event) => onUpdateBlock(block.id, 'heading', event.target.value)}
+              placeholder="Tiêu đề nhỏ cho đoạn này"
+              className="w-full rounded-[var(--radius-btn)] border border-[var(--border)] bg-[var(--bg-page)] px-3 py-2 text-sm font-medium text-[var(--ink)] outline-none transition-colors focus:border-[var(--gold)]"
+            />
+            <textarea
+              value={block.text ?? ''}
+              onChange={(event) => onUpdateBlock(block.id, 'text', event.target.value)}
+              rows={6}
+              placeholder="Viết nội dung đoạn văn của bài: mô tả sự kiện, không gian, nhân vật hoặc cảm giác lịch sử..."
+              className="w-full resize-none rounded-[14px] border border-[var(--border)] bg-[var(--bg-page)] px-3 py-3 text-base leading-7 text-[var(--ink)] outline-none transition-colors focus:border-[var(--gold)]"
+            />
+          </div>
+        );
+
+      case StoryBlockTypeEnum.IMAGE:
+        return (
+          <div className="space-y-3">
+            {block.imageUrl ? (
+              <div className="overflow-hidden rounded-[16px] border border-[var(--border)] bg-[var(--bg-page)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={resolveBackendAssetUrl(block.imageUrl)}
+                  alt={block.caption || 'Hình ảnh bài viết'}
+                  className="h-40 w-full object-cover"
+                />
+              </div>
+            ) : (
+              <div className="flex h-40 items-center justify-center rounded-[16px] border border-dashed border-[var(--border)] bg-[var(--bg-page)] text-center text-[var(--text-muted)]">
+                <div>
+                  <div className="text-2xl">📷</div>
+                  <p className="mt-2 text-sm font-medium text-[var(--ink)]">Thêm ảnh cho khối này</p>
+                </div>
+              </div>
+            )}
+
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(event) => onBlockImageChange(block.id, event)}
+              className="block w-full text-sm text-[var(--text-muted)] file:mr-4 file:rounded-full file:border-0 file:bg-[var(--bg-page)] file:px-3 file:py-2 file:text-xs file:font-medium file:uppercase file:tracking-[0.18em] file:text-[var(--ink)]"
+            />
+
+            <input
+              type="text"
+              value={block.caption ?? ''}
+              onChange={(event) => onUpdateBlock(block.id, 'caption', event.target.value)}
+              placeholder="Chú thích ảnh hoặc nguồn tham khảo"
+              className="w-full rounded-[var(--radius-btn)] border border-[var(--border)] bg-[var(--bg-page)] px-3 py-2.5 text-center text-base text-[var(--ink)] outline-none transition-colors focus:border-[var(--gold)]"
+            />
+          </div>
+        );
+
+      case StoryBlockTypeEnum.QUOTE:
+        return (
+          <BlogQuoteBlockEditor
+            block={block}
+            onPatch={(patch) => onUpdateBlockPatch(block.id, patch)}
+          />
+        );
+
+      case StoryBlockTypeEnum.CALLOUT:
+        return (
+          <BlogCalloutBlockEditor
+            block={block}
+            onPatch={(patch) => onUpdateBlockPatch(block.id, patch)}
+          />
+        );
+
+      case StoryBlockTypeEnum.KEY_POINTS:
+        return (
+          <BlogKeyPointsBlockEditor
+            block={block}
+            onPatch={(patch) => onUpdateBlockPatch(block.id, patch)}
+          />
+        );
+
+      case StoryBlockTypeEnum.DIVIDER:
+        return (
+          <div className="py-3 text-center">
+            <hr className="mx-auto w-2/3 border-0 border-t border-[var(--border)]" />
+            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+              Đường phân cách chuyển đoạn trong bài viết
+            </p>
+          </div>
+        );
+
+      default:
+        return null;
+    }
+  };
 
   return (
     <div className="rounded-[18px] border border-[var(--border)] bg-[var(--bg-surface)] p-3 md:p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <span className="text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)]">
-          Khối {index + 1} · {isParagraph ? 'Đoạn văn' : 'Hình ảnh'}
+          Khối {index + 1} · {defLabel}
         </span>
-        <button
-          type="button"
-          onClick={() => onRemoveBlock(block.id)}
-          className="text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)] transition-colors hover:text-[var(--gold)]"
-        >
-          Xóa
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={index === 0}
+            onClick={() => onMoveBlock(block.id, SortDirection.UP)}
+            title="Chuyển khối lên"
+            className="rounded px-1.5 py-0.5 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-page)] hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+          >
+            ▲
+          </button>
+          <button
+            type="button"
+            disabled={index === total - 1}
+            onClick={() => onMoveBlock(block.id, SortDirection.DOWN)}
+            title="Chuyển khối xuống"
+            className="rounded px-1.5 py-0.5 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-page)] hover:text-[var(--ink)] disabled:opacity-30 cursor-pointer"
+          >
+            ▼
+          </button>
+          <button
+            type="button"
+            onClick={() => onRemoveBlock(block.id)}
+            className="text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)] transition-colors hover:text-[var(--gold)] cursor-pointer"
+          >
+            Xóa
+          </button>
+        </div>
       </div>
 
-      {isParagraph ? (
-        <div className="space-y-3">
-          <input
-            type="text"
-            value={block.heading ?? ''}
-            onChange={(event) => onUpdateBlock(block.id, 'heading', event.target.value)}
-            placeholder="Tiêu đề nhỏ cho đoạn này"
-            className="w-full rounded-[var(--radius-btn)] border border-[var(--border)] bg-[var(--bg-page)] px-3 py-2 text-sm font-medium text-[var(--ink)] outline-none transition-colors focus:border-[var(--gold)]"
-          />
-          <textarea
-            value={block.text ?? ''}
-            onChange={(event) => onUpdateBlock(block.id, 'text', event.target.value)}
-            rows={6}
-            placeholder="Viết nội dung đoạn văn của bài: mô tả sự kiện, không gian, nhân vật hoặc cảm giác lịch sử..."
-            className="w-full resize-none rounded-[14px] border border-[var(--border)] bg-[var(--bg-page)] px-3 py-3 text-base leading-7 text-[var(--ink)] outline-none transition-colors focus:border-[var(--gold)]"
-          />
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {block.imageUrl ? (
-            <div className="overflow-hidden rounded-[16px] border border-[var(--border)] bg-[var(--bg-page)]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={resolveBackendAssetUrl(block.imageUrl)}
-                alt={block.caption || 'Hình ảnh bài viết'}
-                className="h-40 w-full object-cover"
-              />
-            </div>
-          ) : (
-            <div className="flex h-40 items-center justify-center rounded-[16px] border border-dashed border-[var(--border)] bg-[var(--bg-page)] text-center text-[var(--text-muted)]">
-              <div>
-                <div className="text-2xl">📷</div>
-                <p className="mt-2 text-sm font-medium text-[var(--ink)]">Thêm ảnh cho khối này</p>
-              </div>
-            </div>
-          )}
-
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(event) => onBlockImageChange(block.id, event)}
-            className="block w-full text-sm text-[var(--text-muted)] file:mr-4 file:rounded-full file:border-0 file:bg-[var(--bg-page)] file:px-3 file:py-2 file:text-xs file:font-medium file:uppercase file:tracking-[0.18em] file:text-[var(--ink)]"
-          />
-
-          <input
-            type="text"
-            value={block.caption ?? ''}
-            onChange={(event) => onUpdateBlock(block.id, 'caption', event.target.value)}
-            placeholder="Chú thích ảnh hoặc nguồn tham khảo"
-            className="w-full rounded-[var(--radius-btn)] border border-[var(--border)] bg-[var(--bg-page)] px-3 py-2.5 text-center text-base text-[var(--ink)] outline-none transition-colors focus:border-[var(--gold)]"
-          />
-        </div>
-      )}
+      {renderBlockBody()}
     </div>
   );
 }
@@ -334,44 +414,7 @@ export function BlogPreviewModal({
 
             <div className="space-y-8 text-[1.06rem] leading-[1.9] text-[var(--text-body)] md:text-[1.15rem]">
               {blocks.length > 0 ? (
-                blocks.map((block) =>
-                  block.type === StoryBlockTypeEnum.PARAGRAPH ? (
-                    <div key={block.id} className="space-y-4">
-                      {block.heading ? (
-                        <h3 className="mt-2 font-[family-name:var(--font-heading)] text-[1.8rem] font-black leading-[1.08] tracking-[-0.03em] text-[var(--ink)] md:text-[2.2rem]">
-                          {block.heading}
-                        </h3>
-                      ) : null}
-                      <div className="space-y-4">
-                        {renderParagraphs(block.text || 'Đoạn văn sẽ xuất hiện ở đây.').map((paragraph, index) => (
-                          <p
-                            key={`${block.id}-paragraph-${index}`}
-                            className="leading-[1.9] tracking-[-0.01em]"
-                            style={{ whiteSpace: 'pre-wrap' }}
-                          >
-                            {paragraph}
-                          </p>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <figure key={block.id} className="space-y-2 text-center">
-                      {block.imageUrl ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={resolveBackendAssetUrl(block.imageUrl)}
-                          alt={block.caption || 'Hình ảnh trong bài viết'}
-                          className="mx-auto h-56 w-full rounded-[20px] object-cover md:h-72"
-                        />
-                      ) : null}
-                      {block.caption ? (
-                        <figcaption className="text-center text-sm italic text-[var(--text-muted)]">
-                          {block.caption}
-                        </figcaption>
-                      ) : null}
-                    </figure>
-                  )
-                )
+                blocks.map((block) => <BlogPreviewBlockItem key={block.id} block={block} />)
               ) : (
                 <p>Chưa có nội dung để xem trước.</p>
               )}

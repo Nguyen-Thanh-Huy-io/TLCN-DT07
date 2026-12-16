@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { KeyboardKey, IconName } from '@/constants/enums';
+import { KeyboardKey, IconName, QUIZ_SCOPE_META, QuizScope } from '@/constants/enums';
 import { Icon } from '@/components/icons/Icon';
 import {
   ChapterItem,
@@ -687,11 +687,20 @@ export function LearningPathFormModal({
                   aria-label="Bài kiểm tra cuối chặng"
                 >
                   <option value="">Không yêu cầu bài thi cuối chặng</option>
-                  {availableQuizzes.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {`${q.title} (${q.questionCount ?? 0} câu · đạt ${q.passingScorePercent ?? 70}%)`}
-                    </option>
-                  ))}
+                  {[...availableQuizzes]
+                    .sort((a, b) => {
+                      const aRank = (a.scope ?? QuizScope.PRACTICE) === QuizScope.CURRICULUM ? 0 : 1;
+                      const bRank = (b.scope ?? QuizScope.PRACTICE) === QuizScope.CURRICULUM ? 0 : 1;
+                      return aRank - bRank;
+                    })
+                    .map((q) => {
+                      const scopeLabel = QUIZ_SCOPE_META[q.scope ?? QuizScope.PRACTICE].shortLabel;
+                      return (
+                        <option key={q.id} value={q.id}>
+                          {`[${scopeLabel}] ${q.title} (${q.questionCount ?? 0} câu · đạt ${q.passingScorePercent ?? 70}%)`}
+                        </option>
+                      );
+                    })}
                 </select>
               </div>
               {stageExamQuizId && onStageExamPassScoreChange && (

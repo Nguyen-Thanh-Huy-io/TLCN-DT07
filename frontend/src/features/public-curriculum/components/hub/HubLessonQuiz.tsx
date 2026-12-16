@@ -11,6 +11,7 @@ import {
   OrderingQuestion,
   MatchingQuestion,
   FillInBlankQuestion,
+  PassageGroupQuestion,
 } from '@/features/lessons/types/editor.types';
 import type { UserQuizAnswer } from '../../strategies/public-curriculum.strategies';
 import { HubButton } from './HubReaderParts';
@@ -394,6 +395,141 @@ function MatchingQuestionBody({
   );
 }
 
+function PassageGroupQuestionBody({
+  question: q,
+  answer,
+  submitted,
+  setAnswer,
+}: Omit<QuestionProps, 'moveOrderingItem' | 'question'> & {
+  question: PassageGroupQuestion;
+}) {
+  const ansMap: Record<string, string | boolean> =
+    answer && typeof answer === 'object' && !Array.isArray(answer)
+      ? (answer as Record<string, string | boolean>)
+      : {};
+
+  const updateSubAnswer = (subId: string, val: string | boolean) => {
+    setAnswer(q.id, { ...ansMap, [subId]: val });
+  };
+
+  return (
+    <div className="mt-4 space-y-4">
+      {q.passageSource && (
+        <div className="rounded-lg border-l-4 border-[#B8893F] bg-[#FAF6EA] px-3.5 py-2 text-xs font-medium text-[#6B4E25]">
+          Nguồn tư liệu: <strong>{q.passageSource}</strong>
+        </div>
+      )}
+
+      <div className="space-y-3.5 border-t border-stone-200/80 pt-3.5">
+        {q.subQuestions.map((sub, idx) => {
+          const subAns = ansMap[sub.id];
+          const isSubCorrect = submitted
+            ? sub.type === QuizQuestionType.SINGLE_CHOICE
+              ? sub.options.some((opt) => opt.isCorrect && opt.id === subAns)
+              : subAns === sub.correctAnswer
+            : undefined;
+          const letter = String.fromCharCode(97 + idx);
+
+          return (
+            <div
+              key={sub.id}
+              className="rounded-xl border border-stone-200/90 bg-white p-4 shadow-2xs"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-semibold text-stone-900 leading-snug">
+                  <span className="mr-1.5 inline-flex items-center justify-center rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-900">
+                    {letter})
+                  </span>
+                  {sub.prompt}
+                </p>
+                {submitted && isSubCorrect !== undefined && (
+                  <span
+                    className={`shrink-0 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold ${
+                      isSubCorrect
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-rose-100 text-rose-800'
+                    }`}
+                  >
+                    {isSubCorrect ? <Check className="size-3" /> : <X className="size-3" />}
+                    {isSubCorrect ? 'Đúng' : 'Sai'}
+                  </span>
+                )}
+              </div>
+
+              {sub.type === QuizQuestionType.SINGLE_CHOICE ? (
+                <div className="mt-3 space-y-2">
+                  {sub.options
+                    .filter((opt) => Boolean(opt.text && opt.text.trim()))
+                    .map((opt, optIdx) => {
+                      const selected = subAns === opt.id;
+                      const isRight = Boolean(opt.isCorrect);
+                      const state = resolveChoiceStateClass(selected, isRight, submitted);
+                      const badgeBg = resolveOptionBadgeClass(selected, isRight, submitted);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={submitted}
+                          onClick={() => updateSubAnswer(sub.id, opt.id)}
+                          className={`flex w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs sm:text-sm font-medium transition cursor-pointer ${state}`}
+                        >
+                          <span
+                            className={`grid size-6 shrink-0 place-items-center rounded-full border text-[11px] font-bold ${badgeBg}`}
+                          >
+                            {renderOptionIconOrLetter(optIdx, false, selected, isRight, submitted)}
+                          </span>
+                          <span className="flex-1 text-left">{resolveEntityLabel(opt)}</span>
+                        </button>
+                      );
+                    })}
+                </div>
+              ) : (
+                <div className="mt-3 grid max-w-sm grid-cols-2 gap-2.5">
+                  {[
+                    { value: true, label: 'Đúng' },
+                    { value: false, label: 'Sai' },
+                  ].map((choice) => {
+                    const selected = subAns === choice.value;
+                    const isRightChoice = sub.correctAnswer === choice.value;
+                    const state = submitted
+                      ? isRightChoice
+                        ? OPTION_CORRECT_STYLE
+                        : selected
+                          ? 'border-lh-red bg-lh-red-soft text-lh-red font-semibold'
+                          : OPTION_UNSELECTED_SUBMITTED
+                      : selected
+                        ? 'border-lh-brand bg-lh-brand text-white font-semibold'
+                        : 'border-lh-line text-lh-ink hover:bg-lh-surface-2';
+                    return (
+                      <button
+                        key={choice.label}
+                        type="button"
+                        disabled={submitted}
+                        onClick={() => updateSubAnswer(sub.id, choice.value)}
+                        className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs sm:text-sm font-medium transition cursor-pointer ${state}`}
+                      >
+                        {submitted && isRightChoice && <Check className="size-3.5 shrink-0" />}
+                        {submitted && selected && !isRightChoice && <X className="size-3.5 shrink-0" />}
+                        <span>{choice.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {submitted && sub.explanation && (
+                <p className="mt-2.5 rounded-lg bg-amber-50/70 border border-amber-200/70 p-2.5 text-xs text-stone-700">
+                  {sub.explanation}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function QuestionBody({ question: q, answer, submitted, setAnswer, moveOrderingItem }: QuestionProps) {
   switch (q.type) {
     case QuizQuestionType.SINGLE_CHOICE:
@@ -407,6 +543,8 @@ export function QuestionBody({ question: q, answer, submitted, setAnswer, moveOr
       return <OrderingQuestionBody question={q} answer={answer} submitted={submitted} setAnswer={setAnswer} moveOrderingItem={moveOrderingItem} />;
     case QuizQuestionType.MATCHING:
       return <MatchingQuestionBody question={q} answer={answer} submitted={submitted} setAnswer={setAnswer} />;
+    case QuizQuestionType.PASSAGE_GROUP:
+      return <PassageGroupQuestionBody question={q} answer={answer} submitted={submitted} setAnswer={setAnswer} />;
     default:
       return null;
   }

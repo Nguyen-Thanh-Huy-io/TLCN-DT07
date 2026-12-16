@@ -14,6 +14,7 @@ import { QuizApiService, type StandaloneQuizItem } from '@/services/entities/qui
 import { LessonItem } from '@/types/models';
 import type { PickedTopic } from '@/features/topics/components/TopicEditor';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
 import {
   CmsAction,
   CmsResource,
@@ -120,6 +121,13 @@ export function useHisgoStudio() {
   // (trước đây 2 nơi cùng hiển thị "danh sách bài học", gây trùng lặp giao diện).
   const [deletingLibraryLesson, setDeletingLibraryLesson] = useState<LessonItem | null>(null);
   const [isDeletingLibraryLesson, setIsDeletingLibraryLesson] = useState<boolean>(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const closeConfirm = () => setPendingConfirm(null);
   // Tải danh sách Mạch tiến trình, Lộ trình học và Đề thi từ Backend
   const loadLearningPaths = useCallback(async () => {
     try {
@@ -422,18 +430,25 @@ export function useHisgoStudio() {
       setActionLoading(false);
     }
   };
-  const handleDeleteTrack = async (track: CurriculumTrackItem) => {
-    if (!window.confirm(`Xóa mạch "${track.title}"? Các lộ trình bên trong vẫn được giữ lại.`)) return;
-    try {
-      setActionLoading(true);
-      await LearningPathApiService.deleteTrack(track.id);
-      await loadLearningPaths();
-      setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa mạch "${track.title}".` });
-    } catch (err) {
-      showError(err, 'Không thể xóa mạch tiến trình.');
-    } finally {
-      setActionLoading(false);
-    }
+  const handleDeleteTrack = (track: CurriculumTrackItem) => {
+    setPendingConfirm({
+      title: 'Xóa mạch tiến trình',
+      message: `Xóa mạch "${track.title}"? Các lộ trình bên trong vẫn được giữ lại.`,
+      confirmLabel: 'Xóa mạch',
+      onConfirm: async () => {
+        try {
+          setActionLoading(true);
+          await LearningPathApiService.deleteTrack(track.id);
+          await loadLearningPaths();
+          setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa mạch "${track.title}".` });
+          appToast.success('Đã xóa mạch tiến trình', track.title);
+        } catch (err) {
+          showError(err, 'Không thể xóa mạch tiến trình.');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
   };
   const handleOpenCreateStageInTrack = (
     trackId: string,
@@ -567,22 +582,28 @@ export function useHisgoStudio() {
       setActionLoading(false);
     }
   };
-  const handleDeletePath = async () => {
+  const handleDeletePath = () => {
     if (!currentPath) return;
-    if (!window.confirm(`Xóa vĩnh viễn lộ trình "${currentPath.title}"? Các bài học gốc trong thư viện vẫn được giữ nguyên.`)) {
-      return;
-    }
-    try {
-      setActionLoading(true);
-      await LearningPathApiService.deleteLearningPath(currentPath.id);
-      selectPath(null);
-      await loadLearningPaths();
-      setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa lộ trình "${currentPath.title}".` });
-    } catch (err) {
-      showError(err, 'Không thể xóa lộ trình này. Vui lòng kiểm tra lại!');
-    } finally {
-      setActionLoading(false);
-    }
+    const pathSnapshot = currentPath;
+    setPendingConfirm({
+      title: 'Xóa vĩnh viễn lộ trình',
+      message: `Xóa vĩnh viễn lộ trình "${pathSnapshot.title}"? Các bài học gốc trong thư viện vẫn được giữ nguyên.`,
+      confirmLabel: 'Xóa lộ trình',
+      onConfirm: async () => {
+        try {
+          setActionLoading(true);
+          await LearningPathApiService.deleteLearningPath(pathSnapshot.id);
+          selectPath(null);
+          await loadLearningPaths();
+          setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa lộ trình "${pathSnapshot.title}".` });
+          appToast.success('Đã xóa lộ trình', pathSnapshot.title);
+        } catch (err) {
+          showError(err, 'Không thể xóa lộ trình này. Vui lòng kiểm tra lại!');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
   };
   /** Mở sửa tên / mô tả chương; biên tập viên có bản sửa chờ duyệt thì mở tiếp bản sửa đó. */
   const handleOpenEditChapter = async (chapter: { id: string; title: string; description?: string | null; status?: string }) => {
@@ -850,6 +871,8 @@ export function useHisgoStudio() {
     deletingLibraryLesson,
     setDeletingLibraryLesson,
     isDeletingLibraryLesson,
+    pendingConfirm,
+    closeConfirm,
     loadLearningPaths,
     currentPath,
     structureLocked,

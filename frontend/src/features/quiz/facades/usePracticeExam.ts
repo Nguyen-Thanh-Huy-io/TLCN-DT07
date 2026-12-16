@@ -15,6 +15,7 @@ import {
   type QuizAttemptResult,
 } from '@/services/entities/quiz.service';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import { refreshLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import {
@@ -267,11 +268,24 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
       : Math.max(1, timeLimitSecondsOf(quiz) - timeLeft);
 
     try {
-      const graded = await QuizApiService.submitQuizAttempt(quiz.id, {
-        learnerName: guestLearnerName,
-        timeSpentSeconds: elapsedSeconds,
-        answers: pickAnsweredAnswers(answers, touchedIds),
-      });
+      const graded = await appToast.promise(
+        QuizApiService.submitQuizAttempt(quiz.id, {
+          learnerName: guestLearnerName,
+          timeSpentSeconds: elapsedSeconds,
+          answers: pickAnsweredAnswers(answers, touchedIds),
+        }),
+        {
+          loading: 'Đang chấm bài thi...',
+          success: (res) => ({
+            title: res.isPassed ? 'Chúc mừng! Bạn đã đạt chuẩn' : 'Đã hoàn thành bài thi',
+            message: `Điểm số: ${res.scorePercent}% (${res.correctCount}/${res.totalQuestions} câu đúng)`,
+          }),
+          error: (err) => ({
+            title: 'Nộp bài không thành công',
+            message: extractErrorMessage(err, 'Vui lòng thử lại.'),
+          }),
+        },
+      );
       clearPersistedSession(quiz.id);
       setResult(graded);
       setSessionQuestions(revealAnswers(questions, graded.questions));

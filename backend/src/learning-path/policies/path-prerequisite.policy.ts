@@ -40,10 +40,9 @@ export class PathPrerequisitePolicy {
   }
 
   /**
-   * Kiểm tra điều kiện tiên quyết khi người học muốn đăng ký một lộ trình.
-   * Áp dụng Strategy Pattern: kết hợp LessonCompletionUnlockStrategy (100% bài học),
-   * ChapterQuizzesUnlockStrategy (đề kiểm tra bắt buộc của từng chương)
-   * và StageExamUnlockStrategy (vượt qua bài kiểm tra cuối chặng nếu có).
+   * Kiểm tra điều kiện tiên quyết khi người học muốn đăng ký một lộ trình (Luật vượt cấp OR):
+   * - Hướng 1 (Học tuần tự): hoàn thành 100% bài học + toàn bộ đề kiểm tra bắt buộc của từng chương.
+   * - Hướng 2 (Thi vượt cấp): vượt qua bài kiểm tra cuối chặng (`stageExamQuizId`) nếu chặng tiên quyết có gắn đề.
    */
   async validateEnrollmentEligibility(
     userId: string,
@@ -115,15 +114,19 @@ export class PathPrerequisitePolicy {
       this.examStrategy.evaluate(context),
     ]);
 
-    const isEligible =
-      lessonCheck.passed && chapterQuizCheck.passed && examCheck.passed;
-    const reason = !lessonCheck.passed
-      ? lessonCheck.reason
-      : !chapterQuizCheck.passed
-        ? chapterQuizCheck.reason
-        : !examCheck.passed
-          ? examCheck.reason
-          : undefined;
+    const completedRegularly = lessonCheck.passed && chapterQuizCheck.passed;
+    const passedSkipExam = Boolean(prereq.stageExamQuizId) && examCheck.passed;
+    const isEligible = completedRegularly || passedSkipExam;
+
+    let reason: string | undefined;
+    if (!isEligible) {
+      const baseReason = !lessonCheck.passed
+        ? lessonCheck.reason
+        : chapterQuizCheck.reason;
+      reason = prereq.stageExamQuizId
+        ? `${baseReason ?? ''} Hoặc vượt qua bài thi vượt cấp "${examCheck.stageExamTitle}" (đạt tối thiểu ${examCheck.stageExamPassScore}%) để mở khóa sớm.`
+        : baseReason;
+    }
 
     return {
       isEligible,

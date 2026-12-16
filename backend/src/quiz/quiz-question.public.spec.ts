@@ -69,6 +69,31 @@ const ALL_TYPES: QuizQuestionWithPoints[] = [
     acceptedAnswers: ['Bạch Đằng'],
     caseSensitive: false,
   },
+  {
+    ...base,
+    id: 'passage',
+    type: QuizQuestionType.PASSAGE_GROUP,
+    passageSource: 'Đại Việt sử ký toàn thư',
+    subQuestions: [
+      {
+        id: 's1',
+        type: QuizQuestionType.SINGLE_CHOICE,
+        prompt: 'Ai chỉ huy?',
+        explanation: 'Ngô Quyền',
+        options: [
+          { id: 'a', text: 'Ngô Quyền', isCorrect: true, explanation: 'Đúng' },
+          { id: 'b', text: 'Lê Hoàn', isCorrect: false },
+        ],
+      },
+      {
+        id: 's2',
+        type: QuizQuestionType.TRUE_FALSE,
+        prompt: 'Diễn ra năm 938',
+        correctAnswer: true,
+        explanation: 'Năm 938',
+      },
+    ],
+  },
 ];
 
 /** Gom mọi khoá (kể cả lồng trong mảng / object con) để chắc không còn sót trường đáp án. */

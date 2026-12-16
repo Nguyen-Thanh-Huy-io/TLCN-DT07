@@ -12,7 +12,9 @@ import { LessonApiService } from '@/services/entities/learner.service';
 import { LessonItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
 import { TopicItem } from '@/types/models';
-import { ALL_FILTER_VALUE, QuizStatusEnum } from '@/constants/enums';
+import { ALL_FILTER_VALUE, QuizScope, QuizStatusEnum } from '@/constants/enums';
+import { appToast } from '@/components/common/AppToastHost';
+import { extractErrorMessage } from '@/services/api';
 
 export interface QuizManagementStats {
   totalQuizzes: number;
@@ -28,6 +30,7 @@ export function useQuizManagementFacade() {
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>(ALL_FILTER_VALUE);
+  const [filterScope, setFilterScope] = useState<string>(ALL_FILTER_VALUE);
   const [selectedTopicId, setSelectedTopicId] = useState<string>(ALL_FILTER_VALUE);
 
   // Preview modals state
@@ -37,6 +40,7 @@ export function useQuizManagementFacade() {
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
   const [editingQuiz, setEditingQuiz] = useState<StandaloneQuizItem | null>(null);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const [pendingDeleteQuizId, setPendingDeleteQuizId] = useState<string | null>(null);
 
   // Load danh sách Quiz, Bài học & Chủ đề
   const loadData = useCallback(async () => {
@@ -92,14 +96,18 @@ export function useQuizManagementFacade() {
       const matchStatus =
         filterStatus === ALL_FILTER_VALUE || quiz.status === filterStatus;
 
+      const quizScope = quiz.scope ?? QuizScope.PRACTICE;
+      const matchScope =
+        filterScope === ALL_FILTER_VALUE || quizScope === filterScope;
+
       const matchTopic =
         selectedTopicId === ALL_FILTER_VALUE ||
         (quiz.topics && quiz.topics.some((t) => t.id === selectedTopicId)) ||
         (quiz.topicIds && quiz.topicIds.includes(selectedTopicId));
 
-      return matchSearch && matchStatus && matchTopic;
+      return matchSearch && matchStatus && matchScope && matchTopic;
     });
-  }, [quizzes, search, filterStatus, selectedTopicId]);
+  }, [quizzes, search, filterStatus, filterScope, selectedTopicId]);
 
   // Tính toán chỉ số thống kê KPI
   const stats: QuizManagementStats = useMemo(() => {
@@ -141,23 +149,24 @@ export function useQuizManagementFacade() {
     setPreviewQuiz(null);
   };
 
-  const handleDeleteQuiz = async (quizId: string) => {
-    if (
-      !window.confirm(
-        'Bạn có chắc chắn muốn xóa đề thi này không? Hành động này không thể hoàn tác.'
-      )
-    ) {
-      return;
-    }
+  const requestDeleteQuiz = (quizId: string) => {
+    setPendingDeleteQuizId(quizId);
+  };
+
+  const cancelDeleteQuiz = () => {
+    setPendingDeleteQuizId(null);
+  };
+
+  const confirmDeleteQuiz = async () => {
+    const quizId = pendingDeleteQuizId;
+    if (!quizId) return;
     try {
       setActionLoading(true);
       await QuizApiService.deleteStandaloneQuiz(quizId);
+      appToast.success('Đã xóa đề thi');
       await loadData();
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || 'Có lỗi xảy ra khi xóa đề thi.';
-      alert(msg);
+      appToast.error('Xóa đề thi thất bại', extractErrorMessage(err, 'Có lỗi xảy ra khi xóa đề thi.'));
     } finally {
       setActionLoading(false);
     }
@@ -171,16 +180,15 @@ export function useQuizManagementFacade() {
           editingQuiz.id,
           dto as UpdateStandaloneQuizDto
         );
+        appToast.success('Đã cập nhật đề thi', dto.title);
       } else {
         await QuizApiService.createStandaloneQuiz(dto);
+        appToast.success('Đã tạo đề thi mới', dto.title);
       }
       handleCloseEditor();
       await loadData();
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || 'Có lỗi xảy ra khi lưu đề thi.';
-      alert(msg);
+      appToast.error('Lưu đề thi thất bại', extractErrorMessage(err, 'Có lỗi xảy ra khi lưu đề thi.'));
     } finally {
       setActionLoading(false);
     }
@@ -197,6 +205,8 @@ export function useQuizManagementFacade() {
     setSearch,
     filterStatus,
     setFilterStatus,
+    filterScope,
+    setFilterScope,
     selectedTopicId,
     setSelectedTopicId,
     stats,
@@ -210,7 +220,10 @@ export function useQuizManagementFacade() {
     handleOpenCreate,
     handleOpenEdit,
     handleCloseEditor,
-    handleDeleteQuiz,
+    pendingDeleteQuizId,
+    requestDeleteQuiz,
+    confirmDeleteQuiz,
+    cancelDeleteQuiz,
     handleSaveQuiz,
     refresh: loadData,
   };

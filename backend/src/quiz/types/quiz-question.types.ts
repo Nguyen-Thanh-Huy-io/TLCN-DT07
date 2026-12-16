@@ -10,6 +10,7 @@ export enum QuizQuestionType {
   ORDERING = 'ORDERING',
   MATCHING = 'MATCHING',
   FILL_IN_BLANK = 'FILL_IN_BLANK',
+  PASSAGE_GROUP = 'PASSAGE_GROUP',
 }
 
 interface BaseQuizQuestion {
@@ -67,10 +68,33 @@ export interface FillInBlankQuestion extends BaseQuizQuestion {
   caseSensitive?: boolean;
 }
 
+export type PassageSubQuestion =
+  | {
+      id: string;
+      type: QuizQuestionType.SINGLE_CHOICE;
+      prompt: string;
+      options: SingleChoiceQuestionOption[];
+      explanation?: string;
+    }
+  | {
+      id: string;
+      type: QuizQuestionType.TRUE_FALSE;
+      prompt: string;
+      correctAnswer: boolean;
+      explanation?: string;
+    };
+
+export interface PassageGroupQuestion extends BaseQuizQuestion {
+  type: QuizQuestionType.PASSAGE_GROUP;
+  passageSource?: string;
+  subQuestions: PassageSubQuestion[];
+}
+
 export type QuizQuestion =
   | SingleChoiceQuestion
   | MultipleChoiceQuestion
   | TrueFalseQuestion
   | OrderingQuestion
   | MatchingQuestion
-  | FillInBlankQuestion;
+  | FillInBlankQuestion
+  | PassageGroupQuestion;

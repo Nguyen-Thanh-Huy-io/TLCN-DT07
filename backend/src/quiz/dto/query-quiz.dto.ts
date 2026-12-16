@@ -1,4 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { QuizScope } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { QUIZ_LIST_MAX_LIMIT, QuizListStatus } from '../quiz.constant';
@@ -24,6 +25,14 @@ export class QueryQuizDto {
   @IsOptional()
   @IsEnum(QuizListStatus)
   status?: QuizListStatus;
+
+  @ApiPropertyOptional({
+    enum: QuizScope,
+    description: 'Lọc theo phạm vi đề: PRACTICE hoặc CURRICULUM',
+  })
+  @IsOptional()
+  @IsEnum(QuizScope)
+  scope?: QuizScope;
 
   @ApiPropertyOptional({ description: 'Số trang (bắt đầu từ 1)', default: 1 })
   @IsOptional()

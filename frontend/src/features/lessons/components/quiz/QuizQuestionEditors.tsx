@@ -7,6 +7,7 @@ import {
   MatchingQuestion,
   MultipleChoiceQuestion,
   OrderingQuestion,
+  PassageGroupQuestion,
   QUIZ_QUESTION_TYPE_META,
   QuizQuestion,
   QuizQuestionType,
@@ -14,6 +15,7 @@ import {
   TrueFalseQuestion,
   generateQuizId,
 } from '../../types/editor.types';
+import { PassageGroupSubQuestionsEditor } from '@/features/quiz/components/PassageGroupSubQuestionsEditor';
 import {
   CollapsibleExplanationField,
   OptionExplanationBox,
@@ -519,6 +521,34 @@ export function QuizQuestionCard({ index, total, question, onChange, onRemove, o
   );
 }
 
+function PassageGroupEditor({
+  data,
+  onChange,
+}: {
+  data: PassageGroupQuestion;
+  onChange: OnChange<PassageGroupQuestion>;
+}) {
+  return (
+    <div className="space-y-3">
+      <PromptField
+        prompt={data.prompt}
+        promptPlaceholder="Nhập đoạn tư liệu / ngữ liệu lịch sử chung cho các câu hỏi con..."
+        onChange={(updates) => onChange(updates)}
+      />
+      <PassageGroupSubQuestionsEditor
+        passageSource={data.passageSource ?? ''}
+        subQuestions={data.subQuestions ?? []}
+        onChangePassageSource={(passageSource) => onChange({ passageSource })}
+        onChangeSubQuestions={(subQuestions) => onChange({ subQuestions })}
+      />
+      <CollapsibleExplanationField
+        value={data.explanation}
+        onChange={(explanation) => onChange({ explanation })}
+      />
+    </div>
+  );
+}
+
 function renderEditor(question: QuizQuestion, onChange: (updates: Partial<QuizQuestion>) => void) {
   switch (question.type) {
     case QuizQuestionType.SINGLE_CHOICE:
@@ -533,6 +563,8 @@ function renderEditor(question: QuizQuestion, onChange: (updates: Partial<QuizQu
       return <MatchingEditor data={question} onChange={onChange} />;
     case QuizQuestionType.FILL_IN_BLANK:
       return <FillInBlankEditor data={question} onChange={onChange} />;
+    case QuizQuestionType.PASSAGE_GROUP:
+      return <PassageGroupEditor data={question} onChange={onChange} />;
     default:
       return null;
   }

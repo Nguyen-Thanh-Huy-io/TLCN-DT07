@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   XCircle,
   Filter,
+  Loader2,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -208,6 +209,8 @@ interface QuizSelectorGridProps {
   onClearFilters: () => void;
   pageSize?: number;
   resetKey?: string;
+  initialPage?: number;
+  onPageChange?: (page: number) => void;
   bestQuizScores?: Record<string, number>;
   isQuizPassed?: (quizId: string) => boolean;
 }
@@ -237,13 +240,15 @@ export function QuizSelectorGrid({
   onClearFilters,
   pageSize = PRACTICE_QUIZZES_PER_PAGE,
   resetKey,
+  initialPage = 1,
+  onPageChange,
   bestQuizScores,
   isQuizPassed,
 }: QuizSelectorGridProps) {
   const effectiveResetKey = resetKey ?? `${quizzes.length}:${quizzes[0]?.id ?? ''}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
     key: effectiveResetKey,
-    page: 1,
+    page: Math.max(1, initialPage),
   });
 
   const totalPages = Math.max(1, Math.ceil(quizzes.length / pageSize));
@@ -263,6 +268,7 @@ export function QuizSelectorGrid({
   const goToPage = (nextPage: number) => {
     const bounded = Math.min(Math.max(1, nextPage), totalPages);
     setPageState({ key: effectiveResetKey, page: bounded });
+    onPageChange?.(bounded);
   };
 
   if (quizzes.length === 0) {
@@ -577,7 +583,8 @@ export function ExamMobileBar({
             disabled={submitting}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#8B261E] text-white text-sm font-bold cursor-pointer disabled:opacity-50"
           >
-            <ShieldCheck size={15} /> {submitting ? 'Đang nộp…' : 'Nộp bài'}
+            {submitting ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />}{' '}
+            {submitting ? 'Đang nộp…' : 'Nộp bài'}
           </button>
         </>
       )}

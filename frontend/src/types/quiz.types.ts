@@ -5,6 +5,7 @@ export enum QuizQuestionType {
   ORDERING = 'ORDERING',
   MATCHING = 'MATCHING',
   FILL_IN_BLANK = 'FILL_IN_BLANK',
+  PASSAGE_GROUP = 'PASSAGE_GROUP',
 }
 
 interface BaseQuizQuestion {
@@ -70,13 +71,36 @@ export interface FillInBlankQuestion extends BaseQuizQuestion {
   caseSensitive?: boolean;
 }
 
+export type PassageSubQuestion =
+  | {
+      id: string;
+      type: QuizQuestionType.SINGLE_CHOICE;
+      prompt: string;
+      options: MultipleChoiceOption[];
+      explanation?: string;
+    }
+  | {
+      id: string;
+      type: QuizQuestionType.TRUE_FALSE;
+      prompt: string;
+      correctAnswer: boolean;
+      explanation?: string;
+    };
+
+export interface PassageGroupQuestion extends BaseQuizQuestion {
+  type: QuizQuestionType.PASSAGE_GROUP;
+  passageSource?: string;
+  subQuestions: PassageSubQuestion[];
+}
+
 export type QuizQuestion =
   | SingleChoiceQuestion
   | MultipleChoiceQuestion
   | TrueFalseQuestion
   | OrderingQuestion
   | MatchingQuestion
-  | FillInBlankQuestion;
+  | FillInBlankQuestion
+  | PassageGroupQuestion;
 
 export interface QuizItem {
   id: string;
@@ -92,7 +116,7 @@ export type UserQuizAnswer =
   | string // SINGLE_CHOICE (optionId) | FILL_IN_BLANK (text)
   | boolean // TRUE_FALSE
   | string[] // MULTIPLE_CHOICE (selected optionIds) | ORDERING (ordered itemIds)
-  | Record<string, string>; // MATCHING (leftId -> rightId)
+  | Record<string, string | boolean>; // MATCHING (leftId -> rightId) | PASSAGE_GROUP (subId -> optionId|boolean)
 
 export const QUIZ_QUESTION_TYPE_META: Record<
   QuizQuestionType,
@@ -127,6 +151,11 @@ export const QUIZ_QUESTION_TYPE_META: Record<
     label: 'Điền vào chỗ trống',
     shortLabel: 'Điền khuyết',
     color: 'text-cyan-600 bg-cyan-50 border-cyan-200',
+  },
+  [QuizQuestionType.PASSAGE_GROUP]: {
+    label: 'Đọc hiểu tư liệu chung',
+    shortLabel: 'Đoạn tư liệu',
+    color: 'text-amber-700 bg-amber-50 border-amber-200',
   },
 };
 
@@ -189,6 +218,31 @@ export function createDefaultQuestion(type: QuizQuestionType): QuizQuestion {
 
     case QuizQuestionType.FILL_IN_BLANK:
       return { id, type, prompt: '', acceptedAnswers: [''], caseSensitive: false };
+
+    case QuizQuestionType.PASSAGE_GROUP:
+      return {
+        id,
+        type,
+        prompt: '',
+        passageSource: '',
+        subQuestions: [
+          {
+            id: generateQuizId('sub'),
+            type: QuizQuestionType.SINGLE_CHOICE,
+            prompt: '',
+            options: [
+              { id: generateQuizId('opt'), text: '', isCorrect: true },
+              { id: generateQuizId('opt'), text: '', isCorrect: false },
+            ],
+          },
+          {
+            id: generateQuizId('sub'),
+            type: QuizQuestionType.TRUE_FALSE,
+            prompt: '',
+            correctAnswer: true,
+          },
+        ],
+      };
 
     default:
       throw new Error(`Dạng câu hỏi không được hỗ trợ: ${type}`);

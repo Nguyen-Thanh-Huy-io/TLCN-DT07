@@ -7,11 +7,12 @@
 // Câu hỏi của đề CHỈ lấy từ Ngân hàng câu hỏi (`Question`) qua bảng nối `QuizQuestion` (thứ tự + điểm
 // theo từng đề); không nhúng câu hỏi JSON trong đề.
 model Quiz {
-  id                  String  @id @default(uuid())
-  title               String? @db.VarChar(255)
-  description         String? @db.Text
-  passingScorePercent Int?    @map("passing_score_percent")
-  timeLimitMinutes    Int?    @default(15) @map("time_limit_minutes")
+  id                  String    @id @default(uuid())
+  title               String?   @db.VarChar(255)
+  description         String?   @db.Text
+  scope               QuizScope @default(PRACTICE)
+  passingScorePercent Int?      @map("passing_score_percent")
+  timeLimitMinutes    Int?      @default(15) @map("time_limit_minutes")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -22,6 +23,7 @@ model Quiz {
   stageExamPaths LearningPath[] @relation("StageExamQuiz")
   chapterQuizzes ChapterQuiz[]
 
+  @@index([scope])
   @@map("quizzes")
 }
 

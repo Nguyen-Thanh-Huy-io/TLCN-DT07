@@ -38,6 +38,7 @@ const TYPE_ICONS: Record<string, React.ComponentType<{ className?: string; size?
   [QuizQuestionType.TRUE_FALSE]: HelpCircle,
   [QuizQuestionType.ORDERING]: Clock,
   [QuizQuestionType.MATCHING]: ArrowLeftRight,
+  [QuizQuestionType.PASSAGE_GROUP]: FileText,
 };
 
 export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProps) {
@@ -216,6 +217,44 @@ export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProp
                             );
                           })}
                         </div>
+                      </div>
+                    )}
+
+                    {question.type === QuizQuestionType.PASSAGE_GROUP && (
+                      <div className="space-y-2.5">
+                        {question.passageSource && (
+                          <div className="rounded-lg border-l-4 border-amber-400 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-900">
+                            Nguồn: <strong>{question.passageSource}</strong>
+                          </div>
+                        )}
+                        {(question.subQuestions || []).map((sub, sIdx) => (
+                          <div key={sub.id} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+                            <div className="text-xs font-semibold text-slate-800">
+                              <span className="mr-1.5 font-bold text-amber-800">{String.fromCharCode(97 + sIdx)})</span>
+                              {sub.prompt}
+                            </div>
+                            {sub.type === QuizQuestionType.SINGLE_CHOICE ? (
+                              <div className="space-y-1 pl-4">
+                                {sub.options.map((opt) => (
+                                  <div
+                                    key={opt.id}
+                                    className={`text-xs px-2.5 py-1 rounded border ${
+                                      opt.isCorrect
+                                        ? 'border-emerald-400 bg-emerald-50 font-semibold text-emerald-900'
+                                        : 'border-slate-200 bg-white text-slate-600'
+                                    }`}
+                                  >
+                                    {opt.text} {opt.isCorrect && '✓'}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="pl-4 text-xs font-bold text-emerald-700">
+                                Đáp án: {sub.correctAnswer ? 'Đúng' : 'Sai'}
+                              </div>
+                            )}
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>

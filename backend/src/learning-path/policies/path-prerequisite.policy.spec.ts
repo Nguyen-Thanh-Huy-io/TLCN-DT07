@@ -11,6 +11,10 @@ describe('PathPrerequisitePolicy', () => {
     lessonProgress: {
       findMany: jest.fn(),
     },
+    quizAttempt: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+    },
   };
 
   beforeEach(() => {
@@ -124,6 +128,109 @@ describe('PathPrerequisitePolicy', () => {
       expect(result.isEligible).toBe(true);
       expect(result.completedLessons).toBe(2);
       expect(result.totalLessons).toBe(2);
+    });
+
+    it('luật vượt cấp OR: chưa học bài nào nhưng đậu bài thi cuối chặng → eligible = true', async () => {
+      prismaMock.learningPath.findUnique.mockResolvedValue({
+        id: 'path-2',
+        title: 'Chặng 2',
+        prerequisitePathId: 'path-1',
+        prerequisitePath: {
+          id: 'path-1',
+          title: 'Chặng 1',
+          stageExamQuizId: 'exam-1',
+          stageExamPassScore: 70,
+          stageExamQuiz: { id: 'exam-1', title: 'Thi vượt cấp C1', passingScorePercent: 70 },
+          chapters: [
+            {
+              title: 'Chương 1',
+              chapterLessons: [{ lessonId: 'lesson-1' }, { lessonId: 'lesson-2' }],
+              chapterQuizzes: [
+                {
+                  quizId: 'cq-1',
+                  passScore: 70,
+                  isRequired: true,
+                  quiz: { id: 'cq-1', title: 'Đề C1', passingScorePercent: 70 },
+                },
+              ],
+            },
+          ],
+        },
+      });
+      prismaMock.lessonProgress.findMany.mockResolvedValue([]);
+      prismaMock.quizAttempt.findMany.mockResolvedValue([]);
+      prismaMock.quizAttempt.findFirst.mockResolvedValue({ id: 'att-1', scorePercent: 85 });
+
+      const result = await policy.validateEnrollmentEligibility('user-1', 'path-2');
+      expect(result.isEligible).toBe(true);
+      expect(result.stageExamPassed).toBe(true);
+    });
+
+    it('luật vượt cấp OR: học xong 100% bài + đề chương bắt buộc dù chưa thi chặng → eligible = true', async () => {
+      prismaMock.learningPath.findUnique.mockResolvedValue({
+        id: 'path-2',
+        title: 'Chặng 2',
+        prerequisitePathId: 'path-1',
+        prerequisitePath: {
+          id: 'path-1',
+          title: 'Chặng 1',
+          stageExamQuizId: 'exam-1',
+          stageExamPassScore: 70,
+          stageExamQuiz: { id: 'exam-1', title: 'Thi vượt cấp C1', passingScorePercent: 70 },
+          chapters: [
+            {
+              title: 'Chương 1',
+              chapterLessons: [{ lessonId: 'lesson-1' }],
+              chapterQuizzes: [
+                {
+                  quizId: 'cq-1',
+                  passScore: 70,
+                  isRequired: true,
+                  quiz: { id: 'cq-1', title: 'Đề C1', passingScorePercent: 70 },
+                },
+              ],
+            },
+          ],
+        },
+      });
+      prismaMock.lessonProgress.findMany.mockResolvedValue([{ lessonId: 'lesson-1' }]);
+      prismaMock.quizAttempt.findMany.mockResolvedValue([
+        { quizId: 'cq-1', scorePercent: 80, isPassed: true },
+      ]);
+      prismaMock.quizAttempt.findFirst.mockResolvedValue(null);
+
+      const result = await policy.validateEnrollmentEligibility('user-1', 'path-2');
+      expect(result.isEligible).toBe(true);
+      expect(result.stageExamPassed).toBe(false);
+    });
+
+    it('chưa xong bài học và chưa đậu bài thi vượt cấp → eligible = false kèm gợi ý vượt cấp', async () => {
+      prismaMock.learningPath.findUnique.mockResolvedValue({
+        id: 'path-2',
+        title: 'Chặng 2',
+        prerequisitePathId: 'path-1',
+        prerequisitePath: {
+          id: 'path-1',
+          title: 'Chặng 1',
+          stageExamQuizId: 'exam-1',
+          stageExamPassScore: 70,
+          stageExamQuiz: { id: 'exam-1', title: 'Thi vượt cấp C1', passingScorePercent: 70 },
+          chapters: [
+            {
+              title: 'Chương 1',
+              chapterLessons: [{ lessonId: 'lesson-1' }],
+              chapterQuizzes: [],
+            },
+          ],
+        },
+      });
+      prismaMock.lessonProgress.findMany.mockResolvedValue([]);
+      prismaMock.quizAttempt.findFirst.mockResolvedValue(null);
+
+      const result = await policy.validateEnrollmentEligibility('user-1', 'path-2');
+      expect(result.isEligible).toBe(false);
+      expect(result.reason).toContain('Thi vượt cấp C1');
+      expect(result.reason).toContain('70%');
     });
   });
 });

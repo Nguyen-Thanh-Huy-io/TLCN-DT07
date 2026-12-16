@@ -10,6 +10,8 @@ import {
   FillInBlankQuestion,
   OrderingQuestion,
   MatchingQuestion,
+  PassageGroupQuestion,
+  PassageSubQuestion,
   MultipleChoiceOption,
   OrderingItem,
   MatchingItem,
@@ -183,6 +185,8 @@ export interface RawQuizQuestionInput {
   correctPairs?: RawMatchingPairInput[];
   acceptedAnswers?: string[];
   caseSensitive?: boolean;
+  passageSource?: string;
+  subQuestions?: Array<RawQuizQuestionInput>;
   [key: string]: unknown;
 }
 
@@ -330,6 +334,42 @@ function normalizeFillBlankQuestion(rawQ: RawQuizQuestionInput): FillInBlankQues
   };
 }
 
+function normalizePassageGroupQuestion(rawQ: RawQuizQuestionInput): PassageGroupQuestion {
+  const rawSubs = Array.isArray(rawQ.subQuestions) ? rawQ.subQuestions : [];
+  const subQuestions: PassageSubQuestion[] = rawSubs.map((sub, idx) => {
+    const subId = sub.id || `sub_${idx}`;
+    if (sub.type === QuizQuestionType.TRUE_FALSE) {
+      const normTf = normalizeTrueFalseQuestion(sub);
+      return {
+        id: subId,
+        type: QuizQuestionType.TRUE_FALSE,
+        prompt: sub.prompt || '',
+        correctAnswer: normTf.correctAnswer,
+        ...(typeof sub.explanation === 'string' && sub.explanation ? { explanation: sub.explanation } : {}),
+      };
+    }
+    const normChoice = normalizeChoiceQuestion(sub, QuizQuestionType.SINGLE_CHOICE);
+    return {
+      id: subId,
+      type: QuizQuestionType.SINGLE_CHOICE,
+      prompt: sub.prompt || '',
+      options: normChoice.options,
+      ...(typeof sub.explanation === 'string' && sub.explanation ? { explanation: sub.explanation } : {}),
+    };
+  });
+
+  return {
+    ...rawQ,
+    id: rawQ.id || '',
+    prompt: rawQ.prompt || '',
+    type: QuizQuestionType.PASSAGE_GROUP,
+    ...(typeof rawQ.passageSource === 'string' && rawQ.passageSource.trim()
+      ? { passageSource: rawQ.passageSource.trim() }
+      : {}),
+    subQuestions,
+  };
+}
+
 export function normalizeQuizQuestionForDisplay(rawQ: RawQuizQuestionInput): QuizQuestion {
   const qType = rawQ.type as QuizQuestionType;
 
@@ -347,6 +387,9 @@ export function normalizeQuizQuestionForDisplay(rawQ: RawQuizQuestionInput): Qui
   }
   if (qType === QuizQuestionType.FILL_IN_BLANK) {
     return normalizeFillBlankQuestion(rawQ);
+  }
+  if (qType === QuizQuestionType.PASSAGE_GROUP) {
+    return normalizePassageGroupQuestion(rawQ);
   }
 
   return rawQ as QuizQuestion;
@@ -395,6 +438,17 @@ export function prepareQuizSessionForLearner<T extends Pick<QuizItem, 'questions
       return {
         ...q,
         rightItems: shuffledRight,
+      };
+    }
+
+    if (q.type === QuizQuestionType.PASSAGE_GROUP) {
+      return {
+        ...q,
+        subQuestions: q.subQuestions.map((sub) =>
+          sub.type === QuizQuestionType.SINGLE_CHOICE
+            ? { ...sub, options: shuffleArray(sub.options) }
+            : sub,
+        ),
       };
     }
 

@@ -362,6 +362,10 @@ export class PublicContentService {
     return this.publicQuiz.listPracticeQuizzes(query);
   }
 
+  getPublicQuizById(quizId: string) {
+    return this.publicQuiz.getPublicQuizById(quizId);
+  }
+
   submitQuizAttempt(
     quizId: string,
     dto: SubmitQuizAttemptDto,

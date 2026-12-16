@@ -85,6 +85,18 @@ export function isLessonAnswerCorrect(question: QuizQuestion, answer: unknown): 
       );
     case QuizQuestionType.MATCHING:
       return isMatchingCorrect(question.correctPairs, answer);
+    case QuizQuestionType.PASSAGE_GROUP: {
+      if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return false;
+      const ansMap = answer as Record<string, unknown>;
+      return (
+        question.subQuestions.length > 0 &&
+        question.subQuestions.every((sub) =>
+          sub.type === QuizQuestionType.SINGLE_CHOICE
+            ? isChoiceCorrect(sub.options, ansMap[sub.id])
+            : typeof ansMap[sub.id] === 'boolean' && ansMap[sub.id] === sub.correctAnswer,
+        )
+      );
+    }
     default:
       return false;
   }

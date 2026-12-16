@@ -66,11 +66,7 @@ function isStageLockedByPrereq(
   const prereq = allPaths.find((p) => p.id === path.prerequisitePathId);
   if (!prereq) return false;
 
-  // Vượt cấp: hễ đã vượt qua bài kiểm tra cuối chặng trước thì mở khóa chặng tiếp theo ngay
-  if (prereq.stageExamQuizId) {
-    return !isStageExamPassedForPath(prereq, isQuizPassed, bestQuizScores);
-  }
-
+  // Luật vượt cấp (OR): mở khóa chặng sau nếu (1) học xong 100% bài + đề chương bắt buộc HOẶC (2) đậu bài vượt cấp chặng trước.
   const prereqLessons = pathLessons(prereq);
   const prereqDone = prereqLessons.filter((l) => isCompleted(l.id)).length;
   const lessonsOk = prereqLessons.length === 0 || prereqDone === prereqLessons.length;
@@ -81,7 +77,11 @@ function isStageLockedByPrereq(
         isChapterQuizPassedByContext(cq, { isCompleted, isQuizPassed, bestQuizScores }),
       ),
   );
-  return !(lessonsOk && quizzesOk);
+  const completedRegularly = lessonsOk && quizzesOk;
+  const passedSkipExam =
+    Boolean(prereq.stageExamQuizId) &&
+    isStageExamPassedForPath(prereq, isQuizPassed, bestQuizScores);
+  return !(completedRegularly || passedSkipExam);
 }
 
 function flattenStageLessons(
@@ -353,8 +353,9 @@ function StageExamHeroBanner({
   activePath,
   stageIndex,
   stageLocked,
+  prereqPath,
   nextStagePath,
-  onSelectNextStage,
+  onSelectPath,
   nextUnlockedLesson,
   isQuizPassed,
   bestQuizScores,
@@ -362,8 +363,9 @@ function StageExamHeroBanner({
   readonly activePath: LearningPathItem;
   readonly stageIndex: number;
   readonly stageLocked: boolean;
+  readonly prereqPath: LearningPathItem | null;
   readonly nextStagePath: LearningPathItem | null;
-  readonly onSelectNextStage: (path: LearningPathItem) => void;
+  readonly onSelectPath: (path: LearningPathItem) => void;
   readonly nextUnlockedLesson: FlattenedStageLesson | undefined;
   readonly isQuizPassed: (quizId: string) => boolean;
   readonly bestQuizScores: Record<string, number>;
@@ -381,33 +383,60 @@ function StageExamHeroBanner({
     <div className="mt-5 flex flex-col justify-between gap-4 rounded-2xl border border-[#7A1F24]/25 bg-gradient-to-r from-[#7A1F24] via-[#6A181D] to-[#561216] p-5 text-[#FFF8EC] shadow-[0_10px_28px_rgba(122,31,36,0.18)] sm:flex-row sm:items-center">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <Trophy size={16} className="shrink-0 text-[#E7C77E]" />
+          {stageLocked ? (
+            <Lock size={16} className="shrink-0 text-[#E7C77E]" />
+          ) : (
+            <Trophy size={16} className="shrink-0 text-[#E7C77E]" />
+          )}
           <h4 className="font-[family-name:var(--font-heading)] text-base font-extrabold sm:text-lg">
-            {stageExam
-              ? `Kiểm tra kiến thức Chặng ${stageIndex + 1}`
-              : `Bắt đầu hành trình Chặng ${stageIndex + 1}`}
+            {stageLocked
+              ? `Chặng ${stageIndex + 1} đang khóa`
+              : stageExam
+                ? `Kiểm tra kiến thức Chặng ${stageIndex + 1}`
+                : `Bắt đầu hành trình Chặng ${stageIndex + 1}`}
           </h4>
-          {stageExam && (
+          {stageExam && !stageLocked && (
             <StageExamStatusPill passed={stageExamPassed} bestScore={stageExamBestScore} />
           )}
         </div>
         <p className="text-xs leading-relaxed text-[#F5EEDC]/85 sm:text-[13px]">
-          {resolveStageBannerDescription(
-            stageExam,
-            stageExamPassed,
-            stageIndex,
-            stageExamPassScore,
-            activePath.description,
-          )}
+          {stageLocked
+            ? prereqPath
+              ? `Hoàn thành toàn bộ bài học hoặc đậu bài vượt cấp của "${prereqPath.title}" để mở khóa chặng này.`
+              : 'Hoàn thành chặng tiên quyết trước đó để mở khóa nội dung và bài thi của chặng này.'
+            : resolveStageBannerDescription(
+                stageExam,
+                stageExamPassed,
+                stageIndex,
+                stageExamPassScore,
+                activePath.description,
+              )}
         </p>
       </div>
 
-      {stageExam ? (
+      {stageLocked ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {prereqPath ? (
+            <button
+              type="button"
+              onClick={() => onSelectPath(prereqPath)}
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE]"
+            >
+              <span>Quay về chặng trước để mở khóa</span>
+              <ArrowRight size={14} />
+            </button>
+          ) : (
+            <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-[#F5EEDC]">
+              <Lock size={13} /> Chưa mở khóa
+            </span>
+          )}
+        </div>
+      ) : stageExam ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {stageExamPassed && nextStagePath && (
             <button
               type="button"
-              onClick={() => onSelectNextStage(nextStagePath)}
+              onClick={() => onSelectPath(nextStagePath)}
               className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE]"
             >
               <span>Sang Chặng {stageIndex + 2}</span>
@@ -426,7 +455,7 @@ function StageExamHeroBanner({
             <ArrowRight size={14} />
           </Link>
         </div>
-      ) : nextUnlockedLesson && !stageLocked ? (
+      ) : nextUnlockedLesson ? (
         <Link
           href={PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(
             nextUnlockedLesson.lesson.slug,
@@ -503,6 +532,9 @@ export function CurriculumZigZagWorkspace({
     bestQuizScores,
   );
   const activeStageExamPassed = isStageExamPassedForPath(activePath, isQuizPassed, bestQuizScores);
+  const prereqPath = activePath.prerequisitePathId
+    ? (paths.find((p) => p.id === activePath.prerequisitePathId) ?? null)
+    : null;
   const nextStagePath = paths[activeStageIndex + 1] ?? null;
   const stageDoneCount = flattenedLessons.filter(
     (item) => item.status.state === LessonProgressionStateEnum.COMPLETED,
@@ -666,8 +698,9 @@ export function CurriculumZigZagWorkspace({
             activePath={activePath}
             stageIndex={activeStageIndex}
             stageLocked={activeStageLocked}
+            prereqPath={prereqPath}
             nextStagePath={nextStagePath}
-            onSelectNextStage={onSelectPath}
+            onSelectPath={onSelectPath}
             nextUnlockedLesson={nextUnlockedLesson}
             isQuizPassed={isQuizPassed}
             bestQuizScores={bestQuizScores}

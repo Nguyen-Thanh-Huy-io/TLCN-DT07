@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Icon } from '@/components/icons/Icon';
-import { IconName, SortDirection } from '@/constants/enums';
+import { IconName, QUIZ_SCOPE_META, QuizScope, SortDirection } from '@/constants/enums';
 import type { ChapterItem, ChapterQuizInputDto } from '@/services/entities/learner.service';
 import type { StandaloneQuizItem } from '@/services/entities/quiz.service';
 
@@ -37,10 +37,14 @@ export function ChapterQuizSelectionEditor({
 
   const filteredQuizzes = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
-    if (!keyword) return availableQuizzes;
-    return availableQuizzes.filter((q) =>
-      (q.title || '').toLowerCase().includes(keyword),
-    );
+    const matched = !keyword
+      ? availableQuizzes
+      : availableQuizzes.filter((q) => (q.title || '').toLowerCase().includes(keyword));
+    return [...matched].sort((a, b) => {
+      const aRank = (a.scope ?? QuizScope.PRACTICE) === QuizScope.CURRICULUM ? 0 : 1;
+      const bRank = (b.scope ?? QuizScope.PRACTICE) === QuizScope.CURRICULUM ? 0 : 1;
+      return aRank - bRank;
+    });
   }, [availableQuizzes, searchTerm]);
 
   const toggleQuiz = (quiz: StandaloneQuizItem) => {
@@ -211,6 +215,7 @@ export function ChapterQuizSelectionEditor({
         ) : (
           filteredQuizzes.map((quiz) => {
             const checked = selectedSet.has(quiz.id);
+            const scopeMeta = QUIZ_SCOPE_META[quiz.scope ?? QuizScope.PRACTICE];
             return (
               <label
                 key={quiz.id}
@@ -218,13 +223,18 @@ export function ChapterQuizSelectionEditor({
                   checked ? 'bg-amber-50/60' : ''
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggleQuiz(quiz)}
                     className="h-4 w-4 rounded border-slate-300 text-amber-600 shrink-0"
                   />
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold border ${scopeMeta.badgeClass}`}
+                  >
+                    {scopeMeta.shortLabel}
+                  </span>
                   <span className="truncate text-xs font-semibold text-slate-900">
                     {quiz.title || 'Đề không tiêu đề'}
                   </span>

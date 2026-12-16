@@ -11,7 +11,7 @@ import { LearningPathFormModal } from './studio/StudioModals';
 import { CreateChapterModal } from './studio/StudioModals';
 import { CurriculumTrackFormModal } from './studio/StudioModals';
 import { ManageChapterQuizzesModal } from './studio/ChapterQuizzesModal';
-import { ConfirmDeleteModal } from '@/components/common/CommonUi';
+import { ConfirmDeleteModal, ConfirmDialog } from '@/components/common/CommonUi';
 import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
 import { StudioTab, NoticeTone } from '@/constants/enums';
 import { useHisgoStudio } from './useHisgoStudio';
@@ -73,6 +73,8 @@ export function HisgoStudioView() {
     handleOpenEditTrackModal,
     handleSaveTrack,
     handleDeleteTrack,
+    pendingConfirm,
+    closeConfirm,
     handleOpenCreateStageInTrack,
     handleOpenCreateThematicPath,
     newPathTrackId,
@@ -449,6 +451,18 @@ export function HisgoStudioView() {
         onSubmit={handleSaveTrack}
         submitLabel={editingTrackId ? 'Lưu thay đổi' : 'Tạo mạch'}
         loading={actionLoading}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingConfirm)}
+        onClose={closeConfirm}
+        onConfirm={() => {
+          if (pendingConfirm) void pendingConfirm.onConfirm();
+        }}
+        title={pendingConfirm?.title ?? ''}
+        message={pendingConfirm?.message ?? ''}
+        confirmLabel={pendingConfirm?.confirmLabel}
+        tone="danger"
       />
     </div>
   );

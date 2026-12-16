@@ -56,18 +56,6 @@ export function LearningJourneyRoadmap({
     [path, isCompleted, isQuizPassed, bestQuizScores],
   );
 
-  const allChaptersPassed = useMemo(
-    () =>
-      chapters.every((ch) => {
-        const evaluated = journeyMap.get(ch.id);
-        if (!evaluated) return true;
-        const hasLessons = publishedChapterLessons(ch).length > 0;
-        const lessonsOk = !hasLessons || evaluated.isLessonsComplete;
-        return lessonsOk && evaluated.isRequiredQuizzesPassed;
-      }),
-    [chapters, journeyMap],
-  );
-
   const stageExam =
     path.stageExamQuizId && path.stageExamQuiz ? path.stageExamQuiz : null;
   const stageExamPassScore =
@@ -83,9 +71,8 @@ export function LearningJourneyRoadmap({
         stageExamBestScore >= stageExamPassScore) ||
         (path.stageExamPassScore == null && isQuizPassed?.(stageExam.id))),
   );
-  const isStageExamLocked = Boolean(
-    path.isSequential && !allChaptersPassed && !isStageExamPassed,
-  );
+  // Khi chặng đã mở khóa, cho phép làm bài thi vượt cấp bất cứ lúc nào (theo luật vượt cấp OR).
+  const isStageExamLocked = false;
 
   return (
     <div className="space-y-8">

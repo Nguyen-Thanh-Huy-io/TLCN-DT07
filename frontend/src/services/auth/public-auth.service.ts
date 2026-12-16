@@ -178,8 +178,7 @@ export const isContentAuthorRole = (role?: string | null) =>
 export const isContentManagerRole = (role?: string | null) => role === USER_ROLE.ADMIN;
 export const isTaxonomyManagerRole = (role?: string | null) =>
   Boolean(role && TAXONOMY_MANAGER_ROLES.includes(role));
-export const isReviewerRole = (role?: string | null) =>
-  Boolean(role && TAXONOMY_MANAGER_ROLES.includes(role));
+export const isReviewerRole = (role?: string | null) => role === USER_ROLE.ADMIN;
 export const isSuperadminRole = (role?: string | null) => role === USER_ROLE.SUPERADMIN;
 
 const SESSION_EVENT = 'hisgo:session-changed';

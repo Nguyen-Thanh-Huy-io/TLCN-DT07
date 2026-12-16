@@ -86,41 +86,76 @@ export interface PaginatedResult<T> {
   totalPages: number;
 }
 
-export function parsePaginatedResponse<T>(resData: unknown): PaginatedResult<T> {
-  const dataObj =
-    typeof resData === 'object' && resData !== null
-      ? (resData as {
-          data?: unknown;
-          items?: unknown[];
-          total?: number;
-          page?: number;
-          limit?: number;
-          totalPages?: number;
-        })
-      : {};
-  const inner =
-    typeof dataObj.data === 'object' && dataObj.data !== null
-      ? (dataObj.data as {
-          items?: unknown[];
-          total?: number;
-          page?: number;
-          limit?: number;
-          totalPages?: number;
-        })
-      : dataObj;
+interface PaginationMetaLike {
+  total?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
+}
 
-  const items = Array.isArray(inner.items)
-    ? (inner.items as T[])
-    : Array.isArray(inner)
-    ? (inner as T[])
-    : [];
+interface PaginatedEnvelopeLike extends PaginationMetaLike {
+  data?: unknown;
+  items?: unknown[];
+  meta?: PaginationMetaLike;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function asFiniteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** Chuẩn hóa kết quả phân trang hỗ trợ cả NestJS `{ data: { items, meta } }` và payload phẳng. */
+export function parsePaginatedResponse<T>(resData: unknown): PaginatedResult<T> {
+  const dataObj: PaginatedEnvelopeLike = isRecord(resData) ? (resData as PaginatedEnvelopeLike) : {};
+  const rawInner = dataObj.data !== undefined ? dataObj.data : dataObj;
+
+  let items: T[];
+  let innerObj: PaginatedEnvelopeLike;
+
+  if (Array.isArray(rawInner)) {
+    items = rawInner as T[];
+    innerObj = {};
+  } else {
+    innerObj = isRecord(rawInner) ? (rawInner as PaginatedEnvelopeLike) : {};
+    items = Array.isArray(innerObj.items) ? (innerObj.items as T[]) : [];
+  }
+
+  const meta: PaginationMetaLike | undefined = isRecord(innerObj.meta)
+    ? (innerObj.meta as PaginationMetaLike)
+    : isRecord(dataObj.meta)
+    ? (dataObj.meta as PaginationMetaLike)
+    : undefined;
+
+  const total =
+    asFiniteNumber(meta?.total) ??
+    asFiniteNumber(innerObj.total) ??
+    asFiniteNumber(dataObj.total) ??
+    items.length;
+  const page =
+    asFiniteNumber(meta?.page) ??
+    asFiniteNumber(innerObj.page) ??
+    asFiniteNumber(dataObj.page) ??
+    1;
+  const limit =
+    asFiniteNumber(meta?.limit) ??
+    asFiniteNumber(innerObj.limit) ??
+    asFiniteNumber(dataObj.limit) ??
+    items.length;
+  const explicitTotalPages =
+    asFiniteNumber(meta?.totalPages) ??
+    asFiniteNumber(innerObj.totalPages) ??
+    asFiniteNumber(dataObj.totalPages);
+  const totalPages = explicitTotalPages ?? (limit > 0 ? Math.max(1, Math.ceil(total / limit)) : 1);
 
   return {
     items,
-    total: inner.total ?? items.length,
-    page: inner.page ?? 1,
-    limit: inner.limit ?? items.length,
-    totalPages: inner.totalPages ?? 1,
+    total,
+    page,
+    limit,
+    totalPages,
   };
 }
 

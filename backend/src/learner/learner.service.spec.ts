@@ -559,6 +559,29 @@ describe('LearnerService', () => {
       });
     });
 
+    it('getHistory truyền bộ lọc quizId vào quizAttempt.findMany & count khi lọc theo từng đề', async () => {
+      prisma.quizAttempt.findMany.mockResolvedValueOnce([]);
+      prisma.quizAttempt.count.mockResolvedValueOnce(0);
+
+      await service.getHistory('u-1', {
+        kind: LearnerHistoryKind.QUIZ_ATTEMPTS,
+        quizId: 'quiz-abc',
+        page: 1,
+        limit: 5,
+      });
+
+      expect(prisma.quizAttempt.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'u-1', quizId: 'quiz-abc' },
+          take: 5,
+          skip: 0,
+        }),
+      );
+      expect(prisma.quizAttempt.count).toHaveBeenCalledWith({
+        where: { userId: 'u-1', quizId: 'quiz-abc' },
+      });
+    });
+
     it('getQuizAttemptDetail chặn 403 nếu xem bài của người khác và trả chi tiết nếu chính chủ', async () => {
       prisma.quizAttempt.findUnique.mockResolvedValueOnce(null);
       await expect(

@@ -451,7 +451,7 @@ export class LearnerService {
     );
     return this.historyRegistry
       .resolve(kind)
-      .fetchPaginated(userId, page, limit);
+      .fetchPaginated(userId, page, limit, { quizId: query.quizId });
   }
 
   /**

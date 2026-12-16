@@ -14,6 +14,11 @@ import { computePopularTags, fetchTabFeedPosts, matchesPostFilter, updateFollowe
 import { PostCard } from './PostActionBar';
 import { PostCardSkeletonList } from './PostCardParts';
 import {
+  GuidedTourButton,
+  TourButtonVariant,
+} from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
+import {
   CommunityMatchedMembersSection,
   useCommunityMemberSearch,
 } from './CommunityMatchedMembersSection';
@@ -291,7 +296,7 @@ export function CommunityFeed({
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 lg:px-8 lg:py-8">
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] lg:gap-8">
-        <div className="order-2 lg:order-1">
+        <div data-tour="community-sidebar" className="order-2 lg:order-1">
           <CommunitySidebar
             myProfileHref={myProfileHref}
             username={user?.username}
@@ -345,6 +350,16 @@ export function CommunityFeed({
             </div>
           ) : null}
 
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A6B57]">
+              Diễn đàn lịch sử cộng đồng
+            </span>
+            <GuidedTourButton
+              tourId={TourId.COMMUNITY}
+              variant={TourButtonVariant.LIGHT_TOOLBAR}
+            />
+          </div>
+
           <CommunityFeedAskBanner
             username={user?.username}
             onOpenComposer={handleOpenComposer}
@@ -367,32 +382,34 @@ export function CommunityFeed({
             onToggleFollowMember={(m) => void handleToggleFollowMemberCard(m)}
           />
 
-          <CommunityFeedListSection
-            errorMsg={errorMsg}
-            isLoading={isLoading}
-            filteredPosts={filteredPosts}
-            activeTab={activeTab}
-            isLoggedIn={Boolean(user?.id)}
-            selectedTag={selectedTag}
-            searchQuery={searchQuery}
-            onResetFilters={resetFilters}
-            onRetryLoadTab={() => void loadTabFeed(activeTab)}
-            onSelectTag={(tag) =>
-              setSelectedTag((current) =>
-                current?.toLowerCase() === tag.toLowerCase() ? null : tag,
-              )
-            }
-            onLikeUpdate={handleLikeUpdate}
-            onBookmarkUpdate={handleBookmarkUpdate}
-            onPostDeleted={handlePostDeleted}
-            isAuthorFollowed={isAuthorFollowed}
-            currentUserId={user?.id}
-            onFollowUpdate={handleFollowUpdate}
-            isLoadingMore={isLoadingMore}
-            hasMore={hasMore}
-            onLoadMorePosts={() => void loadMorePosts()}
-            sentinelRef={sentinelRef}
-          />
+          <div data-tour="community-feed-list">
+            <CommunityFeedListSection
+              errorMsg={errorMsg}
+              isLoading={isLoading}
+              filteredPosts={filteredPosts}
+              activeTab={activeTab}
+              isLoggedIn={Boolean(user?.id)}
+              selectedTag={selectedTag}
+              searchQuery={searchQuery}
+              onResetFilters={resetFilters}
+              onRetryLoadTab={() => void loadTabFeed(activeTab)}
+              onSelectTag={(tag) =>
+                setSelectedTag((current) =>
+                  current?.toLowerCase() === tag.toLowerCase() ? null : tag,
+                )
+              }
+              onLikeUpdate={handleLikeUpdate}
+              onBookmarkUpdate={handleBookmarkUpdate}
+              onPostDeleted={handlePostDeleted}
+              isAuthorFollowed={isAuthorFollowed}
+              currentUserId={user?.id}
+              onFollowUpdate={handleFollowUpdate}
+              isLoadingMore={isLoadingMore}
+              hasMore={hasMore}
+              onLoadMorePosts={() => void loadMorePosts()}
+              sentinelRef={sentinelRef}
+            />
+          </div>
         </div>
       </div>
 
@@ -420,7 +437,10 @@ interface CommunityFeedAskBannerProps {
 
 export function CommunityFeedAskBanner({ username, onOpenComposer }: CommunityFeedAskBannerProps) {
   return (
-    <div className="flex items-center gap-2 rounded-[8px] border border-[#E3D6BE] bg-[#FAF5E6] px-4 py-3 sm:px-5">
+    <div
+      data-tour="community-composer"
+      className="flex items-center gap-2 rounded-[8px] border border-[#E3D6BE] bg-[#FAF5E6] px-4 py-3 sm:px-5"
+    >
       <button
         type="button"
         onClick={() => onOpenComposer(ComposerMode.QUESTION, false)}

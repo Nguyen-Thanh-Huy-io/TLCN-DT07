@@ -277,7 +277,7 @@ export function FilterBar({
   );
 
   return (
-    <div className="sk-filter-bar">
+    <div className="sk-filter-bar" data-tour="timeline-filter-bar">
       <div className="sk-search-field">
         <Search size={18} />
         <Input

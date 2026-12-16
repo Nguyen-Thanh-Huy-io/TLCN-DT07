@@ -12,6 +12,11 @@ import {
 } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import {
+  GuidedTourButton,
+  TourButtonVariant,
+} from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import type { LearningPathItem, LibraryLesson } from '@/services/entities/learner.service';
 import { LearningPathType } from '@/constants/enums';
 import {
@@ -498,8 +503,13 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
                     <span>{completedIds?.length || 0} bài đã học</span>
                   </span>
                 )}
+                <GuidedTourButton
+                  tourId={TourId.CURRICULUM}
+                  variant={TourButtonVariant.DARK_HERO}
+                />
                 <Link
                   href={cta.href}
+                  data-tour="curriculum-cta"
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4AE67]/45 bg-black/25 px-3.5 py-1.5 text-xs font-bold text-[#FFF6E3] transition hover:bg-white/15"
                 >
                   <span>{cta.label}</span>
@@ -509,6 +519,7 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
 
               <nav
                 aria-label="Chuyển đổi chế độ Chương trình học"
+                data-tour="curriculum-tabs"
                 className="inline-flex w-full flex-wrap items-center gap-1 rounded-2xl border border-[#D4AE67]/30 bg-black/25 p-1.5 backdrop-blur-xs sm:w-auto sm:flex-nowrap"
               >
                 {curriculumHeroTabs.map((tab) => {
@@ -536,7 +547,11 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
       </section>
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        <section id="danh-muc-khoa-hoc" className="scroll-mt-24">
+        <section
+          id="danh-muc-khoa-hoc"
+          data-tour="curriculum-workspace"
+          className="scroll-mt-24"
+        >
           {activeTab !== CURRICULUM_TAB_KEYS.CORE_TRACKS && (
             <div className="mb-6">
               <CurriculumFilterBar

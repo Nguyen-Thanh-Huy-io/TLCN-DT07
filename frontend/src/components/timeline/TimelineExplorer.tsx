@@ -8,6 +8,11 @@ import {
   resolveEffectiveCategorySelectionIds,
 } from "@/components/filters/CategoryHierarchyFilterSection";
 import {
+  GuidedTourButton,
+  TourButtonVariant,
+} from "@/features/guided-tour/components/GuidedTourTrigger";
+import { TourId } from "@/features/guided-tour/utils/tour.registry";
+import {
   computeTagFacetsFromItems,
   matchesSelectedTags,
 } from "@/components/filters/PublicContentFilterSections";
@@ -565,19 +570,25 @@ export function TimelineExplorer({
                 : "Mỗi thời kỳ là một chương. Mỗi dấu mốc là một câu chuyện."}
             </p>
           </div>
-          <div className="sk-view-toggle">
-            <Button
-              className={viewMode === TimelineViewMode.VERTICAL ? SK_SELECTED_CLASS : ""}
-              onClick={() => setViewMode(TimelineViewMode.VERTICAL)}
-            >
-              <ArrowDownUp size={15} /> Trục dọc
-            </Button>
-            <Button
-              className={viewMode === TimelineViewMode.HORIZONTAL ? SK_SELECTED_CLASS : ""}
-              onClick={() => setViewMode(TimelineViewMode.HORIZONTAL)}
-            >
-              <ArrowRight size={16} /> Trục ngang
-            </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="sk-view-toggle" data-tour="timeline-view-toggle">
+              <Button
+                className={viewMode === TimelineViewMode.VERTICAL ? SK_SELECTED_CLASS : ""}
+                onClick={() => setViewMode(TimelineViewMode.VERTICAL)}
+              >
+                <ArrowDownUp size={15} /> Trục dọc
+              </Button>
+              <Button
+                className={viewMode === TimelineViewMode.HORIZONTAL ? SK_SELECTED_CLASS : ""}
+                onClick={() => setViewMode(TimelineViewMode.HORIZONTAL)}
+              >
+                <ArrowRight size={16} /> Trục ngang
+              </Button>
+            </div>
+            <GuidedTourButton
+              tourId={TourId.TIMELINE}
+              variant={TourButtonVariant.LIGHT_TOOLBAR}
+            />
           </div>
         </div>
 
@@ -615,7 +626,7 @@ export function TimelineExplorer({
 
         <div className={`sk-workspace ${!dockSidebar ? "sk-workspace-full" : ""}`}>
           {dockSidebar && (
-            <div className="sk-minimap-dock-wrap">
+            <div className="sk-minimap-dock-wrap" data-tour="timeline-minimap">
               <div className="sk-minimap-dock-header">
                 <button
                   type="button"
@@ -636,7 +647,7 @@ export function TimelineExplorer({
             </div>
           )}
 
-          <main className="sk-timeline-main" ref={canvas}>
+          <main className="sk-timeline-main" ref={canvas} data-tour="timeline-canvas">
             {allNodes.length === 0 ? (
               <div className="sk-empty">
                 <Landmark size={36} />

@@ -63,7 +63,10 @@ export function LearningSplitWorkspace({
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[310px_minmax(0,1fr)] xl:grid-cols-[330px_minmax(0,1fr)]">
       {/* Cột trái: Thẻ Chọn phần học đánh số 01, 02... */}
-      <aside className="overflow-hidden rounded-2xl border border-[#DFD1B8] bg-[#FFFDF8] shadow-[0_8px_24px_rgba(61,32,20,0.07)] lg:sticky lg:top-24">
+      <aside
+        data-tour="workspace-sidebar"
+        className="overflow-hidden rounded-2xl border border-[#DFD1B8] bg-[#FFFDF8] shadow-[0_8px_24px_rgba(61,32,20,0.07)] lg:sticky lg:top-24"
+      >
         <div className="relative overflow-hidden bg-gradient-to-br from-[#6B191E] to-[#4E1015] px-5 py-4 text-[#FFF8EC]">
           <div className="pointer-events-none absolute -top-6 -right-6 h-20 w-20 rounded-full border border-[#E7C77E]/25" />
           <p className="text-[10.5px] font-bold tracking-[0.12em] text-[#E7C77E] uppercase">
@@ -144,50 +147,54 @@ export function LearningSplitWorkspace({
 
       {/* Cột phải: Khung nội dung chính */}
       <section className="rounded-2xl border border-[#DFD1B8] bg-[#FFFDF8] p-5 shadow-[0_8px_24px_rgba(61,32,20,0.06)] sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-2">
-            <p className="text-[11px] font-bold tracking-[0.12em] text-[#6E5D4C] uppercase">
-              {stageEyebrow}
-            </p>
-            {kpiStats.length > 0 && (
-              <div className="inline-flex flex-wrap items-center divide-x divide-[#E5D7BC] rounded-xl border border-[#E5D7BC] bg-[#FAF5EA]">
-                {kpiStats.map((stat) => (
-                  <div key={stat.label} className="flex items-baseline gap-1.5 px-3.5 py-2">
-                    <strong className="text-base font-extrabold tabular-nums text-[#2D1A10]">
-                      {stat.value}
-                    </strong>
-                    <span className="text-xs font-medium text-[#6E5D4C]">{stat.label}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+        <div data-tour="workspace-hero">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-2">
+              <p className="text-[11px] font-bold tracking-[0.12em] text-[#6E5D4C] uppercase">
+                {stageEyebrow}
+              </p>
+              {kpiStats.length > 0 && (
+                <div className="inline-flex flex-wrap items-center divide-x divide-[#E5D7BC] rounded-xl border border-[#E5D7BC] bg-[#FAF5EA]">
+                  {kpiStats.map((stat) => (
+                    <div key={stat.label} className="flex items-baseline gap-1.5 px-3.5 py-2">
+                      <strong className="text-base font-extrabold tabular-nums text-[#2D1A10]">
+                        {stat.value}
+                      </strong>
+                      <span className="text-xs font-medium text-[#6E5D4C]">{stat.label}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {stageAction && <div className="shrink-0">{stageAction}</div>}
           </div>
-          {stageAction && <div className="shrink-0">{stageAction}</div>}
+
+          {heroBanner && (
+            <div className="mt-5 flex flex-col justify-between gap-4 rounded-2xl border border-[#7A1F24]/25 bg-gradient-to-r from-[#7A1F24] via-[#6A181D] to-[#561216] p-5 text-[#FFF8EC] shadow-[0_10px_28px_rgba(122,31,36,0.2)] sm:flex-row sm:items-center">
+              <div className="min-w-0 space-y-1">
+                <h3 className="font-[family-name:var(--font-heading)] text-lg font-extrabold tracking-tight text-[#FFF8EC]">
+                  {heroBanner.title}
+                </h3>
+                <p className="text-xs leading-relaxed text-[#F5EEDC]/85 sm:text-[13px]">
+                  {heroBanner.description}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={heroBanner.ctaDisabled}
+                onClick={heroBanner.onCtaClick}
+                className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span>{heroBanner.ctaLabel}</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
         </div>
 
-        {heroBanner && (
-          <div className="mt-5 flex flex-col justify-between gap-4 rounded-2xl border border-[#7A1F24]/25 bg-gradient-to-r from-[#7A1F24] via-[#6A181D] to-[#561216] p-5 text-[#FFF8EC] shadow-[0_10px_28px_rgba(122,31,36,0.2)] sm:flex-row sm:items-center">
-            <div className="min-w-0 space-y-1">
-              <h3 className="font-[family-name:var(--font-heading)] text-lg font-extrabold tracking-tight text-[#FFF8EC]">
-                {heroBanner.title}
-              </h3>
-              <p className="text-xs leading-relaxed text-[#F5EEDC]/85 sm:text-[13px]">
-                {heroBanner.description}
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={heroBanner.ctaDisabled}
-              onClick={heroBanner.onCtaClick}
-              className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border border-[#F5DEC0]/45 bg-[#FFF8EC] px-5 py-2.5 text-xs font-extrabold text-[#5C1218] shadow-xs transition hover:bg-[#F7E9CE] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <span>{heroBanner.ctaLabel}</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
-        )}
-
-        <div className="mt-5">{children}</div>
+        <div data-tour="workspace-stage" className="mt-5">
+          {children}
+        </div>
       </section>
     </div>
   );

@@ -8,6 +8,7 @@ import { TopicApiService } from '@/services/entities/topic.service';
 import type { TopicItem } from '@/types/models';
 import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
 import { CurriculumSidePanel } from '@/components/common/CurriculumSidePanel';
+import { ConfirmDialog } from '@/components/common/CommonUi';
 import { TopicParentModalPicker } from './TopicParentModalPicker';
 import { TopicEditorHeader, TopicInspectorSidebar, PublishActionType } from './TopicEditorParts';
 import { TopicChildrenManager, TopicCoreFieldsCard, TopicHierarchyCard } from './TopicEditorFormParts';
@@ -253,6 +254,16 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
         currentTopicTitle={form.name}
         currentDisplayOrder={form.displayOrder}
         highlightTopicId={topicId || form.parentId || undefined}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(editor.pendingDetachChild)}
+        onClose={editor.cancelDetachChild}
+        onConfirm={() => void editor.confirmDetachChild()}
+        title="Tách chủ đề trực thuộc"
+        message={`Bạn có chắc chắn muốn tách chủ đề "${editor.pendingDetachChild?.name ?? ''}" ra khỏi chủ đề này không? Chủ đề này sẽ trở thành Chủ đề gốc độc lập.`}
+        confirmLabel="Tách chủ đề"
+        tone="danger"
       />
     </div>
   );

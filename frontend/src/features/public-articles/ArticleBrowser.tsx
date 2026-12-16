@@ -17,11 +17,14 @@ import {
 import { FilterDialog } from '@/components/filters/ChipFilter';
 import { CategoryHoverNavBar } from '@/components/filters/CategoryHoverNavBar';
 import { TocDrawer } from '@/components/common/TocDrawer';
-import type {
-  PublicArticleCatalogResponse,
-  PublicCategory,
-  PublicTopicRef,
+import {
+  PUBLIC_ROUTES,
+  type PublicArticleCatalogResponse,
+  type PublicCategory,
+  type PublicTopicRef,
 } from '@/services/public/public-content.service';
+import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
+import { saveRouteScroll } from '@/utils/navigation-state.util';
 import {
   ARTICLE_SORT_LABELS,
   ArticleSortOption,
@@ -96,6 +99,8 @@ export function ArticleBrowser({
     topics,
     initialParams,
   });
+
+  useRouteScrollRestoration(PUBLIC_ROUTES.ARTICLES, !f.loading);
 
   const { filters, focusedTopicId, setFocusedTopicId } = f;
 
@@ -448,7 +453,14 @@ function ArticleCatalogBody({
   }
 
   return (
-    <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+    <div
+      className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}
+      onClickCapture={(e) => {
+        if (e.target instanceof Element && e.target.closest('a[href^="/bai-viet/"]')) {
+          saveRouteScroll(PUBLIC_ROUTES.ARTICLES);
+        }
+      }}
+    >
       {viewMode === ArticleViewMode.GRID ? (
         <div className="el-grid">
           {rows.map((row) => (

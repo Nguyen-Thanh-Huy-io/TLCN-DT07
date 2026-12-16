@@ -24,6 +24,9 @@ import {
   type LearningGoalItem,
   type RecentDayActivity,
 } from '../services/gamification.service';
+import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { ConfirmDialog } from '@/components/common/CommonUi';
 import { AchievementBadgeAvatar, CircularProgressRing } from './GoalAimModal';
 
 enum AchievementFilterTab {
@@ -198,15 +201,24 @@ export function GamificationSection({
   onRefresh: () => void;
 }) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteGoalId, setPendingDeleteGoalId] = useState<string | null>(null);
   const [badgeFilter, setBadgeFilter] = useState<AchievementFilterTab>(AchievementFilterTab.ALL);
 
-  const handleDeleteGoal = async (id: string) => {
+  const handleDeleteGoal = (id: string) => {
     if (deletingId) return;
-    if (!window.confirm('Bạn có chắc muốn xoá mục tiêu học tập này không?')) return;
+    setPendingDeleteGoalId(id);
+  };
+
+  const confirmDeleteGoal = async () => {
+    const id = pendingDeleteGoalId;
+    if (!id || deletingId) return;
     setDeletingId(id);
     try {
       await GamificationApiService.deleteGoal(id);
+      appToast.success('Đã xoá mục tiêu học tập');
       onRefresh();
+    } catch (err) {
+      appToast.error('Xoá mục tiêu thất bại', extractErrorMessage(err, 'Vui lòng thử lại sau.'));
     } finally {
       setDeletingId(null);
     }
@@ -404,6 +416,16 @@ export function GamificationSection({
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteGoalId)}
+        onClose={() => setPendingDeleteGoalId(null)}
+        onConfirm={() => void confirmDeleteGoal()}
+        title="Xoá mục tiêu học tập"
+        message="Bạn có chắc muốn xoá mục tiêu học tập này không?"
+        confirmLabel="Xoá mục tiêu"
+        tone="danger"
+      />
     </div>
   );
 }

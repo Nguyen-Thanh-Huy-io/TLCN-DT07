@@ -181,13 +181,29 @@ export function AiFlashcardGeneratorModal({
     setGenerating(true);
     setError(null);
     try {
-      const res = await FlashcardApiService.generatePreview({
-        ...(topicHint.trim() ? { topicHint: topicHint.trim() } : {}),
-        includeNotes,
-        includeWrongQuizzes,
-        articleIds: includeArticles ? savedArticleIds : [],
-        maxCards,
-      });
+      const res = await appToast.promise(
+        FlashcardApiService.generatePreview({
+          ...(topicHint.trim() ? { topicHint: topicHint.trim() } : {}),
+          includeNotes,
+          includeWrongQuizzes,
+          articleIds: includeArticles ? savedArticleIds : [],
+          maxCards,
+        }),
+        {
+          loading: {
+            title: 'AI đang phân tích & soạn thẻ ghi nhớ...',
+            message: 'Quá trình này có thể mất vài giây.',
+          },
+          success: (data) => ({
+            title: `AI đã tạo ${data.cards.length} thẻ nháp`,
+            message: 'Bạn có thể chỉnh sửa trước khi lưu thành bộ thẻ.',
+          }),
+          error: (err) => ({
+            title: 'AI tạo thẻ thất bại',
+            message: extractErrorMessage(err, 'Không phân tích được dữ liệu để tạo thẻ.'),
+          }),
+        },
+      );
       setDeckTitle(res.deckTitle);
       setEngine(res.engine);
       setDrafts(res.cards.map((c) => ({ ...c, selected: true })));
@@ -216,13 +232,22 @@ export function AiFlashcardGeneratorModal({
           back: back.trim(),
           ...(sourceNoteId ? { sourceNoteId } : {}),
         }));
-      await FlashcardApiService.createDeckBatch({
-        title: deckTitle.trim(),
-        cards,
-      });
-      appToast.success(
-        'Tạo bộ thẻ AI thành công',
-        `Đã lưu "${deckTitle.trim()}" với ${cards.length} thẻ ghi nhớ SM-2.`,
+      await appToast.promise(
+        FlashcardApiService.createDeckBatch({
+          title: deckTitle.trim(),
+          cards,
+        }),
+        {
+          loading: 'Đang lưu bộ thẻ ghi nhớ...',
+          success: {
+            title: 'Tạo bộ thẻ AI thành công',
+            message: `Đã lưu "${deckTitle.trim()}" với ${cards.length} thẻ ghi nhớ SM-2.`,
+          },
+          error: (err) => ({
+            title: 'Lưu bộ thẻ thất bại',
+            message: extractErrorMessage(err, 'Không lưu được bộ thẻ mới.'),
+          }),
+        },
       );
       await onCreated();
       onClose();

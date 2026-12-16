@@ -9,6 +9,7 @@ import { APP_ROUTES } from '@/constants/routes';
 import type { TopicItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
 import {
   isRevisionPending,
   withPendingDraft,
@@ -110,6 +111,7 @@ export function useTopicEditor(topicId?: string) {
   const [reloadKey, setReloadKey] = useState(0);
   const [createdAt, setCreatedAt] = useState('');
   const [updatedAt, setUpdatedAt] = useState('');
+  const [pendingDetachChild, setPendingDetachChild] = useState<{ id: string; name: string } | null>(null);
 
   const fetchTopicDetail = useCallback(
     async (id: string) => {
@@ -255,7 +257,7 @@ export function useTopicEditor(topicId?: string) {
       await reloadAllTopics();
       return true;
     } catch (err) {
-      alert(extractErrorMessage(err, errorMessage));
+      appToast.error('Thao tác thất bại', extractErrorMessage(err, errorMessage));
       return false;
     } finally {
       setActionLoading(false);
@@ -271,13 +273,23 @@ export function useTopicEditor(topicId?: string) {
     if (attached) setSelectedCandidateId('');
   };
 
-  const handleDetachChild = async (childId: string, childName: string) => {
-    const confirmed = window.confirm(
-      `Bạn có chắc chắn muốn tách chủ đề "${childName}" ra khỏi chủ đề này không? Chủ đề này sẽ trở thành Chủ đề gốc độc lập.`,
-    );
-    if (!confirmed) return;
-    await runChildAction((id) => TopicApiService.removeChild(id, childId), 'Không thể tách chủ đề trực thuộc');
+  const handleDetachChild = (childId: string, childName: string) => {
+    setPendingDetachChild({ id: childId, name: childName });
   };
+
+  const confirmDetachChild = async () => {
+    const target = pendingDetachChild;
+    if (!target) return;
+    const ok = await runChildAction(
+      (id) => TopicApiService.removeChild(id, target.id),
+      'Không thể tách chủ đề trực thuộc',
+    );
+    if (ok) {
+      appToast.success('Đã tách chủ đề trực thuộc', target.name);
+    }
+  };
+
+  const cancelDetachChild = () => setPendingDetachChild(null);
 
   // Lỗi được ô tạo nhanh tự hiển thị nên không bắt ở đây.
   const handleQuickCreateChild = async (childName: string) => {
@@ -325,6 +337,9 @@ export function useTopicEditor(topicId?: string) {
     changeArchiveStatus,
     handleAttachChild,
     handleDetachChild,
+    pendingDetachChild,
+    confirmDetachChild,
+    cancelDetachChild,
     handleQuickCreateChild,
   };
 }

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, GitBranch, Loader2, Network, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
+import { ConfirmDialog } from '@/components/common/CommonUi';
 import {
   LEARNING_SIDEBAR_ALL_ID,
   LearningSplitWorkspace,
@@ -110,6 +111,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
   const [title, setTitle] = useState('');
   const [template, setTemplate] = useState<MindmapTemplateType>(MindmapTemplateType.BLANK);
   const [creating, setCreating] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const reloadList = useCallback(async () => {
     try {
@@ -225,13 +227,21 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Xoá sơ đồ tư duy này?')) return;
+  const handleDelete = (id: string) => {
+    setPendingDeleteId(id);
+  };
+
+  const confirmDeleteMindmap = async () => {
+    const id = pendingDeleteId;
+    if (!id) return;
     try {
       await MindmapApiService.remove(id);
+      appToast.success('Đã xoá sơ đồ tư duy');
       await reloadList();
     } catch (err) {
-      setError(extractErrorMessage(err, 'Không xoá được sơ đồ.'));
+      const msg = extractErrorMessage(err, 'Không xoá được sơ đồ.');
+      setError(msg);
+      appToast.error('Xoá sơ đồ thất bại', msg);
     }
   };
 
@@ -492,6 +502,16 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
       </section>
       </div>
       </LearningSplitWorkspace>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteId)}
+        onClose={() => setPendingDeleteId(null)}
+        onConfirm={() => void confirmDeleteMindmap()}
+        title="Xoá sơ đồ tư duy"
+        message="Bạn có chắc chắn muốn xoá sơ đồ tư duy này không?"
+        confirmLabel="Xoá sơ đồ"
+        tone="danger"
+      />
     </div>
   );
 }

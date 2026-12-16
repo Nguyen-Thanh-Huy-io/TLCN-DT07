@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { Sparkles, X } from 'lucide-react';
+import { appToast } from '@/components/common/AppToastHost';
+import { extractErrorMessage } from '@/services/api';
 import { KeyboardKey } from '@/constants/enums';
 import {
   MINDMAP_CANVAS,
@@ -659,13 +661,29 @@ function MindmapCanvasInner({
     if (isExportingPng) return;
     setIsExportingPng(true);
     try {
-      const exported = await exportMindmapToPngFile({
-        title,
-        periodLabel: initialMindmap.periodLabel,
-        graph,
-        tree,
-        layout,
-      });
+      const exported = await appToast.promise(
+        exportMindmapToPngFile({
+          title,
+          periodLabel: initialMindmap.periodLabel,
+          graph,
+          tree,
+          layout,
+        }),
+        {
+          loading: {
+            title: 'Đang kết xuất ảnh sơ đồ tư duy...',
+            message: 'Hệ thống đang dựng ảnh PNG độ phân giải cao.',
+          },
+          success: (res) => ({
+            title: 'Xuất ảnh PNG thành công',
+            message: `Đã tải xuống "${res.file.name}".`,
+          }),
+          error: (err) => ({
+            title: 'Xuất ảnh PNG thất bại',
+            message: extractErrorMessage(err, 'Không thể kết xuất ảnh sơ đồ tư duy.'),
+          }),
+        },
+      );
       const link = document.createElement('a');
       link.href = exported.previewUrl;
       link.download = exported.file.name;
@@ -673,6 +691,8 @@ function MindmapCanvasInner({
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(exported.previewUrl), 2000);
+    } catch {
+      // Lỗi đã được hiển thị qua appToast.promise
     } finally {
       setIsExportingPng(false);
     }

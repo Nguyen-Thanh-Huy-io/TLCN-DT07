@@ -56,10 +56,20 @@ export function ExportMindmapFlashcardsModal({
         .filter(Boolean)
         .slice(0, 12)
         .join(', ');
-      const preview = await FlashcardApiService.generatePreview({
-        topicHint: `${mindmapTitle} (${branchSummary})`.slice(0, 200),
-        maxCards: Math.min(15, Math.max(5, cards.length)),
-      });
+      const preview = await appToast.promise(
+        FlashcardApiService.generatePreview({
+          topicHint: `${mindmapTitle} (${branchSummary})`.slice(0, 200),
+          maxCards: Math.min(15, Math.max(5, cards.length)),
+        }),
+        {
+          loading: 'AI đang bổ sung nội dung thẻ ghi nhớ...',
+          success: (res) => `AI đã đề xuất ${res.cards.length} thẻ mới`,
+          error: (err) => ({
+            title: 'AI bổ sung thẻ thất bại',
+            message: extractErrorMessage(err, 'Không thể gọi AI bổ sung nội dung thẻ lúc này.'),
+          }),
+        },
+      );
       if (preview.cards.length > 0) {
         setCards(
           preview.cards.map((c, idx) => ({
@@ -83,17 +93,27 @@ export function ExportMindmapFlashcardsModal({
     setSaving(true);
     setError(null);
     try {
-      const created = await FlashcardApiService.createDeckBatch({
-        title: deckTitle.trim() || `Ôn tập: ${mindmapTitle}`,
-        description: `Trích xuất từ sơ đồ tư duy "${mindmapTitle}" (${selectedCards.length} thẻ)`,
-        cards: selectedCards.map((c) => ({ front: c.front.trim(), back: c.back.trim() })),
-      });
-      setCreatedDeckId(created.id);
-      appToast.success(
-        'Xuất bộ thẻ ghi nhớ thành công',
-        `Đã tạo bộ thẻ "${created.title}" (${selectedCards.length} thẻ) từ sơ đồ tư duy.`,
-        { linkUrl: LEARNING_ROUTES.FLASHCARDS, linkLabel: 'Mở Thẻ ghi nhớ' },
+      const created = await appToast.promise(
+        FlashcardApiService.createDeckBatch({
+          title: deckTitle.trim() || `Ôn tập: ${mindmapTitle}`,
+          description: `Trích xuất từ sơ đồ tư duy "${mindmapTitle}" (${selectedCards.length} thẻ)`,
+          cards: selectedCards.map((c) => ({ front: c.front.trim(), back: c.back.trim() })),
+        }),
+        {
+          loading: 'Đang xuất bộ thẻ ghi nhớ...',
+          success: (saved) => ({
+            title: 'Xuất bộ thẻ ghi nhớ thành công',
+            message: `Đã tạo bộ thẻ "${saved.title}" (${selectedCards.length} thẻ) từ sơ đồ tư duy.`,
+            linkUrl: LEARNING_ROUTES.FLASHCARDS,
+            linkLabel: 'Mở Thẻ ghi nhớ',
+          }),
+          error: (err) => ({
+            title: 'Xuất bộ thẻ thất bại',
+            message: extractErrorMessage(err, 'Không lưu được bộ thẻ ghi nhớ.'),
+          }),
+        },
       );
+      setCreatedDeckId(created.id);
     } catch (err) {
       setError(extractErrorMessage(err, 'Không lưu được bộ thẻ ghi nhớ.'));
     } finally {

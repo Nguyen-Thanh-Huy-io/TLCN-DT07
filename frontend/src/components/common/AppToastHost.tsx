@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Info,
+  Loader2,
   X,
 } from 'lucide-react';
 
@@ -19,6 +20,7 @@ export enum AppToastVariant {
   WARNING = 'WARNING',
   ERROR = 'ERROR',
   NOTIFICATION = 'NOTIFICATION',
+  LOADING = 'LOADING',
 }
 
 export interface AppToastInput {
@@ -39,11 +41,16 @@ interface AppToastEntry extends Required<Pick<AppToastInput, 'id' | 'variant' | 
   readonly onLinkClick?: () => void;
 }
 
-type ToastListener = (entry: AppToastEntry) => void;
+type ToastEvent =
+  | { readonly kind: 'UPSERT'; readonly entry: AppToastEntry }
+  | { readonly kind: 'DISMISS'; readonly id: string };
+
+type ToastListener = (event: ToastEvent) => void;
 
 const MAX_VISIBLE_TOASTS = 4;
 const DEFAULT_DURATION_MS = 5000;
 const NOTIFICATION_DURATION_MS = 5000;
+const PERSISTENT_DURATION_MS = 0;
 const AUDIO_STATE_SUSPENDED: AudioContextState = 'suspended';
 const listeners = new Set<ToastListener>();
 let toastSeq = 0;
@@ -98,25 +105,59 @@ function playToastChime(variant: AppToastVariant): void {
   }
 }
 
-function emitToast(input: AppToastInput): void {
-  if (typeof window === 'undefined') return;
+function resolveDurationMs(input: AppToastInput): number {
+  if (input.variant === AppToastVariant.LOADING) {
+    return input.durationMs ?? PERSISTENT_DURATION_MS;
+  }
+  if (input.durationMs !== undefined) return input.durationMs;
+  return input.variant === AppToastVariant.NOTIFICATION
+    ? NOTIFICATION_DURATION_MS
+    : DEFAULT_DURATION_MS;
+}
+
+function emitToast(input: AppToastInput): string {
   toastSeq += 1;
+  const id = input.id ?? `hisgo-toast-${Date.now()}-${toastSeq}`;
+  if (typeof window === 'undefined') return id;
   const entry: AppToastEntry = {
-    id: input.id ?? `hisgo-toast-${Date.now()}-${toastSeq}`,
+    id,
     variant: input.variant,
     title: input.title,
     message: input.message,
     linkUrl: input.linkUrl,
     linkLabel: input.linkLabel,
-    durationMs:
-      input.durationMs ??
-      (input.variant === AppToastVariant.NOTIFICATION
-        ? NOTIFICATION_DURATION_MS
-        : DEFAULT_DURATION_MS),
+    durationMs: resolveDurationMs(input),
     onLinkClick: input.onLinkClick,
   };
-  playToastChime(entry.variant);
-  listeners.forEach((listener) => listener(entry));
+  if (entry.variant !== AppToastVariant.LOADING) {
+    playToastChime(entry.variant);
+  }
+  listeners.forEach((listener) => listener({ kind: 'UPSERT', entry }));
+  return id;
+}
+
+type ToastContentSpec =
+  | string
+  | {
+      readonly title: string;
+      readonly message?: string;
+      readonly linkUrl?: string | null;
+      readonly linkLabel?: string;
+    };
+
+function normalizeToastContent(spec: ToastContentSpec): {
+  title: string;
+  message?: string;
+  linkUrl?: string | null;
+  linkLabel?: string;
+} {
+  return typeof spec === 'string' ? { title: spec } : spec;
+}
+
+export interface ToastPromiseMessages<T> {
+  readonly loading: string | { readonly title: string; readonly message?: string };
+  readonly success: ToastContentSpec | ((value: T) => ToastContentSpec);
+  readonly error: ToastContentSpec | ((err: unknown) => ToastContentSpec);
 }
 
 export const appToast = {
@@ -125,28 +166,86 @@ export const appToast = {
     message?: string,
     options?: Omit<AppToastInput, 'variant' | 'title' | 'message'>,
   ) {
-    emitToast({ variant: AppToastVariant.SUCCESS, title, message, ...options });
+    return emitToast({ variant: AppToastVariant.SUCCESS, title, message, ...options });
   },
   info(
     title: string,
     message?: string,
     options?: Omit<AppToastInput, 'variant' | 'title' | 'message'>,
   ) {
-    emitToast({ variant: AppToastVariant.INFO, title, message, ...options });
+    return emitToast({ variant: AppToastVariant.INFO, title, message, ...options });
   },
   warning(
     title: string,
     message?: string,
     options?: Omit<AppToastInput, 'variant' | 'title' | 'message'>,
   ) {
-    emitToast({ variant: AppToastVariant.WARNING, title, message, ...options });
+    return emitToast({ variant: AppToastVariant.WARNING, title, message, ...options });
   },
   error(
     title: string,
     message?: string,
     options?: Omit<AppToastInput, 'variant' | 'title' | 'message'>,
   ) {
-    emitToast({ variant: AppToastVariant.ERROR, title, message, ...options });
+    return emitToast({ variant: AppToastVariant.ERROR, title, message, ...options });
+  },
+  loading(
+    title: string,
+    message?: string,
+    options?: Omit<AppToastInput, 'variant' | 'title' | 'message'>,
+  ): string {
+    return emitToast({ variant: AppToastVariant.LOADING, title, message, ...options });
+  },
+  update(
+    id: string,
+    patch: Partial<Omit<AppToastInput, 'id'>> & {
+      readonly variant: AppToastVariant;
+      readonly title: string;
+    },
+  ): void {
+    emitToast({ ...patch, id });
+  },
+  dismiss(id: string): void {
+    if (typeof window === 'undefined') return;
+    listeners.forEach((listener) => listener({ kind: 'DISMISS', id }));
+  },
+  async promise<T>(
+    promise: Promise<T>,
+    messages: ToastPromiseMessages<T>,
+  ): Promise<T> {
+    const loadingSpec =
+      typeof messages.loading === 'string'
+        ? { title: messages.loading }
+        : messages.loading;
+    const toastId = this.loading(loadingSpec.title, loadingSpec.message);
+    try {
+      const value = await promise;
+      const rawSuccess =
+        typeof messages.success === 'function'
+          ? messages.success(value)
+          : messages.success;
+      const resolved = normalizeToastContent(rawSuccess);
+      this.update(toastId, {
+        variant: AppToastVariant.SUCCESS,
+        title: resolved.title,
+        message: resolved.message,
+        linkUrl: resolved.linkUrl,
+        linkLabel: resolved.linkLabel,
+      });
+      return value;
+    } catch (err) {
+      const rawError =
+        typeof messages.error === 'function' ? messages.error(err) : messages.error;
+      const resolved = normalizeToastContent(rawError);
+      this.update(toastId, {
+        variant: AppToastVariant.ERROR,
+        title: resolved.title,
+        message: resolved.message,
+        linkUrl: resolved.linkUrl,
+        linkLabel: resolved.linkLabel,
+      });
+      throw err;
+    }
   },
   notification(input: {
     id?: string;
@@ -155,7 +254,7 @@ export const appToast = {
     linkUrl?: string | null;
     onLinkClick?: () => void;
   }) {
-    emitToast({
+    return emitToast({
       id: input.id ? `notif-${input.id}` : undefined,
       variant: AppToastVariant.NOTIFICATION,
       title: input.title,
@@ -199,6 +298,12 @@ function resolveVariantVisual(variant: AppToastVariant): VariantVisual {
         iconBgClass: 'bg-[#F8EFE0] ring-1 ring-[#DEC8A1]',
         accentBarClass: 'bg-[#7A1F24]',
       };
+    case AppToastVariant.LOADING:
+      return {
+        icon: <Loader2 size={20} className="animate-spin text-[#7A1F24]" />,
+        iconBgClass: 'bg-[#F8EFE0] ring-1 ring-[#DEC8A1]',
+        accentBarClass: 'bg-[#B8893F]',
+      };
     default:
       return {
         icon: <Info size={20} className="text-sky-700" />,
@@ -220,6 +325,10 @@ function ToastCard({
 
   const startTimer = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    if (entry.durationMs <= 0) {
+      timerRef.current = null;
+      return;
+    }
     timerRef.current = setTimeout(() => {
       onDismiss(entry.id);
     }, entry.durationMs);
@@ -296,13 +405,16 @@ function ToastCard({
           )}
         </div>
       </div>
-      <motion.span
-        aria-hidden="true"
-        initial={{ scaleX: 1 }}
-        animate={{ scaleX: 0 }}
-        transition={{ duration: entry.durationMs / 1000, ease: 'linear' }}
-        className={`absolute right-0 bottom-0 left-1.5 h-1 origin-left opacity-70 ${visual.accentBarClass}`}
-      />
+      {entry.durationMs > 0 && (
+        <motion.span
+          key={`${entry.id}-${entry.variant}-${entry.durationMs}`}
+          aria-hidden="true"
+          initial={{ scaleX: 1 }}
+          animate={{ scaleX: 0 }}
+          transition={{ duration: entry.durationMs / 1000, ease: 'linear' }}
+          className={`absolute right-0 bottom-0 left-1.5 h-1 origin-left opacity-70 ${visual.accentBarClass}`}
+        />
+      )}
     </motion.div>
   );
 }
@@ -319,10 +431,20 @@ export function AppToastHost() {
   }, []);
 
   useEffect(() => {
-    const onToast: ToastListener = (entry) => {
+    const onToast: ToastListener = (event) => {
+      if (event.kind === 'DISMISS') {
+        setToasts((prev) => prev.filter((item) => item.id !== event.id));
+        return;
+      }
+      const { entry } = event;
       setToasts((prev) => {
-        const deduped = prev.filter((item) => item.id !== entry.id);
-        return [...deduped, entry].slice(-MAX_VISIBLE_TOASTS);
+        const existsIdx = prev.findIndex((item) => item.id === entry.id);
+        if (existsIdx >= 0) {
+          const updated = [...prev];
+          updated[existsIdx] = entry;
+          return updated;
+        }
+        return [...prev, entry].slice(-MAX_VISIBLE_TOASTS);
       });
     };
     listeners.add(onToast);

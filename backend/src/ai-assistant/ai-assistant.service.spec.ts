@@ -1,10 +1,16 @@
 import { generateKeyPairSync } from 'node:crypto';
 import config from '../common/config/app.config';
+import { extractGroundingMetadata } from '../common/services/google-ai.helper';
+import {
+  GoogleAiProviderMode,
+  GoogleAiService,
+} from '../common/services/google-ai.service';
 import { AssistantEngine, AssistantLinkKind } from './ai-assistant.constant';
 import {
   extractGcsObjectPath,
   mergeAssistantSuggestedLinks,
   resolveRagGroundingAttachments,
+  resolveRagInlineCitations,
   selectStrictHisgoRagChunks,
 } from './ai-assistant.rag';
 import { shouldUseRagForMessage } from './ai-assistant.search';
@@ -23,6 +29,7 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     credsJson: config.google_cloud_service_account_json,
     apiKey: config.gemini_api_key,
     ragCorpus: config.google_cloud_rag_corpus,
+    model: config.gemini_model,
   };
 
   let mockPrisma: {
@@ -41,6 +48,7 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     config.google_cloud_service_account_json = '';
     config.gemini_api_key = '';
     config.google_cloud_rag_corpus = '';
+    config.gemini_model = 'gemini-2.0-flash';
 
     mockPrisma = {
       article: {
@@ -74,6 +82,7 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     config.google_cloud_service_account_json = envSnapshot.credsJson;
     config.gemini_api_key = envSnapshot.apiKey;
     config.google_cloud_rag_corpus = envSnapshot.ragCorpus;
+    config.gemini_model = envSnapshot.model;
   });
 
   it('Intent Gate bỏ qua RAG cho câu tiến độ, hướng dẫn và tán gẫu; bật RAG cho câu tra cứu lịch sử', () => {
@@ -331,6 +340,130 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
 
     const merged = mergeAssistantSuggestedLinks(null, attachments.links, []);
     expect(merged).toHaveLength(2);
+  });
+
+  it('thử lại cùng kho RAG ở cấu hình mặc định khi lượt nhanh thiếu căn cứ', async () => {
+    const ragCorpus = 'projects/test/locations/us-central1/ragCorpora/123';
+    config.google_cloud_rag_corpus = ragCorpus;
+    config.gemini_model = 'gemini-3-flash-preview';
+    const google = new GoogleAiService();
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    const reply = 'Chiến thắng Điện Biên Phủ có ý nghĩa lịch sử lớn.';
+    const modelResult = {
+      providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+      usedRag: true,
+    };
+    const generate = jest
+      .spyOn(google, 'generateGroundedJson')
+      .mockResolvedValueOnce({
+        ...modelResult,
+        data: { groundedInCorpus: false, reply: '' },
+        groundingChunks: [],
+      })
+      .mockResolvedValueOnce({
+        ...modelResult,
+        data: { groundedInCorpus: true, reply },
+        groundingChunks: [
+          {
+            uri: 'gs://hisgo/books/custom-history-book.pdf',
+            title: 'custom-history-book.pdf',
+            text: reply,
+            supportedSegments: [reply],
+          },
+        ],
+      });
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+
+    const result = await assistant.chat(undefined, {
+      message: 'Chiến thắng Điện Biên Phủ năm 1954 có ý nghĩa gì?',
+    });
+
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ ragCorpus, disableUngroundedFallback: true }),
+    );
+    expect(generate.mock.calls[0]?.[0]).not.toHaveProperty('useLowRagThinking');
+    expect(generate).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        ragCorpus,
+        useLowRagThinking: false,
+        disableUngroundedFallback: true,
+      }),
+    );
+    expect(result.engine).toBe(AssistantEngine.VERTEX_RAG);
+    expect(result.inlineCitations).toEqual([
+      { lineIndex: 0, title: 'custom history book' },
+    ]);
+  });
+
+  it('gắn từng ý với nguồn RAG được Gemini xác nhận, giữ đúng chỉ số chunk gốc', () => {
+    const firstClaim = 'Ngô Quyền đánh bại quân Nam Hán năm 938.';
+    const secondClaim = 'Nhà Trần đánh bại thủy quân nhà Nguyên năm 1288.';
+    const reply =
+      'So sánh hai trận:\n\n- **938:** ' +
+      firstClaim +
+      '\n- **1288:** ' +
+      secondClaim;
+    const { groundingChunks } = extractGroundingMetadata({
+      candidates: [
+        {
+          groundingMetadata: {
+            groundingChunks: [
+              {},
+              {
+                retrievedContext: {
+                  uri: 'gs://hisgo-bucket/hisgo/articles/su-kien--bach-dang-938.md',
+                },
+              },
+              {
+                retrievedContext: {
+                  uri: 'gs://hisgo-bucket/books/custom-history-book.pdf',
+                },
+              },
+              {
+                retrievedContext: {
+                  uri: 'gs://hisgo-bucket/books/uncited-history-book.pdf',
+                },
+              },
+            ],
+            groundingSupports: [
+              { segment: { text: firstClaim }, groundingChunkIndices: [1] },
+              { segment: { text: secondClaim }, groundingChunkIndices: [2] },
+            ],
+          },
+        },
+      ],
+    });
+    const verifiedLinks = [
+      {
+        kind: AssistantLinkKind.EVENT,
+        href: '/su-kien/bach-dang-938',
+        title: 'Bạch Đằng năm 938',
+      },
+    ];
+
+    expect(
+      resolveRagInlineCitations(reply, groundingChunks, verifiedLinks),
+    ).toEqual([
+      {
+        lineIndex: 2,
+        title: 'Bạch Đằng năm 938',
+        href: '/su-kien/bach-dang-938',
+      },
+      { lineIndex: 3, title: 'custom history book' },
+    ]);
+    expect(resolveRagInlineCitations(reply, groundingChunks, [])).toEqual([
+      { lineIndex: 3, title: 'custom history book' },
+    ]);
+    expect(
+      resolveRagInlineCitations(
+        firstClaim + '\n' + firstClaim,
+        groundingChunks,
+        verifiedLinks,
+      ),
+    ).toEqual([]);
   });
 
   it('selectStrictHisgoRagChunks loại bỏ nguồn Wikipedia khi Google OFF', () => {

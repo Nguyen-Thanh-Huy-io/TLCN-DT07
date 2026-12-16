@@ -187,6 +187,8 @@ export {
   type MatchingPair,
   type MatchingQuestion,
   type FillInBlankQuestion,
+  type PassageSubQuestion,
+  type PassageGroupQuestion,
   type QuizQuestion,
   type QuizItem,
   type UserQuizAnswer,

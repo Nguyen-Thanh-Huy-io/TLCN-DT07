@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
+  ArrowRight,
   GripVertical,
   Check,
   CircleDot,
@@ -12,6 +14,7 @@ import {
   BarChart3,
   Clock,
   Filter,
+  Loader2,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -224,6 +227,12 @@ export interface QuizExamSidebarProps {
   onJumpToQuestion: (index: number) => void;
   isStaff: boolean;
   onOpenStatistics: () => void;
+  /** Chỉ có giá trị khi người học đi từ Chặng học / Chuyên đề sang làm bài; vào thẳng /luyen-tap sẽ là null. */
+  returnHref?: string | null;
+  returnLabel?: string;
+  passed?: boolean;
+  /** Danh sách các lần làm bài cũ — chỉ render sau khi đã nộp bài. */
+  pastAttemptsSlot?: React.ReactNode;
 }
 
 function gridCellClass(isAnswered: boolean, isCorrect: boolean | undefined): string {
@@ -231,6 +240,31 @@ function gridCellClass(isAnswered: boolean, isCorrect: boolean | undefined): str
   if (isCorrect === false) return 'bg-rose-600 text-white border-rose-600';
   if (isAnswered) return 'bg-[#8B261E] text-white border-[#8B261E]';
   return 'bg-stone-50 text-stone-600 border-stone-200 hover:border-stone-300';
+}
+
+function SidebarReturnLink({
+  href,
+  label,
+  passed,
+}: {
+  readonly href?: string | null;
+  readonly label?: string;
+  readonly passed?: boolean;
+}) {
+  if (!href || !label) return null;
+  return (
+    <Link
+      href={href}
+      className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 mb-2 shadow-2xs ${
+        passed
+          ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+          : 'bg-[#7A1F24] text-[#FFF8EC] hover:bg-[#5E161A]'
+      }`}
+    >
+      <span>{label}</span>
+      <ArrowRight size={14} />
+    </Link>
+  );
 }
 
 export function QuizExamSidebar({
@@ -253,6 +287,10 @@ export function QuizExamSidebar({
   onJumpToQuestion,
   isStaff,
   onOpenStatistics,
+  returnHref,
+  returnLabel,
+  passed,
+  pastAttemptsSlot,
 }: QuizExamSidebarProps) {
   const displaySeconds = examStarted ? timeLeft : totalTimeMinutes * 60;
   const isTimeRunningOut = timeLeft <= TIME_WARNING_SECONDS && examStarted && !submitted;
@@ -332,6 +370,8 @@ export function QuizExamSidebar({
               </strong>
             </div>
 
+            <SidebarReturnLink href={returnHref} label={returnLabel} passed={passed} />
+
             {wrongCount > 0 && (
               <button
                 type="button"
@@ -378,12 +418,14 @@ export function QuizExamSidebar({
               disabled={submitting}
               className="w-full py-3 rounded-xl bg-[#8B261E] text-white font-bold text-sm hover:bg-[#721F18] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
             >
-              <ShieldCheck size={16} />{' '}
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}{' '}
               {submitting ? 'Đang nộp bài…' : submitError ? 'Thử nộp lại' : 'Nộp bài & Xem điểm'}
             </button>
           </div>
         )}
       </div>
+
+      {submitted && pastAttemptsSlot}
     </div>
   );
 }

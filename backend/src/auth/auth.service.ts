@@ -200,6 +200,34 @@ export class AuthService {
     return this.authVerificationService.resendVerificationEmail(email, meta);
   }
 
+  requestPasswordReset(
+    email: string,
+    meta: { ip: string; userAgent: string },
+  ): Promise<{ message: string }> {
+    return this.authVerificationService.requestPasswordReset(email, meta);
+  }
+
+  verifyPasswordResetOtp(
+    email: string,
+    code: string,
+  ): Promise<{ valid: boolean; message: string }> {
+    return this.authVerificationService.verifyPasswordResetOtp(email, code);
+  }
+
+  resetPassword(
+    email: string,
+    code: string,
+    newPassword: string,
+    meta: { ip: string; userAgent: string },
+  ): Promise<{ message: string }> {
+    return this.authVerificationService.resetPassword(
+      email,
+      code,
+      newPassword,
+      meta,
+    );
+  }
+
   async login(
     payload: { email: string; password: string },
     meta: { ip: string; userAgent: string; device?: string },

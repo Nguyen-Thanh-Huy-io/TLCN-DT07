@@ -18,12 +18,75 @@ export interface FlowCaptureBounds {
   height: number;
 }
 
-const EXPORT_PAD = 56;
+const EXPORT_PAD = 72;
 const MIN_EXPORT_W = 960;
 const MIN_EXPORT_H = 540;
-const MAX_EXPORT_W = 2400;
-const MAX_EXPORT_H = 1600;
+const MAX_EXPORT_W = 3600;
+const MAX_EXPORT_H = 2400;
+const EXPORT_MIN_ZOOM = 0.05;
+const EXPORT_MAX_ZOOM = 2;
+const EXPORT_FIT_PADDING = 0.06;
 const REACT_FLOW_VIEWPORT_SELECTOR = '.react-flow__viewport';
+const REACT_FLOW_NODE_SELECTOR = '.react-flow__node';
+
+function measureRenderedNodeBounds(viewportEl: HTMLElement): FlowCaptureBounds | null {
+  const nodeEls = Array.from(viewportEl.querySelectorAll<HTMLElement>(REACT_FLOW_NODE_SELECTOR));
+  if (nodeEls.length === 0) return null;
+
+  const viewportRect = viewportEl.getBoundingClientRect();
+  const matrix = new DOMMatrixReadOnly(getComputedStyle(viewportEl).transform);
+  const currentScale = matrix.a > 0 ? matrix.a : 1;
+
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+
+  for (const el of nodeEls) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    const x = (rect.left - viewportRect.left) / currentScale;
+    const y = (rect.top - viewportRect.top) / currentScale;
+    const w = rect.width / currentScale;
+    const h = rect.height / currentScale;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + w);
+    maxY = Math.max(maxY, y + h);
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
+  return {
+    x: minX,
+    y: minY,
+    width: Math.max(240, maxX - minX),
+    height: Math.max(160, maxY - minY),
+  };
+}
+
+function mergeBounds(a: FlowCaptureBounds, b: FlowCaptureBounds | null): FlowCaptureBounds {
+  if (!b) return a;
+  const minX = Math.min(a.x, b.x);
+  const minY = Math.min(a.y, b.y);
+  const maxX = Math.max(a.x + a.width, b.x + b.width);
+  const maxY = Math.max(a.y + a.height, b.y + b.height);
+  return {
+    x: minX,
+    y: minY,
+    width: Math.max(240, maxX - minX),
+    height: Math.max(160, maxY - minY),
+  };
+}
+
+function computeCanvasDimensions(bounds: FlowCaptureBounds): { width: number; height: number } {
+  const rawW = Math.max(MIN_EXPORT_W, Math.ceil(bounds.width + EXPORT_PAD * 2));
+  const rawH = Math.max(MIN_EXPORT_H, Math.ceil(bounds.height + EXPORT_PAD * 2));
+  const scale = Math.min(1, MAX_EXPORT_W / rawW, MAX_EXPORT_H / rawH);
+  return {
+    width: Math.max(MIN_EXPORT_W, Math.round(rawW * scale)),
+    height: Math.max(MIN_EXPORT_H, Math.round(rawH * scale)),
+  };
+}
 
 export function toSafePngFilename(prefix: string, title: string, fallback: string): string {
   const ascii = title
@@ -45,24 +108,26 @@ export async function captureReactFlowViewportToPng(input: {
     throw new Error('Không tìm thấy khung vẽ sơ đồ để xuất ảnh PNG.');
   }
 
-  const width = Math.min(
-    MAX_EXPORT_W,
-    Math.max(MIN_EXPORT_W, Math.ceil(input.bounds.width + EXPORT_PAD * 2)),
+  const effectiveBounds = mergeBounds(input.bounds, measureRenderedNodeBounds(viewportEl));
+  const { width, height } = computeCanvasDimensions(effectiveBounds);
+  const viewport = getViewportForBounds(
+    effectiveBounds,
+    width,
+    height,
+    EXPORT_MIN_ZOOM,
+    EXPORT_MAX_ZOOM,
+    EXPORT_FIT_PADDING,
   );
-  const height = Math.min(
-    MAX_EXPORT_H,
-    Math.max(MIN_EXPORT_H, Math.ceil(input.bounds.height + EXPORT_PAD * 2)),
-  );
-  const viewport = getViewportForBounds(input.bounds, width, height, 0.25, 2, 0.08);
 
   const blob = await toBlob(viewportEl, {
     backgroundColor: input.backgroundColor,
     width,
     height,
-    pixelRatio: width > 1800 ? 1.5 : 2,
+    pixelRatio: width > 2400 ? 1.5 : 2,
     style: {
       width: `${width}px`,
       height: `${height}px`,
+      transformOrigin: '0 0',
       transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
     },
   });

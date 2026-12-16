@@ -10,6 +10,8 @@ import { CommunityPostMediaGallery } from './CommunityPostMediaGallery';
 import { PostActionBar } from './PostActionBar';
 import { PostShareActionNote, PostTypeBadge } from './PostCardParts';
 import { formatVietnameseRelativeTime } from './CommentModalParts';
+import { COMMUNITY_ROUTES } from '@/constants/routes';
+import { buildUrlWithReturnTo } from '@/utils/navigation-state.util';
 
 export const DEFAULT_MEMBER_NAME = 'Thành viên HISGO';
 
@@ -30,7 +32,7 @@ export function SharedBlogPreviewCard({ sharedBlog, onClose }: SharedBlogPreview
 
   return (
     <Link
-      href={`/blog/${sharedBlog.slug}`}
+      href={buildUrlWithReturnTo(`/blog/${sharedBlog.slug}`, COMMUNITY_ROUTES.FEED)}
       onClick={onClose}
       className="group mt-3.5 block overflow-hidden rounded-[8px] border border-[#D8C8AA] bg-[#F4ECDA] transition-colors hover:border-[#8A5A19]"
     >

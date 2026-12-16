@@ -14,7 +14,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { AccountTabKey, accountTabRoute } from '@/constants/routes';
+import { LEARNING_ROUTES } from '@/constants/routes';
 import {
   MindmapRecallRating,
   MindmapStudyPhase,
@@ -332,7 +332,7 @@ function SummaryStepView({
             <span className="truncate">Đã lưu bộ thẻ &ldquo;{createdDeck.title}&rdquo;</span>
           </div>
           <Link
-            href={accountTabRoute(AccountTabKey.FLASHCARDS)}
+            href={LEARNING_ROUTES.FLASHCARDS}
             className="inline-flex items-center gap-1 font-bold underline"
           >
             Mở Flashcard để ôn dài hạn <ExternalLink size={11} />

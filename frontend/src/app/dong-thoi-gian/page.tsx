@@ -9,12 +9,15 @@ import "@/components/timeline/sk-timeline.css";
 export const dynamic = "force-dynamic";
 
 interface DongThoiGianPageProps {
-  readonly searchParams?: Promise<{ focus?: string | string[] }>;
+  readonly searchParams?: Promise<{
+    focus?: string | string[];
+    scope?: string | string[];
+  }>;
 }
 
 export default async function DongThoiGianPage({ searchParams }: DongThoiGianPageProps) {
   const [resolvedParams, events, periods, categories] = await Promise.all([
-    searchParams ?? Promise.resolve<{ focus?: string | string[] }>({}),
+    searchParams ?? Promise.resolve<{ focus?: string | string[]; scope?: string | string[] }>({}),
     fetchEvents(),
     fetchPeriods(),
     fetchCategories(),
@@ -25,6 +28,11 @@ export default async function DongThoiGianPage({ searchParams }: DongThoiGianPag
     : resolvedParams.focus;
   const initialFocusTocId = rawFocus?.trim() || null;
 
+  const rawScope = Array.isArray(resolvedParams.scope)
+    ? resolvedParams.scope[0]
+    : resolvedParams.scope;
+  const initialScopeSlug = rawScope?.trim() || null;
+
   const eras = buildEraDataset(periods, events, extractEventCategories(categories));
 
   return (
@@ -34,6 +42,7 @@ export default async function DongThoiGianPage({ searchParams }: DongThoiGianPag
         eras={eras}
         categories={categories}
         initialFocusTocId={initialFocusTocId}
+        initialScopeSlug={initialScopeSlug}
       />
       <Footer />
     </div>

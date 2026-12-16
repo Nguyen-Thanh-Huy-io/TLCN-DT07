@@ -15,6 +15,7 @@ import { ContentStatus, IconName } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import { STATUS_LABEL_MAP } from '@/constants/ui-theme';
 import { ArchiveStatusButton, ConfirmDialog } from '@/components/common/CommonUi';
+import { LoadingButton, LoadingButtonVariant } from '@/components/common/LoadingButton';
 import { Icon } from '@/components/icons/Icon';
 import { AutoSaveState } from '../types/editor.types';
 
@@ -249,17 +250,19 @@ export function LessonHeaderActions({
       )}
 
       {canEdit && status !== ContentStatus.ARCHIVED && (
-        <button
-          type="button"
+        <LoadingButton
           id="btn-header-submit"
+          variant={LoadingButtonVariant.PRIMARY}
+          loading={saving}
+          loadingText="Đang lưu..."
+          spinnerSize={14}
           title={submitHint}
-          className="primary-button !h-8 !text-xs !px-3.5 cursor-pointer font-bold flex items-center gap-1.5"
+          icon={!canSubmit ? <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" /> : undefined}
+          className="!h-8 !text-xs !px-3.5 cursor-pointer font-bold flex items-center gap-1.5"
           onClick={() => onSaveLesson(ContentStatus.PENDING_REVIEW)}
-          disabled={saving}
         >
-          {!canSubmit && <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" />}
-          <span>{saving ? 'Đang lưu...' : lessonId ? 'Cập nhật' : 'Gửi duyệt'}</span>
-        </button>
+          {lessonId ? 'Cập nhật' : 'Gửi duyệt'}
+        </LoadingButton>
       )}
 
       {/* 7. Menu thao tác mở rộng */}

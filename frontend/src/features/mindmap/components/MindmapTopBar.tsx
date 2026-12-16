@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   GitBranch,
+  ImageDown,
   Layers,
   Loader2,
   PanelRight,
@@ -49,6 +50,8 @@ export interface MindmapTopBarProps {
   onToggleReader: () => void;
   onToggleSidebar: () => void;
   onPrint: () => void;
+  onExportPng?: () => void;
+  isExportingPng?: boolean;
   onExportFlashcards?: () => void;
   onShareToCommunity?: () => void;
 }
@@ -74,6 +77,8 @@ export function MindmapTopBar({
   onToggleReader,
   onToggleSidebar,
   onPrint,
+  onExportPng,
+  isExportingPng = false,
   onExportFlashcards,
   onShareToCommunity,
 }: MindmapTopBarProps) {
@@ -233,6 +238,24 @@ export function MindmapTopBar({
                 onClick={() => setExportMenuOpen(false)}
               />
               <div className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-lg">
+                {onExportPng && (
+                  <button
+                    type="button"
+                    disabled={isExportingPng}
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      onExportPng();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 cursor-pointer transition"
+                  >
+                    {isExportingPng ? (
+                      <Loader2 size={14} className="shrink-0 animate-spin text-[#7A1F24]" />
+                    ) : (
+                      <ImageDown size={14} className="shrink-0 text-[#7A1F24]" />
+                    )}
+                    <span>{isExportingPng ? 'Đang xuất ảnh PNG…' : 'Tải ảnh PNG (toàn bộ)'}</span>
+                  </button>
+                )}
                 {onExportFlashcards && (
                   <button
                     type="button"

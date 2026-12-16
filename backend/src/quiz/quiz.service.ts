@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, QuizScope } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import {
   CreateStandaloneQuizDto,
@@ -88,13 +88,14 @@ export class QuizService {
     };
   }
 
-  /** Danh sách đề cho CMS (tìm kiếm, lọc chủ đề / trạng thái, phân trang) */
+  /** Danh sách đề cho CMS (tìm kiếm, lọc chủ đề / trạng thái / phạm vi, phân trang) */
   async findAll(query: QueryQuizDto) {
-    const { search, topicId, status, page = 1, limit = 20 } = query;
+    const { search, topicId, status, scope, page = 1, limit = 20 } = query;
     const keyword = search?.trim();
 
     const where: Prisma.QuizWhereInput = {
       ...(topicId ? { topics: { some: { id: topicId } } } : {}),
+      ...(scope ? { scope } : {}),
       ...(status === QuizListStatus.ACTIVE
         ? { quizQuestions: { some: {} } }
         : {}),
@@ -160,6 +161,7 @@ export class QuizService {
       data: {
         title: dto.title,
         description: dto.description,
+        scope: dto.scope ?? QuizScope.PRACTICE,
         timeLimitMinutes:
           dto.timeLimitMinutes ?? DEFAULT_QUIZ_TIME_LIMIT_MINUTES,
         passingScorePercent:
@@ -206,6 +208,7 @@ export class QuizService {
         data: {
           title: dto.title,
           description: dto.description,
+          ...(dto.scope !== undefined ? { scope: dto.scope } : {}),
           timeLimitMinutes: dto.timeLimitMinutes,
           passingScorePercent: dto.passingScorePercent,
           ...(topicIds !== undefined

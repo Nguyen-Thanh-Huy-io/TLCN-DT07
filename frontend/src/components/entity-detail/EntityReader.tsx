@@ -17,6 +17,8 @@ import {
 import { NOTE_TARGET_TYPE } from '@/features/notes/services/note.service';
 import { ArticleReadCompleteButton } from '@/features/gamification/components/ArticleReadCompleteButton';
 import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
+import { SmartBackButton } from '@/components/common/SmartBackButton';
+import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { sanitizeRichHtml } from '@/utils/common';
 
 interface EntityReaderProps {
@@ -50,6 +52,14 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
           <article
             className={`ue-article-col ue-text-size-${prefs.textSize} ue-line-spacing-${prefs.lineSpacing} ue-content-width-${prefs.contentWidth}`}
           >
+            {!focusMode && (
+              <div className="mb-4">
+                <SmartBackButton
+                  fallbackHref={PUBLIC_ROUTES.ARTICLES}
+                  label="Quay lại Thư viện bài viết"
+                />
+              </div>
+            )}
             {focusMode && (
               <header
                 data-focus-reader-header="true"

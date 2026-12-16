@@ -3,6 +3,22 @@ import { PrismaService } from '../common/services/prisma.service';
 import { NotificationType } from '@prisma/client';
 import { NotificationGateway } from './notification.gateway';
 
+const FLASHCARD_REMINDER_URL = '/the-ghi-nho';
+const DAILY_DUE_CAP = 50;
+const STUDY_COOLDOWN_MS = 2 * 60 * 60 * 1000;
+const SECONDS_PER_CARD = 20;
+const LEECH_EASE_FACTOR = 1.7;
+
+export interface FlashcardDueReminder {
+  dueCount: number;
+  totalDueCount: number;
+  hasOverflow: boolean;
+  deckCount: number;
+  hardCount: number;
+  estimatedMinutes: number;
+  linkUrl: string;
+}
+
 @Injectable()
 export class NotificationService {
   constructor(
@@ -11,7 +27,8 @@ export class NotificationService {
   ) {}
 
   async getUserNotifications(userId: string, limit = 20) {
-    const [items, unreadCount] = await Promise.all([
+    const now = new Date();
+    const [items, unreadCount, dueCards, latestReview] = await Promise.all([
       this.prisma.notification.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
@@ -20,8 +37,67 @@ export class NotificationService {
       this.prisma.notification.count({
         where: { userId, isRead: false },
       }),
+      this.prisma.flashcard.findMany({
+        where: {
+          ownerId: userId,
+          lastReviewedAt: { not: null },
+          nextReviewAt: { lte: now },
+        },
+        select: { deckId: true, easeFactor: true, repetitions: true },
+      }),
+      this.prisma.flashcard.findFirst({
+        where: { ownerId: userId, lastReviewedAt: { not: null } },
+        orderBy: { lastReviewedAt: 'desc' },
+        select: { lastReviewedAt: true },
+      }),
     ]);
-    return { items, unreadCount };
+
+    const flashcardReminder = this.buildFlashcardReminder(
+      dueCards,
+      latestReview?.lastReviewedAt ?? null,
+      now,
+    );
+
+    return { items, unreadCount, flashcardReminder };
+  }
+
+  private buildFlashcardReminder(
+    dueCards: Array<{
+      deckId: string;
+      easeFactor: number;
+      repetitions: number;
+    }>,
+    lastReviewedAt: Date | null,
+    now: Date,
+  ): FlashcardDueReminder | null {
+    if (dueCards.length === 0) return null;
+
+    // Không nhắc ngay sau khi người dùng vừa học xong (giữ im lặng trong 2 giờ)
+    if (
+      lastReviewedAt &&
+      now.getTime() - lastReviewedAt.getTime() < STUDY_COOLDOWN_MS
+    ) {
+      return null;
+    }
+
+    const totalDueCount = dueCards.length;
+    const dueCount = Math.min(totalDueCount, DAILY_DUE_CAP);
+    const hardCount = dueCards.filter(
+      (c) => c.repetitions === 0 || c.easeFactor <= LEECH_EASE_FACTOR,
+    ).length;
+
+    return {
+      dueCount,
+      totalDueCount,
+      hasOverflow: totalDueCount > DAILY_DUE_CAP,
+      deckCount: new Set(dueCards.map((c) => c.deckId)).size,
+      hardCount: Math.min(hardCount, dueCount),
+      estimatedMinutes: Math.max(
+        1,
+        Math.round((dueCount * SECONDS_PER_CARD) / 60),
+      ),
+      linkUrl: FLASHCARD_REMINDER_URL,
+    };
   }
 
   async markAsRead(userId: string, id?: string) {

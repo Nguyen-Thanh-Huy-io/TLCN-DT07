@@ -1,7 +1,7 @@
 'use client';
 
 import { KeyboardKey } from '@/constants/enums';
-import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useMemo, useState } from 'react';
+import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Bookmark, Compass, LayoutList, Search, SlidersHorizontal, ChevronDown, Layers, ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { TimelineFacetKey, type Era, type TimeNode, type TimelineEvent } from './sk-adapter';
@@ -75,10 +75,16 @@ export function Modal({
     };
     document.addEventListener("keydown", onKeyDown);
     const originalOverflow = document.body.style.overflow;
+    const originalPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
     document.body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = originalOverflow;
+      document.body.style.paddingRight = originalPaddingRight;
     };
   }, [open, onClose]);
 
@@ -510,15 +516,22 @@ export function EventDetailModal({
   saved?: boolean;
   onSave?: (id: string) => void;
 }) {
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
   const siblings = detail
     ? detail.node.events.filter((ev) => ev.id !== detail.event.id)
     : [];
+
+  useEffect(() => {
+    if (scrollBodyRef.current) {
+      scrollBodyRef.current.scrollTop = 0;
+    }
+  }, [detail?.event.id]);
 
   return (
     <Modal open={!!detail} onClose={onClose} title="Hồ sơ dấu mốc" sheet className="sk-sheet-compact">
       {detail && (
         <div className="sk-detail-shell">
-          <div className="sk-detail-scroll">
+          <div className="sk-detail-scroll" ref={scrollBodyRef}>
             {detail.event.imageUrl && (
               <div className="sk-detail-hero">
                 <RemoteImage className="sk-detail-image" src={detail.event.imageUrl} alt={detail.event.title} />

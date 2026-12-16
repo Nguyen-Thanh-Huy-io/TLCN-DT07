@@ -13,6 +13,7 @@ import {
   type CommunityMemberSummary,
   type CommunityPost,
 } from '../api';
+import { normalizeSearchText } from '../community-content.util';
 import {
   type CommunityProfileViewProps,
   type ProfileComputedStats,
@@ -351,11 +352,14 @@ export function useCommunityProfile({
         if (!hasTopic) return false;
       }
       if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const inTitle = post.title.toLowerCase().includes(q);
-        const inExcerpt = (post.excerpt || '').toLowerCase().includes(q);
-        const inTags = parsed.tags.some((t) => t.toLowerCase().includes(q));
-        return inTitle || inExcerpt || inTags;
+        const q = normalizeSearchText(searchQuery);
+        const haystacks = [
+          post.title,
+          post.excerpt,
+          ...parsed.tags,
+          ...parsed.paragraphs,
+        ];
+        return haystacks.some((field) => normalizeSearchText(field).includes(q));
       }
       return true;
     });
@@ -363,35 +367,35 @@ export function useCommunityProfile({
 
   const filteredMembers = useMemo(() => {
     const source = activeTab === ProfileTabKey.FOLLOWERS ? profile.followers : profile.following;
-    if (!searchQuery.trim()) return source;
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearchText(searchQuery);
+    if (!q) return source;
     return source.filter(
       (m) =>
-        m.displayName.toLowerCase().includes(q) ||
-        m.username.toLowerCase().includes(q) ||
-        (m.bio || '').toLowerCase().includes(q),
+        normalizeSearchText(m.displayName).includes(q) ||
+        normalizeSearchText(m.username).includes(q) ||
+        normalizeSearchText(m.bio).includes(q),
     );
   }, [activeTab, profile.followers, profile.following, searchQuery]);
 
   const filteredArticles = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearchText(searchQuery);
     if (!q) return profile.publishedArticles;
     return profile.publishedArticles.filter(
       (a) =>
-        a.title.toLowerCase().includes(q) ||
-        (a.summary || '').toLowerCase().includes(q) ||
-        (a.categoryName || '').toLowerCase().includes(q),
+        normalizeSearchText(a.title).includes(q) ||
+        normalizeSearchText(a.summary).includes(q) ||
+        normalizeSearchText(a.categoryName).includes(q),
     );
   }, [profile.publishedArticles, searchQuery]);
 
   const filteredLessons = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearchText(searchQuery);
     if (!q) return profile.publishedLessons;
     return profile.publishedLessons.filter(
       (l) =>
-        l.title.toLowerCase().includes(q) ||
-        (l.description || '').toLowerCase().includes(q) ||
-        (l.topicName || '').toLowerCase().includes(q),
+        normalizeSearchText(l.title).includes(q) ||
+        normalizeSearchText(l.description).includes(q) ||
+        normalizeSearchText(l.topicName).includes(q),
     );
   }, [profile.publishedLessons, searchQuery]);
 

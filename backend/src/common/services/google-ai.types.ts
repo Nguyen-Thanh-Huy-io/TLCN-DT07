@@ -23,6 +23,8 @@ export interface GenerateGroundedJsonOptions extends GenerateAiJsonOptions {
   topK?: number;
   vectorDistanceThreshold?: number;
   enableGoogleSearch?: boolean;
+  /** Đặt false để dùng suy luận mặc định của model khi gọi Vertex RAG trên Gemini 3 Flash. */
+  useLowRagThinking?: boolean;
   /** Chặn tuyệt đối việc tự fallback về gọi LLM không gắn công cụ Grounding khi RAG/Google Search đang bật. */
   disableUngroundedFallback?: boolean;
 }
@@ -35,6 +37,7 @@ export interface RagGroundingChunk {
   isWeb?: boolean;
   /** Đánh dấu chunk thực sự được Gemini trích dẫn trong groundingSupports (nếu API có trả groundingSupports). */
   cited?: boolean;
+  supportedSegments?: string[];
 }
 
 export interface ExtractedGroundingMetadata {

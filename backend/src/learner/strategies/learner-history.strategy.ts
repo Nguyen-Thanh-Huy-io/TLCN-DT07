@@ -55,12 +55,17 @@ export type LearnerHistoryItemUnion =
   | LearnerCompletedLessonHistoryItem
   | LearnerReadArticleHistoryItem;
 
+export interface LearnerHistoryFilters {
+  readonly quizId?: string;
+}
+
 export interface ILearnerHistoryStrategy<T = LearnerHistoryItemUnion> {
   readonly kind: LearnerHistoryKind;
   fetchPaginated(
     userId: string,
     page: number,
     limit: number,
+    filters?: LearnerHistoryFilters,
   ): Promise<PaginatedResponse<T>>;
 }
 
@@ -76,11 +81,16 @@ export class QuizAttemptHistoryStrategy implements ILearnerHistoryStrategy<Learn
     userId: string,
     page: number,
     limit: number,
+    filters?: LearnerHistoryFilters,
   ): Promise<PaginatedResponse<LearnerQuizAttemptHistoryItem>> {
     const skip = (page - 1) * limit;
+    const where = {
+      userId,
+      ...(filters?.quizId ? { quizId: filters.quizId } : {}),
+    };
     const [rows, total] = await Promise.all([
       this.prisma.quizAttempt.findMany({
-        where: { userId },
+        where,
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
@@ -114,7 +124,7 @@ export class QuizAttemptHistoryStrategy implements ILearnerHistoryStrategy<Learn
           },
         },
       }),
-      this.prisma.quizAttempt.count({ where: { userId } }),
+      this.prisma.quizAttempt.count({ where }),
     ]);
 
     const items: LearnerQuizAttemptHistoryItem[] = rows.map((row) => ({

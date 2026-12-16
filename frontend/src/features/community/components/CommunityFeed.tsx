@@ -13,6 +13,10 @@ import { useCommunityPaging, useCommunityRealtimeSocket, useInfiniteScrollObserv
 import { computePopularTags, fetchTabFeedPosts, matchesPostFilter, updateFollowedAuthorsMap, updateSuggestedMembersList } from '../community-content.util';
 import { PostCard } from './PostActionBar';
 import { PostCardSkeletonList } from './PostCardParts';
+import {
+  CommunityMatchedMembersSection,
+  useCommunityMemberSearch,
+} from './CommunityMatchedMembersSection';
 
 export type { CommunityTabKey };
 
@@ -205,6 +209,9 @@ export function CommunityFeed({
 
   const popularTags = useMemo(() => computePopularTags(posts), [posts]);
 
+  const { matchedMembers, totalMatchedMembers, isSearchingMembers } =
+    useCommunityMemberSearch(searchQuery, user?.id);
+
   const handleOpenComposer = (
     mode: ComposerMode = ComposerMode.QUESTION,
     openMedia = false,
@@ -225,6 +232,10 @@ export function CommunityFeed({
     if (activeTab === CommunityTabKey.SAVED) {
       setActiveTab(CommunityTabKey.ALL);
     }
+  };
+
+  const handlePostDeleted = (postId: string) => {
+    setPosts((current) => current.filter((p) => p.id !== postId));
   };
 
   const handleLikeUpdate = (postId: string, liked: boolean, likeCount: number) => {
@@ -347,6 +358,15 @@ export function CommunityFeed({
             onResetFilters={resetFilters}
           />
 
+          <CommunityMatchedMembersSection
+            searchQuery={searchQuery}
+            members={matchedMembers}
+            totalMembers={totalMatchedMembers}
+            isLoading={isSearchingMembers}
+            isAuthorFollowed={(m) => isAuthorFollowed(m)}
+            onToggleFollowMember={(m) => void handleToggleFollowMemberCard(m)}
+          />
+
           <CommunityFeedListSection
             errorMsg={errorMsg}
             isLoading={isLoading}
@@ -364,6 +384,7 @@ export function CommunityFeed({
             }
             onLikeUpdate={handleLikeUpdate}
             onBookmarkUpdate={handleBookmarkUpdate}
+            onPostDeleted={handlePostDeleted}
             isAuthorFollowed={isAuthorFollowed}
             currentUserId={user?.id}
             onFollowUpdate={handleFollowUpdate}
@@ -577,6 +598,7 @@ interface CommunityFeedListSectionProps {
   onSelectTag: (tag: string) => void;
   onLikeUpdate: (postId: string, liked: boolean, likeCount: number) => void;
   onBookmarkUpdate: (postId: string, bookmarked: boolean) => void;
+  onPostDeleted: (postId: string) => void;
   isAuthorFollowed: (author?: { id: string; username: string; followedByMe?: boolean } | null) => boolean;
   currentUserId?: string;
   onFollowUpdate: (identifier: string, following: boolean, followerCount?: number) => void;
@@ -599,6 +621,7 @@ export function CommunityFeedListSection({
   onSelectTag,
   onLikeUpdate,
   onBookmarkUpdate,
+  onPostDeleted,
   isAuthorFollowed,
   currentUserId,
   onFollowUpdate,
@@ -651,6 +674,7 @@ export function CommunityFeedListSection({
           onSelectTag={onSelectTag}
           onLikeUpdate={onLikeUpdate}
           onBookmarkUpdate={onBookmarkUpdate}
+          onPostDeleted={onPostDeleted}
           isFollowedAuthor={isAuthorFollowed(post.author)}
           isOwnPost={Boolean(currentUserId && post.author?.id === currentUserId)}
           priorityLcp={idx === 0}

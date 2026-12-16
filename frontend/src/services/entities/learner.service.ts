@@ -212,6 +212,7 @@ export class LearnerApiService {
     kind: LearnerHistoryKindEnum;
     page?: number;
     limit?: number;
+    quizId?: string;
   }): Promise<PaginatedResult<T>> {
     const res = await api.get(ROUTES.HISTORY, { params });
     return parsePaginatedResponse<T>(res.data);

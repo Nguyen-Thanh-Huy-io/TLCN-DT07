@@ -2,11 +2,14 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import { SmartBackButton } from '@/components/common/SmartBackButton';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
 import { KEYBOARD_KEYS, BLOG_URL_PLACEHOLDER } from '@/constants/enums';
 import { useBlogCreateFacade } from '../facades/useBlogCreateFacade';
+import { BLOG_BLOCK_DEFINITIONS } from '../utils/blog-block.strategy';
 import { BlogStoryBlockItem } from './BlogCreateParts';
 import { BlogHistoricalMetaModal } from './BlogCreateParts';
 import { BlogPreviewModal } from './BlogCreateParts';
@@ -50,9 +53,10 @@ export function BlogCreatePage() {
     addReference,
     updateReference,
     removeReference,
-    addParagraphBlock,
-    addImageBlock,
+    addBlock,
+    updateBlockPatch,
     updateBlock,
+    moveBlock,
     removeBlock,
     handleSubmit,
   } = useBlogCreateFacade();
@@ -77,12 +81,11 @@ export function BlogCreatePage() {
             >
               Diễn đàn Cộng đồng
             </Link>
-            <Link
-              href="/blog"
-              className="inline-flex items-center justify-center rounded-[14px] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-medium text-[var(--ink)] transition-colors hover:border-[var(--gold)]"
-            >
-              Quay lại blog
-            </Link>
+            <SmartBackButton
+              fallbackHref="/blog"
+              label="Quay lại"
+              className="inline-flex items-center justify-center gap-1.5 rounded-[14px] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm font-medium text-[var(--ink)] transition-colors hover:border-[var(--gold)] cursor-pointer"
+            />
           </div>
         </div>
 
@@ -132,20 +135,16 @@ export function BlogCreatePage() {
                   <p className="mt-1 text-sm text-[var(--text-body)]">Xây dựng bố cục theo nhịp đọc lịch sử</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={addParagraphBlock}
-                    className="rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] text-[var(--ink)] transition-colors hover:border-[var(--gold)]"
-                  >
-                    + Đoạn văn
-                  </button>
-                  <button
-                    type="button"
-                    onClick={addImageBlock}
-                    className="rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] text-[var(--ink)] transition-colors hover:border-[var(--gold)]"
-                  >
-                    + Ảnh
-                  </button>
+                  {BLOG_BLOCK_DEFINITIONS.map((def) => (
+                    <button
+                      key={def.type}
+                      type="button"
+                      onClick={() => addBlock(def.type)}
+                      className="rounded-full border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] text-[var(--ink)] transition-colors hover:border-[var(--gold)] cursor-pointer"
+                    >
+                      {def.buttonLabel}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -155,7 +154,10 @@ export function BlogCreatePage() {
                     key={block.id}
                     block={block}
                     index={index}
+                    total={blocks.length}
                     onUpdateBlock={updateBlock}
+                    onUpdateBlockPatch={updateBlockPatch}
+                    onMoveBlock={moveBlock}
                     onBlockImageChange={handleBlockImageChange}
                     onRemoveBlock={removeBlock}
                   />
@@ -183,7 +185,7 @@ export function BlogCreatePage() {
                 className="group inline-flex items-center gap-3 rounded-[var(--radius-btn)] border border-[var(--gold)] bg-[var(--bg-page)] px-4 py-2.5 text-xs font-medium uppercase tracking-[0.16em] text-[var(--ink)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[var(--gold)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--gold)] bg-[var(--bg-surface)] text-sm leading-none transition-colors group-hover:bg-[var(--bg-page)]">
-                  {isSubmitting ? '…' : '✓'}
+                  {isSubmitting ? <Loader2 size={14} className="animate-spin text-[#7A1F24]" /> : '✓'}
                 </span>
                 {isSubmitting ? 'Đang đăng...' : 'Đăng bài'}
               </button>

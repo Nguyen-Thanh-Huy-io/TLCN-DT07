@@ -18,6 +18,9 @@ import { CreateAuthDto } from './dto/create-auth.dto';
 import {
   VerifyEmailDto,
   ResendVerificationEmailDto,
+  ForgotPasswordDto,
+  VerifyPasswordResetOtpDto,
+  ResetPasswordDto,
   LoginDto,
   RefreshTokenDto,
   LogoutDto,
@@ -101,6 +104,43 @@ export class AuthController {
       userAgent: req.headers['user-agent'] || 'unknown',
     };
     return this.authService.resendVerificationEmail(body.email, meta);
+  }
+
+  @ApiOperation({ summary: 'Request 6-character OTP to reset password' })
+  @ApiResponseDecorator(200, 'Password reset OTP sent if email exists')
+  @Throttle({ default: THROTTLER_CONFIG.AUTH })
+  @Post('forgot-password')
+  forgotPassword(@Body() body: ForgotPasswordDto, @Req() req: Request) {
+    const meta = {
+      ip: req.ip || 'unknown',
+      userAgent: req.headers['user-agent'] || 'unknown',
+    };
+    return this.authService.requestPasswordReset(body.email, meta);
+  }
+
+  @ApiOperation({ summary: 'Verify 6-character password reset OTP' })
+  @ApiResponseDecorator(200, 'Password reset OTP verified')
+  @Throttle({ default: THROTTLER_CONFIG.AUTH })
+  @Post('verify-reset-otp')
+  verifyResetOtp(@Body() body: VerifyPasswordResetOtpDto) {
+    return this.authService.verifyPasswordResetOtp(body.email, body.code);
+  }
+
+  @ApiOperation({ summary: 'Reset password using valid OTP code' })
+  @ApiResponseDecorator(200, 'Password reset successfully')
+  @Throttle({ default: THROTTLER_CONFIG.AUTH })
+  @Post('reset-password')
+  resetPassword(@Body() body: ResetPasswordDto, @Req() req: Request) {
+    const meta = {
+      ip: req.ip || 'unknown',
+      userAgent: req.headers['user-agent'] || 'unknown',
+    };
+    return this.authService.resetPassword(
+      body.email,
+      body.code,
+      body.newPassword,
+      meta,
+    );
   }
 
   // ==========================================

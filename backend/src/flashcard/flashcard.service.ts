@@ -21,12 +21,19 @@ import {
 } from './flashcard.constant';
 import { Sm2Scheduler } from './sm2.scheduler';
 
+const MASTERED_INTERVAL_DAYS = 7;
+
 export interface FlashcardDeckSummary {
   id: string;
   title: string;
   description: string | null;
   totalCards: number;
   dueCards: number;
+  dueReviewCards: number;
+  newCards: number;
+  learningCards: number;
+  masteredCards: number;
+  nextDueAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -49,26 +56,76 @@ export class FlashcardService {
 
     if (decks.length === 0) return [];
 
-    const dueCounts = await this.prisma.flashcard.groupBy({
-      by: ['deckId'],
+    const cards = await this.prisma.flashcard.findMany({
       where: {
         ownerId,
         deckId: { in: decks.map((d) => d.id) },
-        nextReviewAt: { lte: now },
       },
-      _count: { _all: true },
+      select: {
+        deckId: true,
+        intervalDays: true,
+        nextReviewAt: true,
+        lastReviewedAt: true,
+      },
     });
-    const dueMap = new Map(dueCounts.map((r) => [r.deckId, r._count._all]));
 
-    return decks.map((d) => ({
-      id: d.id,
-      title: d.title,
-      description: d.description,
-      totalCards: d._count.cards,
-      dueCards: dueMap.get(d.id) ?? 0,
-      createdAt: d.createdAt,
-      updatedAt: d.updatedAt,
-    }));
+    const statsMap = new Map<
+      string,
+      {
+        due: number;
+        dueReview: number;
+        newCount: number;
+        learning: number;
+        mastered: number;
+        nextDueAt: Date | null;
+      }
+    >();
+
+    for (const card of cards) {
+      const entry = statsMap.get(card.deckId) ?? {
+        due: 0,
+        dueReview: 0,
+        newCount: 0,
+        learning: 0,
+        mastered: 0,
+        nextDueAt: null,
+      };
+      if (card.nextReviewAt <= now) {
+        entry.due += 1;
+        if (card.lastReviewedAt) {
+          entry.dueReview += 1;
+        }
+      } else if (!entry.nextDueAt || card.nextReviewAt < entry.nextDueAt) {
+        entry.nextDueAt = card.nextReviewAt;
+      }
+
+      if (!card.lastReviewedAt) {
+        entry.newCount += 1;
+      } else if (card.intervalDays >= MASTERED_INTERVAL_DAYS) {
+        entry.mastered += 1;
+      } else {
+        entry.learning += 1;
+      }
+      statsMap.set(card.deckId, entry);
+    }
+
+    return decks.map((d) => {
+      const st = statsMap.get(d.id);
+      return {
+        id: d.id,
+        title: d.title,
+        description: d.description,
+        totalCards: d._count.cards,
+        dueCards: st?.due ?? 0,
+        dueReviewCards: st?.dueReview ?? 0,
+        newCards: st?.newCount ?? 0,
+        learningCards: st?.learning ?? 0,
+        masteredCards: st?.mastered ?? 0,
+        nextDueAt: st?.nextDueAt ?? null,
+        createdAt: d.createdAt,
+        updatedAt: d.updatedAt,
+      };
+    });
   }
 
   async createDeck(ownerId: string, dto: CreateDeckDto) {

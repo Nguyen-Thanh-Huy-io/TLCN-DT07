@@ -4,8 +4,9 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Layers, Loader2, Sparkles, X } from 'lucide-react';
 import { FlashcardApiService } from '@/features/flashcards/services/flashcard.service';
+import { appToast } from '@/components/common/AppToastHost';
 import { extractErrorMessage } from '@/services/api';
-import { BridgeAccountTabValue, BridgeQueryParam } from '@/services/navigation/ecosystem-bridge.facade';
+import { LEARNING_ROUTES } from '@/constants/routes';
 import type { MindmapGraph } from '../services/mindmap.service';
 import type { MindmapTreeModel } from '../utils/mindmap-tree.util';
 import {
@@ -55,10 +56,20 @@ export function ExportMindmapFlashcardsModal({
         .filter(Boolean)
         .slice(0, 12)
         .join(', ');
-      const preview = await FlashcardApiService.generatePreview({
-        topicHint: `${mindmapTitle} (${branchSummary})`.slice(0, 200),
-        maxCards: Math.min(15, Math.max(5, cards.length)),
-      });
+      const preview = await appToast.promise(
+        FlashcardApiService.generatePreview({
+          topicHint: `${mindmapTitle} (${branchSummary})`.slice(0, 200),
+          maxCards: Math.min(15, Math.max(5, cards.length)),
+        }),
+        {
+          loading: 'AI đang bổ sung nội dung thẻ ghi nhớ...',
+          success: (res) => `AI đã đề xuất ${res.cards.length} thẻ mới`,
+          error: (err) => ({
+            title: 'AI bổ sung thẻ thất bại',
+            message: extractErrorMessage(err, 'Không thể gọi AI bổ sung nội dung thẻ lúc này.'),
+          }),
+        },
+      );
       if (preview.cards.length > 0) {
         setCards(
           preview.cards.map((c, idx) => ({
@@ -82,11 +93,26 @@ export function ExportMindmapFlashcardsModal({
     setSaving(true);
     setError(null);
     try {
-      const created = await FlashcardApiService.createDeckBatch({
-        title: deckTitle.trim() || `Ôn tập: ${mindmapTitle}`,
-        description: `Trích xuất từ sơ đồ tư duy "${mindmapTitle}" (${selectedCards.length} thẻ)`,
-        cards: selectedCards.map((c) => ({ front: c.front.trim(), back: c.back.trim() })),
-      });
+      const created = await appToast.promise(
+        FlashcardApiService.createDeckBatch({
+          title: deckTitle.trim() || `Ôn tập: ${mindmapTitle}`,
+          description: `Trích xuất từ sơ đồ tư duy "${mindmapTitle}" (${selectedCards.length} thẻ)`,
+          cards: selectedCards.map((c) => ({ front: c.front.trim(), back: c.back.trim() })),
+        }),
+        {
+          loading: 'Đang xuất bộ thẻ ghi nhớ...',
+          success: (saved) => ({
+            title: 'Xuất bộ thẻ ghi nhớ thành công',
+            message: `Đã tạo bộ thẻ "${saved.title}" (${selectedCards.length} thẻ) từ sơ đồ tư duy.`,
+            linkUrl: LEARNING_ROUTES.FLASHCARDS,
+            linkLabel: 'Mở Thẻ ghi nhớ',
+          }),
+          error: (err) => ({
+            title: 'Xuất bộ thẻ thất bại',
+            message: extractErrorMessage(err, 'Không lưu được bộ thẻ ghi nhớ.'),
+          }),
+        },
+      );
       setCreatedDeckId(created.id);
     } catch (err) {
       setError(extractErrorMessage(err, 'Không lưu được bộ thẻ ghi nhớ.'));
@@ -144,7 +170,7 @@ export function ExportMindmapFlashcardsModal({
                 Tiếp tục vẽ sơ đồ
               </button>
               <Link
-                href={`/tai-khoan?${BridgeQueryParam.TAB}=${BridgeAccountTabValue.FLASHCARDS}`}
+                href={LEARNING_ROUTES.FLASHCARDS}
                 onClick={onClose}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#7A1F24] px-4 py-2 font-bold text-white hover:bg-[#5E161A]"
               >

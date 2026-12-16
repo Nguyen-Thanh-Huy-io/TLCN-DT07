@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { isReviewerRole } from '@/services/auth/public-auth.service';
 import { ContentStatus } from '@/constants/enums';
@@ -9,6 +9,8 @@ import { APP_ROUTES } from '@/constants/routes';
 import type { TopicItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { useSmartBack } from '@/hooks/useSmartBack';
 import {
   isRevisionPending,
   withPendingDraft,
@@ -83,7 +85,7 @@ function buildPreviewTimeline(siblings: TopicItem[], currentName: string, displa
 
 /** Toàn bộ state, dữ liệu và thao tác của màn soạn Chủ đề (tạo mới / sửa). */
 export function useTopicEditor(topicId?: string) {
-  const router = useRouter();
+  const goBack = useSmartBack(APP_ROUTES.CURRICULUM);
   const searchParams = useSearchParams();
   const queryParentId = searchParams.get('parentId') || '';
   const isEditMode = Boolean(topicId);
@@ -110,6 +112,7 @@ export function useTopicEditor(topicId?: string) {
   const [reloadKey, setReloadKey] = useState(0);
   const [createdAt, setCreatedAt] = useState('');
   const [updatedAt, setUpdatedAt] = useState('');
+  const [pendingDetachChild, setPendingDetachChild] = useState<{ id: string; name: string } | null>(null);
 
   const fetchTopicDetail = useCallback(
     async (id: string) => {
@@ -131,11 +134,14 @@ export function useTopicEditor(topicId?: string) {
         setUpdatedAt(detail.updatedAt || '');
         if (Array.isArray(detail.children)) setChildrenTopics(detail.children);
       } catch (err) {
-        alert(extractErrorMessage(err, 'Không thể tải thông tin chi tiết chủ đề.'));
-        router.push(APP_ROUTES.CURRICULUM);
+        appToast.error(
+          'Không tải được chủ đề',
+          extractErrorMessage(err, 'Không thể tải thông tin chi tiết chủ đề.'),
+        );
+        goBack();
       }
     },
-    [router],
+    [goBack],
   );
 
   const reloadAllTopics = useCallback(async () => {
@@ -156,7 +162,10 @@ export function useTopicEditor(topicId?: string) {
         }
       })
       .catch((err) => {
-        alert(extractErrorMessage(err, 'Không thể tải danh sách chủ đề.'));
+        appToast.error(
+          'Không tải được danh sách chủ đề',
+          extractErrorMessage(err, 'Không thể tải danh sách chủ đề.'),
+        );
       })
       .finally(() => {
         if (active) setLoadingInitial(false);
@@ -201,7 +210,7 @@ export function useTopicEditor(topicId?: string) {
   /** Lưu form với trạng thái đích; trả về true khi đã lưu thẳng (không thành bản sửa chờ duyệt). */
   const saveWithStatus = async (targetStatus: ContentStatus): Promise<boolean> => {
     if (!name.trim()) {
-      alert('Vui lòng nhập tên chủ đề.');
+      appToast.warning('Thiếu tên chủ đề', 'Vui lòng nhập tên chủ đề.');
       return false;
     }
     const payload = {
@@ -215,17 +224,36 @@ export function useTopicEditor(topicId?: string) {
     };
     try {
       if (!isEditMode || !topicId) {
-        await TopicApiService.createTopic({ ...payload, parentId: payload.parentId || undefined });
+        await appToast.promise(
+          TopicApiService.createTopic({ ...payload, parentId: payload.parentId || undefined }),
+          {
+            loading: { title: 'Đang tạo chủ đề...' },
+            success: { title: 'Đã tạo chủ đề', message: payload.name },
+            error: (err) => ({
+              title: 'Lưu chủ đề thất bại',
+              message: extractErrorMessage(err, 'Không thể lưu chủ đề lịch sử.'),
+            }),
+          },
+        );
         return true;
       }
-      const saved = await TopicApiService.updateTopic(topicId, payload);
+      const saved = await appToast.promise(TopicApiService.updateTopic(topicId, payload), {
+        loading: { title: 'Đang lưu chủ đề...' },
+        success: (result) =>
+          isRevisionPending(result)
+            ? { title: 'Đã gửi bản sửa chờ duyệt', message: result.message }
+            : { title: 'Đã cập nhật chủ đề', message: payload.name },
+        error: (err) => ({
+          title: 'Lưu chủ đề thất bại',
+          message: extractErrorMessage(err, 'Không thể lưu chủ đề lịch sử.'),
+        }),
+      });
       if (!isRevisionPending(saved)) return true;
       setPendingRevision(saved.revision);
       setRevisionNotice(saved.message);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return false;
-    } catch (err) {
-      alert(extractErrorMessage(err, 'Không thể lưu chủ đề lịch sử.'));
+    } catch {
       return false;
     }
   };
@@ -234,7 +262,7 @@ export function useTopicEditor(topicId?: string) {
     setSavingAction(action);
     const saved = await saveWithStatus(action === PublishActionType.DRAFT ? ContentStatus.DRAFT : ContentStatus.PUBLISHED);
     setSavingAction(null);
-    if (saved) router.push(APP_ROUTES.CURRICULUM);
+    if (saved) goBack();
   };
 
   /** Lưu trữ / khôi phục về nháp: ở lại trang và nạp lại trạng thái mới. */
@@ -255,7 +283,7 @@ export function useTopicEditor(topicId?: string) {
       await reloadAllTopics();
       return true;
     } catch (err) {
-      alert(extractErrorMessage(err, errorMessage));
+      appToast.error('Thao tác thất bại', extractErrorMessage(err, errorMessage));
       return false;
     } finally {
       setActionLoading(false);
@@ -271,13 +299,23 @@ export function useTopicEditor(topicId?: string) {
     if (attached) setSelectedCandidateId('');
   };
 
-  const handleDetachChild = async (childId: string, childName: string) => {
-    const confirmed = window.confirm(
-      `Bạn có chắc chắn muốn tách chủ đề "${childName}" ra khỏi chủ đề này không? Chủ đề này sẽ trở thành Chủ đề gốc độc lập.`,
-    );
-    if (!confirmed) return;
-    await runChildAction((id) => TopicApiService.removeChild(id, childId), 'Không thể tách chủ đề trực thuộc');
+  const handleDetachChild = (childId: string, childName: string) => {
+    setPendingDetachChild({ id: childId, name: childName });
   };
+
+  const confirmDetachChild = async () => {
+    const target = pendingDetachChild;
+    if (!target) return;
+    const ok = await runChildAction(
+      (id) => TopicApiService.removeChild(id, target.id),
+      'Không thể tách chủ đề trực thuộc',
+    );
+    if (ok) {
+      appToast.success('Đã tách chủ đề trực thuộc', target.name);
+    }
+  };
+
+  const cancelDetachChild = () => setPendingDetachChild(null);
 
   // Lỗi được ô tạo nhanh tự hiển thị nên không bắt ở đây.
   const handleQuickCreateChild = async (childName: string) => {
@@ -325,6 +363,9 @@ export function useTopicEditor(topicId?: string) {
     changeArchiveStatus,
     handleAttachChild,
     handleDetachChild,
+    pendingDetachChild,
+    confirmDetachChild,
+    cancelDetachChild,
     handleQuickCreateChild,
   };
 }

@@ -25,6 +25,12 @@ import {
   type TimelineFilters,
 } from "./TimelineChrome";
 import { EraSection, HorizontalExplorer, LazySubEraList, SubEraSection } from "./TimelineSections";
+import {
+  normalizeFocusTocIdForScopedEras,
+  promoteRootEraToChildEras,
+  resolveInitialRealmId,
+  TimelineRealmSwitch,
+} from "./TimelineRealmSwitch";
 import { TimelineViewMode } from "./timeline-tree.strategy";
 import { SK_SELECTED_CLASS, type Era, type SubEra, type TimeNode, type TimelineEvent } from "./sk-adapter";
 
@@ -235,23 +241,114 @@ function pickSelectedNode(nodes: TimeNode[], selectedId: string): TimeNode | und
   return chosen?.events.length ? chosen : nodes.find((n) => n.events.length > 0);
 }
 
+function collectTagNamesById(nodes: TimeNode[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const n of nodes) {
+    for (const ev of n.events) {
+      for (const t of ev.tagItems) map.set(t.id, t.name);
+    }
+  }
+  return map;
+}
+
+function computeTimelineBranchCounts(
+  erasWithoutCatFilter: Era[],
+  categories: PublicCategory[],
+  categoriesByNameOrSlug: ReadonlyMap<string, string>,
+  fallbackEventRootId: string | null,
+): Map<string, number> {
+  const directCounts: Record<string, number> = {};
+  for (const era of erasWithoutCatFilter) {
+    for (const sub of era.subEras) {
+      for (const node of sub.timeNodes) {
+        for (const ev of node.events) {
+          const cid = resolveTimelineEventCategoryId(ev, categoriesByNameOrSlug, fallbackEventRootId);
+          if (cid) directCounts[cid] = (directCounts[cid] ?? 0) + 1;
+        }
+      }
+    }
+  }
+  return computeRecursiveCategoryBranchCounts(categories, directCounts);
+}
+
+function syncRealmScopeToUrl(slug: string | undefined): void {
+  if (!slug || typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  url.searchParams.set("scope", slug);
+  url.searchParams.delete("focus");
+  window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function TimelineFloatingTocButton({
+  visible,
+  hasRealmSwitch,
+  eraCount,
+  onOpen,
+}: {
+  visible: boolean;
+  hasRealmSwitch: boolean;
+  eraCount: number;
+  onOpen: () => void;
+}) {
+  if (!visible) return null;
+  const mobilePos = hasRealmSwitch ? "right-3 bottom-20" : "bottom-4 left-3";
+  return (
+    <button
+      type="button"
+      className={`fixed z-40 flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2D5B8] bg-[#FFFCF5]/95 px-3.5 py-2 text-xs font-bold text-[#7A1F24] shadow-lg backdrop-blur-xs transition hover:bg-[#F5EEDC] md:top-1/2 md:right-0 md:bottom-auto md:left-auto md:-translate-y-1/2 md:rounded-l-xl md:rounded-r-none md:border-r-0 md:px-3 md:py-2.5 md:hover:pr-4 ${mobilePos}`}
+      onClick={onOpen}
+      title="Mục lục thời kỳ lịch sử"
+      aria-label="Mở mục lục thời kỳ"
+    >
+      <BookOpen size={15} />
+      <span>Mục lục</span>
+      {eraCount > 0 && (
+        <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#7A1F24] px-1 text-[10px] font-extrabold text-white">
+          {eraCount}
+        </span>
+      )}
+    </button>
+  );
+}
+
 export function TimelineExplorer({
-  eras: baseEras,
+  eras: rootEras,
   categories = [],
   hero,
   initialFocusTocId = null,
+  initialScopeSlug = null,
 }: {
   eras: Era[];
   categories?: PublicCategory[];
   hero?: ReactNode;
   initialFocusTocId?: string | null;
+  initialScopeSlug?: string | null;
 }) {
+  const hasRealmSwitch = rootEras.length >= 2;
+  const [activeRealmId, setActiveRealmId] = useState<string | null>(() =>
+    resolveInitialRealmId(rootEras, initialScopeSlug, initialFocusTocId),
+  );
+  const activeRealm = useMemo(
+    () => (hasRealmSwitch ? rootEras.find((e) => e.id === activeRealmId) ?? rootEras[0] : null),
+    [hasRealmSwitch, rootEras, activeRealmId],
+  );
+  const baseEras = useMemo(
+    () => (activeRealm ? promoteRootEraToChildEras(activeRealm) : rootEras),
+    [activeRealm, rootEras],
+  );
+
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<TimelineFilters>(EMPTY_FILTERS);
   const [focusedTocId, setFocusedTocId] = useState<string | null>(() => {
-    if (!initialFocusTocId) return null;
-    const resolved = resolveTocSelection(baseEras, initialFocusTocId);
-    return resolved.label ? initialFocusTocId : null;
+    const normalized = normalizeFocusTocIdForScopedEras(
+      initialFocusTocId,
+      activeRealm?.id ?? null,
+      baseEras,
+    );
+    if (!normalized) return null;
+    const resolved = resolveTocSelection(baseEras, normalized);
+    return resolved.label ? normalized : null;
   });
   const [viewMode, setViewMode] = useState<TimelineViewMode>(TimelineViewMode.VERTICAL);
   const [compact, setCompact] = useState(false);
@@ -263,6 +360,8 @@ export function TimelineExplorer({
   const [dockSidebar, setDockSidebar] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
   const [bookmarksOnly, setBookmarksOnly] = useState(false);
+
+  const isOverlayOpen = Boolean(detail || sheetOpen || tocOpen);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -332,18 +431,12 @@ export function TimelineExplorer({
       },
       categoriesByNameOrSlug,
     );
-    const directCounts: Record<string, number> = {};
-    for (const era of erasWithoutCatFilter) {
-      for (const sub of era.subEras) {
-        for (const node of sub.timeNodes) {
-          for (const ev of node.events) {
-            const cid = resolveTimelineEventCategoryId(ev, categoriesByNameOrSlug, fallbackEventRootId);
-            if (cid) directCounts[cid] = (directCounts[cid] ?? 0) + 1;
-          }
-        }
-      }
-    }
-    return computeRecursiveCategoryBranchCounts(categories, directCounts);
+    return computeTimelineBranchCounts(
+      erasWithoutCatFilter,
+      categories,
+      categoriesByNameOrSlug,
+      fallbackEventRootId,
+    );
   }, [baseEras, effectiveFilters, query, bookmarksOnly, saved, fallbackEventRootId, categoriesByNameOrSlug, categories]);
 
   const tagOptions = useMemo(() => {
@@ -367,15 +460,7 @@ export function TimelineExplorer({
     return computeTagFacetsFromItems(eventsForTags);
   }, [baseEras, effectiveFilters, categories, query, bookmarksOnly, saved, fallbackEventRootId, categoriesByNameOrSlug]);
 
-  const tagNamesById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const n of allNodes) {
-      for (const ev of n.events) {
-        for (const t of ev.tagItems) map.set(t.id, t.name);
-      }
-    }
-    return map;
-  }, [allNodes]);
+  const tagNamesById = useMemo(() => collectTagNamesById(allNodes), [allNodes]);
 
   const eras = useMemo(() => {
     const allowedCategoryIds = new Set(resolveEffectiveCategorySelectionIds(effectiveFilters, categories));
@@ -432,6 +517,16 @@ export function TimelineExplorer({
     setFocusedTocId(null);
   };
 
+  const handleSelectRealm = (nextRealmId: string) => {
+    if (nextRealmId === activeRealm?.id) return;
+    setActiveRealmId(nextRealmId);
+    setFocusedTocId(null);
+    setSelected("");
+    setFilters((prev) => ({ ...prev, eras: [], subs: [] }));
+    const targetRealm = rootEras.find((e) => e.id === nextRealmId);
+    syncRealmScopeToUrl(targetRealm?.slug);
+  };
+
   const jump = (id: string) => {
     setActive(id);
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -439,7 +534,8 @@ export function TimelineExplorer({
   const toggleSaved = (id: string) => setSaved((v) => toggleSavedId(v, id));
   const moveEvent = (direction: 1 | -1) => {
     if (!detail) return;
-    const next = neighborEvent(allNodes, detail.event.id, direction);
+    const pool = visibleNodes.length > 0 ? visibleNodes : allNodes;
+    const next = neighborEvent(pool, detail.event.id, direction);
     if (next) setDetail(next);
   };
 
@@ -454,7 +550,7 @@ export function TimelineExplorer({
   return (
     <div className="sk-app">
       {hero}
-      <div className="sk-explorer">
+      <div className={`sk-explorer ${hasRealmSwitch ? "pb-24" : ""}`}>
         <div className="sk-explorer-intro">
           <div>
             <Heading
@@ -463,7 +559,11 @@ export function TimelineExplorer({
             >
               {bookmarksOnly ? "Dấu mốc đã lưu" : "Dòng chảy lịch sử ngàn năm"}
             </Heading>
-            <p>Mỗi thời kỳ là một chương. Mỗi dấu mốc là một câu chuyện.</p>
+            <p>
+              {!bookmarksOnly && activeRealm?.overview
+                ? activeRealm.overview
+                : "Mỗi thời kỳ là một chương. Mỗi dấu mốc là một câu chuyện."}
+            </p>
           </div>
           <div className="sk-view-toggle">
             <Button
@@ -576,7 +676,7 @@ export function TimelineExplorer({
                       const eraResetKey = `${e.id}-${query}-${filterKey}-${bookmarksOnly}`;
                       return (
                         <EraSection
-                          key={`${e.id}-${hasAnyActiveFilter ? "filtered" : "all"}`}
+                          key={`${activeRealm?.id ?? "all"}-${e.id}-${hasAnyActiveFilter ? "filtered" : "all"}`}
                           title={e.title}
                           slug={e.slug}
                           period={e.periodLabel}
@@ -631,22 +731,20 @@ export function TimelineExplorer({
         onSave={toggleSaved}
       />
 
-      {!tocOpen && !detail && !sheetOpen && (
-        <button
-          type="button"
-          className="fixed bottom-4 left-3 z-40 flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2D5B8] bg-[#FFFCF5]/95 px-3.5 py-2 text-xs font-bold text-[#7A1F24] shadow-lg backdrop-blur-xs transition hover:bg-[#F5EEDC] md:top-1/2 md:right-0 md:bottom-auto md:left-auto md:-translate-y-1/2 md:rounded-l-xl md:rounded-r-none md:border-r-0 md:px-3 md:py-2.5 md:hover:pr-4"
-          onClick={() => setTocOpen(true)}
-          title="Mục lục thời kỳ lịch sử"
-          aria-label="Mở mục lục thời kỳ"
-        >
-          <BookOpen size={15} />
-          <span>Mục lục</span>
-          {eras.length > 0 && (
-            <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#7A1F24] px-1 text-[10px] font-extrabold text-white">
-              {eras.length}
-            </span>
-          )}
-        </button>
+      <TimelineFloatingTocButton
+        visible={!isOverlayOpen}
+        hasRealmSwitch={hasRealmSwitch}
+        eraCount={eras.length}
+        onOpen={() => setTocOpen(true)}
+      />
+
+      {hasRealmSwitch && activeRealm && (
+        <TimelineRealmSwitch
+          realms={rootEras}
+          activeRealmId={activeRealm.id}
+          hidden={Boolean(tocOpen || detail || sheetOpen)}
+          onSelectRealm={handleSelectRealm}
+        />
       )}
 
       <TocDrawer

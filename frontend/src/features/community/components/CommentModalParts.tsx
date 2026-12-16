@@ -1,9 +1,79 @@
 'use client';
 
-import React from 'react';
-import { CornerDownRight, Send, Edit3, Heart, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { CornerDownRight, Send, Smile, Edit3, Heart, Trash2 } from 'lucide-react';
 import { getAuthorTint, getInitials } from '../community-content.util';
 import { KEYBOARD_KEYS } from '@/constants/enums';
+
+const COMMENT_EMOJI_LIST = [
+  '👍', '❤️', '👏', '🔥', '🎉', '😊', '🤔', '💡',
+  '📚', '🇻🇳', '⭐', '🙏', '😄', '😮', '😢', '🙌',
+] as const;
+
+/** Nút chọn Emoji gọn nhẹ dùng chung cho khung đăng bài nhanh & bình luận Cộng đồng. */
+export function CommunityEmojiPickerButton({
+  onSelect,
+  label,
+}: {
+  onSelect: (emoji: string) => void;
+  label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label="Chọn biểu tượng cảm xúc"
+        aria-expanded={open}
+        title="Chèn biểu tượng cảm xúc"
+        className={
+          label
+            ? 'inline-flex items-center gap-1.5 rounded-lg border border-[#D8C8AA] bg-[#FAF5E6] px-2.5 py-1 text-[12px] font-semibold text-[#5C4E3C] transition hover:border-[#8A5A19] hover:text-[#7A1F24] cursor-pointer'
+            : 'flex h-8 w-8 items-center justify-center rounded-full text-[#6E5D4B] transition-colors hover:bg-[#EFE4CF] hover:text-[#7A1F24] cursor-pointer'
+        }
+      >
+        <Smile size={label ? 14 : 17} />
+        {label && <span>{label}</span>}
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Bảng chọn biểu tượng cảm xúc"
+          className="absolute bottom-full right-0 mb-2 grid w-64 grid-cols-8 gap-1 rounded-xl border border-[#D8C8AA] bg-[#FFFDF8] p-2 shadow-xl z-50"
+        >
+          {COMMENT_EMOJI_LIST.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => {
+                onSelect(emoji);
+                setOpen(false);
+              }}
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-base transition hover:scale-110 hover:bg-[#F1E6D0] cursor-pointer"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // --- comment-modal.types.ts ---
 export interface CommunityCommentItem {
@@ -44,6 +114,8 @@ export interface CommentComposerBarProps {
   currentUserTint: { bg: string; ink: string };
   composerText: string;
   onComposerTextChange: (val: string) => void;
+  commentError?: string | null;
+  isSubmitting?: boolean;
   onSubmit: () => Promise<void> | void;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }
@@ -55,11 +127,40 @@ export const CommentComposerBar: React.FC<CommentComposerBarProps> = ({
   currentUserTint,
   composerText,
   onComposerTextChange,
+  commentError,
+  isSubmitting = false,
   onSubmit,
   inputRef,
 }) => {
+  const handleInsertEmoji = (emoji: string) => {
+    const el = inputRef.current;
+    if (el && typeof el.selectionStart === 'number') {
+      const start = el.selectionStart;
+      const end = el.selectionEnd ?? start;
+      const nextVal = `${composerText.slice(0, start)}${emoji}${composerText.slice(end)}`;
+      onComposerTextChange(nextVal);
+      requestAnimationFrame(() => {
+        el.focus();
+        const cursor = start + emoji.length;
+        el.setSelectionRange(cursor, cursor);
+      });
+    } else {
+      onComposerTextChange(`${composerText}${emoji}`);
+      inputRef.current?.focus();
+    }
+  };
+
   return (
     <footer className="shrink-0 bg-[#F1E6D0] px-4 py-3 md:px-6">
+      {commentError ? (
+        <p
+          role="alert"
+          className="mb-2 rounded-[6px] border border-rose-300 bg-rose-50 px-3 py-1.5 text-[12px] font-medium text-[#7A1F24]"
+        >
+          {commentError}
+        </p>
+      ) : null}
+
       {replyingTo ? (
         <div className="mb-2 flex items-center justify-between rounded-[6px] border border-[#D8C8AA] bg-[#FAF5E6] px-3 py-1.5 text-[12px] text-[#5C4E3C]">
           <span className="inline-flex items-center gap-1.5">
@@ -87,7 +188,7 @@ export const CommentComposerBar: React.FC<CommentComposerBarProps> = ({
           {getInitials(currentUserName)}
         </div>
 
-        <div className="flex flex-1 items-end gap-2 rounded-[18px] border border-[#D8C8AA] bg-[#FDF9F0] px-3.5 py-2 focus-within:border-[#8A5A19]">
+        <div className="flex flex-1 items-end gap-1.5 rounded-[18px] border border-[#D8C8AA] bg-[#FDF9F0] px-3.5 py-2 focus-within:border-[#8A5A19]">
           <textarea
             ref={inputRef}
             rows={1}
@@ -107,12 +208,15 @@ export const CommentComposerBar: React.FC<CommentComposerBarProps> = ({
             aria-label="Nhập nội dung bình luận"
             className="max-h-28 min-h-[24px] flex-1 resize-none bg-transparent text-[14px] leading-relaxed text-[#14233F] placeholder:text-[#8A7963] outline-none"
           />
+
+          <CommunityEmojiPickerButton onSelect={handleInsertEmoji} />
+
           <button
             type="button"
             onClick={() => void onSubmit()}
-            disabled={!composerText.trim()}
+            disabled={!composerText.trim() || isSubmitting}
             aria-label="Gửi bình luận"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#7A1F24] text-[#FAF5E6] transition-opacity hover:bg-[#651A1E] disabled:opacity-40"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#7A1F24] text-[#FAF5E6] transition-opacity hover:bg-[#651A1E] disabled:opacity-40 cursor-pointer"
           >
             <Send size={14} />
           </button>

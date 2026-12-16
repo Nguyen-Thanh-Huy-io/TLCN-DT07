@@ -311,6 +311,11 @@ export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }
                   q.type === QuizQuestionType.MATCHING
                     ? formatMatchingPreview(q.data as Record<string, unknown>)
                     : '';
+                const subCount =
+                  q.type === QuizQuestionType.PASSAGE_GROUP &&
+                  Array.isArray(q.data?.subQuestions)
+                    ? q.data.subQuestions.length
+                    : 0;
 
                 return (
                   <tr
@@ -392,6 +397,14 @@ export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }
                             <strong className="text-violet-800 truncate max-w-md">
                               {matchingPreview}
                             </strong>
+                          </div>
+                        )}
+
+                        {subCount > 0 && (
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                            <span>Chùm đọc hiểu:</span>
+                            <strong className="text-amber-800">{subCount} câu hỏi con</strong>
                           </div>
                         )}
 

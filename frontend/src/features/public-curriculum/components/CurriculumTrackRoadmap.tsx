@@ -113,12 +113,13 @@ export function CurriculumTrackRoadmap({
                     }),
                   ),
               );
-              const prereqExamPassed =
-                !prereqFull.stageExamQuizId || isQuizPassed(prereqFull.stageExamQuizId);
-              if (!prereqCompleted || !prereqChapterQuizzesPassed || !prereqExamPassed) {
+              const prereqExamPassed = Boolean(
+                prereqFull.stageExamQuizId && isQuizPassed(prereqFull.stageExamQuizId),
+              );
+              const unlockedRegularly = prereqCompleted && prereqChapterQuizzesPassed;
+              if (!unlockedRegularly && !prereqExamPassed) {
                 isLockedByPrereq = true;
-                prereqNeedsExam =
-                  prereqCompleted && (!prereqChapterQuizzesPassed || !prereqExamPassed);
+                prereqNeedsExam = Boolean(prereqFull.stageExamQuizId);
               }
             }
           }
@@ -320,14 +321,19 @@ export function CurriculumTrackRoadmap({
                               )}
                             </span>
                           </div>
-                          {!stageExamPassed && (
-                            <Link
-                              href={`/luyen-tap?quizId=${encodeURIComponent(path.stageExamQuiz.id)}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-indigo-700"
-                            >
-                              Làm bài thi <ChevronRight className="size-3.5" />
-                            </Link>
-                          )}
+                          {!stageExamPassed &&
+                            (isLockedByPrereq ? (
+                              <span className="inline-flex items-center gap-1 rounded-lg bg-slate-200/80 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                                <Lock className="size-3" /> Chưa mở khóa
+                              </span>
+                            ) : (
+                              <Link
+                                href={`/luyen-tap?quizId=${encodeURIComponent(path.stageExamQuiz.id)}`}
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-indigo-700"
+                              >
+                                Làm bài thi <ChevronRight className="size-3.5" />
+                              </Link>
+                            ))}
                         </div>
                       )}
 

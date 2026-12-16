@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { ConfirmDialog } from '@/components/common/CommonUi';
 import {
   CategoryApiService,
   orderCategoriesByHierarchy,
@@ -57,6 +59,7 @@ export function CategoryManager() {
   const [draft, setDraft] = useState<CategoryDraft | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<CategoryStatusFilter>(CategoryStatusFilter.ALL);
+  const [pendingDeleteCategory, setPendingDeleteCategory] = useState<CategoryItem | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -174,14 +177,22 @@ export function CategoryManager() {
     }
   };
 
-  const remove = async (c: CategoryItem) => {
-    if (!window.confirm(`Xoá chuyên mục "${c.name}"?`)) return;
+  const remove = (c: CategoryItem) => {
+    setPendingDeleteCategory(c);
+  };
+
+  const confirmRemoveCategory = async () => {
+    const target = pendingDeleteCategory;
+    if (!target) return;
     setError(null);
     try {
-      await CategoryApiService.remove(c.id);
+      await CategoryApiService.remove(target.id);
+      appToast.success('Đã xoá chuyên mục', `"${target.name}" đã được xoá khỏi hệ thống.`);
       await load();
     } catch (err) {
-      setError(extractErrorMessage(err, 'Xoá chuyên mục thất bại.'));
+      const msg = extractErrorMessage(err, 'Xoá chuyên mục thất bại.');
+      setError(msg);
+      appToast.error('Xoá chuyên mục thất bại', msg);
     }
   };
 
@@ -390,6 +401,16 @@ export function CategoryManager() {
           </table>
         </div>
       </section>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteCategory)}
+        onClose={() => setPendingDeleteCategory(null)}
+        onConfirm={() => void confirmRemoveCategory()}
+        title="Xoá chuyên mục"
+        message={`Bạn có chắc muốn xoá chuyên mục "${pendingDeleteCategory?.name ?? ''}"? Hành động này không thể hoàn tác.`}
+        confirmLabel="Xoá chuyên mục"
+        tone="danger"
+      />
     </div>
   );
 }

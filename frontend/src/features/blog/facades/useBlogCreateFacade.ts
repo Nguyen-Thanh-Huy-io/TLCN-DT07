@@ -3,12 +3,19 @@
 import { useState } from 'react';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { BlogApiService, type BlogPostItem } from '@/services/entities/dashboard.service';
-import { UploadApiService } from '@/services/api';
+import { UploadApiService, extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
 import {
   StoryBlockTypeEnum,
   ContentStatus,
+  SortDirection,
 } from '@/constants/enums';
+import {
+  BLOG_BLOCK_REGISTRY,
+  isStoryBlockNonEmpty,
+  serializeStoryBlock,
+} from '@/features/blog/utils/blog-block.strategy';
 import {
   type StoryBlock,
   type ReferenceItem,
@@ -157,36 +164,33 @@ export function useBlogCreateFacade() {
     );
   };
 
-  const addParagraphBlock = () => {
-    setBlocks((current) => [
-      ...current,
-      {
-        id: `paragraph-${Date.now()}`,
-        type: StoryBlockTypeEnum.PARAGRAPH,
-        heading: '',
-        text: '',
-      },
-    ]);
+  const addBlock = (type: StoryBlockTypeEnum) => {
+    setBlocks((current) => [...current, BLOG_BLOCK_REGISTRY[type].createDefault()]);
   };
 
-  const addImageBlock = () => {
-    setBlocks((current) => [
-      ...current,
-      {
-        id: `image-${Date.now()}`,
-        type: StoryBlockTypeEnum.IMAGE,
-        caption: '',
-        imageUrl: '',
-      },
-    ]);
+  const addParagraphBlock = () => addBlock(StoryBlockTypeEnum.PARAGRAPH);
+  const addImageBlock = () => addBlock(StoryBlockTypeEnum.IMAGE);
+
+  const updateBlockPatch = (id: string, patch: Partial<StoryBlock>) => {
+    setBlocks((current) =>
+      current.map((block) => (block.id === id ? { ...block, ...patch } : block))
+    );
   };
 
   const updateBlock = (id: string, field: 'heading' | 'text' | 'caption', value: string) => {
-    setBlocks((current) =>
-      current.map((block) =>
-        block.id === id ? { ...block, [field]: value } : block
-      )
-    );
+    updateBlockPatch(id, { [field]: value });
+  };
+
+  const moveBlock = (id: string, direction: SortDirection) => {
+    setBlocks((current) => {
+      const idx = current.findIndex((b) => b.id === id);
+      if (idx < 0) return current;
+      const targetIdx = direction === SortDirection.UP ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= current.length) return current;
+      const copy = [...current];
+      [copy[idx], copy[targetIdx]] = [copy[targetIdx], copy[idx]];
+      return copy;
+    });
   };
 
   const removeBlock = (id: string) => {
@@ -215,18 +219,8 @@ export function useBlogCreateFacade() {
 
       const contentBlocks = [
         ...blocks
-          .filter((block) =>
-            (block.type === StoryBlockTypeEnum.PARAGRAPH && block.text?.trim()) ||
-            (block.type === StoryBlockTypeEnum.IMAGE && (block.caption?.trim() || block.imageUrl))
-          )
-          .map((block) => ({
-            id: block.id,
-            type: block.type,
-            heading: block.type === StoryBlockTypeEnum.PARAGRAPH ? block.heading?.trim() ?? '' : undefined,
-            text: block.type === StoryBlockTypeEnum.PARAGRAPH ? block.text?.trim() ?? '' : undefined,
-            caption: block.type === StoryBlockTypeEnum.IMAGE ? block.caption?.trim() ?? '' : undefined,
-            imageUrl: block.type === StoryBlockTypeEnum.IMAGE ? block.imageUrl || coverImageUrl || null : undefined,
-          })),
+          .filter(isStoryBlockNonEmpty)
+          .map((block) => serializeStoryBlock(block, coverImageUrl)),
         {
           id: 'blog-metadata',
           type: 'meta',
@@ -243,6 +237,7 @@ export function useBlogCreateFacade() {
       ];
 
       const payload: Partial<BlogPostItem> = {
+        postType: 'LONG_FORM',
         title: normalizedTitle,
         slug: `${slugify(normalizedTitle)}-${Date.now().toString(36)}`,
         excerpt: normalizedExcerpt,
@@ -252,9 +247,21 @@ export function useBlogCreateFacade() {
         isFeatured: false,
       };
 
-      await BlogApiService.create(payload);
+      await appToast.promise(BlogApiService.create(payload), {
+        loading: {
+          title: 'Đang gửi bài viết...',
+          message: 'Hệ thống đang lưu nội dung và chuyển tới hàng chờ kiểm duyệt.',
+        },
+        success: {
+          title: 'Đã gửi bài viết thành công',
+          message: 'Bài viết đã được chuyển tới bộ phận kiểm duyệt trước khi xuất bản.',
+        },
+        error: (err) => ({
+          title: 'Đăng bài thất bại',
+          message: extractErrorMessage(err, 'Có lỗi xảy ra khi đăng bài.'),
+        }),
+      });
 
-      window.alert('Bài viết của bạn đã được gửi thành công và đang chờ duyệt. Bài sẽ được chuyển tới bộ phận review để kiểm tra trước khi xuất bản.');
       setTitle('');
       setExcerpt('');
       setBlocks(initialBlocks);
@@ -304,9 +311,12 @@ export function useBlogCreateFacade() {
     addReference,
     updateReference,
     removeReference,
+    addBlock,
     addParagraphBlock,
     addImageBlock,
+    updateBlockPatch,
     updateBlock,
+    moveBlock,
     removeBlock,
     handleSubmit,
   };

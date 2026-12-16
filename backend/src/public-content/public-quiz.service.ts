@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { ContentStatus, Prisma } from '@prisma/client';
+import { ContentStatus, Prisma, QuizScope } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { GamificationEventName } from '../gamification/gamification.constant';
 import { LessonContentStrategyContext } from '../lesson/strategies/content-normalizer.strategy';
@@ -20,6 +20,34 @@ import { PublicQuizQueryDto } from './dto/public-quiz-query.dto';
 import { SubmitQuizAttemptDto } from './dto/submit-quiz-attempt.dto';
 
 const PUBLISHED = ContentStatus.PUBLISHED;
+
+const PUBLIC_QUIZ_SELECT = {
+  id: true,
+  title: true,
+  description: true,
+  scope: true,
+  timeLimitMinutes: true,
+  passingScorePercent: true,
+  topics: {
+    where: { status: PUBLISHED },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      timelines: {
+        where: { status: PUBLISHED },
+        orderBy: { displayOrder: 'asc' },
+        take: 1,
+        select: { slug: true },
+      },
+    },
+  },
+  ...QUIZ_QUESTIONS_INCLUDE,
+} satisfies Prisma.QuizSelect;
+
+type PublicQuizRecord = Prisma.QuizGetPayload<{
+  select: typeof PUBLIC_QUIZ_SELECT;
+}>;
 
 export interface QuizAttemptResult extends QuizGradingResult {
   attemptId: string;
@@ -109,41 +137,12 @@ export class PublicQuizService {
     return { ...pick(topic), children: topic.children.map(pick) };
   }
 
-  async listPracticeQuizzes(query: PublicQuizQueryDto) {
-    const publishedTopic = query.topicId
-      ? { id: query.topicId, status: PUBLISHED }
-      : { status: PUBLISHED };
-    const quizzes = await this.prisma.quiz.findMany({
-      where: {
-        topics: { some: publishedTopic },
-        quizQuestions: { some: {} },
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: query.limit ?? PUBLIC_QUIZ_LIST_MAX_LIMIT,
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        timeLimitMinutes: true,
-        passingScorePercent: true,
-        topics: {
-          where: { status: PUBLISHED },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            timelines: {
-              where: { status: PUBLISHED },
-              orderBy: { displayOrder: 'asc' },
-              take: 1,
-              select: { slug: true },
-            },
-          },
-        },
-        ...QUIZ_QUESTIONS_INCLUDE,
-      },
-    });
-    return quizzes.map(({ quizQuestions, topics, ...quiz }) => ({
+  private toPublicPracticeQuiz({
+    quizQuestions,
+    topics,
+    ...quiz
+  }: PublicQuizRecord) {
+    return {
       ...quiz,
       topics: topics.map((t) => ({
         id: t.id,
@@ -157,7 +156,51 @@ export class PublicQuizService {
       passingScorePercent:
         quiz.passingScorePercent ?? DEFAULT_QUIZ_PASSING_SCORE_PERCENT,
       questions: toQuizQuestions(quizQuestions).map(toPublicQuestion),
-    }));
+    };
+  }
+
+  async listPracticeQuizzes(query: PublicQuizQueryDto) {
+    const publishedTopic = query.topicId
+      ? { id: query.topicId, status: PUBLISHED }
+      : { status: PUBLISHED };
+    const quizzes = await this.prisma.quiz.findMany({
+      where: {
+        scope: QuizScope.PRACTICE,
+        topics: { some: publishedTopic },
+        quizQuestions: { some: {} },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: query.limit ?? PUBLIC_QUIZ_LIST_MAX_LIMIT,
+      select: PUBLIC_QUIZ_SELECT,
+    });
+    return quizzes.map((quiz) => this.toPublicPracticeQuiz(quiz));
+  }
+
+  /**
+   * Lấy chi tiết 1 đề công khai theo ID (dùng khi người học mở thẳng đề từ Chương trình học hoặc link chia sẻ),
+   * bao gồm cả đề `CURRICULUM` (Bài kiểm tra Chương / Bài thi vượt cấp Chặng).
+   */
+  async getPublicQuizById(quizId: string) {
+    const quiz = await this.prisma.quiz.findFirst({
+      where: {
+        id: quizId,
+        quizQuestions: { some: {} },
+        OR: [
+          { topics: { some: { status: PUBLISHED } } },
+          { stageExamPaths: { some: { status: PUBLISHED } } },
+          {
+            chapterQuizzes: {
+              some: { chapter: { learningPath: { status: PUBLISHED } } },
+            },
+          },
+        ],
+      },
+      select: PUBLIC_QUIZ_SELECT,
+    });
+    if (!quiz) {
+      throw new NotFoundException('Không tìm thấy đề thi này');
+    }
+    return this.toPublicPracticeQuiz(quiz);
   }
 
   async submitQuizAttempt(
@@ -211,6 +254,11 @@ export class PublicQuizService {
       });
     }
 
-    return { attemptId: attempt.id, ...graded, isPassed, questions };
+    return {
+      attemptId: attempt.id,
+      ...graded,
+      isPassed,
+      questions,
+    };
   }
 }

@@ -188,10 +188,19 @@ export class PublicContentController {
   @Get('quizzes')
   @ApiOperation({
     summary:
-      'Đề luyện tập theo chủ đề (đề có câu hỏi, thuộc chủ đề đã xuất bản)',
+      'Đề luyện tập công khai (scope = PRACTICE, có câu hỏi, thuộc chủ đề đã xuất bản)',
   })
   listQuizzes(@Query() query: PublicQuizQueryDto) {
     return this.service.listPracticeQuizzes(query);
+  }
+
+  @Get('quizzes/:id')
+  @ApiOperation({
+    summary:
+      'Chi tiết 1 đề công khai theo ID (bao gồm cả đề Chương / Bài thi vượt cấp Chặng)',
+  })
+  getPublicQuiz(@Param('id') quizId: string) {
+    return this.service.getPublicQuizById(quizId);
   }
 
   @Post('quizzes/:id/submit')

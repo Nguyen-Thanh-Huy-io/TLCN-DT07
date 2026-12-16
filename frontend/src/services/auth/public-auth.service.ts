@@ -60,6 +60,7 @@ export interface GoogleAuthCompleteResult extends PublicAuthResult {
 const DISALLOWED_POST_AUTH_PATHS: ReadonlyArray<string> = [
   APP_ROUTES.LOGIN,
   APP_ROUTES.REGISTER,
+  APP_ROUTES.FORGOT_PASSWORD,
   APP_ROUTES.GOOGLE_CALLBACK,
 ];
 
@@ -98,6 +99,31 @@ function writeStorage(key: string, value: string): void {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const NETWORK_ERROR_MESSAGE = 'Không thể kết nối tới máy chủ. Vui lòng thử lại.';
+
+async function postPublicAuthJson(
+  path: string,
+  payload: Record<string, unknown>,
+  fallbackError: string,
+): Promise<PublicAuthResult> {
+  try {
+    const response = await fetch(`${API_URL}${path}`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json().catch(() => null);
+    const data = unwrap<{ message?: string }>(body);
+    const rawMsg =
+      (Array.isArray(body?.message) ? body.message.join(', ') : body?.message) ||
+      data?.message;
+    if (!response.ok) {
+      return { success: false, message: rawMsg || fallbackError };
+    }
+    return { success: true, message: rawMsg };
+  } catch {
+    return { success: false, message: NETWORK_ERROR_MESSAGE };
+  }
+}
 const QUERY_BOOLEAN = {
   TRUE: 'true',
   FALSE: 'false',
@@ -152,8 +178,7 @@ export const isContentAuthorRole = (role?: string | null) =>
 export const isContentManagerRole = (role?: string | null) => role === USER_ROLE.ADMIN;
 export const isTaxonomyManagerRole = (role?: string | null) =>
   Boolean(role && TAXONOMY_MANAGER_ROLES.includes(role));
-export const isReviewerRole = (role?: string | null) =>
-  Boolean(role && TAXONOMY_MANAGER_ROLES.includes(role));
+export const isReviewerRole = (role?: string | null) => role === USER_ROLE.ADMIN;
 export const isSuperadminRole = (role?: string | null) => role === USER_ROLE.SUPERADMIN;
 
 const SESSION_EVENT = 'hisgo:session-changed';
@@ -446,6 +471,54 @@ export const PublicAuthService = {
   consumeGooglePostAuthRedirect(fallback: string = APP_ROUTES.DASHBOARD): string {
     const stored = readAndRemoveSessionStorage(GOOGLE_POST_AUTH_REDIRECT_KEY);
     return resolveSafeAuthRedirect(stored, fallback);
+  },
+
+  async requestPasswordReset(email: string): Promise<PublicAuthResult> {
+    return postPublicAuthJson(
+      '/auth/forgot-password',
+      { email },
+      'Không thể gửi mã OTP đặt lại mật khẩu. Vui lòng thử lại.',
+    );
+  },
+
+  async verifyPasswordResetOtp(email: string, code: string): Promise<PublicAuthResult> {
+    return postPublicAuthJson(
+      '/auth/verify-reset-otp',
+      { email, code },
+      'Mã OTP không hợp lệ hoặc đã hết hạn.',
+    );
+  },
+
+  async resetPassword(
+    email: string,
+    code: string,
+    newPassword: string,
+  ): Promise<PublicAuthResult> {
+    return postPublicAuthJson(
+      '/auth/reset-password',
+      { email, code, newPassword },
+      'Không thể đặt lại mật khẩu. Vui lòng thử lại.',
+    );
+  },
+
+  async verifyEmail(email: string, code: string): Promise<PublicAuthResult> {
+    const res = await postPublicAuthJson(
+      '/auth/verify-email',
+      { email, code },
+      'Mã OTP xác minh email không hợp lệ hoặc đã hết hạn.',
+    );
+    if (res.success) {
+      this.updateCurrentUser({ verified: true });
+    }
+    return res;
+  },
+
+  async resendVerificationEmail(email: string): Promise<PublicAuthResult> {
+    return postPublicAuthJson(
+      '/auth/resend-verification-email',
+      { email },
+      'Không thể gửi lại mã OTP xác minh email. Vui lòng thử lại.',
+    );
   },
 
   async logout(): Promise<void> {

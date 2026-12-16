@@ -2,11 +2,30 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bell, Check, ExternalLink, X, MessageSquare, CheckCircle, AlertCircle, Heart, ShieldAlert, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  BadgeCheck,
+  Bell,
+  Check,
+  CheckCircle,
+  ExternalLink,
+  Heart,
+  HelpCircle,
+  Layers,
+  MessageCircle,
+  MessageSquare,
+  ShieldAlert,
+  Target,
+  Trophy,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from '@/constants/api-url';
 import api from '@/services/api';
 import { PublicAuthService } from '@/services/auth/public-auth.service';
+import { LEARNING_ROUTES } from '@/constants/routes';
+import { appToast } from '@/components/common/AppToastHost';
 import {
   NotificationType,
   NotificationFilterTab,
@@ -23,17 +42,30 @@ export interface NotificationItem {
   createdAt: string;
 }
 
+export interface FlashcardDueReminder {
+  dueCount: number;
+  totalDueCount?: number;
+  hasOverflow?: boolean;
+  deckCount: number;
+  hardCount?: number;
+  estimatedMinutes?: number;
+  linkUrl: string;
+}
+
 export interface NotificationBellProps {
   variant?: NotificationBellVariant | 'header' | 'topbar';
 }
 
 const getNotificationIcon = (type: string) => {
   switch (type) {
-    case NotificationType.BLOG_COMMENT:
-    case NotificationType.NEW_REPLY:
     case NotificationType.NEW_QUESTION:
-    case NotificationType.OFFICIAL_REPLY:
+      return <HelpCircle size={14} className="text-indigo-600" />;
+    case NotificationType.NEW_REPLY:
       return <MessageSquare size={14} className="text-blue-600" />;
+    case NotificationType.OFFICIAL_REPLY:
+      return <BadgeCheck size={14} className="text-[#7A1F24]" />;
+    case NotificationType.BLOG_COMMENT:
+      return <MessageCircle size={14} className="text-sky-600" />;
     case NotificationType.POST_LIKED:
       return <Heart size={14} className="text-rose-600 fill-rose-500" />;
     case NotificationType.NEW_FOLLOWER:
@@ -44,6 +76,10 @@ const getNotificationIcon = (type: string) => {
       return <ShieldAlert size={14} className="text-red-700" />;
     case NotificationType.CONTENT_REJECTED:
       return <AlertCircle size={14} className="text-rose-600" />;
+    case NotificationType.ACHIEVEMENT_UNLOCKED:
+      return <Trophy size={14} className="text-[#B8893F]" />;
+    case NotificationType.GOAL_COMPLETED:
+      return <Target size={14} className="text-emerald-700" />;
     default:
       return <Bell size={14} className="text-amber-600" />;
   }
@@ -93,19 +129,85 @@ function NotificationBadge({ count, isBumping }: { count: number; isBumping: boo
   );
 }
 
+function FlashcardReminderBanner({
+  reminder,
+  dismissed,
+  onNavigate,
+  onDismiss,
+}: {
+  reminder: FlashcardDueReminder | null;
+  dismissed: boolean;
+  onNavigate: () => void;
+  onDismiss: () => void;
+}) {
+  if (!reminder || reminder.dueCount <= 0 || dismissed) return null;
+  const countLabel = reminder.hasOverflow ? `${reminder.dueCount}+` : `${reminder.dueCount}`;
+  const minutes = reminder.estimatedMinutes ?? Math.max(1, Math.round((reminder.dueCount * 20) / 60));
+  const hardCount = reminder.hardCount ?? 0;
+
+  return (
+    <div className="relative border-b border-[#E2D5B8] bg-gradient-to-r from-[#FFF9EC] to-[#FAF1DC] px-4 py-3">
+      <button
+        type="button"
+        onClick={onDismiss}
+        title="Ẩn nhắc nhở hôm nay"
+        aria-label="Ẩn nhắc nhở ôn tập"
+        className="absolute right-2.5 top-2.5 rounded-full p-1 text-stone-400 transition hover:bg-black/5 hover:text-stone-700 cursor-pointer"
+      >
+        <X size={13} />
+      </button>
+      <Link
+        href={reminder.linkUrl || LEARNING_ROUTES.FLASHCARDS}
+        onClick={onNavigate}
+        className="flex items-start gap-3 pr-5"
+      >
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#7A1F24] text-[#F3DEAB] shadow-2xs">
+          <Layers size={14} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <strong className="text-xs font-extrabold text-[#4E1015]">
+              Lịch ôn tập SM-2 hôm nay
+            </strong>
+            <span className="rounded-full bg-[#7A1F24] px-2 py-0.5 text-[10px] font-bold text-white">
+              {countLabel} thẻ · ~{minutes} phút
+            </span>
+          </div>
+          <p className="mt-1 text-[11.5px] text-[#5C4E3C] leading-snug">
+            Hôm nay có <strong>{countLabel} thẻ</strong> đã học đến hạn ôn lại (~{minutes} phút).
+            {hardCount > 0 && (
+              <>
+                {' '}
+                Gồm <strong>{hardCount} thẻ hay quên</strong> nên xem trước.
+              </>
+            )}
+          </p>
+          <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#7A1F24]">
+            Ôn tập ngay <ExternalLink size={10} />
+          </span>
+        </div>
+      </Link>
+    </div>
+  );
+}
+
+function hasDueFlashcardReminder(reminder: FlashcardDueReminder | null): boolean {
+  return Boolean(reminder && reminder.dueCount > 0);
+}
+
 export function NotificationBell({ variant = NotificationBellVariant.HEADER }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [flashcardReminder, setFlashcardReminder] = useState<FlashcardDueReminder | null>(null);
+  const [reminderDismissed, setReminderDismissed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [currentUser, setCurrentUser] = useState(() => PublicAuthService.getCurrentUser());
-  const [toastNotification, setToastNotification] = useState<NotificationItem | null>(null);
   const [isBumping, setIsBumping] = useState(false);
   const [filterTab, setFilterTab] = useState<NotificationFilterTab>(NotificationFilterTab.ALL);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const socketRef = useRef<Socket | null>(null);
-  const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const bumpTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const triggerBump = () => {
@@ -118,6 +220,7 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
     if (!PublicAuthService.getCurrentUser()) {
       setNotifications([]);
       setUnreadCount(0);
+      setFlashcardReminder(null);
       return;
     }
 
@@ -127,10 +230,21 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
       const data = res.data?.data ?? res.data;
       setNotifications(data.items || []);
       setUnreadCount(data.unreadCount || 0);
+      setFlashcardReminder(data.flashcardReminder ?? null);
     } catch {
       // Bỏ qua lỗi nếu chưa đăng nhập hoặc mạng tạm thời gián đoạn
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleMarkOne = async (id: string) => {
+    try {
+      await api.patch(`/notifications/${id}/read`);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+      setUnreadCount((c) => Math.max(0, c - 1));
+    } catch {
+      // ignore
     }
   };
 
@@ -175,21 +289,20 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
       // Kích hoạt hiệu ứng nảy số và sóng radar
       triggerBump();
 
-      // Hiển thị thông báo nổi (Toast) tức thời
-      setToastNotification(newNotif);
-      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-      toastTimeoutRef.current = setTimeout(() => {
-        setToastNotification(null);
-      }, 6000);
+      // Hiển thị popup thông báo nổi toàn cục ở góc dưới bên trái
+      appToast.notification({
+        id: newNotif.id,
+        title: newNotif.title,
+        message: newNotif.message,
+        linkUrl: newNotif.linkUrl,
+        onLinkClick: () => void handleMarkOne(newNotif.id),
+      });
     });
 
     return () => {
       socket.emit('leave-user-room', { userId: currentUser.id });
       socket.disconnect();
       socketRef.current = null;
-      if (toastTimeoutRef.current) {
-        clearTimeout(toastTimeoutRef.current);
-      }
       if (bumpTimeoutRef.current) {
         clearTimeout(bumpTimeoutRef.current);
       }
@@ -223,21 +336,14 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
     }
   };
 
-  const handleMarkOne = async (id: string) => {
-    try {
-      await api.patch(`/notifications/${id}/read`);
-      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
-      setUnreadCount((c) => Math.max(0, c - 1));
-    } catch {
-      // ignore
-    }
-  };
-
   // Lọc theo tab Tất cả / Chưa đọc
   const displayedNotifications = notifications.filter((n) => {
     if (filterTab === NotificationFilterTab.UNREAD) return !n.isRead;
     return true;
   });
+
+  const hasFlashcardReminder = !reminderDismissed && hasDueFlashcardReminder(flashcardReminder);
+  const badgeCount = unreadCount + Number(hasFlashcardReminder);
 
   return (
     <>
@@ -254,7 +360,7 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
             aria-label="Xem thông báo"
           >
             <Bell size={16} />
-            <NotificationBadge count={unreadCount} isBumping={isBumping} />
+            <NotificationBadge count={badgeCount} isBumping={isBumping} />
           </button>
         ) : (
           <button
@@ -268,7 +374,7 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
             aria-label="Xem thông báo"
           >
             <Bell size={18} />
-            <NotificationBadge count={unreadCount} isBumping={isBumping} />
+            <NotificationBadge count={badgeCount} isBumping={isBumping} />
           </button>
         )}
 
@@ -332,11 +438,19 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
               </div>
             </div>
 
+            {/* Nhắc lịch ôn tập Thẻ ghi nhớ SM-2 ghim đầu hộp thông báo */}
+            <FlashcardReminderBanner
+              reminder={flashcardReminder}
+              dismissed={reminderDismissed}
+              onNavigate={() => setOpen(false)}
+              onDismiss={() => setReminderDismissed(true)}
+            />
+
             {/* Danh sách thông báo */}
             <div className="max-h-84 overflow-y-auto divide-y divide-stone-100">
               {loading && notifications.length === 0 ? (
                 <div className="p-8 text-center text-xs text-stone-400">Đang tải thông báo…</div>
-              ) : displayedNotifications.length === 0 ? (
+              ) : displayedNotifications.length === 0 && !hasFlashcardReminder ? (
                 <div className="p-8 text-center text-xs text-stone-400">
                   {filterTab === NotificationFilterTab.UNREAD ? 'Không có thông báo chưa đọc nào.' : 'Bạn chưa có thông báo nào.'}
                 </div>
@@ -397,43 +511,6 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
           </div>
         )}
       </div>
-
-      {/* Thông báo nổi (Toast) góc dưới màn hình khi có sự kiện thời gian thực */}
-      {toastNotification && (
-        <div className="fixed bottom-5 right-5 z-[100] max-w-sm w-full rounded-2xl border border-stone-200 bg-white p-4 shadow-2xl animate-in slide-in-from-bottom-5 duration-300">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-50 text-amber-700">
-                {getNotificationIcon(toastNotification.type)}
-              </span>
-              <strong className="text-xs font-bold text-stone-900">{toastNotification.title}</strong>
-            </div>
-            <button
-              type="button"
-              onClick={() => setToastNotification(null)}
-              className="text-stone-400 hover:text-stone-600 p-0.5 rounded-full"
-              aria-label="Đóng"
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <p className="mt-2 text-xs text-stone-600 line-clamp-2 pl-9">{toastNotification.message}</p>
-          {toastNotification.linkUrl && (
-            <div className="mt-3 text-right">
-              <Link
-                href={toastNotification.linkUrl}
-                onClick={() => {
-                  handleMarkOne(toastNotification.id);
-                  setToastNotification(null);
-                }}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:underline"
-              >
-                Xem ngay <ExternalLink size={11} />
-              </Link>
-            </div>
-          )}
-        </div>
-      )}
     </>
   );
 }

@@ -1,5 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { QuizQuestion, QuizQuestionType } from '../types/quiz-question.types';
+import {
+  PassageSubQuestion,
+  QuizQuestion,
+  QuizQuestionType,
+  SingleChoiceQuestion,
+} from '../types/quiz-question.types';
 
 /**
  * Validate + chuẩn hóa mảng câu hỏi gửi lên từ CMS trước khi lưu vào cột JSONB
@@ -254,16 +259,122 @@ class FillInBlankValidationStrategy implements IQuestionValidationStrategy {
   }
 }
 
+const singleChoiceValidator = new SingleChoiceValidationStrategy();
+
+class PassageGroupValidationStrategy implements IQuestionValidationStrategy {
+  validateAndNormalize(
+    q: Record<string, unknown>,
+    base: BaseValidatedQuestion,
+    index: number,
+  ): QuizQuestion {
+    if (q.passageSource !== undefined && typeof q.passageSource !== 'string') {
+      fail(index, 'PASSAGE_GROUP có `passageSource` không phải chuỗi.');
+    }
+    const rawSubs = q.subQuestions;
+    if (!Array.isArray(rawSubs) || rawSubs.length === 0) {
+      fail(index, 'PASSAGE_GROUP cần `subQuestions` có ít nhất 1 câu hỏi con.');
+    }
+
+    const seenSubIds = new Set<string>();
+    const subQuestions: PassageSubQuestion[] = rawSubs.map((rawSub, subIdx) => {
+      if (typeof rawSub !== 'object' || rawSub === null) {
+        fail(index, `câu hỏi con #${subIdx + 1} phải là object.`);
+      }
+      const sub = rawSub as Record<string, unknown>;
+      if (typeof sub.id !== 'string' || !sub.id.trim()) {
+        fail(index, `câu hỏi con #${subIdx + 1} thiếu \`id\`.`);
+      }
+      if (seenSubIds.has(sub.id)) {
+        fail(index, `câu hỏi con #${subIdx + 1} bị trùng \`id\` "${sub.id}".`);
+      }
+      seenSubIds.add(sub.id);
+
+      if (typeof sub.prompt !== 'string' || !sub.prompt.trim()) {
+        fail(index, `câu hỏi con #${subIdx + 1} thiếu \`prompt\`.`);
+      }
+      if (
+        sub.explanation !== undefined &&
+        typeof sub.explanation !== 'string'
+      ) {
+        fail(
+          index,
+          `câu hỏi con #${subIdx + 1} có \`explanation\` không phải chuỗi.`,
+        );
+      }
+
+      const subExplanation =
+        typeof sub.explanation === 'string' && sub.explanation.trim()
+          ? { explanation: sub.explanation.trim() }
+          : {};
+      const subBase: BaseValidatedQuestion = {
+        id: sub.id.trim(),
+        prompt: sub.prompt.trim(),
+        ...subExplanation,
+      };
+
+      if (sub.type === QuizQuestionType.SINGLE_CHOICE) {
+        const validated = singleChoiceValidator.validateAndNormalize(
+          sub,
+          subBase,
+          index,
+        ) as SingleChoiceQuestion;
+        return {
+          id: validated.id,
+          type: QuizQuestionType.SINGLE_CHOICE,
+          prompt: validated.prompt,
+          options: validated.options,
+          ...(validated.explanation
+            ? { explanation: validated.explanation }
+            : {}),
+        };
+      }
+      if (sub.type === QuizQuestionType.TRUE_FALSE) {
+        if (typeof sub.correctAnswer !== 'boolean') {
+          fail(
+            index,
+            `câu hỏi con #${subIdx + 1} (TRUE_FALSE) cần \`correctAnswer\` là boolean.`,
+          );
+        }
+        return {
+          id: subBase.id,
+          type: QuizQuestionType.TRUE_FALSE,
+          prompt: subBase.prompt,
+          correctAnswer: sub.correctAnswer,
+          ...(subBase.explanation ? { explanation: subBase.explanation } : {}),
+        };
+      }
+
+      fail(
+        index,
+        `câu hỏi con #${subIdx + 1} chỉ hỗ trợ SINGLE_CHOICE hoặc TRUE_FALSE.`,
+      );
+    });
+
+    const passageSource =
+      typeof q.passageSource === 'string' && q.passageSource.trim()
+        ? q.passageSource.trim()
+        : undefined;
+
+    return {
+      ...base,
+      type: QuizQuestionType.PASSAGE_GROUP,
+      ...(passageSource ? { passageSource } : {}),
+      subQuestions,
+    };
+  }
+}
+
 const QUESTION_VALIDATION_STRATEGIES: Record<
   QuizQuestionType,
   IQuestionValidationStrategy
 > = {
-  [QuizQuestionType.SINGLE_CHOICE]: new SingleChoiceValidationStrategy(),
+  [QuizQuestionType.SINGLE_CHOICE]: singleChoiceValidator,
   [QuizQuestionType.MULTIPLE_CHOICE]: new MultipleChoiceValidationStrategy(),
   [QuizQuestionType.TRUE_FALSE]: new TrueFalseValidationStrategy(),
   [QuizQuestionType.ORDERING]: new OrderingValidationStrategy(),
   [QuizQuestionType.MATCHING]: new MatchingValidationStrategy(),
   [QuizQuestionType.FILL_IN_BLANK]: new FillInBlankValidationStrategy(),
+  [QuizQuestionType.PASSAGE_GROUP]: new PassageGroupValidationStrategy(),
 };
 
 function validateOneQuestion(raw: unknown, index: number): QuizQuestion {

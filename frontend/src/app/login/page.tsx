@@ -7,6 +7,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { Header } from "@/components/hisgo/Header";
 import { Footer } from "@/components/hisgo/Footer";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import { APP_ROUTES } from "@/constants/routes";
 import {
   PublicAuthService,
   resolveSafeAuthRedirect,
@@ -88,9 +89,21 @@ function LoginForm() {
             </div>
 
             <div>
-              <label htmlFor="password" className="mb-1.5 block text-xs font-semibold text-[#302622]">
-                Mật khẩu
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label htmlFor="password" className="block text-xs font-semibold text-[#302622]">
+                  Mật khẩu
+                </label>
+                <Link
+                  href={
+                    email.trim()
+                      ? `${APP_ROUTES.FORGOT_PASSWORD}?email=${encodeURIComponent(email.trim())}`
+                      : APP_ROUTES.FORGOT_PASSWORD
+                  }
+                  className="text-xs font-semibold text-[#6e181b] hover:underline"
+                >
+                  Quên mật khẩu?
+                </Link>
+              </div>
               <div className="relative">
                 <input
                   id="password"

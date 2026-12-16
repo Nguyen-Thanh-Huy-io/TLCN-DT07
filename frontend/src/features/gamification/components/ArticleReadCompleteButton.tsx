@@ -110,6 +110,63 @@ export interface GamificationKpiBarProps {
   onOpenGamificationTab: () => void;
 }
 
+function GoalKpiColumn({
+  primaryGoal,
+  firstDailyGoal,
+  goalPercent,
+  goalDone,
+  onOpenGoalModal,
+}: {
+  primaryGoal: NonNullable<GamificationOverview['primaryGoal']> | null;
+  firstDailyGoal?: NonNullable<GamificationOverview['primaryGoal']> | null;
+  goalPercent: number;
+  goalDone: boolean;
+  onOpenGoalModal: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpenGoalModal}
+      className="group flex items-center gap-3.5 text-left md:pl-4 transition hover:opacity-95 cursor-pointer"
+    >
+      <CircularProgressRing
+        percent={goalPercent}
+        size={56}
+        strokeColor={primaryGoal ? '#16A34A' : '#CBD5E1'}
+      >
+        <span className="text-xs font-extrabold text-[#2D1A10]">
+          {primaryGoal ? `${goalPercent}%` : <Target size={16} className="text-[#7A6B57]" />}
+        </span>
+      </CircularProgressRing>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-sm font-extrabold text-[#2D1A10]">Mục tiêu tuần</span>
+          {goalDone ? (
+            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+              Đạt!
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EFE3C7] px-2 py-0.5 text-[10px] font-bold text-[#7A1F24] transition-colors group-hover:bg-[#7A1F24] group-hover:text-white">
+              {primaryGoal ? <Pencil size={9} /> : <Plus size={10} />}
+              {primaryGoal ? 'Đổi' : 'Đặt ngay'}
+            </span>
+          )}
+        </div>
+        <p className="mt-0.5 text-xs text-[#7A6B57] line-clamp-1">
+          {primaryGoal
+            ? `${primaryGoal.currentValue}/${primaryGoal.targetValue} ${GOAL_TARGET_UNIT[primaryGoal.targetType]} · ${formatGoalRemainingText(primaryGoal)}`
+            : 'Chọn 1x, 3x, 5x ngày học/tuần'}
+        </p>
+        {firstDailyGoal && (
+          <p className="mt-0.5 text-[11px] font-bold text-[#7A1F24] line-clamp-1">
+            {formatGoalRemainingText(firstDailyGoal)}
+          </p>
+        )}
+      </div>
+    </button>
+  );
+}
+
 export function GamificationKpiBar({
   overview,
   onOpenGoalModal,
@@ -173,47 +230,13 @@ export function GamificationKpiBar({
           </div>
         </button>
 
-        <div className="flex items-center gap-3.5 md:pl-4">
-          <CircularProgressRing
-            percent={goalPercent}
-            size={56}
-            strokeColor={primaryGoal ? '#16A34A' : '#CBD5E1'}
-          >
-            <span className="text-xs font-extrabold text-[#2D1A10]">
-              {primaryGoal ? `${goalPercent}%` : <Target size={16} className="text-[#7A6B57]" />}
-            </span>
-          </CircularProgressRing>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#2D1A10]">
-                <span>Mục tiêu tuần</span>
-                {goalDone && (
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                    Đạt!
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={onOpenGoalModal}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#D4AE67] bg-white px-2.5 py-1 text-[11px] font-bold text-[#7A1F24] hover:bg-[#F5EEDC] transition cursor-pointer"
-              >
-                {primaryGoal ? <Pencil size={11} /> : <Plus size={11} />}
-                {primaryGoal ? 'Đổi' : 'Đặt mục tiêu'}
-              </button>
-            </div>
-            <p className="mt-1 text-xs text-[#7A6B57] line-clamp-1">
-              {primaryGoal
-                ? `${primaryGoal.currentValue}/${primaryGoal.targetValue} ${GOAL_TARGET_UNIT[primaryGoal.targetType]} · ${formatGoalRemainingText(primaryGoal)}`
-                : 'Chọn 1x, 3x, 5x ngày học/tuần'}
-            </p>
-            {firstDailyGoal && (
-              <p className="mt-0.5 text-[11px] font-bold text-[#7A1F24] line-clamp-1">
-                {formatGoalRemainingText(firstDailyGoal)}
-              </p>
-            )}
-          </div>
-        </div>
+        <GoalKpiColumn
+          primaryGoal={primaryGoal}
+          firstDailyGoal={firstDailyGoal}
+          goalPercent={goalPercent}
+          goalDone={goalDone}
+          onOpenGoalModal={onOpenGoalModal}
+        />
 
         <button
           type="button"

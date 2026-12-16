@@ -13,6 +13,11 @@ export interface FlashcardDeck {
   description: string | null;
   totalCards: number;
   dueCards: number;
+  dueReviewCards?: number;
+  newCards?: number;
+  learningCards?: number;
+  masteredCards?: number;
+  nextDueAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

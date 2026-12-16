@@ -2,6 +2,7 @@ import {
   FillInBlankQuestion,
   MatchingQuestion,
   OrderingQuestion,
+  PassageGroupQuestion,
   QuizQuestion,
   QuizQuestionType,
   TrueFalseQuestion,
@@ -10,16 +11,26 @@ import {
 /**
  * Câu trả lời của người học cho 1 câu hỏi — cùng định dạng client gửi lên:
  * SINGLE_CHOICE: optionId · MULTIPLE_CHOICE: optionId[] · TRUE_FALSE: boolean ·
- * FILL_IN_BLANK: chuỗi · ORDERING: itemId[] theo thứ tự · MATCHING: { leftId: rightId }.
+ * FILL_IN_BLANK: chuỗi · ORDERING: itemId[] theo thứ tự · MATCHING: { leftId: rightId } ·
+ * PASSAGE_GROUP: { subQuestionId: optionId | boolean }.
  */
 export type QuizAnswer = unknown;
+
+export interface QuestionGradingOutcome {
+  isCorrect: boolean;
+  /** Tỉ lệ điểm đạt được trong [0, 1] (hỗ trợ chấm từng phần cho PASSAGE_GROUP). */
+  earnedRatio: number;
+  subResults?: Record<string, boolean>;
+}
 
 export interface QuizGradingResult {
   correctCount: number;
   totalQuestions: number;
   scorePercent: number;
-  /** questionId → đúng/sai, để client tô màu từng câu theo kết quả của server. */
+  /** questionId → đúng/sai (PASSAGE_GROUP = true khi đúng toàn bộ câu con), để client tô màu theo kết quả server. */
   results: Record<string, boolean>;
+  /** Chi tiết đúng/sai từng câu con cho PASSAGE_GROUP: questionId -> { subId: boolean }. */
+  subResults?: Record<string, Record<string, boolean>>;
 }
 
 const isStringArray = (value: unknown): value is string[] =>
@@ -73,33 +84,90 @@ function gradeMatching(q: MatchingQuestion, answer: QuizAnswer): boolean {
   );
 }
 
-export function isAnswerCorrect(q: QuizQuestion, answer: QuizAnswer): boolean {
+function gradePassageGroup(
+  q: PassageGroupQuestion,
+  answer: QuizAnswer,
+): QuestionGradingOutcome {
+  const ansMap =
+    answer && typeof answer === 'object' && !Array.isArray(answer)
+      ? (answer as Record<string, unknown>)
+      : {};
+  const subQuestions = q.subQuestions ?? [];
+  const subResults: Record<string, boolean> = {};
+  let correctSubs = 0;
+
+  for (const sub of subQuestions) {
+    const subAns = ansMap[sub.id];
+    const ok =
+      sub.type === QuizQuestionType.SINGLE_CHOICE
+        ? gradeChoice(sub.options ?? [], subAns)
+        : typeof subAns === 'boolean' && subAns === sub.correctAnswer;
+    subResults[sub.id] = ok;
+    if (ok) correctSubs += 1;
+  }
+
+  const totalSubs = subQuestions.length;
+  return {
+    isCorrect: totalSubs > 0 && correctSubs === totalSubs,
+    earnedRatio: totalSubs > 0 ? correctSubs / totalSubs : 0,
+    subResults,
+  };
+}
+
+export function gradeQuestion(
+  q: QuizQuestion,
+  answer: QuizAnswer,
+): QuestionGradingOutcome {
+  if (q.type === QuizQuestionType.PASSAGE_GROUP) {
+    return gradePassageGroup(q, answer);
+  }
+
+  let isCorrect = false;
   switch (q.type) {
     case QuizQuestionType.SINGLE_CHOICE:
     case QuizQuestionType.MULTIPLE_CHOICE:
-      return gradeChoice(q.options ?? [], answer);
+      isCorrect = gradeChoice(q.options ?? [], answer);
+      break;
     case QuizQuestionType.TRUE_FALSE:
-      return gradeTrueFalse(q, answer);
+      isCorrect = gradeTrueFalse(q, answer);
+      break;
     case QuizQuestionType.FILL_IN_BLANK:
-      return gradeFillInBlank(q, answer);
+      isCorrect = gradeFillInBlank(q, answer);
+      break;
     case QuizQuestionType.ORDERING:
-      return gradeOrdering(q, answer);
+      isCorrect = gradeOrdering(q, answer);
+      break;
     case QuizQuestionType.MATCHING:
-      return gradeMatching(q, answer);
+      isCorrect = gradeMatching(q, answer);
+      break;
     default:
-      return false;
+      isCorrect = false;
   }
+  return { isCorrect, earnedRatio: isCorrect ? 1 : 0 };
 }
 
-/** Chấm cả bài theo đáp án lưu trong đề — không tin bất kỳ điểm số nào client tự khai. */
+export function isAnswerCorrect(q: QuizQuestion, answer: QuizAnswer): boolean {
+  return gradeQuestion(q, answer).isCorrect;
+}
+
+/** Chấm cả bài theo đáp án lưu trong đề — hỗ trợ chấm từng phần cho PASSAGE_GROUP. */
 export function gradeQuizAttempt(
   questions: QuizQuestion[],
   answers: Record<string, QuizAnswer>,
 ): QuizGradingResult {
   const results: Record<string, boolean> = {};
+  const subResults: Record<string, Record<string, boolean>> = {};
+  let totalEarnedRatio = 0;
+
   for (const q of questions) {
-    results[q.id] = isAnswerCorrect(q, answers[q.id]);
+    const outcome = gradeQuestion(q, answers[q.id]);
+    results[q.id] = outcome.isCorrect;
+    totalEarnedRatio += outcome.earnedRatio;
+    if (outcome.subResults) {
+      subResults[q.id] = outcome.subResults;
+    }
   }
+
   const correctCount = Object.values(results).filter(Boolean).length;
   const totalQuestions = questions.length;
   return {
@@ -107,8 +175,9 @@ export function gradeQuizAttempt(
     totalQuestions,
     scorePercent:
       totalQuestions > 0
-        ? Math.round((correctCount / totalQuestions) * 100)
+        ? Math.round((totalEarnedRatio / totalQuestions) * 100)
         : 0,
     results,
+    ...(Object.keys(subResults).length > 0 ? { subResults } : {}),
   };
 }

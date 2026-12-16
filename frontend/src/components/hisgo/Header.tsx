@@ -212,20 +212,6 @@ export function Header({
                     Lộ trình của tôi
                   </Link>
                   <Link
-                    href="/tai-khoan?tab=the-ghi-nho"
-                    onClick={() => setUserMenuOpen(false)}
-                    className="block px-3.5 py-2 text-sm text-[var(--ink)] hover:bg-[var(--bg-page)] hover:text-[var(--primary)] transition-colors"
-                  >
-                    Thẻ ghi nhớ (SM-2)
-                  </Link>
-                  <Link
-                    href="/tai-khoan?tab=so-do-tu-duy"
-                    onClick={() => setUserMenuOpen(false)}
-                    className="block px-3.5 py-2 text-sm text-[var(--ink)] hover:bg-[var(--bg-page)] hover:text-[var(--primary)] transition-colors"
-                  >
-                    Sơ đồ tư duy
-                  </Link>
-                  <Link
                     href="/tai-khoan?tab=tu-lieu"
                     onClick={() => setUserMenuOpen(false)}
                     className="block px-3.5 py-2 text-sm text-[var(--ink)] hover:bg-[var(--bg-page)] hover:text-[var(--primary)] transition-colors"

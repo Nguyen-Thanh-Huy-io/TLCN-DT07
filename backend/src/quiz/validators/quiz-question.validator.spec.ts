@@ -340,8 +340,18 @@ describe('QuizQuestionValidator (Automated Unit Tests)', () => {
             type: QuizQuestionType.PASSAGE_GROUP,
             prompt: 'Đoạn trích',
             subQuestions: [
-              { id: 'dup', type: QuizQuestionType.TRUE_FALSE, prompt: 'A', correctAnswer: true },
-              { id: 'dup', type: QuizQuestionType.TRUE_FALSE, prompt: 'B', correctAnswer: false },
+              {
+                id: 'dup',
+                type: QuizQuestionType.TRUE_FALSE,
+                prompt: 'A',
+                correctAnswer: true,
+              },
+              {
+                id: 'dup',
+                type: QuizQuestionType.TRUE_FALSE,
+                prompt: 'B',
+                correctAnswer: false,
+              },
             ],
           },
         ]),

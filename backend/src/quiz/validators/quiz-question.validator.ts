@@ -267,10 +267,7 @@ class PassageGroupValidationStrategy implements IQuestionValidationStrategy {
     base: BaseValidatedQuestion,
     index: number,
   ): QuizQuestion {
-    if (
-      q.passageSource !== undefined &&
-      typeof q.passageSource !== 'string'
-    ) {
+    if (q.passageSource !== undefined && typeof q.passageSource !== 'string') {
       fail(index, 'PASSAGE_GROUP có `passageSource` không phải chuỗi.');
     }
     const rawSubs = q.subQuestions;

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, type ImgHTMLAttributes } from 'react';
-import { AlertTriangle, Archive, ArchiveRestore, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, Loader2, X } from 'lucide-react';
 import { Icon } from '@/components/icons/Icon';
 import { ContentStatus, IconName, KeyboardKey } from '@/constants/enums';
 import { BadgeTone } from '@/constants/ui-theme';
@@ -198,6 +198,7 @@ export interface ArchiveStatusButtonProps {
   status: string;
   isReviewer: boolean;
   disabled?: boolean;
+  loading?: boolean;
   onChangeStatus: (next: ContentStatus) => void;
   className?: string;
 }
@@ -206,6 +207,7 @@ export function ArchiveStatusButton({
   status,
   isReviewer,
   disabled,
+  loading = false,
   onChangeStatus,
   className = 'secondary-button !h-9 !text-sm',
 }: ArchiveStatusButtonProps) {
@@ -213,17 +215,20 @@ export function ArchiveStatusButton({
 
   if (!isReviewer) return null;
 
+  const isBusyOrDisabled = Boolean(disabled || loading);
+
   if (status === ContentStatus.PUBLISHED) {
     return (
       <>
         <button
           type="button"
-          disabled={disabled}
+          disabled={isBusyOrDisabled}
+          aria-busy={Boolean(loading)}
           className={className}
           title="Gỡ khỏi trang công khai nhưng vẫn giữ lại"
           onClick={() => setConfirmOpen(true)}
         >
-          <Archive size={15} /> Lưu trữ
+          {loading ? <Loader2 size={15} className="animate-spin" /> : <Archive size={15} />} Lưu trữ
         </button>
         <ConfirmDialog
           isOpen={confirmOpen}
@@ -243,11 +248,12 @@ export function ArchiveStatusButton({
     return (
       <button
         type="button"
-        disabled={disabled}
+        disabled={isBusyOrDisabled}
+        aria-busy={Boolean(loading)}
         className={className}
         onClick={() => onChangeStatus(ContentStatus.DRAFT)}
       >
-        <ArchiveRestore size={15} /> Khôi phục về nháp
+        {loading ? <Loader2 size={15} className="animate-spin" /> : <ArchiveRestore size={15} />} Khôi phục về nháp
       </button>
     );
   }

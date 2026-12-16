@@ -1,12 +1,23 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/icons/Icon';
 import { UserCell } from '@/components/common/CommonUi';
+import { appToast } from '@/components/common/AppToastHost';
+import { APP_ROUTES } from '@/constants/routes';
+import {
+  buildUrlWithReturnTo,
+  getCurrentRelativeUrl,
+  readPositiveIntParam,
+  replaceCurrentUrlParams,
+} from '@/utils/navigation-state.util';
 import {
   creatorInitials,
   creatorLabel,
+  parseReviewPageLimit,
+  parseReviewSubTab,
+  REVIEW_PAGE_LIMIT_OPTIONS,
   REVIEW_TABS,
   REVIEW_TAB_STATUS,
   ReviewTabState,
@@ -22,7 +33,6 @@ import api, { extractErrorMessage, parsePaginatedResponse } from '@/services/api
 import { LessonApiService } from '@/services/entities/learner.service';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 
-const LESSON_PAGE_LIMIT_OPTIONS = [20, 50, 100] as const;
 const SEARCH_DEBOUNCE_MS = 250;
 
 export interface ReviewLessonRow {
@@ -72,7 +82,10 @@ function mapLessonToRow(lesson: LessonItem, currentUserId: string | null): Revie
 /** Gọi sau mỗi lần duyệt / từ chối thành công (Hàng chờ duyệt dùng để cập nhật số trên tab). */
 export function ReviewList({ onChanged }: { onChanged?: () => void }) {
   const router = useRouter();
-  const [tab, setTab] = useState<ReviewTabState>(ReviewTabState.PENDING);
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<ReviewTabState>(() =>
+    parseReviewSubTab(searchParams.get('subTab')),
+  );
   const [selectedLesson, setSelectedLesson] = useState<ReviewLessonRow | null>(null);
   const [lessonDetail, setLessonDetail] = useState<LessonItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -80,21 +93,43 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [lessonsList, setLessonsList] = useState<ReviewLessonRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState<number>(LESSON_PAGE_LIMIT_OPTIONS[0]);
+  const [page, setPage] = useState(() => readPositiveIntParam(searchParams, 'page', 1));
+  const [limit, setLimit] = useState<number>(() =>
+    parseReviewPageLimit(searchParams.get('limit')),
+  );
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [debouncedSearch, setDebouncedSearch] = useState(() =>
+    (searchParams.get('q') ?? '').trim(),
+  );
   const [notice, setNotice] = useState<{ tone: NoticeTone; text: string } | null>(null);
   const currentUserId = useAuthSession()?.id ?? null;
 
   useEffect(() => {
+    replaceCurrentUrlParams(
+      {
+        subTab: tab,
+        q: search.trim(),
+        page,
+        limit,
+      },
+      {
+        subTab: ReviewTabState.PENDING,
+        page: 1,
+        limit: REVIEW_PAGE_LIMIT_OPTIONS[0],
+      },
+    );
+  }, [tab, search, page, limit]);
+
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (trimmed === debouncedSearch) return undefined;
     const timer = window.setTimeout(() => {
-      setDebouncedSearch(search.trim());
+      setDebouncedSearch(trimmed);
       setPage(1);
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, debouncedSearch]);
 
   const fetchLessonsForReview = useCallback(async () => {
     try {
@@ -156,9 +191,19 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
   const handleApprove = async (lesson: ReviewLessonRow) => {
     setSubmitting(true);
     try {
-      await api.patch(`/lessons/${lesson.id}/review`, {
-        status: ContentStatus.PUBLISHED,
-      });
+      await appToast.promise(
+        api.patch(`/lessons/${lesson.id}/review`, {
+          status: ContentStatus.PUBLISHED,
+        }),
+        {
+          loading: { title: 'Đang phê duyệt bài học...', message: lesson.title },
+          success: { title: 'Đã phê duyệt bài học', message: lesson.title },
+          error: (error) => ({
+            title: 'Phê duyệt thất bại',
+            message: extractErrorMessage(error, 'Không thể duyệt bài học.'),
+          }),
+        },
+      );
       setSelectedLesson(null);
       setNotice({ tone: NoticeTone.OK, text: `Đã phê duyệt bài học "${lesson.title}".` });
       void fetchLessonsForReview();
@@ -173,10 +218,20 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
   const handleReject = async (lesson: ReviewLessonRow, reason: string) => {
     setSubmitting(true);
     try {
-      await api.patch(`/lessons/${lesson.id}/review`, {
-        status: ContentStatus.REJECTED,
-        rejectionReason: reason,
-      });
+      await appToast.promise(
+        api.patch(`/lessons/${lesson.id}/review`, {
+          status: ContentStatus.REJECTED,
+          rejectionReason: reason,
+        }),
+        {
+          loading: { title: 'Đang gửi phản hồi từ chối...', message: lesson.title },
+          success: { title: 'Đã từ chối bài học', message: lesson.title },
+          error: (error) => ({
+            title: 'Từ chối thất bại',
+            message: extractErrorMessage(error, 'Không thể từ chối bài học.'),
+          }),
+        },
+      );
       setSelectedLesson(null);
       setNotice({ tone: NoticeTone.OK, text: `Đã từ chối bài học "${lesson.title}". Lý do: ${reason}` });
       void fetchLessonsForReview();
@@ -323,7 +378,7 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
             }}
             className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
           >
-            {LESSON_PAGE_LIMIT_OPTIONS.map((opt) => (
+            {REVIEW_PAGE_LIMIT_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
                 {opt} / trang
               </option>
@@ -375,7 +430,17 @@ export function ReviewList({ onChanged }: { onChanged?: () => void }) {
           rejectionReason={selectedLesson.rejectionReason}
           busy={submitting}
           onClose={() => setSelectedLesson(null)}
-          onEdit={selectedLesson.isOwn ? () => router.push(`/lessons/${selectedLesson.id}`) : undefined}
+          onEdit={
+            selectedLesson.isOwn
+              ? () =>
+                  router.push(
+                    buildUrlWithReturnTo(
+                      APP_ROUTES.LESSONS.DETAIL(selectedLesson.id),
+                      getCurrentRelativeUrl(APP_ROUTES.REVIEW),
+                    ),
+                  )
+              : undefined
+          }
           onApprove={() => handleApprove(selectedLesson)}
           onReject={(reason) => handleReject(selectedLesson, reason)}
         />

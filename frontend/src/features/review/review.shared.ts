@@ -73,5 +73,20 @@ const UNKNOWN_CREATOR_LABEL = 'Không rõ';
 export const creatorLabel = (name: string | undefined): string =>
   name && name !== UNKNOWN_CREATOR_MARK ? name : UNKNOWN_CREATOR_LABEL;
 
+export const REVIEW_PAGE_LIMIT_OPTIONS = [20, 50, 100] as const;
+
+export function parseReviewSubTab(raw: string | null): ReviewTabState {
+  if (!raw) return ReviewTabState.PENDING;
+  return REVIEW_TABS.find((t) => t === raw) ?? ReviewTabState.PENDING;
+}
+
+export function parseReviewPageLimit(raw: string | null): number {
+  if (!raw) return REVIEW_PAGE_LIMIT_OPTIONS[0];
+  const parsed = Number.parseInt(raw, 10);
+  return REVIEW_PAGE_LIMIT_OPTIONS.includes(parsed as (typeof REVIEW_PAGE_LIMIT_OPTIONS)[number])
+    ? parsed
+    : REVIEW_PAGE_LIMIT_OPTIONS[0];
+}
+
 export const creatorInitials = (label: string): string =>
   label === UNKNOWN_CREATOR_LABEL ? '?' : getInitials(label);

@@ -47,3 +47,73 @@ export function consumeRouteScroll(routeKey: string): number | null {
     return null;
   }
 }
+
+/** Đọc an toàn `URLSearchParams` hiện tại trên trình duyệt (SSR-safe). */
+export function readCurrentSearchParams(): URLSearchParams {
+  if (typeof window === 'undefined') {
+    return new URLSearchParams();
+  }
+  return new URLSearchParams(window.location.search);
+}
+
+/** Đọc số nguyên dương từ query param, trả về `fallback` nếu không hợp lệ. */
+export function readPositiveIntParam(
+  params: Pick<URLSearchParams, 'get'>,
+  key: string,
+  fallback = 1,
+): number {
+  const raw = params.get(key);
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : fallback;
+}
+
+/** Lấy đường dẫn tương đối hiện tại gồm cả query string (dùng làm `returnTo`). */
+export function getCurrentRelativeUrl(fallback = '/'): string {
+  if (typeof window === 'undefined') return fallback;
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+export type UrlParamValue = string | number | boolean | null | undefined;
+
+function shouldOmitUrlParam(
+  key: string,
+  value: UrlParamValue,
+  defaults?: Record<string, string | number | boolean>,
+): boolean {
+  if (value === null || value === undefined || value === false || value === '') {
+    return true;
+  }
+  if (defaults && Object.prototype.hasOwnProperty.call(defaults, key)) {
+    return String(value) === String(defaults[key]);
+  }
+  return false;
+}
+
+/**
+ * Cập nhật một phần query string bằng `window.history.replaceState` mà vẫn bảo toàn các param không liên quan (vd. `tab`).
+ */
+export function replaceCurrentUrlParams(
+  updates: Record<string, UrlParamValue>,
+  defaults?: Record<string, string | number | boolean>,
+): void {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+
+  for (const [key, value] of Object.entries(updates)) {
+    if (shouldOmitUrlParam(key, value, defaults)) {
+      params.delete(key);
+    } else {
+      params.set(key, String(value));
+    }
+  }
+
+  const queryString = params.toString();
+  const nextUrl = queryString
+    ? `${window.location.pathname}?${queryString}`
+    : window.location.pathname;
+  const currentUrl = `${window.location.pathname}${window.location.search}`;
+  if (nextUrl !== currentUrl) {
+    window.history.replaceState(null, '', nextUrl);
+  }
+}

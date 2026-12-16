@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   QuizApiService,
   QuestionApiService,
@@ -15,6 +16,10 @@ import { TopicItem } from '@/types/models';
 import { ALL_FILTER_VALUE, QuizScope, QuizStatusEnum } from '@/constants/enums';
 import { appToast } from '@/components/common/AppToastHost';
 import { extractErrorMessage } from '@/services/api';
+import {
+  readPositiveIntParam,
+  replaceCurrentUrlParams,
+} from '@/utils/navigation-state.util';
 
 export interface QuizManagementStats {
   totalQuizzes: number;
@@ -24,14 +29,37 @@ export interface QuizManagementStats {
 }
 
 export function useQuizManagementFacade() {
+  const searchParams = useSearchParams();
   const [quizzes, setQuizzes] = useState<StandaloneQuizItem[]>([]);
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [search, setSearch] = useState<string>('');
-  const [filterStatus, setFilterStatus] = useState<string>(ALL_FILTER_VALUE);
-  const [filterScope, setFilterScope] = useState<string>(ALL_FILTER_VALUE);
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(ALL_FILTER_VALUE);
+  const [search, setSearch] = useState<string>(() => searchParams.get('q') ?? '');
+  const [filterStatus, setFilterStatus] = useState<string>(
+    () => searchParams.get('status') ?? ALL_FILTER_VALUE,
+  );
+  const [filterScope, setFilterScope] = useState<string>(
+    () => searchParams.get('scope') ?? ALL_FILTER_VALUE,
+  );
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(
+    () => searchParams.get('topicId') ?? ALL_FILTER_VALUE,
+  );
+
+  useEffect(() => {
+    replaceCurrentUrlParams(
+      {
+        q: search.trim(),
+        status: filterStatus,
+        scope: filterScope,
+        topicId: selectedTopicId,
+      },
+      {
+        status: ALL_FILTER_VALUE,
+        scope: ALL_FILTER_VALUE,
+        topicId: ALL_FILTER_VALUE,
+      },
+    );
+  }, [search, filterStatus, filterScope, selectedTopicId]);
 
   // Preview modals state
   const [previewQuiz, setPreviewQuiz] = useState<StandaloneQuizItem | null>(null);
@@ -160,13 +188,20 @@ export function useQuizManagementFacade() {
   const confirmDeleteQuiz = async () => {
     const quizId = pendingDeleteQuizId;
     if (!quizId) return;
+    setPendingDeleteQuizId(null);
     try {
       setActionLoading(true);
-      await QuizApiService.deleteStandaloneQuiz(quizId);
-      appToast.success('Đã xóa đề thi');
+      await appToast.promise(QuizApiService.deleteStandaloneQuiz(quizId), {
+        loading: { title: 'Đang xóa đề thi...' },
+        success: { title: 'Đã xóa đề thi' },
+        error: (err) => ({
+          title: 'Xóa đề thi thất bại',
+          message: extractErrorMessage(err, 'Có lỗi xảy ra khi xóa đề thi.'),
+        }),
+      });
       await loadData();
-    } catch (err: unknown) {
-      appToast.error('Xóa đề thi thất bại', extractErrorMessage(err, 'Có lỗi xảy ra khi xóa đề thi.'));
+    } catch {
+      // Đã hiển thị thông báo qua appToast.promise
     } finally {
       setActionLoading(false);
     }
@@ -175,20 +210,28 @@ export function useQuizManagementFacade() {
   const handleSaveQuiz = async (dto: CreateStandaloneQuizDto) => {
     try {
       setActionLoading(true);
-      if (editingQuiz) {
-        await QuizApiService.updateStandaloneQuiz(
-          editingQuiz.id,
-          dto as UpdateStandaloneQuizDto
-        );
-        appToast.success('Đã cập nhật đề thi', dto.title);
-      } else {
-        await QuizApiService.createStandaloneQuiz(dto);
-        appToast.success('Đã tạo đề thi mới', dto.title);
-      }
+      const request = editingQuiz
+        ? QuizApiService.updateStandaloneQuiz(editingQuiz.id, dto as UpdateStandaloneQuizDto)
+        : QuizApiService.createStandaloneQuiz(dto);
+
+      await appToast.promise(request, {
+        loading: {
+          title: editingQuiz ? 'Đang cập nhật đề thi...' : 'Đang tạo đề thi mới...',
+          message: dto.title,
+        },
+        success: {
+          title: editingQuiz ? 'Đã cập nhật đề thi' : 'Đã tạo đề thi mới',
+          message: dto.title,
+        },
+        error: (err) => ({
+          title: 'Lưu đề thi thất bại',
+          message: extractErrorMessage(err, 'Có lỗi xảy ra khi lưu đề thi.'),
+        }),
+      });
       handleCloseEditor();
       await loadData();
-    } catch (err: unknown) {
-      appToast.error('Lưu đề thi thất bại', extractErrorMessage(err, 'Có lỗi xảy ra khi lưu đề thi.'));
+    } catch {
+      // Đã hiển thị thông báo qua appToast.promise
     } finally {
       setActionLoading(false);
     }
@@ -231,18 +274,47 @@ export function useQuizManagementFacade() {
 
 // === Merged from useQuestionBankView.ts ===
 export function useQuestionBankView() {
+  const searchParams = useSearchParams();
   const [questions, setQuestions] = useState<QuestionBankItem[]>([]);
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedType, setSelectedType] = useState<string>(ALL_FILTER_VALUE);
-  const [selectedDifficulty, setSelectedDifficulty] = useState<string>(ALL_FILTER_VALUE);
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(ALL_FILTER_VALUE);
-  const [search, setSearch] = useState('');
+  const [selectedType, setSelectedType] = useState<string>(
+    () => searchParams.get('type') ?? ALL_FILTER_VALUE,
+  );
+  const [selectedDifficulty, setSelectedDifficulty] = useState<string>(
+    () => searchParams.get('difficulty') ?? ALL_FILTER_VALUE,
+  );
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(
+    () => searchParams.get('topicId') ?? ALL_FILTER_VALUE,
+  );
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<QuestionBankItem | null>(null);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(() =>
+    readPositiveIntParam(searchParams, 'page', 1),
+  );
+  const [pendingDeleteQuestionId, setPendingDeleteQuestionId] = useState<string | null>(null);
+  const [pendingBulkDeleteOpen, setPendingBulkDeleteOpen] = useState(false);
   const itemsPerPage = 10;
+
+  useEffect(() => {
+    replaceCurrentUrlParams(
+      {
+        q: search.trim(),
+        type: selectedType,
+        difficulty: selectedDifficulty,
+        topicId: selectedTopicId,
+        page: currentPage,
+      },
+      {
+        type: ALL_FILTER_VALUE,
+        difficulty: ALL_FILTER_VALUE,
+        topicId: ALL_FILTER_VALUE,
+        page: 1,
+      },
+    );
+  }, [search, selectedType, selectedDifficulty, selectedTopicId, currentPage]);
 
   const fetchQuestions = useCallback(async () => {
     try {
@@ -288,27 +360,58 @@ export function useQuestionBankView() {
     setEditingQuestion(q);
     setIsModalOpen(true);
   };
-  const handleDeleteQuestion = async (id: string) => {
-    if (!confirm('Bạn có chắc chắn muốn xóa câu hỏi này khỏi Ngân hàng câu hỏi?')) return;
+  const handleDeleteQuestion = (id: string) => {
+    setPendingDeleteQuestionId(id);
+  };
+  const cancelDeleteQuestion = () => {
+    setPendingDeleteQuestionId(null);
+  };
+  const confirmDeleteQuestion = async () => {
+    const id = pendingDeleteQuestionId;
+    if (!id) return;
+    setPendingDeleteQuestionId(null);
     try {
-      await QuestionApiService.deleteQuestion(id);
+      await appToast.promise(QuestionApiService.deleteQuestion(id), {
+        loading: { title: 'Đang xóa câu hỏi...' },
+        success: { title: 'Đã xóa câu hỏi khỏi ngân hàng' },
+        error: (err) => ({
+          title: 'Xóa câu hỏi thất bại',
+          message: extractErrorMessage(err, 'Không thể xóa câu hỏi. Vui lòng thử lại.'),
+        }),
+      });
       setSelectedIds((prev) => prev.filter((item) => item !== id));
-      fetchQuestions();
+      void fetchQuestions();
     } catch (err) {
       console.error('Lỗi khi xóa câu hỏi:', err);
-      alert('Không thể xóa câu hỏi. Vui lòng thử lại.');
     }
   };
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     if (selectedIds.length === 0) return;
-    if (!confirm(`Bạn có chắc chắn muốn xóa ${selectedIds.length} câu hỏi đã chọn khỏi Ngân hàng câu hỏi?`)) return;
+    setPendingBulkDeleteOpen(true);
+  };
+  const cancelBulkDelete = () => {
+    setPendingBulkDeleteOpen(false);
+  };
+  const confirmBulkDelete = async () => {
+    const targetIds = [...selectedIds];
+    if (targetIds.length === 0) return;
+    setPendingBulkDeleteOpen(false);
     try {
-      await Promise.all(selectedIds.map((id) => QuestionApiService.deleteQuestion(id)));
+      await appToast.promise(
+        Promise.all(targetIds.map((id) => QuestionApiService.deleteQuestion(id))),
+        {
+          loading: { title: `Đang xóa ${targetIds.length} câu hỏi...` },
+          success: { title: `Đã xóa ${targetIds.length} câu hỏi` },
+          error: (err) => ({
+            title: 'Xóa hàng loạt thất bại',
+            message: extractErrorMessage(err, 'Đã xảy ra lỗi khi xóa một số câu hỏi.'),
+          }),
+        },
+      );
       setSelectedIds([]);
-      fetchQuestions();
+      void fetchQuestions();
     } catch (err) {
       console.error('Lỗi khi xóa hàng loạt:', err);
-      alert('Đã xảy ra lỗi khi xóa một số câu hỏi.');
     }
   };
 
@@ -379,6 +482,12 @@ export function useQuestionBankView() {
     handleOpenEditModal,
     handleDeleteQuestion,
     handleBulkDelete,
+    pendingDeleteQuestionId,
+    confirmDeleteQuestion,
+    cancelDeleteQuestion,
+    pendingBulkDeleteOpen,
+    confirmBulkDelete,
+    cancelBulkDelete,
     filteredQuestions,
     totalPages,
     paginatedQuestions,

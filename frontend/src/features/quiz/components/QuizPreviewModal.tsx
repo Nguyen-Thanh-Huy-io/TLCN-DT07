@@ -15,6 +15,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { QUIZ_WORKSPACE_TAB_PARAM, QuizWorkspaceTab, quizWorkspaceRoute } from '@/constants/routes';
+import { ConfirmDialog } from '@/components/common/CommonUi';
 import { StandaloneQuizItem } from '@/services/entities/quiz.service';
 import {
   QuizQuestion,
@@ -290,7 +291,19 @@ export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProp
 // === Merged from QuestionBankView.tsx & QuizWorkspaceView.tsx ===
 export function QuestionBankView() {
   const facade = useQuestionBankView();
-  const { isModalOpen, setIsModalOpen, editingQuestion, fetchQuestions } = facade;
+  const {
+    isModalOpen,
+    setIsModalOpen,
+    editingQuestion,
+    fetchQuestions,
+    selectedIds,
+    pendingDeleteQuestionId,
+    confirmDeleteQuestion,
+    cancelDeleteQuestion,
+    pendingBulkDeleteOpen,
+    confirmBulkDelete,
+    cancelBulkDelete,
+  } = facade;
 
   return (
     <div className="space-y-5">
@@ -302,6 +315,24 @@ export function QuestionBankView() {
         onClose={() => setIsModalOpen(false)}
         onSuccess={fetchQuestions}
         initialQuestion={editingQuestion}
+      />
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteQuestionId)}
+        onClose={cancelDeleteQuestion}
+        onConfirm={() => void confirmDeleteQuestion()}
+        title="Xóa câu hỏi"
+        message="Bạn có chắc chắn muốn xóa câu hỏi này khỏi Ngân hàng câu hỏi không? Thao tác này không thể hoàn tác."
+        confirmLabel="Xóa câu hỏi"
+        tone="danger"
+      />
+      <ConfirmDialog
+        isOpen={pendingBulkDeleteOpen}
+        onClose={cancelBulkDelete}
+        onConfirm={() => void confirmBulkDelete()}
+        title="Xóa hàng loạt câu hỏi"
+        message={`Bạn có chắc chắn muốn xóa ${selectedIds.length} câu hỏi đã chọn khỏi Ngân hàng câu hỏi không? Thao tác này không thể hoàn tác.`}
+        confirmLabel={`Xóa ${selectedIds.length} câu hỏi`}
+        tone="danger"
       />
     </div>
   );

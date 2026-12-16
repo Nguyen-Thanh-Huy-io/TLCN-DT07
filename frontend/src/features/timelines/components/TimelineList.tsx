@@ -1,11 +1,19 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/icons/Icon';
 import { IconName } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import { ActionMenu, ConfirmDeleteModal } from '@/components/common/CommonUi';
+import { appToast } from '@/components/common/AppToastHost';
+import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
+import {
+  buildUrlWithReturnTo,
+  getCurrentRelativeUrl,
+  replaceCurrentUrlParams,
+  saveRouteScroll,
+} from '@/utils/navigation-state.util';
 import { extractErrorMessage } from '@/services/api';
 import { TimelineApiService, type TimelineItem } from '@/services/entities/topic.service';
 import { CONTENT_STATUS_LABELS, type ContentStatusValue } from '@/services/entities/article.service';
@@ -15,12 +23,26 @@ import { StatusPill } from '@/features/articles/components/ArticleList';
 /** Danh sách dòng thời gian (số lượng nhỏ — tải 1 lần, tìm phía client). */
 export function TimelineList() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<ContentStatusValue | ''>('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [status, setStatus] = useState<ContentStatusValue | ''>(
+    () => (searchParams.get('status') as ContentStatusValue | '') ?? '',
+  );
   const [deleting, setDeleting] = useState<TimelineItem | null>(null);
+
+  useRouteScrollRestoration(APP_ROUTES.TIMELINES.LIST, !loading);
+
+  useEffect(() => {
+    replaceCurrentUrlParams({ q: search.trim(), status });
+  }, [search, status]);
+
+  const navigateWithReturn = (targetHref: string) => {
+    saveRouteScroll(APP_ROUTES.TIMELINES.LIST);
+    router.push(buildUrlWithReturnTo(targetHref, getCurrentRelativeUrl(APP_ROUTES.TIMELINES.LIST)));
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -41,13 +63,20 @@ export function TimelineList() {
 
   const handleDelete = async () => {
     if (!deleting) return;
+    const target = deleting;
+    setDeleting(null);
     try {
-      await TimelineApiService.remove(deleting.id);
-      load();
+      await appToast.promise(TimelineApiService.remove(target.id), {
+        loading: { title: 'Đang xóa dòng thời gian...', message: target.title },
+        success: { title: 'Đã xóa dòng thời gian', message: target.title },
+        error: (err) => ({
+          title: 'Xóa dòng thời gian thất bại',
+          message: extractErrorMessage(err, 'Xoá dòng thời gian thất bại.'),
+        }),
+      });
+      void load();
     } catch (err) {
       setError(extractErrorMessage(err, 'Xoá dòng thời gian thất bại.'));
-    } finally {
-      setDeleting(null);
     }
   };
 
@@ -82,7 +111,7 @@ export function TimelineList() {
         <button
           type="button"
           className="primary-button !h-9 !px-3.5 !text-xs sm:!text-sm font-bold ml-auto"
-          onClick={() => router.push(APP_ROUTES.TIMELINES.CREATE)}
+          onClick={() => navigateWithReturn(APP_ROUTES.TIMELINES.CREATE)}
         >
           <Icon name={IconName.PLUS} size={15} />
           Tạo dòng thời gian
@@ -117,7 +146,7 @@ export function TimelineList() {
               </tr>
             ) : (
               visible.map((t) => (
-                <tr key={t.id} className="cursor-pointer" onClick={() => router.push(APP_ROUTES.TIMELINES.DETAIL(t.id))}>
+                <tr key={t.id} className="cursor-pointer" onClick={() => navigateWithReturn(APP_ROUTES.TIMELINES.DETAIL(t.id))}>
                   <td>
                     <strong className="text-sm font-semibold text-slate-900">{t.title}</strong>
                     {t.description && <div className="line-clamp-1 text-xs text-slate-500">{t.description}</div>}
@@ -139,7 +168,7 @@ export function TimelineList() {
                   <td className="text-xs text-slate-500">{new Date(t.updatedAt).toLocaleDateString('vi-VN')}</td>
                   <td onClick={(e) => e.stopPropagation()}>
                     <ActionMenu
-                      onEdit={() => router.push(APP_ROUTES.TIMELINES.DETAIL(t.id))}
+                      onEdit={() => navigateWithReturn(APP_ROUTES.TIMELINES.DETAIL(t.id))}
                       onView={() => window.open(PUBLIC_ROUTES.TIMELINE(t.slug), '_blank')}
                       onDelete={() => setDeleting(t)}
                     />

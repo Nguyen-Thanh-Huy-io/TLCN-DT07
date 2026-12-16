@@ -22,6 +22,7 @@ import {
 } from '../services/mindmap.service';
 import { LEARNING_ROUTES } from '@/constants/routes';
 import { BridgeQueryParam } from '@/services/navigation/ecosystem-bridge.facade';
+import { AiCreateMindmapModal } from './AiCreateMindmapModal';
 import { MindmapCanvas } from './MindmapCanvas';
 
 export const MINDMAP_OPEN_ID_PARAM = 'mindmapId';
@@ -111,6 +112,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
   const [title, setTitle] = useState('');
   const [template, setTemplate] = useState<MindmapTemplateType>(MindmapTemplateType.BLANK);
   const [creating, setCreating] = useState(false);
+  const [showAiCreate, setShowAiCreate] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const reloadList = useCallback(async () => {
@@ -331,9 +333,14 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
               Chọn cấu trúc sơ đồ tư duy
             </h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AE67]/50 bg-[#FFF9EC] px-3 py-1 text-[11px] font-bold text-[#7A1F24]">
-            <Sparkles size={12} className="text-[#B8893F]" /> Hỗ trợ gợi ý nhánh AI ngay trên Canvas
-          </span>
+          <button
+            type="button"
+            onClick={() => setShowAiCreate(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AE67] bg-[#FFF9EC] px-3.5 py-1.5 text-[11px] font-bold text-[#7A1F24] shadow-2xs transition hover:bg-[#F5EEDC] cursor-pointer"
+          >
+            <Sparkles size={12} className="text-[#B8893F]" />
+            <span>Tạo sơ đồ bằng AI</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
@@ -502,6 +509,20 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
       </section>
       </div>
       </LearningSplitWorkspace>
+
+      {showAiCreate && (
+        <AiCreateMindmapModal
+          onCreated={(created) => {
+            setShowAiCreate(false);
+            setPendingAiPrompt(null);
+            setActiveMindmap(created);
+            autoOpenedIdRef.current = created.id;
+            syncMindmapUrl(created.id);
+            void reloadList();
+          }}
+          onClose={() => setShowAiCreate(false)}
+        />
+      )}
 
       <ConfirmDialog
         isOpen={Boolean(pendingDeleteId)}

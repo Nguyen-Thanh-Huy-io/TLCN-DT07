@@ -1,4 +1,7 @@
 import { SavedMaterialKind, type SavableMaterialKind } from '@/features/saved-materials/constants/saved-material.constants';
+import { MindmapApplyMode } from '@/features/ai-sources/constants/ai-source.constants';
+
+export { MindmapApplyMode };
 
 export const MINDMAP_API = {
   ROOT: '/mindmaps',

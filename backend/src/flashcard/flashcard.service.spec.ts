@@ -283,4 +283,39 @@ describe('FlashcardService', () => {
     expect(res.totalCards).toBe(2);
     expect(res.dueCards).toBe(2);
   });
+
+  it('addCardsBatch gộp thẻ mới vào bộ có sẵn và bỏ qua thẻ trùng mặt trước', async () => {
+    mockPrisma.flashcardDeck.findFirst.mockResolvedValue({ id: 'deck-1' });
+    mockPrisma.flashcard.findMany.mockResolvedValue([
+      { front: 'Chiến thắng Bạch Đằng?' },
+    ]);
+    mockPrisma.flashcard.createMany.mockResolvedValue({ count: 1 });
+    mockPrisma.flashcardDeck.update.mockResolvedValue({ id: 'deck-1' });
+
+    const res = await service.addCardsBatch('user-1', 'deck-1', {
+      cards: [
+        { front: '  chiến thắng bạch đằng? ', back: 'Trùng mặt trước' },
+        { front: 'Khởi nghĩa Lam Sơn?', back: '1418–1427' },
+        { front: 'khởi nghĩa lam sơn?', back: 'Trùng trong cùng batch' },
+      ],
+    });
+
+    expect(res).toEqual({
+      deckId: 'deck-1',
+      addedCount: 1,
+      skippedCount: 2,
+      totalCards: 2,
+    });
+    expect(mockPrisma.flashcard.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          deckId: 'deck-1',
+          ownerId: 'user-1',
+          front: 'Khởi nghĩa Lam Sơn?',
+          back: '1418–1427',
+          sourceNoteId: null,
+        },
+      ],
+    });
+  });
 });

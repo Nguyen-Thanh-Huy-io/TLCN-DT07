@@ -1,6 +1,7 @@
 export const FLASHCARD_API = {
   DECKS: '/flashcards/decks',
   DECKS_BATCH: '/flashcards/decks/batch',
+  DECK_CARDS_BATCH: (deckId: string) => `/flashcards/decks/${deckId}/cards/batch`,
   GENERATE_PREVIEW: '/flashcards/generate-preview',
   DECK: (deckId: string) => `/flashcards/decks/${deckId}`,
   DECK_CARDS: (deckId: string) => `/flashcards/decks/${deckId}/cards`,

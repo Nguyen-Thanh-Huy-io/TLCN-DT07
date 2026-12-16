@@ -111,23 +111,24 @@ export class GenerateFlashcardsDto {
   topicHint?: string;
 
   @ApiPropertyOptional({
-    description: 'Lấy ghi chú cá nhân của người học làm nguồn',
-    default: true,
+    description: 'Lấy ghi chú cá nhân của người học làm nguồn (chế độ kế thừa)',
+    default: false,
   })
   @IsOptional()
   @IsBoolean()
   includeNotes?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Bao gồm các câu hỏi người học từng trả lời sai trong Quiz',
-    default: true,
+    description:
+      'Bao gồm các câu hỏi người học từng trả lời sai trong Quiz (chế độ kế thừa)',
+    default: false,
   })
   @IsOptional()
   @IsBoolean()
   includeWrongQuizzes?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Danh sách ID bài viết đã lưu cần đưa vào ngữ cảnh',
+    description: 'Danh sách ID bài viết đích danh cần đưa vào ngữ cảnh',
     type: [String],
   })
   @IsOptional()
@@ -135,6 +136,44 @@ export class GenerateFlashcardsDto {
   @ArrayMaxSize(FLASHCARD_LIMITS.MAX_AI_ARTICLES)
   @IsUUID('4', { each: true })
   articleIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Danh sách ID bài học đích danh cần đưa vào ngữ cảnh',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsUUID('4', { each: true })
+  lessonIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Danh sách ID ghi chú cá nhân đích danh cần đưa vào ngữ cảnh',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsUUID('4', { each: true })
+  noteIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Danh sách ID câu Quiz từng làm sai đích danh cần ôn lại',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsUUID('4', { each: true })
+  wrongQuestionIds?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Mở rộng thêm tri thức từ kho HISGO RAG (mặc định bật khi có chủ đề, tắt khi chỉ chọn tài liệu)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  useRagExpansion?: boolean;
 
   @ApiPropertyOptional({
     description: 'Số lượng thẻ tối đa cần sinh',
@@ -146,6 +185,16 @@ export class GenerateFlashcardsDto {
   @Min(FLASHCARD_LIMITS.MIN_AI_CARDS)
   @Max(FLASHCARD_LIMITS.MAX_AI_CARDS)
   maxCards?: number;
+}
+
+export class AddCardsBatchDto {
+  @ApiProperty({ type: [CreateCardDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(FLASHCARD_LIMITS.MAX_CARDS_PER_DECK)
+  @ValidateNested({ each: true })
+  @Type(() => CreateCardDto)
+  cards: CreateCardDto[];
 }
 
 export class CreateDeckBatchDto {

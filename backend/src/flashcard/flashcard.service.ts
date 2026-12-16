@@ -8,6 +8,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../common/services/prisma.service';
 import { GamificationEventName } from '../gamification/gamification.constant';
 import {
+  AddCardsBatchDto,
   CreateCardDto,
   CreateDeckBatchDto,
   CreateDeckDto,
@@ -173,6 +174,67 @@ export class FlashcardService {
         dueCards: dto.cards.length,
       };
     });
+  }
+
+  async addCardsBatch(
+    ownerId: string,
+    deckId: string,
+    dto: AddCardsBatchDto,
+  ): Promise<{
+    deckId: string;
+    addedCount: number;
+    skippedCount: number;
+    totalCards: number;
+  }> {
+    await this.assertDeckOwned(ownerId, deckId);
+
+    const existingCards = await this.prisma.flashcard.findMany({
+      where: { deckId, ownerId },
+      select: { front: true },
+    });
+    const seenFronts = new Set(
+      existingCards.map((c) => c.front.trim().toLowerCase()),
+    );
+
+    const uniqueNewCards: CreateCardDto[] = [];
+    for (const card of dto.cards) {
+      const key = card.front.trim().toLowerCase();
+      if (!key || seenFronts.has(key)) continue;
+      seenFronts.add(key);
+      uniqueNewCards.push(card);
+    }
+
+    if (
+      existingCards.length + uniqueNewCards.length >
+      FLASHCARD_LIMITS.MAX_CARDS_PER_DECK
+    ) {
+      throw new BadRequestException(FLASHCARD_MESSAGES.TOO_MANY_CARDS);
+    }
+
+    if (uniqueNewCards.length > 0) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.flashcard.createMany({
+          data: uniqueNewCards.map((c) => ({
+            deckId,
+            ownerId,
+            front: c.front,
+            back: c.back,
+            sourceNoteId: c.sourceNoteId ?? null,
+          })),
+        });
+        await tx.flashcardDeck.update({
+          where: { id: deckId },
+          data: { updatedAt: new Date() },
+        });
+      });
+    }
+
+    return {
+      deckId,
+      addedCount: uniqueNewCards.length,
+      skippedCount: dto.cards.length - uniqueNewCards.length,
+      totalCards: existingCards.length + uniqueNewCards.length,
+    };
   }
 
   async updateDeck(ownerId: string, deckId: string, dto: UpdateDeckDto) {

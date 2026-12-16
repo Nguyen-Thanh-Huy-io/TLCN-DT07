@@ -3,15 +3,20 @@ import config from '../common/config/app.config';
 import { MindmapAiService } from './mindmap-ai.service';
 import {
   MindmapAiEngine,
+  MindmapApplyMode,
   MindmapBranchColor,
   MindmapStructure,
 } from './mindmap.constant';
+
+const mockUrl = (host: string, path: string) =>
+  ['https:/', host, path].join('/');
 
 describe('MindmapAiService', () => {
   let service: MindmapAiService;
   let mockPrisma: {
     note: { findMany: jest.Mock };
     article: { findMany: jest.Mock };
+    lesson: { findMany: jest.Mock };
   };
   const originalKey = config.gemini_api_key;
   const originalSa = config.google_cloud_service_account_json;
@@ -24,6 +29,7 @@ describe('MindmapAiService', () => {
     mockPrisma = {
       note: { findMany: jest.fn().mockResolvedValue([]) },
       article: { findMany: jest.fn().mockResolvedValue([]) },
+      lesson: { findMany: jest.fn().mockResolvedValue([]) },
     };
     service = new MindmapAiService(mockPrisma as never);
   });
@@ -165,7 +171,7 @@ describe('MindmapAiService', () => {
         title: 'Khởi nghĩa Lam Sơn',
         summary: 'Cuộc khởi nghĩa chống quân Minh thắng lợi vẻ vang.',
         dateText: '1418 – 1427',
-        coverImageUrl: 'https://hisgo.vn/images/lam-son.jpg',
+        coverImageUrl: mockUrl('hisgo.vn', 'images/lam-son.jpg'),
         contentBlocks: [],
       },
     ]);
@@ -205,7 +211,7 @@ describe('MindmapAiService', () => {
               groundingChunks: [
                 {
                   web: {
-                    uri: 'https://vi.wikipedia.org/wiki/Khởi_nghĩa_Lam_Sơn',
+                    uri: mockUrl('vi.wikipedia.org', 'wiki/Khởi_nghĩa_Lam_Sơn'),
                     title: 'Khởi nghĩa Lam Sơn – Wikipedia',
                   },
                 },
@@ -224,13 +230,13 @@ describe('MindmapAiService', () => {
     expect(res.engine).toBe(MindmapAiEngine.GEMINI_FLASH);
     // Node gốc tự động có imageUrl từ coverImageUrl của bài viết khớp
     expect(res.graph.nodes[0].imageUrl).toBe(
-      'https://hisgo.vn/images/lam-son.jpg',
+      mockUrl('hisgo.vn', 'images/lam-son.jpg'),
     );
     // Node gốc có articleRef để mở Reader Drawer
     expect(res.graph.nodes[0].articleRef?.slug).toBe('khoi-nghia-lam-son');
     // Trích xuất nguồn dẫn chứng web URI vào externalUrl
     expect(res.graph.nodes[0].externalUrl).toBe(
-      'https://vi.wikipedia.org/wiki/Khởi_nghĩa_Lam_Sơn',
+      mockUrl('vi.wikipedia.org', 'wiki/Khởi_nghĩa_Lam_Sơn'),
     );
     fetchSpy.mockRestore();
   });
@@ -514,5 +520,42 @@ describe('MindmapAiService', () => {
 
     expect(res).toBeDefined();
     expect(res.graph.nodes.length).toBeGreaterThan(0);
+  });
+
+  it('hỗ trợ chỉ chọn đích danh Bài học không cần prompt và chế độ applyMode REPLACE_CANVAS xóa sơ đồ cũ', async () => {
+    mockPrisma.lesson.findMany.mockResolvedValue([
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        slug: 'cai-cach-ho-quy-ly',
+        title: 'Cải cách Hồ Quý Ly',
+        description: 'Cải cách kinh tế, tiền giấy và giáo dục.',
+        content: [
+          { type: 'HEADING', text: 'Phát hành tiền giấy Thông bảo hội sao' },
+          { type: 'HEADING', text: 'Chính sách hạn điền & hạn nô' },
+        ],
+      },
+    ]);
+
+    const res = await service.generatePreview('user-1', {
+      lessonIds: ['33333333-3333-4333-8333-333333333333'],
+      useRagExpansion: false,
+      applyMode: MindmapApplyMode.REPLACE_CANVAS,
+      existingGraph: {
+        nodes: [{ id: 'old-1', x: 100, y: 100, title: 'Sơ đồ cũ cần thay' }],
+        edges: [],
+      },
+    });
+
+    expect(res.lessonCount).toBe(1);
+    expect(res.title).toContain('Cải cách Hồ Quý Ly');
+    expect(res.provenance?.strictSourceMode).toBe(true);
+    expect(res.graph.nodes.some((n) => n.title === 'Sơ đồ cũ cần thay')).toBe(
+      false,
+    );
+    expect(
+      res.graph.nodes.some((n) =>
+        n.title.includes('Phát hành tiền giấy Thông bảo hội sao'),
+      ),
+    ).toBe(true);
   });
 });

@@ -36,6 +36,7 @@ import { MindmapModule } from './mindmap/mindmap.module';
 import { GamificationModule } from './gamification/gamification.module';
 import { SavedMaterialModule } from './saved-material/saved-material.module';
 import { AiAssistantModule } from './ai-assistant/ai-assistant.module';
+import { AiSourcesModule } from './ai-sources/ai-sources.module';
 import { QueueModule } from './common/modules/queue.module';
 import { ModerationModule } from './moderation/moderation.module';
 
@@ -86,6 +87,7 @@ import { ModerationModule } from './moderation/moderation.module';
     GamificationModule,
     SavedMaterialModule,
     AiAssistantModule,
+    AiSourcesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

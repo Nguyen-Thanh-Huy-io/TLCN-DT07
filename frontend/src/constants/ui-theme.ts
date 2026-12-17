@@ -9,14 +9,14 @@ export enum NavGroupId {
 }
 
 export const NAV_GROUP_TITLES: Record<NavGroupId, string> = {
-  [NavGroupId.DASHBOARD]: 'TỔNG QUAN & BÁO CÁO',
+  [NavGroupId.DASHBOARD]: 'TỔNG QUAN',
   [NavGroupId.LEARNING]: 'QUẢN TRỊ BÀI HỌC & QUIZ',
   [NavGroupId.KNOWLEDGE]: 'KHO DỮ LIỆU LỊCH SỬ',
   [NavGroupId.SYSTEM]: 'HỆ THỐNG & PHÂN QUYỀN',
 };
 
 export const NAV_ITEM_LABELS = {
-  DASHBOARD: 'Dashboard tổng quan',
+  DASHBOARD: 'Tổng quan',
   LESSONS: 'Quản lý bài học',
   QUIZZES: 'Đề thi & Ngân hàng câu hỏi',
   ARTICLES: 'Bài viết',

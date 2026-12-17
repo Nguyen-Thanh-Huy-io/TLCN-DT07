@@ -32,6 +32,7 @@ import { useQuizManagementFacade } from '../facades/useQuizManagementFacade';
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { StandaloneQuizEditorModal } from './StandaloneQuizEditorModal';
 import { QuizStatisticsModal } from './QuizStatisticsModal';
+import { TopicTreeFilterButton } from './TopicTreeFilterButton';
 
 export function QuizManagementView() {
   const access = useCmsAccess();
@@ -131,18 +132,11 @@ export function QuizManagementView() {
           </div>
 
           {/* Topic filter */}
-          <select
-            value={selectedTopicId}
-            onChange={(e) => setSelectedTopicId(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-red-700 max-w-[200px]"
-          >
-            <option value={ALL_FILTER_VALUE}>Tất cả chủ đề</option>
-            {topics.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          <TopicTreeFilterButton
+            topics={topics}
+            selectedTopicId={selectedTopicId}
+            onSelectTopic={setSelectedTopicId}
+          />
 
           {/* Status filter */}
           <select

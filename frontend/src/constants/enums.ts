@@ -74,6 +74,7 @@ export enum CurriculumViewMode {
  */
 export enum StudioTab {
   CURRICULUM = 'CURRICULUM',
+  TOPIC_TREE = 'TOPIC_TREE',
   LESSON_LIBRARY = 'LESSON_LIBRARY',
 }
 

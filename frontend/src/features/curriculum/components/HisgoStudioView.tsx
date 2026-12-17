@@ -1,6 +1,7 @@
 'use client';
 
 import { APP_ROUTES } from '@/constants/routes';
+import { CurriculumExplorer } from './CurriculumExplorer';
 import { StudioHeader } from './studio/StudioPanels';
 import { LearningPathToolbar } from './studio/StudioPanels';
 import { ChapterList } from './studio/ChapterList';
@@ -87,6 +88,7 @@ export function HisgoStudioView() {
     setNewPathStageExamPassScore,
     showEditPathModal,
     setShowEditPathModal,
+    editingPath,
     editPathTitle,
     setEditPathTitle,
     editPathDesc,
@@ -171,7 +173,7 @@ export function HisgoStudioView() {
   } = useHisgoStudio();
 
   return (
-    <div className="hisgo-studio-container max-w-7xl mx-auto space-y-4 pb-6 px-4 sm:px-6">
+    <div className="hisgo-studio-container w-full space-y-5">
       {notice && (
         <div
           role="alert"
@@ -193,96 +195,94 @@ export function HisgoStudioView() {
       />
 
       {activeTab === StudioTab.CURRICULUM && (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-            {!currentPath ? (
-              // Màn DANH SÁCH gom theo Mạch tiến trình (CurriculumTrack) & Chuyên đề (THEMATIC).
-              <LearningPathListPanel
-                paths={learningPaths}
-                tracks={tracks}
-                loading={loading}
-                onSelectPath={selectPath}
-                onCreatePath={() => setShowCreatePathModal(true)}
-                onCreateTrack={handleOpenCreateTrackModal}
-                onEditTrack={handleOpenEditTrackModal}
-                onDeleteTrack={handleDeleteTrack}
-                onCreateStageInTrack={handleOpenCreateStageInTrack}
-                onCreateThematicPath={handleOpenCreateThematicPath}
-                canManageTracks={isReviewer}
-              />
-            ) : (
-              // Màn CHI TIẾT — đúng 1 Lộ trình đang chọn qua URL.
-              <>
-                <LearningPathToolbar
-                  currentPath={currentPath}
-                  onBackToList={() => selectPath(null)}
-                  onOpenEditPath={handleOpenEditPathModal}
-                  onOpenCreateLesson={() => router.push(APP_ROUTES.LESSONS.CREATE)}
-                  onChangePathStatus={handleChangePathStatus}
-                  onDeletePath={handleDeletePath}
-                  canPublish={isReviewer}
-                  actionLoading={actionLoading}
-                />
+        !currentPath ? (
+          <LearningPathListPanel
+            paths={learningPaths}
+            tracks={tracks}
+            loading={loading}
+            onSelectPath={selectPath}
+            onCreatePath={() => setShowCreatePathModal(true)}
+            onEditPath={(path) => handleOpenEditPathModal(path)}
+            onDeletePath={(path) => handleDeletePath(path)}
+            onCreateTrack={handleOpenCreateTrackModal}
+            onEditTrack={handleOpenEditTrackModal}
+            onDeleteTrack={handleDeleteTrack}
+            onCreateStageInTrack={handleOpenCreateStageInTrack}
+            onCreateThematicPath={handleOpenCreateThematicPath}
+            canManageTracks={isReviewer}
+          />
+        ) : (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <LearningPathToolbar
+              currentPath={currentPath}
+              onBackToList={() => selectPath(null)}
+              onOpenEditPath={() => handleOpenEditPathModal()}
+              onOpenCreateLesson={() => router.push(APP_ROUTES.LESSONS.CREATE)}
+              onChangePathStatus={handleChangePathStatus}
+              onDeletePath={() => handleDeletePath()}
+              canPublish={isReviewer}
+              actionLoading={actionLoading}
+            />
 
-                {currentPath && (
-                  <div className="mt-3">
-                    <EditorRevisionBanner
-                      type="LEARNING_PATH"
-                      contentId={currentPath.id}
-                      status={currentPath.status}
-                      pending={pathPending?.revision ?? null}
-                      notice={revisionNotice}
-                      onChanged={(message) => {
-                        setRevisionNotice(message);
-                        void loadLearningPaths();
-                        void refreshPathPending();
-                      }}
-                    />
-                  </div>
-                )}
-
-                {structureLocked && (
-                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-                    Lộ trình đang <strong>xuất bản</strong>: tên, mô tả lộ trình và chương sửa được (thành bản sửa chờ duyệt);
-                    thêm/bớt chương hoặc bài học do người duyệt thực hiện.
-                  </div>
-                )}
-
-                <ChapterList
-                  loading={loading}
-                  chapters={currentPath?.chapters}
-                  expandedChapters={expandedChapters}
-                  onToggleExpand={toggleChapterExpand}
-                  onOpenCreateChapter={() => {
-                    setNewChapterTitle('');
-                    setNewChapterDesc('');
-                    setNewChapterSearchTerm('');
-                    setNewChapterSelectedLessonIds([]);
-                    setNewChapterQuizItems([]);
-                    setShowCreateChapterModal(true);
+            {currentPath && (
+              <div className="mt-3">
+                <EditorRevisionBanner
+                  type="LEARNING_PATH"
+                  contentId={currentPath.id}
+                  status={currentPath.status}
+                  pending={pathPending?.revision ?? null}
+                  notice={revisionNotice}
+                  onChanged={(message) => {
+                    setRevisionNotice(message);
+                    void loadLearningPaths();
+                    void refreshPathPending();
                   }}
-                  onOpenAddLessons={handleOpenAddLessonsModal}
-                  onOpenManageQuizzes={handleOpenManageChapterQuizzes}
-                  onCreateLessonInChapter={(chapter) =>
-                    router.push(`${APP_ROUTES.LESSONS.CREATE}?chapterId=${encodeURIComponent(chapter.id)}`)
-                  }
-                  onOpenLesson={(lessonId) => router.push(`/lessons/create?id=${lessonId}`)}
-                  onDeleteChapter={handleDeleteChapter}
-                  onRemoveLesson={handleRemoveLessonFromChapter}
-                  onMoveLessonOrder={handleMoveLessonOrder}
-                  draggingLessonId={draggingLessonId}
-                  dragOverLessonId={dragOverLessonId}
-                  onDragStart={handleDragStart}
-                  onDragOver={handleDragOver}
-                  onDrop={handleDrop}
-                  readOnly={structureLocked}
-                  onEditChapter={(chapter) => void handleOpenEditChapter(chapter)}
                 />
-              </>
+              </div>
             )}
+
+            {structureLocked && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                Lộ trình đang <strong>xuất bản</strong>: tên, mô tả lộ trình và chương sửa được (thành bản sửa chờ duyệt);
+                thêm/bớt chương hoặc bài học do người duyệt thực hiện.
+              </div>
+            )}
+
+            <ChapterList
+              loading={loading}
+              chapters={currentPath?.chapters}
+              expandedChapters={expandedChapters}
+              onToggleExpand={toggleChapterExpand}
+              onOpenCreateChapter={() => {
+                setNewChapterTitle('');
+                setNewChapterDesc('');
+                setNewChapterSearchTerm('');
+                setNewChapterSelectedLessonIds([]);
+                setNewChapterQuizItems([]);
+                setShowCreateChapterModal(true);
+              }}
+              onOpenAddLessons={handleOpenAddLessonsModal}
+              onOpenManageQuizzes={handleOpenManageChapterQuizzes}
+              onCreateLessonInChapter={(chapter) =>
+                router.push(`${APP_ROUTES.LESSONS.CREATE}?chapterId=${encodeURIComponent(chapter.id)}`)
+              }
+              onOpenLesson={(lessonId) => router.push(`/lessons/create?id=${lessonId}`)}
+              onDeleteChapter={handleDeleteChapter}
+              onRemoveLesson={handleRemoveLessonFromChapter}
+              onMoveLessonOrder={handleMoveLessonOrder}
+              draggingLessonId={draggingLessonId}
+              dragOverLessonId={dragOverLessonId}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDrop={handleDrop}
+              readOnly={structureLocked}
+              onEditChapter={(chapter) => void handleOpenEditChapter(chapter)}
+            />
           </div>
-        </div>
+        )
       )}
+
+      {activeTab === StudioTab.TOPIC_TREE && <CurriculumExplorer />}
 
       {activeTab === StudioTab.LESSON_LIBRARY && (
         <LessonLibraryPanel
@@ -361,7 +361,8 @@ export function HisgoStudioView() {
       />
 
       <LearningPathFormModal
-        isOpen={showEditPathModal && !!currentPath}
+        isOpen={showEditPathModal && Boolean(editingPath ?? currentPath)}
+        currentPathId={(editingPath ?? currentPath)?.id}
         heading="Sửa Lộ trình học"
         title={editPathTitle}
         onTitleChange={setEditPathTitle}
@@ -378,7 +379,7 @@ export function HisgoStudioView() {
         availableTracks={tracks}
         prerequisitePathId={editPathPrerequisiteId}
         onPrerequisitePathIdChange={setEditPathPrerequisiteId}
-        availablePrerequisitePaths={learningPaths.filter((p) => p.id !== currentPath?.id)}
+        availablePrerequisitePaths={learningPaths}
         stageExamQuizId={editPathStageExamQuizId}
         onStageExamQuizIdChange={setEditPathStageExamQuizId}
         stageExamPassScore={editPathStageExamPassScore}

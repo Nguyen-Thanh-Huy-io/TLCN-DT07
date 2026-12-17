@@ -88,8 +88,9 @@ export function useHisgoStudio() {
   const [newPathPrerequisiteId, setNewPathPrerequisiteId] = useState<string>('');
   const [newPathStageExamQuizId, setNewPathStageExamQuizId] = useState<string>('');
   const [newPathStageExamPassScore, setNewPathStageExamPassScore] = useState<number>(70);
-  // Modal: Sửa Lộ trình học hiện tại (trước đây chỉ có Tạo, chưa có Sửa)
+  // Modal: Sửa Lộ trình học hiện tại hoặc lộ trình chọn trực tiếp từ danh sách
   const [showEditPathModal, setShowEditPathModal] = useState<boolean>(false);
+  const [editingPath, setEditingPath] = useState<LearningPathItem | null>(null);
   const [editPathTitle, setEditPathTitle] = useState<string>('');
   const [editPathDesc, setEditPathDesc] = useState<string>('');
   const [editPathCover, setEditPathCover] = useState<string>('');
@@ -520,10 +521,17 @@ export function useHisgoStudio() {
       setActionLoading(false);
     }
   };
-  const handleOpenEditPathModal = () => {
-    if (!currentPath) return;
+  const handleOpenEditPathModal = (target?: LearningPathItem) => {
+    const resolvedTarget =
+      target && typeof target === 'object' && 'id' in target
+        ? target
+        : currentPath;
+    if (!resolvedTarget) return;
+    setEditingPath(resolvedTarget);
     // Biên tập viên có bản sửa đang chờ: mở tiếp bản sửa đó (lưu sẽ cập nhật bản sửa).
-    const source = (!isReviewer && pathPending ? pathPending.draft : currentPath) as {
+    const usePendingDraft =
+      !isReviewer && pathPending && currentPath?.id === resolvedTarget.id;
+    const source = (usePendingDraft ? pathPending.draft : resolvedTarget) as {
       title?: string;
       description?: string | null;
       coverImageUrl?: string | null;
@@ -534,31 +542,32 @@ export function useHisgoStudio() {
       stageExamQuizId?: string | null;
       stageExamPassScore?: number | null;
     };
-    setEditPathTitle(source.title || currentPath.title);
+    setEditPathTitle(source.title || resolvedTarget.title);
     setEditPathDesc(source.description || '');
-    setEditPathCover(source.coverImageUrl ?? currentPath.coverImageUrl ?? '');
-    setEditPathSequential(Boolean(source.isSequential ?? currentPath.isSequential));
-    setEditPathType(source.pathType ?? currentPath.pathType ?? LearningPathType.CHRONOLOGICAL);
-    setEditPathTrackId(source.trackId ?? currentPath.trackId ?? '');
-    setEditPathPrerequisiteId(source.prerequisitePathId ?? currentPath.prerequisitePathId ?? '');
-    setEditPathStageExamQuizId(source.stageExamQuizId ?? currentPath.stageExamQuizId ?? '');
+    setEditPathCover(source.coverImageUrl ?? resolvedTarget.coverImageUrl ?? '');
+    setEditPathSequential(Boolean(source.isSequential ?? resolvedTarget.isSequential));
+    setEditPathType(source.pathType ?? resolvedTarget.pathType ?? LearningPathType.CHRONOLOGICAL);
+    setEditPathTrackId(source.trackId ?? resolvedTarget.trackId ?? '');
+    setEditPathPrerequisiteId(source.prerequisitePathId ?? resolvedTarget.prerequisitePathId ?? '');
+    setEditPathStageExamQuizId(source.stageExamQuizId ?? resolvedTarget.stageExamQuizId ?? '');
     setEditPathStageExamPassScore(
       source.stageExamPassScore ??
-        currentPath.stageExamPassScore ??
-        currentPath.stageExamQuiz?.passingScorePercent ??
+        resolvedTarget.stageExamPassScore ??
+        resolvedTarget.stageExamQuiz?.passingScorePercent ??
         70,
     );
     setShowEditPathModal(true);
   };
   const handleUpdatePath = async () => {
-    if (!currentPath || !editPathTitle.trim()) {
+    const target = editingPath ?? currentPath;
+    if (!target || !editPathTitle.trim()) {
       alert('Vui lòng nhập tên lộ trình học!');
       return;
     }
     try {
       setActionLoading(true);
       const isThematic = editPathType === LearningPathType.THEMATIC;
-      const saved = await LearningPathApiService.updateLearningPath(currentPath.id, {
+      const saved = await LearningPathApiService.updateLearningPath(target.id, {
         title: editPathTitle.trim(),
         description: editPathDesc.trim() || undefined,
         coverImageUrl: editPathCover.trim() || undefined,
@@ -570,22 +579,30 @@ export function useHisgoStudio() {
         stageExamPassScore: editPathStageExamQuizId ? editPathStageExamPassScore : null,
       });
       setShowEditPathModal(false);
+      setEditingPath(null);
       if (isRevisionPending(saved)) {
         // Lộ trình đang xuất bản: thành bản sửa chờ duyệt, bản công khai giữ nguyên.
         setRevisionNotice(saved.message);
-        await refreshPathPending();
+        if (currentPath?.id === target.id) {
+          await refreshPathPending();
+        }
+        appToast.success('Đã gửi bản sửa chờ duyệt', editPathTitle.trim());
         return;
       }
       await loadLearningPaths();
+      appToast.success('Đã cập nhật lộ trình', editPathTitle.trim());
     } catch (err) {
       showError(err, 'Không thể lưu thay đổi. Vui lòng kiểm tra lại!');
     } finally {
       setActionLoading(false);
     }
   };
-  const handleDeletePath = () => {
-    if (!currentPath) return;
-    const pathSnapshot = currentPath;
+  const handleDeletePath = (target?: LearningPathItem) => {
+    const pathSnapshot =
+      target && typeof target === 'object' && 'id' in target
+        ? target
+        : currentPath;
+    if (!pathSnapshot) return;
     setPendingConfirm({
       title: 'Xóa vĩnh viễn lộ trình',
       message: `Xóa vĩnh viễn lộ trình "${pathSnapshot.title}"? Các bài học gốc trong thư viện vẫn được giữ nguyên.`,
@@ -594,7 +611,9 @@ export function useHisgoStudio() {
         try {
           setActionLoading(true);
           await LearningPathApiService.deleteLearningPath(pathSnapshot.id);
-          selectPath(null);
+          if (currentPath?.id === pathSnapshot.id) {
+            selectPath(null);
+          }
           await loadLearningPaths();
           setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa lộ trình "${pathSnapshot.title}".` });
           appToast.success('Đã xóa lộ trình', pathSnapshot.title);
@@ -826,6 +845,7 @@ export function useHisgoStudio() {
     setNewPathStageExamPassScore,
     showEditPathModal,
     setShowEditPathModal,
+    editingPath,
     editPathTitle,
     setEditPathTitle,
     editPathDesc,

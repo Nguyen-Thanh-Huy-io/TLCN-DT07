@@ -18,6 +18,7 @@ import { appToast } from '@/components/common/AppToastHost';
 import { LoadingButton, LoadingButtonVariant } from '@/components/common/LoadingButton';
 import { useSmartBack } from '@/hooks/useSmartBack';
 import { RETURN_TO_QUERY_PARAM, buildUrlWithReturnTo, readCurrentSearchParams } from '@/utils/navigation-state.util';
+import { TopicApiService } from '@/services/entities/topic.service';
 import { TopicPicker, type PickedTopic } from '@/features/topics/components/TopicEditor';
 import { TopicCoverImagePicker } from '@/features/topics/components/TopicCoverImagePicker';
 
@@ -192,6 +193,13 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
       queueMicrotask(() => {
         void load(timelineId);
       });
+      return;
+    }
+    const preselectTopicId = readCurrentSearchParams().get('topicId');
+    if (preselectTopicId) {
+      void TopicApiService.getTopicById(preselectTopicId)
+        .then((t) => setTopic({ id: t.id, name: t.name }))
+        .catch(() => {});
     }
   }, [timelineId, load]);
 
@@ -305,90 +313,106 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const isArchived = status === ContentStatus.ARCHIVED;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-4">
-      <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-slate-200 pb-4">
-        <button
-          type="button"
-          onClick={goBack}
-          className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900 cursor-pointer"
-        >
-          <ArrowLeft size={16} /> Dòng thời gian
-        </button>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-slate-900">{title || 'Dòng thời gian mới'}</h1>
-        {timelineId && <StatusPill status={status} />}
-        {savedSlug && status === ContentStatus.PUBLISHED && (
-          <a href={PUBLIC_ROUTES.TIMELINE(savedSlug)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-slate-600">
-            <ExternalLink size={14} /> Xem công khai
-          </a>
-        )}
-        {!lockedForEditor && !isArchived && (
-          <>
-            <LoadingButton
-              variant={LoadingButtonVariant.SECONDARY}
-              loading={savingAction === TimelineSaveAction.SAVE || savingAction === TimelineSaveAction.DRAFT}
-              loadingText="Đang lưu..."
-              disabled={saving}
-              icon={<Save size={15} />}
-              onClick={() => {
-                const isPublished = status === ContentStatus.PUBLISHED;
-                void save(
-                  isPublished ? undefined : ContentStatus.DRAFT,
-                  isPublished ? TimelineSaveAction.SAVE : TimelineSaveAction.DRAFT,
-                );
-              }}
-              className="!h-9 !text-sm"
+    <div className="mx-auto max-w-5xl px-4 py-5">
+      <div className="sticky top-2 z-20 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={goBack}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+          >
+            <ArrowLeft size={14} /> Dòng thời gian
+          </button>
+          <h1 className="min-w-0 truncate text-base font-bold text-slate-900 sm:text-lg">
+            {title || 'Dòng thời gian mới'}
+          </h1>
+          {timelineId && <StatusPill status={status} />}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {savedSlug && status === ContentStatus.PUBLISHED && (
+            <a
+              href={PUBLIC_ROUTES.TIMELINE(savedSlug)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
             >
-              {status === ContentStatus.PUBLISHED ? 'Lưu thay đổi' : 'Lưu nháp'}
-            </LoadingButton>
-            {!isReviewer && status !== ContentStatus.PENDING_REVIEW && (
+              <ExternalLink size={14} /> Xem công khai
+            </a>
+          )}
+          {!lockedForEditor && !isArchived && (
+            <>
               <LoadingButton
-                variant={LoadingButtonVariant.PRIMARY}
-                loading={savingAction === TimelineSaveAction.PENDING_REVIEW}
-                loadingText="Đang gửi..."
+                variant={
+                  status === ContentStatus.PUBLISHED
+                    ? LoadingButtonVariant.PRIMARY
+                    : LoadingButtonVariant.SECONDARY
+                }
+                loading={savingAction === TimelineSaveAction.SAVE || savingAction === TimelineSaveAction.DRAFT}
+                loadingText="Đang lưu..."
                 disabled={saving}
-                icon={<Send size={15} />}
-                onClick={() => void save(ContentStatus.PENDING_REVIEW, TimelineSaveAction.PENDING_REVIEW)}
-                className="!h-9 !text-sm"
+                icon={<Save size={15} />}
+                onClick={() => {
+                  const isPublished = status === ContentStatus.PUBLISHED;
+                  void save(
+                    isPublished ? undefined : ContentStatus.DRAFT,
+                    isPublished ? TimelineSaveAction.SAVE : TimelineSaveAction.DRAFT,
+                  );
+                }}
+                className="!h-9 !text-xs sm:!text-sm"
               >
-                Gửi duyệt
+                {status === ContentStatus.PUBLISHED ? 'Lưu thay đổi' : 'Lưu nháp'}
               </LoadingButton>
-            )}
-            {isReviewer && status !== ContentStatus.PUBLISHED && (
-              <LoadingButton
-                variant={LoadingButtonVariant.PRIMARY}
-                loading={savingAction === TimelineSaveAction.PUBLISHED}
-                loadingText="Đang xuất bản..."
-                disabled={saving}
-                icon={<Upload size={15} />}
-                onClick={() => void save(ContentStatus.PUBLISHED, TimelineSaveAction.PUBLISHED)}
-                className="!h-9 !text-sm"
-              >
-                Xuất bản
-              </LoadingButton>
-            )}
-            {isReviewer && status === ContentStatus.PUBLISHED && (
-              <LoadingButton
-                variant={LoadingButtonVariant.SECONDARY}
-                loading={savingAction === TimelineSaveAction.DRAFT}
-                loadingText="Đang chuyển..."
-                disabled={saving}
-                onClick={() => void save(ContentStatus.DRAFT, TimelineSaveAction.DRAFT)}
-                className="!h-9 !text-sm"
-              >
-                Chuyển về nháp
-              </LoadingButton>
-            )}
-          </>
-        )}
-        {timelineId && (
-          <ArchiveStatusButton
-            status={status}
-            isReviewer={isReviewer}
-            disabled={saving}
-            loading={savingAction === TimelineSaveAction.ARCHIVE}
-            onChangeStatus={(next) => void save(next, TimelineSaveAction.ARCHIVE)}
-          />
-        )}
+              {!isReviewer && status !== ContentStatus.PENDING_REVIEW && (
+                <LoadingButton
+                  variant={LoadingButtonVariant.PRIMARY}
+                  loading={savingAction === TimelineSaveAction.PENDING_REVIEW}
+                  loadingText="Đang gửi..."
+                  disabled={saving}
+                  icon={<Send size={15} />}
+                  onClick={() => void save(ContentStatus.PENDING_REVIEW, TimelineSaveAction.PENDING_REVIEW)}
+                  className="!h-9 !text-xs sm:!text-sm"
+                >
+                  Gửi duyệt
+                </LoadingButton>
+              )}
+              {isReviewer && status !== ContentStatus.PUBLISHED && (
+                <LoadingButton
+                  variant={LoadingButtonVariant.PRIMARY}
+                  loading={savingAction === TimelineSaveAction.PUBLISHED}
+                  loadingText="Đang xuất bản..."
+                  disabled={saving}
+                  icon={<Upload size={15} />}
+                  onClick={() => void save(ContentStatus.PUBLISHED, TimelineSaveAction.PUBLISHED)}
+                  className="!h-9 !text-xs sm:!text-sm"
+                >
+                  Xuất bản
+                </LoadingButton>
+              )}
+              {isReviewer && status === ContentStatus.PUBLISHED && (
+                <LoadingButton
+                  variant={LoadingButtonVariant.SECONDARY}
+                  loading={savingAction === TimelineSaveAction.DRAFT}
+                  loadingText="Đang chuyển..."
+                  disabled={saving}
+                  onClick={() => void save(ContentStatus.DRAFT, TimelineSaveAction.DRAFT)}
+                  className="!h-9 !text-xs sm:!text-sm"
+                >
+                  Chuyển về nháp
+                </LoadingButton>
+              )}
+            </>
+          )}
+          {timelineId && (
+            <ArchiveStatusButton
+              status={status}
+              isReviewer={isReviewer}
+              disabled={saving}
+              loading={savingAction === TimelineSaveAction.ARCHIVE}
+              onChangeStatus={(next) => void save(next, TimelineSaveAction.ARCHIVE)}
+            />
+          )}
+        </div>
       </div>
 
       {lockedForEditor && (

@@ -20,6 +20,7 @@ import {
   readPositiveIntParam,
   replaceCurrentUrlParams,
 } from '@/utils/navigation-state.util';
+import { collectTopicBranchIds } from '@/components/common/TreeSelectModal';
 
 export interface QuizManagementStats {
   totalQuizzes: number;
@@ -111,6 +112,14 @@ export function useQuizManagementFacade() {
     };
   }, [loadData]);
 
+  const selectedTopicBranchIds = useMemo(
+    () =>
+      selectedTopicId === ALL_FILTER_VALUE
+        ? null
+        : collectTopicBranchIds(topics, selectedTopicId),
+    [topics, selectedTopicId],
+  );
+
   // Bộ lọc tìm kiếm
   const filteredQuizzes = useMemo(() => {
     return quizzes.filter((quiz) => {
@@ -129,13 +138,13 @@ export function useQuizManagementFacade() {
         filterScope === ALL_FILTER_VALUE || quizScope === filterScope;
 
       const matchTopic =
-        selectedTopicId === ALL_FILTER_VALUE ||
-        (quiz.topics && quiz.topics.some((t) => t.id === selectedTopicId)) ||
-        (quiz.topicIds && quiz.topicIds.includes(selectedTopicId));
+        !selectedTopicBranchIds ||
+        (quiz.topics && quiz.topics.some((t) => selectedTopicBranchIds.has(t.id))) ||
+        (quiz.topicIds && quiz.topicIds.some((id) => selectedTopicBranchIds.has(id)));
 
       return matchSearch && matchStatus && matchScope && matchTopic;
     });
-  }, [quizzes, search, filterStatus, filterScope, selectedTopicId]);
+  }, [quizzes, search, filterStatus, filterScope, selectedTopicBranchIds]);
 
   // Tính toán chỉ số thống kê KPI
   const stats: QuizManagementStats = useMemo(() => {
@@ -415,13 +424,21 @@ export function useQuestionBankView() {
     }
   };
 
+  const selectedTopicBranchIds = useMemo(
+    () =>
+      selectedTopicId === ALL_FILTER_VALUE
+        ? null
+        : collectTopicBranchIds(topics, selectedTopicId),
+    [topics, selectedTopicId],
+  );
+
   const filteredQuestions = useMemo(() => {
     return questions.filter((q) => {
       const matchType = selectedType === ALL_FILTER_VALUE || q.type === selectedType;
       const matchDiff = selectedDifficulty === ALL_FILTER_VALUE || q.difficulty === selectedDifficulty;
       const matchTopic =
-        selectedTopicId === ALL_FILTER_VALUE ||
-        (q.topics && q.topics.some((t) => t.id === selectedTopicId));
+        !selectedTopicBranchIds ||
+        (q.topics && q.topics.some((t) => selectedTopicBranchIds.has(t.id)));
       const cleanPrompt = (q.prompt || '').replace(/<[^>]+>/g, ' ').toLowerCase();
       const matchSearch =
         search === '' ||
@@ -430,7 +447,7 @@ export function useQuestionBankView() {
         (q.topics && q.topics.some((t) => t.name.toLowerCase().includes(search.toLowerCase())));
       return matchType && matchDiff && matchTopic && matchSearch;
     });
-  }, [questions, selectedType, selectedDifficulty, selectedTopicId, search]);
+  }, [questions, selectedType, selectedDifficulty, selectedTopicBranchIds, search]);
 
   const totalPages = Math.ceil(filteredQuestions.length / itemsPerPage) || 1;
   const paginatedQuestions = useMemo(() => {

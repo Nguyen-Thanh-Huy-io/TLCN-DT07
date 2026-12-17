@@ -1,7 +1,7 @@
 'use client';
 import React, { useMemo, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { APP_ROUTES } from '@/constants/routes';
+import { APP_ROUTES, NavigationPageKey } from '@/constants/routes';
 import { Icon } from '@/components/icons/Icon';
 import { Logo } from '@/components/common/CommonUi';
 import { Avatar } from '@/components/common/CommonUi';
@@ -78,7 +78,18 @@ export function Sidebar({
         }`}
       >
         <div className="sidebar-head">
-          <Logo collapsed={collapsed} />
+          <button
+            type="button"
+            className="cursor-pointer text-left focus:outline-none"
+            onClick={() => {
+              setPage(NavigationPageKey.CMS);
+              close();
+            }}
+            title="Về trang Tổng quan CMS"
+            aria-label="Về trang Tổng quan CMS"
+          >
+            <Logo collapsed={collapsed} />
+          </button>
           <div className="sidebar-head-actions">
             {toggleCollapse && (
               <button
@@ -263,6 +274,10 @@ export function PageHeader({ pathname }: { pathname: string }) {
 
   if (
     cleanPath === APP_ROUTES.CURRICULUM ||
+    cleanPath === APP_ROUTES.CATEGORIES ||
+    cleanPath === APP_ROUTES.TIMELINES.LIST ||
+    cleanPath === APP_ROUTES.TIMELINES.CREATE ||
+    cleanPath.startsWith(`${APP_ROUTES.TIMELINES.LIST}/`) ||
     cleanPath === APP_ROUTES.LESSONS.CREATE ||
     cleanPath.startsWith('/lessons/') ||
     cleanPath === APP_ROUTES.TOPICS.CREATE ||

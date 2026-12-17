@@ -12,6 +12,7 @@ import {
   CmsResource,
   useCmsAccess,
 } from '@/services/auth/use-cms-access';
+import { TopicTreeFilterButton } from './TopicTreeFilterButton';
 
 export interface OptionPreview {
   id: string;
@@ -148,21 +149,14 @@ export function QuestionBankFilters({ facade }: { facade: QuestionBankViewFacade
             ))}
         </select>
 
-        <select
-          value={selectedTopicId}
-          onChange={(e) => {
-            setSelectedTopicId(e.target.value);
+        <TopicTreeFilterButton
+          topics={topics}
+          selectedTopicId={selectedTopicId}
+          onSelectTopic={(id) => {
+            setSelectedTopicId(id);
             setCurrentPage(1);
           }}
-          className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 max-w-xs truncate"
-        >
-          <option value={ALL_FILTER_VALUE}>Tất cả chủ đề</option>
-          {topics.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+        />
 
         {/* Difficulty Filter */}
         <select

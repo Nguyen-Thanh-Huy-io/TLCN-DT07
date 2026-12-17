@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowRight, GitBranch, Loader2, Network, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowRight, GitBranch, Loader2, Network, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
 import { ConfirmDialog } from '@/components/common/CommonUi';
@@ -20,7 +20,11 @@ import {
   type MindmapDetail,
   type MindmapSummary,
 } from '../services/mindmap.service';
-import { LEARNING_ROUTES } from '@/constants/routes';
+import {
+  LEARNING_ROUTES,
+  PRACTICE_WORKSPACE_TAB_PARAM,
+  PracticeWorkspaceTab,
+} from '@/constants/routes';
 import { BridgeQueryParam } from '@/services/navigation/ecosystem-bridge.facade';
 import { AiCreateMindmapModal } from './AiCreateMindmapModal';
 import { MindmapCanvas } from './MindmapCanvas';
@@ -114,6 +118,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
   const [creating, setCreating] = useState(false);
   const [showAiCreate, setShowAiCreate] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const reloadList = useCallback(async () => {
     try {
@@ -148,11 +153,11 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     (id: string | null) => {
       const next = new URLSearchParams(searchParams.toString());
       next.delete(BridgeQueryParam.AI_PROMPT);
-      next.delete(BridgeQueryParam.TAB);
+      next.set(PRACTICE_WORKSPACE_TAB_PARAM, PracticeWorkspaceTab.MINDMAPS);
       if (id) next.set(MINDMAP_OPEN_ID_PARAM, id);
       else next.delete(MINDMAP_OPEN_ID_PARAM);
       const qs = next.toString();
-      router.replace(qs ? `${LEARNING_ROUTES.MINDMAPS}?${qs}` : LEARNING_ROUTES.MINDMAPS, {
+      router.replace(qs ? `${LEARNING_ROUTES.PRACTICE}?${qs}` : LEARNING_ROUTES.MINDMAPS, {
         scroll: false,
       });
     },
@@ -287,6 +292,13 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     void openMindmap(id);
   };
 
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase('vi');
+  const filteredMindmaps = normalizedSearch
+    ? mindmaps.filter((mm) =>
+        `${mm.title} ${mm.periodLabel ?? ''}`.toLocaleLowerCase('vi').includes(normalizedSearch),
+      )
+    : mindmaps;
+
   return (
     <div id="so-do-tu-duy" className="space-y-6">
       {error && (
@@ -322,28 +334,29 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
       >
       <div className="space-y-6">
 
-      {/* 1. Thư viện mẫu khởi tạo nhanh (Visual Template Gallery) */}
-      <section className="rounded-2xl border border-[var(--border,#E2D5B8)] bg-white p-5 shadow-2xs space-y-4">
+      {/* 1. Thanh khởi tạo nhanh Studio gọn gàng nhường chỗ cho Thư viện sơ đồ */}
+      <section className="rounded-2xl border border-[var(--border,#E2D5B8)] bg-[#FFFDF8] p-4 shadow-2xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#B8893F]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#B8893F]">
               Khởi tạo nhanh Studio
-            </p>
-            <h2 className="font-[family-name:var(--font-heading)] text-base font-extrabold text-[var(--text-body,#2D1A10)]">
+            </span>
+            <span className="hidden text-[#DFD1B8] sm:inline" aria-hidden="true">·</span>
+            <h2 className="font-[family-name:var(--font-heading)] text-sm font-extrabold text-[var(--text-body,#2D1A10)]">
               Chọn cấu trúc sơ đồ tư duy
             </h2>
           </div>
           <button
             type="button"
             onClick={() => setShowAiCreate(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AE67] bg-[#FFF9EC] px-3.5 py-1.5 text-[11px] font-bold text-[#7A1F24] shadow-2xs transition hover:bg-[#F5EEDC] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AE67] bg-[#FFF9EC] px-3.5 py-1.5 text-[11px] font-bold text-[#7A1F24] shadow-2xs transition-[background-color,transform] hover:bg-[#F5EEDC] active:scale-[0.98] cursor-pointer"
           >
             <Sparkles size={12} className="text-[#B8893F]" />
             <span>Tạo sơ đồ bằng AI</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {TEMPLATE_OPTIONS.map((opt) => {
             const isSelected = template === opt.type;
             return (
@@ -354,18 +367,16 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
                   setTemplate(opt.type);
                   setShowCreate(true);
                 }}
-                className={`group flex flex-col items-center rounded-xl border p-3 text-center transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition-[border-color,background-color,color,transform] active:scale-[0.98] cursor-pointer ${
                   isSelected
-                    ? 'border-[#7A1F24] bg-[#FFF9EC] ring-2 ring-[#7A1F24]/15 shadow-xs'
-                    : 'border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/35 hover:border-[var(--gold,#B8893F)] hover:bg-white'
+                    ? 'border-[#7A1F24] bg-[#7A1F24] text-[#FFF8EC] shadow-xs'
+                    : 'border-[var(--border,#E2D5B8)] bg-white text-[var(--text-body,#2D1A10)] hover:border-[var(--gold,#B8893F)] hover:bg-[#FAF5EA]'
                 }`}
               >
-                <div className="w-full rounded-lg bg-white/90 px-2 py-2 border border-[var(--border,#E2D5B8)]/60">
+                <span className="hidden" aria-hidden="true">
                   <TemplateMiniDiagram type={opt.type} />
-                </div>
-                <span className="mt-2 text-xs font-extrabold text-[var(--text-body,#2D1A10)] line-clamp-1">
-                  {opt.label}
                 </span>
+                <span className="line-clamp-1">{opt.label}</span>
               </button>
             );
           })}
@@ -373,7 +384,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
 
         <form
           onSubmit={(e) => void handleCreate(e)}
-          className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/45 p-2.5 text-xs"
+          className="flex flex-wrap items-center gap-2.5 text-xs"
         >
           <input
             type="text"
@@ -390,7 +401,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
                 setTitle('');
                 setShowCreate(false);
               }}
-              className="rounded-xl px-3 py-2 font-semibold text-stone-600 hover:bg-white cursor-pointer"
+              className="rounded-xl px-3 py-2 font-semibold text-stone-600 hover:bg-[#FAF5EA] cursor-pointer"
             >
               Xoá tên
             </button>
@@ -398,7 +409,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
           <button
             type="submit"
             disabled={creating}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-4 py-2 font-bold text-white shadow-xs hover:brightness-110 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-4 py-2 font-bold text-white shadow-xs transition-[filter,transform] hover:brightness-110 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
           >
             {creating ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
             Tạo & Mở Studio
@@ -408,10 +419,38 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
 
       {/* 2. Danh sách sơ đồ đã lưu với khung Mini Canvas Preview */}
       <section className="space-y-3.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <h2 className="font-[family-name:var(--font-heading)] text-base font-extrabold text-[var(--text-body,#2D1A10)]">
-            Thư viện sơ đồ của bạn ({mindmaps.length})
+            Thư viện sơ đồ của bạn (
+            {normalizedSearch ? `${filteredMindmaps.length}/${mindmaps.length}` : mindmaps.length})
           </h2>
+
+          {mindmaps.length > 0 && (
+            <div className="relative min-w-[240px] flex-1 sm:max-w-xs">
+              <Search
+                size={15}
+                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6E5D4C]"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm nhanh tên sơ đồ hoặc thời kỳ..."
+                aria-label="Tìm nhanh sơ đồ tư duy"
+                className="min-h-[40px] w-full rounded-xl border border-[#DFD1B8] bg-[#FAF6EC] py-1.5 pr-9 pl-9 text-xs text-[#2D1A10] placeholder:text-[#6E5D4C] focus:border-[#7A1F24] focus:bg-white focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Xóa từ khóa tìm sơ đồ"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-1 text-[#6E5D4C] hover:bg-[#EAE0CC]"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -432,14 +471,27 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
               Chọn một mẫu cấu trúc phía trên, nhập chủ đề và bấm <strong>Tạo & Mở Studio</strong> để bắt đầu phác thảo trực quan.
             </p>
           </div>
+        ) : filteredMindmaps.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[var(--border,#E2D5B8)] bg-white/70 p-10 text-center">
+            <p className="text-sm font-bold text-[var(--text-body,#2D1A10)]">
+              Không tìm thấy sơ đồ nào khớp với “{searchQuery.trim()}”.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFD1B8] bg-[#FAF6EC] px-3.5 py-2 text-xs font-bold text-[#7A1F24] hover:bg-[#F2E7CF]"
+            >
+              Xóa tìm kiếm
+            </button>
+          </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {mindmaps.map((mm) => {
+            {filteredMindmaps.map((mm) => {
               const tplLabel = TEMPLATE_OPTIONS.find((t) => t.type === mm.template)?.label ?? mm.template;
               return (
                 <article
                   key={mm.id}
-                  className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border,#E2D5B8)] bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--gold,#B8893F)] hover:shadow-md"
+                  className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border,#E2D5B8)] bg-white shadow-xs transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[var(--gold,#B8893F)] hover:shadow-md active:scale-[0.99]"
                 >
                   {/* Khung xem trước nền lưới chấm dot-grid */}
                   <div

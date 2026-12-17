@@ -98,10 +98,13 @@ export function AccountView() {
 
   useEffect(() => {
     if (!legacyRedirectPath) return;
-    const forwardedParams = new URLSearchParams(searchParams.toString());
-    forwardedParams.delete(ACCOUNT_TAB_PARAM);
-    const qs = forwardedParams.toString();
-    const targetUrl = qs ? `${legacyRedirectPath}?${qs}` : legacyRedirectPath;
+    const [basePath, existingQuery] = legacyRedirectPath.split('?');
+    const mergedParams = new URLSearchParams(existingQuery ?? '');
+    searchParams.forEach((value, key) => {
+      if (key !== ACCOUNT_TAB_PARAM) mergedParams.set(key, value);
+    });
+    const qs = mergedParams.toString();
+    const targetUrl = qs ? `${basePath}?${qs}` : basePath;
     if (user === null) {
       router.replace(`/login?redirect=${encodeURIComponent(targetUrl)}`);
       return;

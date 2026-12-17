@@ -1,4 +1,7 @@
-import { LEARNING_ROUTES } from '@/constants/routes';
+import {
+  LEGACY_LEARNING_PATHS,
+  PracticeWorkspaceTab,
+} from '@/constants/routes';
 
 export enum TourId {
   CURRICULUM = 'curriculum',
@@ -382,10 +385,22 @@ export const GUIDED_TOUR_REGISTRY: Record<TourId, TourDefinition> = {
   },
 };
 
-export function resolveStudyHubTourId(pathname?: string | null): TourId {
-  if (!pathname) return TourId.PRACTICE;
-  if (pathname.startsWith(LEARNING_ROUTES.FLASHCARDS)) return TourId.FLASHCARDS;
-  if (pathname.startsWith(LEARNING_ROUTES.MINDMAPS)) return TourId.MINDMAPS;
+export function resolveStudyHubTourId(
+  pathname?: string | null,
+  tabParam?: string | null,
+): TourId {
+  if (
+    tabParam === PracticeWorkspaceTab.FLASHCARDS ||
+    pathname?.startsWith(LEGACY_LEARNING_PATHS.FLASHCARDS)
+  ) {
+    return TourId.FLASHCARDS;
+  }
+  if (
+    tabParam === PracticeWorkspaceTab.MINDMAPS ||
+    pathname?.startsWith(LEGACY_LEARNING_PATHS.MINDMAPS)
+  ) {
+    return TourId.MINDMAPS;
+  }
   return TourId.PRACTICE;
 }
 

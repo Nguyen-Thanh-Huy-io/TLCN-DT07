@@ -463,11 +463,11 @@ export function AiMindmapPromptModal({
 
   if (!isOpen) {
     return (
-      <div className="pointer-events-auto absolute bottom-4 left-1/2 z-30 -translate-x-1/2 print:hidden">
+      <div className="pointer-events-auto absolute bottom-3 left-1/2 z-30 max-w-[calc(100%-24px)] -translate-x-1/2 sm:bottom-4 print:hidden">
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-4 py-2 text-xs font-semibold text-slate-800 shadow-md backdrop-blur-md transition hover:border-[#B8893F] hover:text-[#7A1F24] cursor-pointer"
+          className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-md backdrop-blur-md transition hover:border-[#B8893F] hover:text-[#7A1F24] cursor-pointer sm:px-4"
         >
           <Sparkles size={14} className="shrink-0 text-[#7A1F24]" />
           <span>AI Sử Gia Copilot</span>
@@ -478,66 +478,79 @@ export function AiMindmapPromptModal({
   }
 
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-14 right-3 z-30 max-w-2xl sm:bottom-4 sm:left-1/2 sm:right-auto sm:w-[calc(100%-120px)] sm:-translate-x-1/2 print:hidden">
-      <div className="rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-3 shadow-lg backdrop-blur-md sm:px-4">
-        {/* Header gọn 1 dòng */}
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[#7A1F24] text-white">
-              <Sparkles size={12} />
-            </span>
-            <h3 className="truncate text-xs font-bold text-slate-800 sm:text-[13px]">
-              AI Sử Gia Copilot
-            </h3>
-            {useGoogleSearch && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200">
-                <Globe size={10} /> Google ON
+    <>
+      <div
+        className="fixed inset-0 z-30 bg-slate-900/20 sm:hidden print:hidden"
+        onClick={() => setOpen(false)}
+        aria-hidden="true"
+      />
+      <div className="pointer-events-auto absolute inset-x-2.5 bottom-2.5 z-40 max-w-2xl sm:bottom-4 sm:left-1/2 sm:right-auto sm:w-[calc(100%-120px)] sm:-translate-x-1/2 print:hidden">
+        <div className="max-h-[72dvh] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-xl backdrop-blur-md sm:max-h-none sm:overflow-visible sm:px-4 sm:py-3">
+          {/* Header gọn 1 dòng */}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[#7A1F24] text-white">
+                <Sparkles size={12} />
               </span>
-            )}
+              <h3 className="truncate text-xs font-bold text-slate-800 sm:text-[13px]">
+                AI Sử Gia Copilot
+              </h3>
+              {useGoogleSearch && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200">
+                  <Globe size={10} /> Google ON
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setShowSourcePicker((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition cursor-pointer ${
+                  showSourcePicker || sourcePicker.selectedItems.length > 0
+                    ? 'bg-[#FFF9EC] text-[#7A1F24] border border-[#D4AE67]'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Paperclip size={13} />
+                <span className="sm:hidden">
+                  Tài liệu
+                  {sourcePicker.selectedItems.length > 0
+                    ? ` (${sourcePicker.selectedItems.length})`
+                    : ''}
+                </span>
+                <span className="hidden sm:inline">
+                  Đính kèm tài liệu
+                  {sourcePicker.selectedItems.length > 0
+                    ? ` (${sourcePicker.selectedItems.length})`
+                    : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSettings((s) => !s)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition cursor-pointer ${
+                  showSettings || hasCustomConfig
+                    ? 'bg-amber-50 text-amber-900 border border-amber-200'
+                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                }`}
+              >
+                <Settings2 size={13} />
+                <span className="hidden sm:inline">Cấu hình AI</span>
+                <span className="sm:hidden">Cấu hình</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                title="Thu gọn AI Copilot"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                <ChevronDown size={15} />
+              </button>
+            </div>
           </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setShowSourcePicker((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition cursor-pointer ${
-                showSourcePicker || sourcePicker.selectedItems.length > 0
-                  ? 'bg-[#FFF9EC] text-[#7A1F24] border border-[#D4AE67]'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <Paperclip size={13} />
-              <span>
-                Đính kèm tài liệu
-                {sourcePicker.selectedItems.length > 0
-                  ? ` (${sourcePicker.selectedItems.length})`
-                  : ''}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowSettings((s) => !s)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition cursor-pointer ${
-                showSettings || hasCustomConfig
-                  ? 'bg-amber-50 text-amber-900 border border-amber-200'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
-              }`}
-            >
-              <Settings2 size={13} />
-              <span>Cấu hình AI</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              title="Thu gọn AI Copilot"
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-            >
-              <ChevronDown size={15} />
-            </button>
-          </div>
-        </div>
 
         {/* Chế độ áp dụng khi Canvas đã có nội dung */}
         {!isBlankCanvas && (
@@ -644,7 +657,7 @@ export function AiMindmapPromptModal({
         </form>
 
         {/* Gợi ý nhanh */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px] sm:flex-wrap sm:overflow-visible sm:pb-0">
           {sourcePicker.selectedItems.length > 0 ? (
             <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
               <FilePlus2 size={12} />
@@ -652,7 +665,7 @@ export function AiMindmapPromptModal({
             </span>
           ) : (
             <>
-              <span className="font-medium text-slate-400">Gợi ý:</span>
+              <span className="shrink-0 font-medium text-slate-400">Gợi ý:</span>
               {activeChips.map((chip) => (
                 <button
                   key={chip}
@@ -662,7 +675,7 @@ export function AiMindmapPromptModal({
                     setPrompt(chip);
                     void handleGenerate(chip);
                   }}
-                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-medium text-slate-600 transition hover:border-[#B8893F] hover:bg-[#FAF5E6] hover:text-[#7A1F24] cursor-pointer"
+                  className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-medium text-slate-600 transition hover:border-[#B8893F] hover:bg-[#FAF5E6] hover:text-[#7A1F24] cursor-pointer"
                 >
                   {chip}
                 </button>
@@ -672,5 +685,6 @@ export function AiMindmapPromptModal({
         </div>
       </div>
     </div>
+    </>
   );
 }

@@ -462,9 +462,13 @@ function ArticleCatalogBody({
       }}
     >
       {viewMode === ArticleViewMode.GRID ? (
-        <div className="el-grid">
-          {rows.map((row) => (
-            <ArticleGridCard key={row.item.id} row={row} />
+        <div className="el-grid el-grid-bento">
+          {rows.map((row, index) => (
+            <ArticleGridCard
+              key={row.item.id}
+              row={row}
+              featured={index === 0 && rows.length >= 3}
+            />
           ))}
         </div>
       ) : (

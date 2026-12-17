@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   Loader2,
   Lock,
@@ -10,7 +11,14 @@ import {
 } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
-import { APP_ROUTES, LEARNING_ROUTES } from '@/constants/routes';
+import {
+  APP_ROUTES,
+  LEGACY_LEARNING_PATHS,
+  LEARNING_ROUTES,
+  PRACTICE_WORKSPACE_TAB_PARAM,
+  PracticeWorkspaceTab,
+  practiceWorkspaceRoute,
+} from '@/constants/routes';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import {
   GuidedTourButton,
@@ -19,14 +27,27 @@ import {
 import { resolveStudyHubTourId } from '@/features/guided-tour/utils/tour.registry';
 
 interface StudyHubTab {
+  readonly key: PracticeWorkspaceTab;
   readonly href: string;
   readonly label: string;
 }
 
 const STUDY_HUB_TABS: ReadonlyArray<StudyHubTab> = [
-  { href: LEARNING_ROUTES.PRACTICE, label: 'Đề thi & Luyện tập' },
-  { href: LEARNING_ROUTES.FLASHCARDS, label: 'Thẻ ghi nhớ SM-2' },
-  { href: LEARNING_ROUTES.MINDMAPS, label: 'Sơ đồ tư duy' },
+  {
+    key: PracticeWorkspaceTab.QUIZZES,
+    href: practiceWorkspaceRoute(PracticeWorkspaceTab.QUIZZES),
+    label: 'Đề thi & Luyện tập',
+  },
+  {
+    key: PracticeWorkspaceTab.FLASHCARDS,
+    href: practiceWorkspaceRoute(PracticeWorkspaceTab.FLASHCARDS),
+    label: 'Thẻ ghi nhớ SM-2',
+  },
+  {
+    key: PracticeWorkspaceTab.MINDMAPS,
+    href: practiceWorkspaceRoute(PracticeWorkspaceTab.MINDMAPS),
+    label: 'Sơ đồ tư duy',
+  },
 ];
 
 interface LearningWorkspaceShellProps {
@@ -35,8 +56,31 @@ interface LearningWorkspaceShellProps {
   title: string;
   description: string;
   requireAuth?: boolean;
+  activeTab?: PracticeWorkspaceTab;
+  onTabChange?: (tab: PracticeWorkspaceTab) => void;
   headerAction?: React.ReactNode;
   children: React.ReactNode;
+}
+
+function resolveWorkspaceTab(
+  explicitTab: PracticeWorkspaceTab | undefined,
+  urlTab: string | null,
+  pathname: string | null,
+): PracticeWorkspaceTab {
+  if (explicitTab) return explicitTab;
+  if (
+    urlTab === PracticeWorkspaceTab.FLASHCARDS ||
+    pathname?.startsWith(LEGACY_LEARNING_PATHS.FLASHCARDS)
+  ) {
+    return PracticeWorkspaceTab.FLASHCARDS;
+  }
+  if (
+    urlTab === PracticeWorkspaceTab.MINDMAPS ||
+    pathname?.startsWith(LEGACY_LEARNING_PATHS.MINDMAPS)
+  ) {
+    return PracticeWorkspaceTab.MINDMAPS;
+  }
+  return PracticeWorkspaceTab.QUIZZES;
 }
 
 export function LearningWorkspaceShell({
@@ -44,6 +88,8 @@ export function LearningWorkspaceShell({
   title,
   description,
   requireAuth = true,
+  activeTab,
+  onTabChange,
   headerAction,
   children,
 }: LearningWorkspaceShellProps) {
@@ -51,7 +97,13 @@ export function LearningWorkspaceShell({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const activeTourId = resolveStudyHubTourId(pathname);
+  const shouldReduceMotion = useReducedMotion();
+  const resolvedTab = resolveWorkspaceTab(
+    activeTab,
+    searchParams.get(PRACTICE_WORKSPACE_TAB_PARAM),
+    pathname,
+  );
+  const activeTourId = resolveStudyHubTourId(pathname, resolvedTab);
 
   const queryString = searchParams.toString();
   const currentPathWithQuery = queryString
@@ -68,7 +120,7 @@ export function LearningWorkspaceShell({
   const canRenderBody = !requireAuth || Boolean(user);
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-[var(--bg-page,#F5EEDC)] text-[var(--text-body,#2D1A10)]">
+    <div className="flex min-h-[100dvh] flex-col overflow-x-clip bg-[var(--bg-page,#F5EEDC)] text-[var(--text-body,#2D1A10)]">
       <Header />
 
       {/* Header không gian học tập: Trái (Eyebrow + H1 + mô tả), Phải (Hướng dẫn + Segmented 3 tab) */}
@@ -103,19 +155,50 @@ export function LearningWorkspaceShell({
                 className="inline-flex w-full flex-wrap items-center gap-1 rounded-2xl border border-[#D4AE67]/30 bg-black/25 p-1.5 backdrop-blur-xs sm:w-auto sm:flex-nowrap"
               >
                 {STUDY_HUB_TABS.map((tab) => {
-                  const isActive = pathname?.startsWith(tab.href);
+                  const isActive = resolvedTab === tab.key;
+                  const tabClassName = `relative inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap transition-[color,background-color,transform] duration-200 active:scale-[0.98] sm:flex-initial sm:text-[13px] ${
+                    isActive
+                      ? 'text-[#5C1218]'
+                      : 'text-[#F5EEDC]/85 hover:bg-white/10 hover:text-white'
+                  }`;
+                  const activePill = isActive ? (
+                    shouldReduceMotion ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-xl bg-[#FFF8EC] shadow-sm ring-1 ring-[#D4AE67]/60"
+                      />
+                    ) : (
+                      <motion.span
+                        aria-hidden="true"
+                        layoutId="study-hub-active-pill"
+                        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                        className="absolute inset-0 rounded-xl bg-[#FFF8EC] shadow-sm ring-1 ring-[#D4AE67]/60"
+                      />
+                    )
+                  ) : null;
+                  if (onTabChange) {
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => onTabChange(tab.key)}
+                        aria-pressed={isActive}
+                        className={tabClassName}
+                      >
+                        {activePill}
+                        <span className="relative z-10">{tab.label}</span>
+                      </button>
+                    );
+                  }
                   return (
                     <Link
-                      key={tab.href}
+                      key={tab.key}
                       href={tab.href}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`inline-flex min-h-[40px] flex-1 items-center justify-center rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap transition sm:flex-initial sm:text-[13px] ${
-                        isActive
-                          ? 'bg-[#FFF8EC] text-[#5C1218] shadow-sm ring-1 ring-[#D4AE67]/60'
-                          : 'text-[#F5EEDC]/85 hover:bg-white/10 hover:text-white'
-                      }`}
+                      className={tabClassName}
                     >
-                      {tab.label}
+                      {activePill}
+                      <span className="relative z-10">{tab.label}</span>
                     </Link>
                   );
                 })}

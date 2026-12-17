@@ -1,27 +1,30 @@
 'use client';
 
-import React, { Suspense } from 'react';
-import { Network } from 'lucide-react';
-import { LearningWorkspaceShell } from '@/components/hisgo/LearningWorkspaceShell';
-import { MindmapsSection } from '@/features/mindmap/components/MindmapsSection';
+import React, { Suspense, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  LEARNING_ROUTES,
+  PRACTICE_WORKSPACE_TAB_PARAM,
+  PracticeWorkspaceTab,
+} from '@/constants/routes';
 
-function MindmapsWorkspacePageContent() {
-  return (
-    <LearningWorkspaceShell
-      icon={Network}
-      eyebrow="Học tập · Hệ thống hoá tri thức"
-      title="Sơ đồ tư duy Lịch sử"
-      description="Phác thảo mạch sự kiện, nguyên nhân – kết quả theo nhiều cấu trúc trực quan, mở rộng nhánh bằng AI và luyện nhớ chủ động ngay trên Canvas."
-    >
-      <MindmapsSection />
-    </LearningWorkspaceShell>
-  );
+function LegacyMindmapsRedirectContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.set(PRACTICE_WORKSPACE_TAB_PARAM, PracticeWorkspaceTab.MINDMAPS);
+    router.replace(`${LEARNING_ROUTES.PRACTICE}?${next.toString()}`);
+  }, [router, searchParams]);
+
+  return <div className="min-h-screen bg-[var(--bg-page,#F5EEDC)]" />;
 }
 
 export default function SoDoTuDuyPage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[var(--bg-page,#F5EEDC)]" />}>
-      <MindmapsWorkspacePageContent />
+      <LegacyMindmapsRedirectContent />
     </Suspense>
   );
 }

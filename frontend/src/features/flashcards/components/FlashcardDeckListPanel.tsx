@@ -14,6 +14,7 @@ import {
   Loader2,
   Play,
   Plus,
+  Search,
   Sparkles,
   Trash2,
   X,
@@ -635,7 +636,7 @@ function TodayReviewHeroCard({
       className={`lg:col-span-7 flex flex-col justify-between gap-4 rounded-2xl border p-5 shadow-xs ${
         plannedTodayTotal > 0
           ? 'border-[#D4AE67] bg-gradient-to-br from-[#FFFDF7] to-[#FAF0DC]'
-          : 'border-emerald-200 bg-gradient-to-br from-white to-emerald-50/60'
+          : 'border-[#DFD1B8] bg-gradient-to-br from-[#FFFDF8] to-[#F7EEDB]/75'
       }`}
     >
       <div className="space-y-3.5">
@@ -889,10 +890,18 @@ export function FlashcardDeckListPanel({
   const [showReminderModal, setShowReminderModal] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [sortKey, setSortKey] = useState<DeckSortKey>(DeckSortKey.DUE_FIRST);
+  const [searchQuery, setSearchQuery] = useState('');
   const [pendingDeleteDeck, setPendingDeleteDeck] = useState<FlashcardDeck | null>(null);
   const { overview: gamification } = useGamificationOverview(true);
 
   const sortedDecks = useMemo(() => sortDecksList(decks, sortKey), [decks, sortKey]);
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase('vi');
+  const filteredDecks = useMemo(() => {
+    if (!normalizedSearch) return sortedDecks;
+    return sortedDecks.filter((deck) =>
+      deck.title.toLocaleLowerCase('vi').includes(normalizedSearch),
+    );
+  }, [sortedDecks, normalizedSearch]);
 
   const totalCards = decks.reduce((sum, d) => sum + d.totalCards, 0);
   const totalReviewDue = decks.reduce((sum, d) => sum + getDeckDistribution(d).dueReviewCards, 0);
@@ -923,7 +932,7 @@ export function FlashcardDeckListPanel({
   const earliestNextDueLabel = formatNextDueLabel(findEarliestNextDue(decks));
 
   const deckGridClass =
-    sortedDecks.length <= 2
+    filteredDecks.length <= 2
       ? 'grid gap-5 sm:grid-cols-2'
       : 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3';
 
@@ -998,7 +1007,7 @@ export function FlashcardDeckListPanel({
           onOpenReminderSettings={() => setShowReminderModal(true)}
         />
 
-        <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-[#DFD1B8] bg-white p-5 shadow-xs">
+        <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl bg-[#FAF5E8]/80 p-5 ring-1 ring-[#E6D9BE]/80">
           <div>
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#4A3B31]">
@@ -1073,6 +1082,33 @@ export function FlashcardDeckListPanel({
           onOpenAiGenerator={onOpenAiGenerator}
         />
 
+        {!loading && decks.length > 0 && (
+          <div className="relative">
+            <Search
+              size={15}
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6E5D4C]"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm nhanh tên bộ thẻ ghi nhớ..."
+              aria-label="Tìm nhanh bộ thẻ ghi nhớ"
+              className="min-h-[42px] w-full rounded-xl border border-[#DFD1B8] bg-[#FAF6EC] py-2 pr-9 pl-9 text-xs text-[#2D1A10] placeholder:text-[#6E5D4C] focus:border-[#7A1F24] focus:bg-white focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Xóa từ khóa tìm bộ thẻ"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-1 text-[#6E5D4C] hover:bg-[#EAE0CC]"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((k) => (
@@ -1091,9 +1127,22 @@ export function FlashcardDeckListPanel({
               Bấm <strong>+ Tạo bộ thẻ</strong> hoặc <strong>Tạo bằng AI</strong> ngay phía trên để bắt đầu ôn tập ngắt quãng SM-2.
             </p>
           </div>
+        ) : filteredDecks.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#DFD1B8] bg-white/80 p-10 text-center">
+            <p className="text-sm font-bold text-[#2D1A10]">
+              Không tìm thấy bộ thẻ nào khớp với “{searchQuery.trim()}”.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFD1B8] bg-[#FAF6EC] px-3.5 py-2 text-xs font-bold text-[#7A1F24] hover:bg-[#F2E7CF]"
+            >
+              Xóa tìm kiếm
+            </button>
+          </div>
         ) : (
           <div className={deckGridClass}>
-            {sortedDecks.map((deck) => (
+            {filteredDecks.map((deck) => (
               <FlashcardDeckCard
                 key={deck.id}
                 deck={deck}

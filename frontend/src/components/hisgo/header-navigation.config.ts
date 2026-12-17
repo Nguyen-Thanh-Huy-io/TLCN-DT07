@@ -8,7 +8,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { NavLinkId, NavigationPillarId } from '@/constants/enums';
-import { COMMUNITY_ROUTES, LEARNING_ROUTES } from '@/constants/routes';
+import { COMMUNITY_ROUTES, LEARNING_ROUTES, LEGACY_LEARNING_PATHS } from '@/constants/routes';
 
 export const PRACTICE_ROUTE = LEARNING_ROUTES.PRACTICE;
 
@@ -97,8 +97,8 @@ export function isLearningActive(pathname: string | null): boolean {
     pathname.startsWith(LEARNING_ROUTES.CURRICULUM) ||
     pathname.startsWith('/bai-hoc') ||
     pathname.startsWith(LEARNING_ROUTES.PRACTICE) ||
-    pathname.startsWith(LEARNING_ROUTES.FLASHCARDS) ||
-    pathname.startsWith(LEARNING_ROUTES.MINDMAPS) ||
+    pathname.startsWith(LEGACY_LEARNING_PATHS.FLASHCARDS) ||
+    pathname.startsWith(LEGACY_LEARNING_PATHS.MINDMAPS) ||
     pathname.startsWith('/trac-nghiem')
   );
 }

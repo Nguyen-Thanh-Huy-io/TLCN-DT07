@@ -67,12 +67,30 @@ export const REVIEW_HUB_ALL_TAB = 'ALL';
 export const reviewHubRoute = (tab: string): string => `${APP_ROUTES.REVIEW}?${REVIEW_HUB_TAB_PARAM}=${tab}`;
 
 /** Đường dẫn công khai thuộc trụ cột Học tập HISGO. */
-export const LEARNING_ROUTES = {
-  CURRICULUM: '/chuong-trinh-hoc',
-  PRACTICE: '/luyen-tap',
+export const PRACTICE_WORKSPACE_TAB_PARAM = 'tab';
+
+export enum PracticeWorkspaceTab {
+  QUIZZES = 'de-thi',
+  FLASHCARDS = 'the-ghi-nho',
+  MINDMAPS = 'so-do-tu-duy',
+}
+
+export const LEGACY_LEARNING_PATHS = {
   FLASHCARDS: '/the-ghi-nho',
   MINDMAPS: '/so-do-tu-duy',
 } as const;
+
+export const LEARNING_ROUTES = {
+  CURRICULUM: '/chuong-trinh-hoc',
+  PRACTICE: '/luyen-tap',
+  FLASHCARDS: `/luyen-tap?${PRACTICE_WORKSPACE_TAB_PARAM}=${PracticeWorkspaceTab.FLASHCARDS}`,
+  MINDMAPS: `/luyen-tap?${PRACTICE_WORKSPACE_TAB_PARAM}=${PracticeWorkspaceTab.MINDMAPS}`,
+} as const;
+
+export function practiceWorkspaceRoute(tab?: PracticeWorkspaceTab): string {
+  if (!tab || tab === PracticeWorkspaceTab.QUIZZES) return LEARNING_ROUTES.PRACTICE;
+  return `${LEARNING_ROUTES.PRACTICE}?${PRACTICE_WORKSPACE_TAB_PARAM}=${tab}`;
+}
 
 /** Đường dẫn công khai thuộc không gian Cộng đồng HISGO. */
 export const COMMUNITY_ROUTES = {

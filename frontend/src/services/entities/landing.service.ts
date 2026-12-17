@@ -8,7 +8,9 @@
 import {
   fetchArticle,
   fetchArticles,
+  findRootCategory,
   type PublicArticleSummary,
+  type PublicCategory,
   type PublicTimelineNode,
   type PublicTimelineNodeArticle,
 } from '@/services/public/public-content.service';
@@ -273,6 +275,15 @@ export async function fetchEvents(): Promise<PublicEventSummaryDto[]> {
   return buildEvents(await loadGraph());
 }
 
+function computeRootCategoryCounts(categories: PublicCategory[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const cat of categories) {
+    const root = findRootCategory(categories, cat.id) ?? cat;
+    counts.set(root.slug, (counts.get(root.slug) ?? 0) + (cat.articleCount ?? 0));
+  }
+  return counts;
+}
+
 /** Gom bài viết công khai động theo từng chuyên mục gốc trong DB (không hardcode slug). */
 export async function fetchCategoryShowcases(): Promise<{
   totalArticles: number;
@@ -283,6 +294,12 @@ export async function fetchCategoryShowcases(): Promise<{
   const rootCategories = g.categories
     .filter((c) => !c.parentId)
     .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.name.localeCompare(b.name, 'vi'));
+
+  const rootCounts = computeRootCategoryCounts(g.categories);
+  const totalFromCategories = g.categories.reduce(
+    (sum, cat) => sum + (cat.articleCount ?? 0),
+    0,
+  );
 
   const byRootSlug = new Map<string, PublicArticleSummary[]>();
   for (const a of g.articles) {
@@ -298,12 +315,13 @@ export async function fetchCategoryShowcases(): Promise<{
       const articles = (byRootSlug.get(cat.slug) ?? [])
         .slice()
         .sort((a, b) => Number(Boolean(b.coverImageUrl)) - Number(Boolean(a.coverImageUrl)));
+      const realCount = Math.max(rootCounts.get(cat.slug) ?? 0, articles.length);
       return {
         id: cat.id,
         slug: cat.slug,
         name: cat.name,
         description: cat.description ?? null,
-        articleCount: articles.length,
+        articleCount: realCount,
         articles: articles.slice(0, 8).map((a) => ({
           id: a.id,
           slug: a.slug,
@@ -319,7 +337,7 @@ export async function fetchCategoryShowcases(): Promise<{
     .filter((s) => s.articleCount > 0);
 
   return {
-    totalArticles: g.articles.length,
+    totalArticles: Math.max(totalFromCategories, g.articles.length),
     totalCategories: rootCategories.length,
     showcases,
   };

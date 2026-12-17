@@ -276,7 +276,13 @@ export function ArticleCatalogPagination({
   );
 }
 
-export function ArticleGridCard({ row: { item } }: { row: ArticleRow }) {
+export function ArticleGridCard({
+  row: { item },
+  featured = false,
+}: {
+  row: ArticleRow;
+  featured?: boolean;
+}) {
   const strategy = getArticleCardMetaStrategy();
   const href = PUBLIC_ROUTES.ARTICLE(item.slug);
   const primaryBadge = strategy.primaryBadgeOf(item);
@@ -285,7 +291,7 @@ export function ArticleGridCard({ row: { item } }: { row: ArticleRow }) {
   const PrimaryMetaIcon = primaryMeta ? META_ICON_MAP[primaryMeta.icon] : null;
 
   return (
-    <article className="el-card">
+    <article className={featured ? 'el-card el-card-featured' : 'el-card'}>
       <Link href={href} className="el-card-media block">
         {item.imageUrl ? (
           <RemoteImage src={item.imageUrl} alt={item.title} loading="lazy" />

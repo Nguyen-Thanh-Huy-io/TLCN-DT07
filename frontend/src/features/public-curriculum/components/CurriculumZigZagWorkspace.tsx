@@ -725,8 +725,8 @@ export function CurriculumZigZagWorkspace({
           </div>
         </aside>
 
-        {/* CỘT PHẢI: Khung chặng học + Banner vượt cấp + Lộ trình Zig-Zag 01 -> 02 -> 03 */}
-        <section className="rounded-2xl border border-[#DFD1B8] bg-[#FFFDF8] p-5 shadow-[0_8px_24px_rgba(61,32,20,0.06)] sm:p-7">
+        {/* CỘT PHẢI: Chặng học thoáng trực tiếp trên nền giấy dó + Banner vượt cấp + Lộ trình Zig-Zag */}
+        <section className="border-t border-[#DFD1B8] pt-5 lg:border-t-0 lg:border-l lg:border-[#DFD1B8]/80 lg:pt-1 lg:pl-7">
           {/* Tiêu đề chặng & thao tác */}
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-start gap-3.5">

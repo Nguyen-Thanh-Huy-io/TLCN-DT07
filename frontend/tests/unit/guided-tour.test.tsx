@@ -50,8 +50,11 @@ describe('guided-tour registry & positioning', () => {
     }
   });
 
-  it('resolveStudyHubTourId ánh xạ đúng theo route', () => {
+  it('resolveStudyHubTourId ánh xạ đúng theo route và query tab', () => {
     expect(resolveStudyHubTourId('/luyen-tap')).toBe(TourId.PRACTICE);
+    expect(resolveStudyHubTourId('/luyen-tap', 'de-thi')).toBe(TourId.PRACTICE);
+    expect(resolveStudyHubTourId('/luyen-tap', 'the-ghi-nho')).toBe(TourId.FLASHCARDS);
+    expect(resolveStudyHubTourId('/luyen-tap', 'so-do-tu-duy')).toBe(TourId.MINDMAPS);
     expect(resolveStudyHubTourId('/the-ghi-nho')).toBe(TourId.FLASHCARDS);
     expect(resolveStudyHubTourId('/so-do-tu-duy')).toBe(TourId.MINDMAPS);
     expect(resolveStudyHubTourId(null)).toBe(TourId.PRACTICE);

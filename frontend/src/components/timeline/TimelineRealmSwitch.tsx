@@ -183,14 +183,14 @@ export function TimelineRealmSwitch({
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-3"
+      className="pointer-events-none fixed inset-x-0 bottom-3.5 z-40 flex justify-center px-3"
       role="region"
       aria-label="Chuyển đổi mạch lịch sử"
     >
       <div
         role="tablist"
         aria-label="Chọn phạm vi dòng thời gian"
-        className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-[#D8C5A0]/95 bg-[#FFFDF8]/92 p-1.5 shadow-[0_10px_30px_rgba(61,32,20,0.18)] backdrop-blur-md"
+        className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-[#D8C5A0]/90 bg-[#FFFDF8]/88 p-1 shadow-[0_8px_24px_rgba(61,32,20,0.14)] backdrop-blur-lg"
       >
         {realms.map((realm) => {
           const isActive = realm.id === activeRealmId;
@@ -203,7 +203,7 @@ export function TimelineRealmSwitch({
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelectRealm(realm.id)}
-              className={`relative inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-bold whitespace-nowrap transition-colors sm:px-5 sm:text-[13px] ${
+              className={`relative inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-[color,transform] active:scale-[0.98] sm:px-4 sm:text-[13px] ${
                 isActive
                   ? 'text-[#FFFDF8]'
                   : 'text-[#5C4433] hover:text-[#7A1F24]'

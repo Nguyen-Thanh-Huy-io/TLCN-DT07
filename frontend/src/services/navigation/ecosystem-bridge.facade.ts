@@ -4,6 +4,11 @@
  * Loại bỏ hoàn toàn magic string và chống Open Redirect ở mọi điểm chuyển hướng.
  */
 
+import {
+  PRACTICE_WORKSPACE_TAB_PARAM,
+  PracticeWorkspaceTab,
+} from '@/constants/routes';
+
 export enum BridgeQueryParam {
   TOPIC = 'topic',
   RETURN_TO = 'returnTo',
@@ -100,11 +105,12 @@ export const EcosystemBridgeFacade = {
   },
 
   mindmapAiCreate(prompt: string, isAuthenticated: boolean): string {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({
+      [PRACTICE_WORKSPACE_TAB_PARAM]: PracticeWorkspaceTab.MINDMAPS,
+    });
     const clean = prompt.trim();
     if (clean) params.set(BridgeQueryParam.AI_PROMPT, clean.slice(0, 150));
-    const qs = params.toString();
-    const target = qs ? `${BASE_PATHS.MINDMAPS}?${qs}` : BASE_PATHS.MINDMAPS;
+    const target = `${BASE_PATHS.PRACTICE}?${params.toString()}`;
     return withAuthRedirect(isAuthenticated, target);
   },
 
@@ -112,12 +118,13 @@ export const EcosystemBridgeFacade = {
     options: { topic?: string | null; fromWrongQuiz?: boolean },
     isAuthenticated: boolean,
   ): string {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({
+      [PRACTICE_WORKSPACE_TAB_PARAM]: PracticeWorkspaceTab.FLASHCARDS,
+    });
     const cleanTopic = options.topic?.trim();
     if (cleanTopic) params.set(BridgeQueryParam.AI_TOPIC, cleanTopic.slice(0, 180));
     if (options.fromWrongQuiz) params.set(BridgeQueryParam.FROM_WRONG_QUIZ, '1');
-    const qs = params.toString();
-    const target = qs ? `${BASE_PATHS.FLASHCARDS}?${qs}` : BASE_PATHS.FLASHCARDS;
+    const target = `${BASE_PATHS.PRACTICE}?${params.toString()}`;
     return withAuthRedirect(isAuthenticated, target);
   },
 

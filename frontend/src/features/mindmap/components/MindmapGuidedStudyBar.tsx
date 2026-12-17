@@ -378,11 +378,12 @@ export function MindmapGuidedStudySidebar({
   return (
     <aside
       data-testid="mindmap-guided-study-sidebar"
-      className="z-20 flex h-full w-[320px] shrink-0 flex-col border-l border-[#E6D5B8] bg-white shadow-[-6px_0_24px_rgba(15,23,42,0.05)]"
+      className="absolute inset-x-0 bottom-0 z-40 flex max-h-[52dvh] w-full shrink-0 flex-col rounded-t-2xl border-t border-[#E6D5B8] bg-white shadow-[0_-10px_30px_rgba(15,23,42,0.12)] lg:static lg:z-20 lg:h-full lg:max-h-none lg:w-[320px] lg:rounded-none lg:border-t-0 lg:border-l lg:shadow-[-6px_0_24px_rgba(15,23,42,0.05)]"
     >
+      <div className="mx-auto mt-1.5 h-1 w-10 rounded-full bg-slate-200 lg:hidden" aria-hidden="true" />
       <StudySidebarHeader context={context} onExit={onExit} />
 
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <div className="flex-1 overflow-y-auto px-3.5 py-3 lg:px-4 lg:py-4">
         {phase === MindmapStudyPhase.THINKING && (
           <ThinkingStepView
             breadcrumb={currentBreadcrumb}
@@ -410,7 +411,7 @@ export function MindmapGuidedStudySidebar({
         )}
       </div>
 
-      <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-[10.5px] font-medium text-slate-500">
+      <div className="hidden border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-[10.5px] font-medium text-slate-500 lg:block">
         Phím tắt: <kbd className="font-mono font-bold">Space</kbd> lộ đáp án ·{' '}
         <kbd className="font-mono font-bold">1/2/3</kbd> chấm ·{' '}
         <kbd className="font-mono font-bold">Esc</kbd> thoát

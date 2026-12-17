@@ -1,27 +1,30 @@
 'use client';
 
-import React, { Suspense } from 'react';
-import { Layers } from 'lucide-react';
-import { LearningWorkspaceShell } from '@/components/hisgo/LearningWorkspaceShell';
-import { FlashcardsSection } from '@/features/flashcards/components/FlashcardsSection';
+import React, { Suspense, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  LEARNING_ROUTES,
+  PRACTICE_WORKSPACE_TAB_PARAM,
+  PracticeWorkspaceTab,
+} from '@/constants/routes';
 
-function FlashcardsWorkspacePageContent() {
-  return (
-    <LearningWorkspaceShell
-      icon={Layers}
-      eyebrow="Học tập · Ghi nhớ chủ động SM-2"
-      title="Thẻ ghi nhớ Lịch sử"
-      description="Tổ chức bộ thẻ theo chuyên đề, ôn tập lặp lại ngắt quãng theo thuật toán SM-2 và tự động sinh thẻ bằng AI từ câu làm sai hoặc ghi chú."
-    >
-      <FlashcardsSection />
-    </LearningWorkspaceShell>
-  );
+function LegacyFlashcardsRedirectContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams.toString());
+    next.set(PRACTICE_WORKSPACE_TAB_PARAM, PracticeWorkspaceTab.FLASHCARDS);
+    router.replace(`${LEARNING_ROUTES.PRACTICE}?${next.toString()}`);
+  }, [router, searchParams]);
+
+  return <div className="min-h-screen bg-[var(--bg-page,#F5EEDC)]" />;
 }
 
 export default function TheGhiNhoPage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[var(--bg-page,#F5EEDC)]" />}>
-      <FlashcardsWorkspacePageContent />
+      <LegacyFlashcardsRedirectContent />
     </Suspense>
   );
 }

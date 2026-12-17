@@ -152,7 +152,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     await expect(passwordInput).toHaveValue(loginPassword);
     await page.locator('button[type="submit"]').click();
 
-    await page.waitForURL(/\/so-do-tu-duy\?.*mindmapId=/, { timeout: 25000 });
+    await page.waitForURL(/\/luyen-tap\?.*tab=so-do-tu-duy.*mindmapId=/, { timeout: 25000 });
     const firstUrl = new URL(page.url());
     expect(firstUrl.searchParams.get('aiPrompt')).toBeNull();
     const createdId = firstUrl.searchParams.get('mindmapId');

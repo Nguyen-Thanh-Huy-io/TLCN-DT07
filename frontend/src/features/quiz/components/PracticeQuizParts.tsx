@@ -292,57 +292,68 @@ export function QuizSelectorGrid({
 
   return (
     <div>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {pagedQuizzes.map((quiz) => {
+      <div className="overflow-hidden rounded-2xl border border-[var(--border,#E2D5B8)] bg-white divide-y divide-[#EFE4CE] shadow-2xs">
+        {pagedQuizzes.map((quiz, index) => {
           const attempt = resolveQuizAttemptInfo(quiz, bestQuizScores, isQuizPassed);
           const isPassed = attempt.status === QuizAttemptStatus.PASSED;
           const isAttemptedFailed = attempt.status === QuizAttemptStatus.ATTEMPTED_FAILED;
           const ctaLabel = isPassed ? 'Làm lại' : isAttemptedFailed ? 'Thi lại' : 'Làm bài';
+          const rowIndexLabel = String(startItem + index).padStart(2, '0');
 
           return (
             <button
               key={quiz.id}
               type="button"
               onClick={() => onOpenQuiz(quiz.id)}
-              className={`group relative overflow-hidden text-left p-5 rounded-2xl border hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 flex flex-col cursor-pointer ${
+              className={`group flex w-full flex-col gap-3 px-5 py-4 text-left transition-[background-color,transform] duration-200 active:scale-[0.995] sm:flex-row sm:items-center sm:justify-between sm:gap-5 cursor-pointer ${
                 isPassed
-                  ? 'border-emerald-300/80 bg-emerald-50/15 hover:border-emerald-400'
-                  : 'border-[var(--border,#E2D5B8)] bg-white hover:border-[#B8893F]'
+                  ? 'bg-emerald-50/15 hover:bg-emerald-50/35'
+                  : 'hover:bg-[#FCF8EE]'
               }`}
             >
-              <div className="flex items-start justify-between gap-2 w-full">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-[#7A1F24] line-clamp-1">
-                  {topicLabelOf(quiz)}
+              <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
+                <span
+                  aria-hidden="true"
+                  className="hidden shrink-0 font-serif text-xl font-bold tabular-nums text-[#C8B48A] transition-colors group-hover:text-[#7A1F24] sm:inline-block sm:w-8"
+                >
+                  {rowIndexLabel}
                 </span>
-                <QuizAttemptBadge attempt={attempt} />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#7A1F24]">
+                      {topicLabelOf(quiz)}
+                    </span>
+                    <QuizAttemptBadge attempt={attempt} />
+                  </div>
+                  <span className="block font-serif text-base font-bold leading-snug text-[#2D1A10] transition-colors group-hover:text-[#7A1F24]">
+                    {quiz.title}
+                  </span>
+                </div>
               </div>
 
-              <span className="mt-2 text-base font-serif font-bold text-stone-900 leading-snug line-clamp-2 group-hover:text-[#7A1F24] transition-colors">
-                {quiz.title}
-              </span>
-
-              <span className="mt-auto pt-4 flex items-center justify-between gap-2 border-t border-[var(--border,#E2D5B8)]/50 w-full mt-4">
-                <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-500">
-                  <span className="inline-flex items-center gap-1 font-medium">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 sm:justify-end sm:gap-5">
+                <span className="flex items-center gap-3 text-xs font-medium tabular-nums text-stone-500">
+                  <span className="inline-flex items-center gap-1">
                     <HelpCircle size={13} className="text-[#B8893F]" /> {quiz.questions.length} câu
                   </span>
-                  <span className="inline-flex items-center gap-1 font-medium">
+                  <span className="inline-flex items-center gap-1">
                     <Clock size={13} className="text-[#B8893F]" /> {quiz.timeLimitMinutes}p
                   </span>
-                  <span className="inline-flex items-center gap-1 font-medium">
+                  <span className="inline-flex items-center gap-1">
                     <Trophy size={13} className="text-emerald-600" /> {quiz.passingScorePercent}%
                   </span>
                 </span>
                 <span
-                  className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-[background-color,color,border-color,transform] duration-200 ${
                     isPassed
-                      ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 group-hover:bg-emerald-100'
-                      : 'bg-gradient-to-r from-[#7A1F24] to-[#91252B] text-white shadow-2xs group-hover:brightness-110'
+                      ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600'
+                      : 'border border-[#D8C5A0] bg-[#FAF6EA] text-[#7A1F24] group-hover:border-[#7A1F24] group-hover:bg-[#7A1F24] group-hover:text-white'
                   }`}
                 >
-                  {ctaLabel} <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+                  {ctaLabel}{' '}
+                  <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                 </span>
-              </span>
+              </div>
             </button>
           );
         })}

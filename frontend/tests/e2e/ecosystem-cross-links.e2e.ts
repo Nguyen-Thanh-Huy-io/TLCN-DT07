@@ -56,11 +56,11 @@ test.describe('Cross-Feature Ecosystem Bridges E2E (6 Pillars)', () => {
     await expect(nextStepsCard).toBeVisible();
     await expect(nextStepsCard.getByRole('link', { name: /Dựng Sơ đồ tư duy AI/i })).toHaveAttribute(
       'href',
-      /\/login\?redirect=.*so-do-tu-duy/,
+      /\/login\?redirect=.*tab(%3D|=)so-do-tu-duy/,
     );
     await expect(
       nextStepsCard.getByRole('link', { name: /Tạo bộ thẻ Flashcard SM-2/i }),
-    ).toHaveAttribute('href', /\/login\?redirect=.*the-ghi-nho/);
+    ).toHaveAttribute('href', /\/login\?redirect=.*tab(%3D|=)the-ghi-nho/);
 
     // [KP-02] Bấm "Hỏi sâu cùng Sử Gia AI" bật hộp thoại AI Sử Gia
     await nextStepsCard.getByRole('button', { name: /Hỏi sâu cùng Sử Gia AI/i }).click();

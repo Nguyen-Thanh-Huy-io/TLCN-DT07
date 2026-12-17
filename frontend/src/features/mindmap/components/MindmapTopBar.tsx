@@ -75,15 +75,15 @@ export function MindmapTopBar({
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200/90 bg-white px-3.5 py-2 shadow-2xs sm:px-5 sm:py-2.5 print:hidden">
+    <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-slate-200/90 bg-white px-2.5 py-2 shadow-2xs sm:px-4 sm:py-2.5 lg:flex-nowrap lg:gap-2.5 lg:px-5 print:hidden">
       {/* =========================================================================
-          CỤM 1: QUẢN LÝ TỆP & LỊCH SỬ (BÊN TRÁI)
+          CỤM 1: QUẢN LÝ TỆP & TIÊU ĐỀ (HÀNG 1 TRÊN MOBILE)
       ========================================================================= */}
-      <div className="flex min-w-0 max-w-full items-center gap-2 sm:gap-2.5">
+      <div className="flex min-w-0 w-full items-center gap-1.5 sm:gap-2 lg:w-auto lg:flex-1">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-slate-700 transition hover:bg-slate-100 hover:border-slate-300 cursor-pointer sm:px-3"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-bold whitespace-nowrap text-slate-700 transition hover:bg-slate-100 hover:border-slate-300 cursor-pointer sm:px-3"
           title="Quay lại danh sách sơ đồ tư duy"
         >
           <ArrowLeft size={14} />
@@ -91,13 +91,13 @@ export function MindmapTopBar({
         </button>
 
         {/* Ô sửa tên sơ đồ */}
-        <div className="relative flex min-w-0 flex-1 max-w-[320px] sm:max-w-[480px] md:max-w-[640px] lg:max-w-[780px] items-center">
+        <div className="relative flex min-w-0 flex-1 items-center lg:max-w-[520px] xl:max-w-[680px]">
           <input
             aria-label="Tên sơ đồ tư duy"
             value={title}
             onChange={(e) => onTitleChange(e.target.value)}
             maxLength={150}
-            className="w-full min-w-[140px] sm:min-w-[260px] rounded-lg px-2.5 py-1 font-[family-name:var(--font-heading)] text-xs font-bold text-slate-900 outline-none transition hover:bg-slate-50 focus:bg-slate-50 focus:ring-1 focus:ring-blue-400 sm:text-sm"
+            className="w-full min-w-0 rounded-lg px-2 py-1 font-[family-name:var(--font-heading)] text-xs font-bold text-slate-900 outline-none transition hover:bg-slate-50 focus:bg-slate-50 focus:ring-1 focus:ring-blue-400 sm:px-2.5 sm:text-sm"
           />
         </div>
 
@@ -120,52 +120,52 @@ export function MindmapTopBar({
             </>
           )}
         </div>
-
-        {/* Cụm Undo / Redo */}
-        <div className="inline-flex shrink-0 items-center rounded-xl border border-slate-200 bg-white p-0.5">
-          <button
-            type="button"
-            disabled={!canUndo}
-            onClick={onUndo}
-            title="Hoàn tác (Ctrl+Z)"
-            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer transition"
-          >
-            <Undo2 size={14} />
-          </button>
-          <button
-            type="button"
-            disabled={!canRedo}
-            onClick={onRedo}
-            title="Làm lại (Ctrl+Y)"
-            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer transition"
-          >
-            <Redo2 size={14} />
-          </button>
-        </div>
       </div>
 
       {/* =========================================================================
-          CỤM 2: ÔN TẬP CHỦ ĐỘNG (Ở GIỮA)
+          CỤM 2 & 3: LỊCH SỬ, ÔN TẬP & TIỆN ÍCH (HÀNG 2 GỌN TRÊN MOBILE)
       ========================================================================= */}
-      {recallTriggerSlot && (
-        <div
-          data-tour="mindmap-recall-trigger"
-          className="flex items-center gap-1.5 text-xs"
-        >
-          {recallTriggerSlot}
-        </div>
-      )}
+      <div className="flex w-full items-center justify-between gap-1.5 border-t border-slate-100 pt-1.5 text-xs lg:w-auto lg:justify-end lg:gap-2 lg:border-t-0 lg:pt-0">
+        <div className="flex items-center gap-1.5">
+          {/* Cụm Undo / Redo */}
+          <div className="inline-flex shrink-0 items-center rounded-xl border border-slate-200 bg-white p-0.5">
+            <button
+              type="button"
+              disabled={!canUndo}
+              onClick={onUndo}
+              title="Hoàn tác (Ctrl+Z)"
+              className="rounded-lg p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer transition sm:p-1.5"
+            >
+              <Undo2 size={14} />
+            </button>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onClick={onRedo}
+              title="Làm lại (Ctrl+Y)"
+              className="rounded-lg p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer transition sm:p-1.5"
+            >
+              <Redo2 size={14} />
+            </button>
+          </div>
 
-      {/* =========================================================================
-          CỤM 3: TIỆN ÍCH & XUẤT BẢN (BÊN PHẢI)
-      ========================================================================= */}
-      <div className="flex items-center gap-1.5 text-xs">
+          {recallTriggerSlot && (
+            <div
+              data-tour="mindmap-recall-trigger"
+              className="flex items-center gap-1.5 text-xs"
+            >
+              {recallTriggerSlot}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 sm:gap-1.5">
         {/* Nút Mở bảng tài liệu tham khảo bài viết */}
         <button
           type="button"
           data-tour="mindmap-reader-btn"
           onClick={onToggleReader}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-semibold whitespace-nowrap cursor-pointer transition ${
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2 py-1.5 font-semibold whitespace-nowrap cursor-pointer transition sm:px-2.5 ${
             readerOpen ? 'border-[#7A1F24]/50 bg-[#F6E9EA] text-[#7A1F24]' : IDLE_BTN_CLS
           }`}
           title="Mở Tư liệu / Bài viết để vừa đọc vừa vẽ sơ đồ"
@@ -176,14 +176,14 @@ export function MindmapTopBar({
 
         <div
           data-tour="mindmap-export-cluster"
-          className="flex items-center gap-1.5"
+          className="flex items-center gap-1 sm:gap-1.5"
         >
           {/* Menu Xuất file (In / PDF) */}
           <div className="relative">
           <button
             type="button"
             onClick={() => setExportMenuOpen((prev) => !prev)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 font-semibold whitespace-nowrap cursor-pointer transition ${IDLE_BTN_CLS}`}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-2 py-1.5 font-semibold whitespace-nowrap cursor-pointer transition sm:px-2.5 ${IDLE_BTN_CLS}`}
             title="Tuỳ chọn xuất sơ đồ"
           >
             <Printer size={13} />
@@ -250,7 +250,7 @@ export function MindmapTopBar({
             <button
               type="button"
               onClick={onShareToCommunity}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#B8893F]/70 bg-[#FAF5E6] px-2.5 py-1.5 font-bold whitespace-nowrap text-[#7A1F24] transition hover:bg-[#7A1F24] hover:text-[#FAF5E6] cursor-pointer shadow-2xs"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#B8893F]/70 bg-[#FAF5E6] px-2 py-1.5 font-bold whitespace-nowrap text-[#7A1F24] transition hover:bg-[#7A1F24] hover:text-[#FAF5E6] cursor-pointer shadow-2xs sm:px-2.5"
               title="Chia sẻ sơ đồ tư duy này lên Cộng đồng HISGO"
             >
               <Share2 size={13} />
@@ -259,11 +259,13 @@ export function MindmapTopBar({
           )}
         </div>
 
-        <GuidedTourButton
-          tourId={TourId.MINDMAP_STUDIO}
-          variant={TourButtonVariant.LIGHT_TOOLBAR}
-          className="!rounded-xl !px-2.5 !py-1.5"
-        />
+        <div className="hidden sm:block">
+          <GuidedTourButton
+            tourId={TourId.MINDMAP_STUDIO}
+            variant={TourButtonVariant.LIGHT_TOOLBAR}
+            className="!rounded-xl !px-2.5 !py-1.5"
+          />
+        </div>
 
         {/* Nút Đóng / Mở Bảng thuộc tính bên phải */}
         <button
@@ -276,6 +278,7 @@ export function MindmapTopBar({
         >
           <PanelRight size={14} />
         </button>
+        </div>
       </div>
     </header>
   );

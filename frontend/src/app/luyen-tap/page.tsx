@@ -48,9 +48,16 @@ import { normalizeQuizQuestionForDisplay } from '@/features/public-curriculum/st
 import { QuizApiService, type PracticeQuizItem } from '@/services/entities/quiz.service';
 import { extractErrorMessage } from '@/services/api';
 import { fetchTopics, type PublicTopicRef } from '@/services/public/public-content.service';
-import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, Compass, HelpCircle, History, Layers, Search, Target, Trophy, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, Compass, HelpCircle, History, Layers, Network, Search, Target, Trophy, X } from 'lucide-react';
 import { AccountTabKey, accountTabRoute } from '@/features/account/components/AccountView';
-import { LEARNING_ROUTES } from '@/constants/routes';
+import {
+  LEARNING_ROUTES,
+  PRACTICE_WORKSPACE_TAB_PARAM,
+  PracticeWorkspaceTab,
+  practiceWorkspaceRoute,
+} from '@/constants/routes';
+import { FlashcardsSection } from '@/features/flashcards/components/FlashcardsSection';
+import { MindmapsSection } from '@/features/mindmap/components/MindmapsSection';
 import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import {
   sanitizeInternalReturnUrl,
@@ -61,6 +68,12 @@ import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
 const PRACTICE_SEARCH_PARAM = 'q';
 const PRACTICE_STATUS_PARAM = 'trang-thai';
 const PRACTICE_PAGE_PARAM = 'page';
+
+function resolvePracticeTab(rawTab: string | null): PracticeWorkspaceTab {
+  if (rawTab === PracticeWorkspaceTab.FLASHCARDS) return PracticeWorkspaceTab.FLASHCARDS;
+  if (rawTab === PracticeWorkspaceTab.MINDMAPS) return PracticeWorkspaceTab.MINDMAPS;
+  return PracticeWorkspaceTab.QUIZZES;
+}
 
 interface CurriculumReturnContext {
   readonly href: string;
@@ -126,6 +139,7 @@ function LuyenTapContent() {
   const searchParams = useSearchParams();
   const initialTopicId = searchParams.get(PRACTICE_TOPIC_PARAM) || ALL_TOPICS_ID;
   const initialQuizId = searchParams.get('quizId');
+  const activeWorkspaceTab = resolvePracticeTab(searchParams.get(PRACTICE_WORKSPACE_TAB_PARAM));
   const returnToUrl = sanitizeInternalReturnUrl(searchParams.get('returnTo'));
   const returnContext = useMemo(() => resolveReturnContext(returnToUrl), [returnToUrl]);
 
@@ -226,6 +240,50 @@ function LuyenTapContent() {
     }, 'Về danh sách đề');
   };
 
+  const handleSwitchWorkspaceTab = (nextTab: PracticeWorkspaceTab) => {
+    if (nextTab === activeWorkspaceTab && !activeQuiz) return;
+    const navigateToTab = () => {
+      setActiveQuizId(null);
+      exam.reset(true);
+      router.replace(practiceWorkspaceRoute(nextTab), { scroll: false });
+    };
+    if (activeQuiz && exam.examStarted && !exam.submitted) {
+      exam.confirmDiscard(navigateToTab, 'Chuyển công cụ học tập');
+      return;
+    }
+    navigateToTab();
+  };
+
+  if (activeWorkspaceTab === PracticeWorkspaceTab.FLASHCARDS) {
+    return (
+      <LearningWorkspaceShell
+        icon={Layers}
+        eyebrow="Học tập · Ghi nhớ chủ động SM-2"
+        title="Thẻ ghi nhớ Lịch sử"
+        description="Tổ chức bộ thẻ theo chuyên đề, ôn tập lặp lại ngắt quãng theo thuật toán SM-2 và tự động sinh thẻ bằng AI từ câu làm sai hoặc ghi chú."
+        activeTab={PracticeWorkspaceTab.FLASHCARDS}
+        onTabChange={handleSwitchWorkspaceTab}
+      >
+        <FlashcardsSection />
+      </LearningWorkspaceShell>
+    );
+  }
+
+  if (activeWorkspaceTab === PracticeWorkspaceTab.MINDMAPS) {
+    return (
+      <LearningWorkspaceShell
+        icon={Network}
+        eyebrow="Học tập · Hệ thống hoá tri thức"
+        title="Sơ đồ tư duy Lịch sử"
+        description="Phác thảo mạch sự kiện, nguyên nhân – kết quả theo nhiều cấu trúc trực quan, mở rộng nhánh bằng AI và luyện nhớ chủ động ngay trên Canvas."
+        activeTab={PracticeWorkspaceTab.MINDMAPS}
+        onTabChange={handleSwitchWorkspaceTab}
+      >
+        <MindmapsSection />
+      </LearningWorkspaceShell>
+    );
+  }
+
   if (!activeQuiz) {
     if (activeQuizId && (loading || (!listedActiveQuiz && directQuizLoading))) {
       return (
@@ -250,6 +308,7 @@ function LuyenTapContent() {
           bestQuizScores={bestQuizScores}
           isQuizPassed={isQuizPassed}
           onOpenQuiz={openQuiz}
+          onTabChange={handleSwitchWorkspaceTab}
         />
         <PracticeExamDialog dialog={exam.dialog} onClose={exam.closeDialog} />
       </>
@@ -335,6 +394,7 @@ interface QuizListScreenProps {
   bestQuizScores?: Record<string, number>;
   isQuizPassed: (quizId: string) => boolean;
   onOpenQuiz: (quizId: string) => void;
+  onTabChange: (tab: PracticeWorkspaceTab) => void;
 }
 
 function resolveStatusFilter(raw: string | null): QuizStatusFilter {
@@ -354,6 +414,7 @@ function QuizListScreen({
   bestQuizScores,
   isQuizPassed,
   onOpenQuiz,
+  onTabChange,
 }: QuizListScreenProps) {
   const urlSearchParams = useSearchParams();
   const [filterQuery, setFilterQuery] = useState(
@@ -373,6 +434,8 @@ function QuizListScreen({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const currentTabParam = params.get(PRACTICE_WORKSPACE_TAB_PARAM);
+    if (currentTabParam && currentTabParam !== PracticeWorkspaceTab.QUIZZES) return;
     params.delete('quizId');
     if (selectedTopicId !== ALL_TOPICS_ID) params.set(PRACTICE_TOPIC_PARAM, selectedTopicId);
     else params.delete(PRACTICE_TOPIC_PARAM);
@@ -504,6 +567,8 @@ function QuizListScreen({
       title="Đề thi & Luyện tập"
       description="Chọn chuyên đề lịch sử bên trái, làm bài trắc nghiệm bấm giờ (tự lưu nháp khi tải lại trang) và xem giải thích chi tiết."
       requireAuth={false}
+      activeTab={PracticeWorkspaceTab.QUIZZES}
+      onTabChange={onTabChange}
       headerAction={
         isLoggedIn ? (
           <Link

@@ -294,12 +294,6 @@ export class LearningPathService {
         'Lộ trình mới tạo chưa có bài học đã xuất bản — hãy lưu bản nháp, gắn đầy đủ bài học đã duyệt rồi mới xuất bản.',
       );
     }
-    if (dto.prerequisitePathId) {
-      await this.prerequisitePolicy.assertNoCircularDependency(
-        'new-path',
-        dto.prerequisitePathId,
-      );
-    }
 
     const slug = await this.slugService.generateUnique(
       dto.title,
@@ -308,57 +302,70 @@ export class LearningPathService {
         0,
     );
 
-    return this.prisma.learningPath.create({
-      data: {
-        title: dto.title.trim(),
-        slug,
-        description: dto.description?.trim(),
-        coverImageUrl: dto.coverImageUrl,
-        pathType: dto.pathType,
-        isSequential: dto.isSequential ?? false,
-        displayOrder: dto.displayOrder ?? 0,
-        status: dto.status,
-        trackId: dto.trackId ?? null,
-        stageOrder: dto.stageOrder ?? 0,
-        prerequisitePathId: dto.prerequisitePathId ?? null,
-        stageExamQuizId: dto.stageExamQuizId ?? null,
-        stageExamPassScore: dto.stageExamPassScore ?? null,
+    const data = {
+      title: dto.title.trim(),
+      slug,
+      description: dto.description?.trim(),
+      coverImageUrl: dto.coverImageUrl,
+      pathType: dto.pathType,
+      isSequential: dto.isSequential ?? false,
+      displayOrder: dto.displayOrder ?? 0,
+      status: dto.status,
+      trackId: dto.trackId ?? null,
+      stageOrder: dto.stageOrder ?? 0,
+      prerequisitePathId: dto.prerequisitePathId ?? null,
+      stageExamQuizId: dto.stageExamQuizId ?? null,
+      stageExamPassScore: dto.stageExamPassScore ?? null,
+    };
+
+    const include = {
+      track: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          description: true,
+          displayOrder: true,
+          status: true,
+        },
       },
-      include: {
-        track: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            description: true,
-            displayOrder: true,
-            status: true,
-          },
+      stageExamQuiz: {
+        select: {
+          id: true,
+          title: true,
+          passingScorePercent: true,
+          timeLimitMinutes: true,
         },
-        stageExamQuiz: {
-          select: {
-            id: true,
-            title: true,
-            passingScorePercent: true,
-            timeLimitMinutes: true,
-          },
-        },
-        prerequisitePath: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        successorPaths: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        chapters: true,
       },
+      prerequisitePath: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      successorPaths: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      chapters: true,
+    };
+
+    if (!dto.prerequisitePathId) {
+      return this.prisma.learningPath.create({ data, include });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.prerequisitePolicy.acquirePrerequisiteDagLock(tx);
+      await this.prerequisitePolicy.assertNoCircularDependency(
+        'new-path',
+        dto.prerequisitePathId,
+        tx,
+      );
+      return tx.learningPath.create({ data, include });
     });
   }
 
@@ -372,65 +379,70 @@ export class LearningPathService {
       this.assertPathReadyToPublish(existing);
     }
 
-    if (dto.prerequisitePathId !== undefined) {
+    const data = {
+      title: dto.title ? dto.title.trim() : undefined,
+      description:
+        dto.description !== undefined ? dto.description?.trim() : undefined,
+      coverImageUrl: dto.coverImageUrl,
+      pathType: dto.pathType,
+      isSequential: dto.isSequential,
+      displayOrder: dto.displayOrder,
+      status: dto.status,
+      trackId: dto.trackId,
+      stageOrder: dto.stageOrder,
+      prerequisitePathId: dto.prerequisitePathId,
+      stageExamQuizId: dto.stageExamQuizId,
+      stageExamPassScore: dto.stageExamPassScore,
+    };
+
+    const include = {
+      track: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          description: true,
+          displayOrder: true,
+          status: true,
+        },
+      },
+      stageExamQuiz: {
+        select: {
+          id: true,
+          title: true,
+          passingScorePercent: true,
+          timeLimitMinutes: true,
+        },
+      },
+      prerequisitePath: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      successorPaths: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      chapters: true,
+    };
+
+    if (dto.prerequisitePathId === undefined) {
+      return this.prisma.learningPath.update({ where: { id }, data, include });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.prerequisitePolicy.acquirePrerequisiteDagLock(tx);
       await this.prerequisitePolicy.assertNoCircularDependency(
         id,
         dto.prerequisitePathId,
+        tx,
       );
-    }
-
-    return this.prisma.learningPath.update({
-      where: { id },
-      data: {
-        title: dto.title ? dto.title.trim() : undefined,
-        description:
-          dto.description !== undefined ? dto.description?.trim() : undefined,
-        coverImageUrl: dto.coverImageUrl,
-        pathType: dto.pathType,
-        isSequential: dto.isSequential,
-        displayOrder: dto.displayOrder,
-        status: dto.status,
-        trackId: dto.trackId,
-        stageOrder: dto.stageOrder,
-        prerequisitePathId: dto.prerequisitePathId,
-        stageExamQuizId: dto.stageExamQuizId,
-        stageExamPassScore: dto.stageExamPassScore,
-      },
-      include: {
-        track: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            description: true,
-            displayOrder: true,
-            status: true,
-          },
-        },
-        stageExamQuiz: {
-          select: {
-            id: true,
-            title: true,
-            passingScorePercent: true,
-            timeLimitMinutes: true,
-          },
-        },
-        prerequisitePath: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        successorPaths: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        chapters: true,
-      },
+      return tx.learningPath.update({ where: { id }, data, include });
     });
   }
 

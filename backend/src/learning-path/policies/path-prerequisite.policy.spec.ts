@@ -38,12 +38,97 @@ describe('PathPrerequisitePolicy', () => {
     it('vòng lặp gián tiếp A -> B -> A thì throw BadRequestException', async () => {
       // path-2 có prerequisite là path-1
       prismaMock.learningPath.findUnique.mockResolvedValueOnce({
+        id: 'path-2',
         prerequisitePathId: 'path-1',
       });
 
       await expect(
         policy.assertNoCircularDependency('path-1', 'path-2'),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('vòng lặp 3 nút A -> B -> C -> A thì throw BadRequestException', async () => {
+      prismaMock.learningPath.findUnique
+        .mockResolvedValueOnce({ id: 'path-C', prerequisitePathId: 'path-B' })
+        .mockResolvedValueOnce({ id: 'path-B', prerequisitePathId: 'path-A' });
+
+      await expect(
+        policy.assertNoCircularDependency('path-A', 'path-C'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('prerequisite không tồn tại trong DB thì throw BadRequestException', async () => {
+      prismaMock.learningPath.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        policy.assertNoCircularDependency('path-A', 'path-missing'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('acquirePrerequisiteDagLock gọi $executeRaw khóa advisory và chặn race condition A<->B khi 2 request chạy đồng thời', async () => {
+      const txMock = { $executeRaw: jest.fn().mockResolvedValue(1) };
+      await policy.acquirePrerequisiteDagLock(txMock);
+      expect(txMock.$executeRaw).toHaveBeenCalledTimes(1);
+
+      // Mô phỏng trạng thái in-memory sau khi khóa transaction được tuần tự hóa:
+      // 2 request (A.prereq = B) và (B.prereq = A) cùng xuất phát song song.
+      const dbState = new Map<string, string | null>([
+        ['A', null],
+        ['B', null],
+      ]);
+      let lockQueue = Promise.resolve();
+      const withLock = async <T>(fn: () => Promise<T>): Promise<T> => {
+        const prev = lockQueue;
+        let release!: () => void;
+        lockQueue = new Promise<void>((res) => {
+          release = res;
+        });
+        await prev;
+        try {
+          return await fn();
+        } finally {
+          release();
+        }
+      };
+
+      const lockedPrisma = {
+        learningPath: {
+          findUnique: jest.fn(async ({ where }: { where: { id: string } }) =>
+            dbState.has(where.id)
+              ? {
+                  id: where.id,
+                  prerequisitePathId: dbState.get(where.id) ?? null,
+                }
+              : null,
+          ),
+        },
+      };
+
+      const tryUpdatePrereq = (pathId: string, prereqId: string) =>
+        withLock(async () => {
+          await policy.assertNoCircularDependency(
+            pathId,
+            prereqId,
+            lockedPrisma as unknown as Pick<PrismaService, 'learningPath'>,
+          );
+          await new Promise((r) => setTimeout(r, 5));
+          dbState.set(pathId, prereqId);
+        });
+
+      const outcomes = await Promise.allSettled([
+        tryUpdatePrereq('A', 'B'),
+        tryUpdatePrereq('B', 'A'),
+      ]);
+
+      const fulfilled = outcomes.filter((o) => o.status === 'fulfilled');
+      const rejected = outcomes.filter((o) => o.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+        BadRequestException,
+      );
+      // Không thể xảy ra trường hợp cả A->B lẫn B->A cùng tồn tại
+      expect(dbState.get('A') === 'B' && dbState.get('B') === 'A').toBe(false);
     });
   });
 

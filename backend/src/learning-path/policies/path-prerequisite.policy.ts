@@ -1,6 +1,8 @@
 import { Injectable, BadRequestException, Optional } from '@nestjs/common';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/services/prisma.service';
+
+const PREREQUISITE_DAG_LOCK_KEY = 'learning_path_prerequisite_dag';
 import {
   ChapterQuizzesUnlockStrategy,
   LessonCompletionUnlockStrategy,
@@ -143,11 +145,22 @@ export class PathPrerequisitePolicy {
   }
 
   /**
-   * Đảm bảo không tạo vòng lặp phụ thuộc (circular dependency: A -> B -> A).
+   * Khóa advisory mức transaction trên PostgreSQL để tuần tự hóa mọi cập nhật
+   * quan hệ tiên quyết, loại bỏ Race Condition (TOCTOU) giữa các request đồng thời.
+   */
+  async acquirePrerequisiteDagLock(
+    tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${PREREQUISITE_DAG_LOCK_KEY}))`;
+  }
+
+  /**
+   * Đảm bảo không tạo vòng lặp phụ thuộc (circular dependency: A -> B -> A, A -> B -> C -> A).
    */
   async assertNoCircularDependency(
     pathId: string,
     newPrerequisiteId?: string | null,
+    db: Pick<PrismaService, 'learningPath'> = this.prisma,
   ): Promise<void> {
     if (!newPrerequisiteId) return;
 
@@ -168,11 +181,17 @@ export class PathPrerequisitePolicy {
       }
       visited.add(currentCheckId);
 
-      const parent: { prerequisitePathId: string | null } | null =
-        await this.prisma.learningPath.findUnique({
+      const parent: { id?: string; prerequisitePathId: string | null } | null =
+        await db.learningPath.findUnique({
           where: { id: currentCheckId },
-          select: { prerequisitePathId: true },
+          select: { id: true, prerequisitePathId: true },
         });
+
+      if (!parent && currentCheckId === newPrerequisiteId) {
+        throw new BadRequestException(
+          'Lộ trình tiên quyết không tồn tại hoặc đã bị xóa.',
+        );
+      }
 
       currentCheckId = parent?.prerequisitePathId ?? null;
     }

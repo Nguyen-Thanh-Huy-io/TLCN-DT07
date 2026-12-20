@@ -87,9 +87,20 @@ export const LEARNING_ROUTES = {
   MINDMAPS: `/luyen-tap?${PRACTICE_WORKSPACE_TAB_PARAM}=${PracticeWorkspaceTab.MINDMAPS}`,
 } as const;
 
+export const MINDMAP_OPEN_ID_PARAM = 'mindmapId';
+
 export function practiceWorkspaceRoute(tab?: PracticeWorkspaceTab): string {
   if (!tab || tab === PracticeWorkspaceTab.QUIZZES) return LEARNING_ROUTES.PRACTICE;
   return `${LEARNING_ROUTES.PRACTICE}?${PRACTICE_WORKSPACE_TAB_PARAM}=${tab}`;
+}
+
+export function mindmapStudioRoute(mindmapId?: string): string {
+  if (!mindmapId) return LEARNING_ROUTES.MINDMAPS;
+  const params = new URLSearchParams({
+    [PRACTICE_WORKSPACE_TAB_PARAM]: PracticeWorkspaceTab.MINDMAPS,
+    [MINDMAP_OPEN_ID_PARAM]: mindmapId,
+  });
+  return `${LEARNING_ROUTES.PRACTICE}?${params.toString()}`;
 }
 
 /** Đường dẫn công khai thuộc không gian Cộng đồng HISGO. */

@@ -5,7 +5,7 @@ import { CommunityApi, extractCommunityContent, extractErrorMessage, type Commun
 import { useRouter } from 'next/navigation';
 import { Bookmark, Eye, Flag, Heart, MessageSquare, Trash2 } from 'lucide-react';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isStaffRole } from '@/services/auth/public-auth.service';
+import { canDeleteCommunityPost } from '../community-content.util';
 import { appToast } from '@/components/common/AppToastHost';
 import { ReportDialog } from './PostSummaryPane';
 import { CommunityPostMediaGallery } from './CommunityPostMediaGallery';
@@ -351,9 +351,7 @@ export function PostCard({
   const [isRemoved, setIsRemoved] = useState(false);
 
   const effectiveIsOwnPost = isOwnPost || Boolean(user?.id && post.author?.id === user.id);
-  const canDeletePost = Boolean(
-    user?.id && (effectiveIsOwnPost || isStaffRole(user.role)),
-  );
+  const canDeletePost = canDeleteCommunityPost(user, post.author, effectiveIsOwnPost);
 
   const [localCommentCount, setLocalCommentCount] = useState(post.commentCount);
   const [localPreviewComment, setLocalPreviewComment] = useState<{

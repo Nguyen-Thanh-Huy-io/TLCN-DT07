@@ -170,6 +170,7 @@ export enum GoalStatus {
 }
 
 export const GAMIFICATION_API = {
+  PUBLIC_XP_RULES: '/gamification/public/xp-rules',
   OVERVIEW: '/gamification/overview',
   GOALS: '/gamification/goals',
   GOAL_BY_ID: (id: string) => `/gamification/goals/${id}`,

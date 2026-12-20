@@ -11,7 +11,13 @@ import {
 import { MoveDirection } from '../components/quiz/QuizQuestionEditors';
 import { LEGACY_BLOCK_TYPE_STORY_CHAPTER } from '../constants/lesson.constants';
 import { LessonBlockRegistry, generateBlockId } from '../plugins/block-plugin.registry';
-import { RowLayoutStrategy, migrateLegacyStoryChapterToBlocks } from '../strategies/row-layout.strategy';
+import {
+  RowLayoutStrategy,
+  findBlockLocation,
+  migrateLegacyStoryChapterToBlocks,
+  removeBlockRecursive,
+  updateBlockRecursive,
+} from '../strategies/row-layout.strategy';
 
 export interface UseLessonBlockManagerReturn {
   blocks: LessonBlockItem[];
@@ -200,23 +206,30 @@ export function useLessonBlockManager(initialContent?: unknown): UseLessonBlockM
     return newBlock.id;
   }, []);
 
-  // Cập nhật nội dung một khối
+  // Cập nhật nội dung một khối (hỗ trợ cả khối cấp ngoài và khối con trong SECTION_ROW)
   const updateBlock = useCallback((id: string, updates: Partial<LessonBlockItem>) => {
-    setBlocks((prev) =>
-      prev.map((block) => (block.id === id ? ({ ...block, ...updates } as LessonBlockItem) : block))
-    );
+    setBlocks((prev) => updateBlockRecursive(prev, id, updates));
   }, []);
 
-  // Xóa một khối
-  const removeBlock = useCallback((id: string) => {
-    setBlocks((prev) => {
-      if (prev.length <= 1) {
-        alert('Bài học cần có ít nhất một khối nội dung.');
-        return prev;
+  // Xóa một khối (khối con trong SECTION_ROW quay focus về row cha; chặn xóa khối cấp ngoài cuối cùng)
+  const removeBlock = useCallback(
+    (id: string) => {
+      const location = findBlockLocation(blocks, id);
+      if (!location) return;
+      if (location.parentRowId) {
+        setBlocks((prev) => removeBlockRecursive(prev, id).blocks);
+        setActiveBlockId(location.parentRowId);
+        return;
       }
-      return prev.filter((b) => b.id !== id);
-    });
-  }, []);
+      if (blocks.length <= 1) {
+        alert('Bài học cần có ít nhất một khối nội dung.');
+        return;
+      }
+      setBlocks((prev) => removeBlockRecursive(prev, id).blocks);
+      setActiveBlockId((cur) => (cur === id ? null : cur));
+    },
+    [blocks],
+  );
 
   // Di chuyển khối theo chỉ số
   const moveBlock = useCallback((fromIndex: number, toIndex: number) => {
@@ -320,7 +333,7 @@ export function useLessonBlockManager(initialContent?: unknown): UseLessonBlockM
           return { ...row, columns: updatedColumns };
         })
       );
-      setActiveBlockId(rowId);
+      setActiveBlockId(newChild.id);
       return newChild.id;
     },
     []
@@ -360,6 +373,7 @@ export function useLessonBlockManager(initialContent?: unknown): UseLessonBlockM
         return { ...row, columns: updatedColumns };
       })
     );
+    setActiveBlockId((cur) => (cur === blockId ? rowId : cur));
   }, []);
 
   // Tách một khối thành Hàng 2 Cột khi kéo thả vào mép trái / mép phải (Side-by-side split)

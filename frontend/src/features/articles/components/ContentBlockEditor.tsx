@@ -9,6 +9,7 @@ import { LessonEditorSubHeader } from '@/features/lessons/components/LessonEdito
 import { LessonLeftToolSidebar } from '@/features/lessons/components/LessonLeftToolSidebar';
 import { LessonPreviewContent } from '@/features/lessons/components/LessonPreviewContent';
 import { LessonPropertiesPanel } from '@/features/lessons/components/builder/BlockPropertyInspector';
+import { findBlockLocation } from '@/features/lessons/strategies/row-layout.strategy';
 import { ActiveEditorProvider } from '@/features/lessons/hooks/useLessonAnnotations';
 import {
   EditorViewMode,
@@ -85,16 +86,24 @@ export function ContentBlockEditor({
     manager.updateBlock(id, { content: html });
   };
 
-  const activeBlock = useMemo(() => {
-    if (!manager.activeBlockId) return null;
-    return manager.blocks.find((b) => b.id === manager.activeBlockId) || null;
-  }, [manager.blocks, manager.activeBlockId]);
-
-  const activeBlockIndex = useMemo(() => {
-    if (!manager.activeBlockId) return undefined;
-    const idx = manager.blocks.findIndex((b) => b.id === manager.activeBlockId);
-    return idx >= 0 ? idx : undefined;
-  }, [manager.blocks, manager.activeBlockId]);
+  const activeBlockLocation = useMemo(
+    () => findBlockLocation(manager.blocks, manager.activeBlockId),
+    [manager.blocks, manager.activeBlockId],
+  );
+  const activeBlock = activeBlockLocation?.block ?? null;
+  const activeBlockIndex = activeBlockLocation?.parentRowId
+    ? undefined
+    : activeBlockLocation?.topLevelIndex;
+  const parentRowInfo =
+    activeBlockLocation?.parentRowId !== undefined &&
+    activeBlockLocation.parentRowIndex !== undefined &&
+    activeBlockLocation.columnIndex !== undefined
+      ? {
+          rowId: activeBlockLocation.parentRowId,
+          rowIndex: activeBlockLocation.parentRowIndex,
+          columnIndex: activeBlockLocation.columnIndex,
+        }
+      : undefined;
 
   const { tocItems, html: enrichedPreviewHtml } = useMemo(
     () => buildLessonTocAndHtml(manager.blocks),
@@ -264,6 +273,8 @@ export function ContentBlockEditor({
               onOpenInfoTab={onOpenInfoTab}
               activeBlock={activeBlock}
               activeBlockIndex={activeBlockIndex}
+              parentRowInfo={parentRowInfo}
+              onSelectParentRow={manager.setActiveBlockId}
               onUpdateBlock={manager.updateBlock}
               onRemoveBlock={manager.removeBlock}
               onChangeRowColumnCount={manager.setRowColumnCount}

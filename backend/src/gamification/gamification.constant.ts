@@ -7,6 +7,7 @@ import {
 
 export const GAMIFICATION_ROUTES = {
   ROOT: 'gamification',
+  PUBLIC_XP_RULES: 'public/xp-rules',
   OVERVIEW: 'overview',
   GOALS: 'goals',
   GOAL_BY_ID: 'goals/:id',

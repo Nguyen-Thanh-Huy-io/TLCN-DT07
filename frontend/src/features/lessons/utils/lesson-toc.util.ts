@@ -4,7 +4,7 @@ import {
   ResourceLinkBlockData,
   RowSectionBlockData,
 } from '../types/block-builder.types';
-import { LEGACY_BLOCK_TYPE_STORY_CHAPTER } from '../constants/lesson.constants';
+import { FAQ_DEFAULT_TITLE, LEGACY_BLOCK_TYPE_STORY_CHAPTER } from '../constants/lesson.constants';
 import { LessonBlockRegistry } from '../plugins/block-plugin.registry';
 import {
   RowLayoutStrategy,
@@ -128,6 +128,8 @@ function getBlockTocLabel(block: LessonBlockItem): string | null {
       return block.title?.trim() || 'Bảng so sánh';
     case LessonBlockType.QUIZ:
       return 'Câu hỏi tự kiểm tra nhanh';
+    case LessonBlockType.FAQ:
+      return block.title?.trim() || FAQ_DEFAULT_TITLE;
     default:
       return null;
   }

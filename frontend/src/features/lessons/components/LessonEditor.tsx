@@ -20,6 +20,7 @@ import { LessonInfoProfileTab } from './LessonInfoProfileTab';
 import { LessonLeftToolSidebar } from './LessonLeftToolSidebar';
 import { LessonPreviewContent } from './LessonPreviewContent';
 import { LessonPropertiesPanel } from './builder/BlockPropertyInspector';
+import { findBlockLocation } from '../strategies/row-layout.strategy';
 import { buildLessonTocAndHtml } from '../utils/lesson-toc.util';
 import { collectInteractiveBlocks } from '../utils/interactive-media.strategy';
 import { collectQuizBlocks } from '../utils/lesson-quiz.util';
@@ -43,6 +44,28 @@ function computeSubmitStatus(title: string, hasTopic: boolean, blockCount: numbe
       ? 'Đủ điều kiện gửi duyệt'
       : `Điều kiện gửi duyệt — cần bổ sung: ${missing.join(', ')}`;
   return { canSubmit, submitHint };
+}
+
+function resolveActiveBlockMeta(
+  blocks: Parameters<typeof findBlockLocation>[0],
+  activeBlockId: string | null,
+) {
+  const location = findBlockLocation(blocks, activeBlockId);
+  const hasParentRow =
+    location?.parentRowId !== undefined &&
+    location.parentRowIndex !== undefined &&
+    location.columnIndex !== undefined;
+  return {
+    activeBlock: location?.block ?? null,
+    activeBlockIndex: location?.parentRowId ? undefined : location?.topLevelIndex,
+    parentRowInfo: hasParentRow
+      ? {
+          rowId: location.parentRowId!,
+          rowIndex: location.parentRowIndex!,
+          columnIndex: location.columnIndex!,
+        }
+      : undefined,
+  };
 }
 
 export interface LessonEditorProps {
@@ -233,17 +256,11 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     });
   }, [title, slug, description, thumbnailUrl, difficulty, selectedTopicId, selectedTags]);
 
-  // Lấy khối đang được chọn trên canvas để chỉnh thuộc tính (tái sử dụng Block Inspector)
-  const activeBlock = useMemo(() => {
-    if (!blockManager.activeBlockId) return null;
-    return blockManager.blocks.find((b) => b.id === blockManager.activeBlockId) || null;
-  }, [blockManager.blocks, blockManager.activeBlockId]);
-
-  const activeBlockIndex = useMemo(() => {
-    if (!blockManager.activeBlockId) return undefined;
-    const idx = blockManager.blocks.findIndex((b) => b.id === blockManager.activeBlockId);
-    return idx >= 0 ? idx : undefined;
-  }, [blockManager.blocks, blockManager.activeBlockId]);
+  // Lấy khối đang được chọn trên canvas (hỗ trợ cả khối cấp ngoài và khối con trong Bố cục nhiều cột)
+  const { activeBlock, activeBlockIndex, parentRowInfo } = useMemo(
+    () => resolveActiveBlockMeta(blockManager.blocks, blockManager.activeBlockId),
+    [blockManager.blocks, blockManager.activeBlockId],
+  );
 
   // Focus Editor: không tự động ép mở sidebar Thuộc tính khối mỗi khi click gõ chữ vào khối;
   // biên tập viên chủ động bấm nút "Thuộc tính" trên thanh công cụ khi cần tinh chỉnh sâu.
@@ -556,6 +573,8 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
                   onOpenInfoTab={() => setMainTab(LessonEditorMainTab.INFO)}
                   activeBlock={activeBlock}
                   activeBlockIndex={activeBlockIndex}
+                  parentRowInfo={parentRowInfo}
+                  onSelectParentRow={blockManager.setActiveBlockId}
                   onUpdateBlock={blockManager.updateBlock}
                   onRemoveBlock={blockManager.removeBlock}
                   onChangeRowColumnCount={blockManager.setRowColumnCount}

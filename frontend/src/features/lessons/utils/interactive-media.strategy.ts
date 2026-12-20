@@ -1,18 +1,24 @@
+import { UploadApiService } from '@/services/api';
 import { LessonBlockType } from '../types/editor.types';
 import {
   ImageFrameStyle,
   ImageInteractionMode,
   ImageSourceKind,
+  MediaAssetKind,
+  MediaDisplayLayout,
   VideoSourceKind,
   type ComparisonTableBlockData,
+  type FaqBlockData,
   type ImageBlockData,
   type LessonBlockItem,
+  type MediaGalleryItem,
   type QuizBlockData,
   type VideoBlockData,
   type VideoChapterItem,
   type VideoCheckpointItem,
 } from '../types/block-builder.types';
 import { isInteractiveComparisonTableBlock } from './comparison-table.strategy';
+import { isInteractiveFaqBlock } from './faq-block.strategy';
 
 export const INTERACTIVE_VIDEO_PLACEHOLDER_ATTR = 'data-interactive-video';
 export const INTERACTIVE_IMAGE_PLACEHOLDER_ATTR = 'data-interactive-image';
@@ -20,6 +26,7 @@ export const VIDEO_PROGRESS_SESSION_PREFIX = 'hisgo:video-checkpoints:';
 
 export type InteractiveBlockItem =
   | QuizBlockData
+  | FaqBlockData
   | VideoBlockData
   | ImageBlockData
   | ComparisonTableBlockData;
@@ -44,9 +51,102 @@ export function isUploadedVideoBlock(block: Pick<VideoBlockData, 'src' | 'source
   return UPLOADED_ASSET_HINT_RE.test(clean);
 }
 
-/** Khối Ảnh bật chế độ tương tác khi là ảnh tải lên hệ thống hoặc đã cấu hình Hotspots / Xưa-Nay / Khung bảo tàng / Nguồn. */
+const AUDIO_EXT_RE = /\.(?:mp3|wav|ogg|m4a)(?:[?#]|$)/i;
+const VIDEO_FILE_EXT_RE = /\.(?:mp4|webm|mov|m4v)(?:[?#]|$)/i;
+const DOCUMENT_EXT_RE = /\.(?:pdf|doc|docx|txt|ppt|pptx|epub)(?:[?#]|$)/i;
+const INLINE_DOC_PREVIEW_RE = /(?:\.(?:pdf|txt)(?:[?#]|$)|\/preview(?:[?#]|$))/i;
+
+/** Kiểm tra tài liệu có thể nhúng xem trực tiếp trong iframe trình duyệt (PDF, TXT hoặc link /preview). */
+export function isInlinePreviewableDocument(urlOrName?: string | null): boolean {
+  const clean = urlOrName?.trim() ?? '';
+  if (!clean) return false;
+  return INLINE_DOC_PREVIEW_RE.test(clean);
+}
+
+/** Nhận diện loại tư liệu đa phương tiện từ MIME type hoặc URL / tên tệp. */
+export function detectMediaAssetKind(
+  urlOrName?: string | null,
+  mimeType?: string | null,
+): MediaAssetKind {
+  const mime = mimeType?.trim().toLowerCase() ?? '';
+  if (mime.startsWith('video/')) return MediaAssetKind.VIDEO;
+  if (mime.startsWith('audio/')) return MediaAssetKind.AUDIO;
+  if (mime.startsWith('image/')) return MediaAssetKind.IMAGE;
+  if (
+    mime === 'application/pdf' ||
+    mime.includes('word') ||
+    mime.includes('presentation') ||
+    mime.includes('powerpoint') ||
+    mime === 'text/plain' ||
+    mime.includes('epub')
+  ) {
+    return MediaAssetKind.DOCUMENT;
+  }
+
+  const clean = urlOrName?.trim() ?? '';
+  if (!clean) return MediaAssetKind.IMAGE;
+  if (isExternalEmbedVideoUrl(clean) || VIDEO_FILE_EXT_RE.test(clean)) {
+    return MediaAssetKind.VIDEO;
+  }
+  if (AUDIO_EXT_RE.test(clean)) return MediaAssetKind.AUDIO;
+  if (DOCUMENT_EXT_RE.test(clean)) return MediaAssetKind.DOCUMENT;
+  return MediaAssetKind.IMAGE;
+}
+
+export function resolveMediaAssetKind(
+  block: Pick<ImageBlockData, 'src' | 'mediaKind' | 'fileName'>,
+): MediaAssetKind {
+  if (block.mediaKind) return block.mediaKind;
+  return detectMediaAssetKind(block.fileName || block.src);
+}
+
+export function isMediaGalleryBlock(block: ImageBlockData): boolean {
+  if (
+    block.mediaLayout === MediaDisplayLayout.CAROUSEL ||
+    block.mediaLayout === MediaDisplayLayout.STRIP ||
+    block.mediaLayout === MediaDisplayLayout.GRID
+  ) {
+    return true;
+  }
+  return Array.isArray(block.mediaItems) && block.mediaItems.length > 0;
+}
+
+export function getValidMediaGalleryItems(block: ImageBlockData): MediaGalleryItem[] {
+  if (!Array.isArray(block.mediaItems)) return [];
+  return block.mediaItems.filter((item) => Boolean(item?.url?.trim()));
+}
+
+const UPLOAD_HANDLER_BY_KIND: Record<
+  MediaAssetKind,
+  (file: File) => Promise<{ url: string; originalName?: string }>
+> = {
+  [MediaAssetKind.IMAGE]: (file) => UploadApiService.uploadImage(file),
+  [MediaAssetKind.VIDEO]: (file) => UploadApiService.uploadVideo(file),
+  [MediaAssetKind.AUDIO]: (file) => UploadApiService.uploadAudio(file),
+  [MediaAssetKind.DOCUMENT]: (file) => UploadApiService.uploadDocument(file),
+};
+
+/** Upload tệp đa phương tiện lên đúng endpoint backend (Ảnh / Video / Âm thanh / Tài liệu). */
+export async function uploadMediaAssetFile(
+  file: File,
+): Promise<{ url: string; kind: MediaAssetKind; fileName: string }> {
+  const kind = detectMediaAssetKind(file.name, file.type);
+  const uploader = UPLOAD_HANDLER_BY_KIND[kind] ?? UPLOAD_HANDLER_BY_KIND[MediaAssetKind.IMAGE];
+  const res = await uploader(file);
+  return {
+    url: res?.url ?? '',
+    kind,
+    fileName: res?.originalName || file.name,
+  };
+}
+
+/** Khối Ảnh/Media bật chế độ tương tác khi là bộ sưu tập, đa định dạng (Audio/Doc/Video), ảnh tải lên, hoặc đã cấu hình Hotspots / Xưa-Nay / Khung bảo tàng / Nguồn. */
 export function isUploadedOrInteractiveImageBlock(block: ImageBlockData): boolean {
+  if (isMediaGalleryBlock(block)) {
+    return getValidMediaGalleryItems(block).length > 0;
+  }
   if (!block.src?.trim()) return false;
+  if (resolveMediaAssetKind(block) !== MediaAssetKind.IMAGE) return true;
   if (block.sourceType === ImageSourceKind.UPLOAD) return true;
   if (
     block.interactionMode === ImageInteractionMode.HOTSPOTS &&
@@ -216,6 +316,8 @@ export function collectInteractiveBlocks(blocks: readonly LessonBlockItem[]): In
         block.type === LessonBlockType.COMPARISON_TABLE &&
         isInteractiveComparisonTableBlock(block)
       ) {
+        result.push(block);
+      } else if (block.type === LessonBlockType.FAQ && isInteractiveFaqBlock(block)) {
         result.push(block);
       } else if (block.type === LessonBlockType.SECTION_ROW) {
         block.columns.forEach((col) => visit(col.blocks));

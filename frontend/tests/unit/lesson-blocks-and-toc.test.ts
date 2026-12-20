@@ -37,7 +37,10 @@ import {
   PlacementLocation,
   RowLayoutPresetRegistry,
   RowLayoutStrategy,
+  findBlockLocation,
   migrateLegacyStoryChapterToBlocks,
+  removeBlockRecursive,
+  updateBlockRecursive,
 } from '@/features/lessons/strategies/row-layout.strategy';
 import {
   CalloutBoxStyle,
@@ -45,6 +48,7 @@ import {
   CalloutVariant,
   RowFrameStyle,
   RowGapSize,
+  RowLayoutMode,
   RowLayoutPresetId,
   RowVerticalAlign,
   TimelineSceneStyle,
@@ -135,6 +139,57 @@ describe('Lesson blocks, Row layout, Rich Text extensions & TOC compiler', () =>
     );
     expect(framedHtml).toContain('hisgo-row-container--outlined');
     expect(framedHtml).toContain('hisgo-row-frame-icon');
+
+    expect(RowLayoutStrategy.clampFloatWidth(10)).toBe(20);
+    expect(RowLayoutStrategy.clampFloatWidth(85)).toBe(60);
+    expect(RowLayoutStrategy.resolveWrapModeWidths(RowLayoutMode.WRAP_RIGHT, 35)).toEqual([65, 35]);
+    expect(RowLayoutStrategy.resolveWrapModeWidths(RowLayoutMode.WRAP_LEFT, 40)).toEqual([40, 60]);
+
+    const wrapRightHtml = RowLayoutStrategy.compileRowToHtml(
+      {
+        ...row,
+        layoutMode: RowLayoutMode.WRAP_RIGHT,
+        columns: [
+          { id: 'c1', widthPercent: 65, blocks: [{ id: 't1', type: LessonBlockType.TEXT, content: '<p>Thân bài</p>' }] },
+          { id: 'c2', widthPercent: 35, blocks: [{ id: 't2', type: LessonBlockType.TEXT, content: '<p>Ảnh nổi phải</p>' }] },
+        ],
+      },
+      (b) => LessonBlockRegistry.blockToHtml(b),
+    );
+    expect(wrapRightHtml).toContain('hisgo-row-section--wrap-right');
+    expect(wrapRightHtml).toContain('data-layout-mode="WRAP_RIGHT"');
+    expect(wrapRightHtml).toContain('width: 35%;');
+    expect(wrapRightHtml.indexOf('hisgo-column--float-right')).toBeLessThan(
+      wrapRightHtml.indexOf('hisgo-column--flow-body'),
+    );
+
+    const wrapLeftHtml = RowLayoutStrategy.compileRowToHtml(
+      {
+        ...row,
+        layoutMode: RowLayoutMode.WRAP_LEFT,
+        columns: [
+          { id: 'c1', widthPercent: 30, blocks: [{ id: 't1', type: LessonBlockType.TEXT, content: '<p>Ảnh nổi trái</p>' }] },
+          { id: 'c2', widthPercent: 70, blocks: [{ id: 't2', type: LessonBlockType.TEXT, content: '<p>Thân bài</p>' }] },
+        ],
+      },
+      (b) => LessonBlockRegistry.blockToHtml(b),
+    );
+    expect(wrapLeftHtml).toContain('hisgo-row-section--wrap-left');
+    expect(wrapLeftHtml).toContain('data-layout-mode="WRAP_LEFT"');
+    expect(wrapLeftHtml.indexOf('hisgo-column--float-left')).toBeLessThan(
+      wrapLeftHtml.indexOf('hisgo-column--flow-body'),
+    );
+
+    const singleColWrapFallback = RowLayoutStrategy.compileRowToHtml(
+      {
+        ...row,
+        layoutMode: RowLayoutMode.WRAP_RIGHT,
+        columnCount: 1,
+        columns: [{ id: 'c1', widthPercent: 100, blocks: [{ id: 't1', type: LessonBlockType.TEXT, content: '<p>Đơn</p>' }] }],
+      },
+      (b) => LessonBlockRegistry.blockToHtml(b),
+    );
+    expect(singleColWrapFallback).toContain('data-layout-mode="GRID"');
   });
 
   it('BLOCK_CATALOG, Callout & Block Plugins xuất semantic HTML sạch và lọc XSS URI', () => {
@@ -296,5 +351,47 @@ describe('Lesson blocks, Row layout, Rich Text extensions & TOC compiler', () =>
     );
     expect(sanitizedList).toContain('data-list-style="square"');
     expect(fs.existsSync(path.join(SRC_ROOT, 'features/lessons/styles/lesson-blocks.css'))).toBe(true);
+  });
+
+  it('findBlockLocation, updateBlockRecursive & removeBlockRecursive hỗ trợ khối cấp ngoài và khối con trong SECTION_ROW', () => {
+    const row: RowSectionBlockData = {
+      id: 'row-sel',
+      type: LessonBlockType.SECTION_ROW,
+      columnCount: 2,
+      columns: [
+        {
+          id: 'col-a',
+          widthPercent: 35,
+          blocks: [{ id: 'img-child', type: LessonBlockType.IMAGE, src: '/a.jpg' }],
+        },
+        {
+          id: 'col-b',
+          widthPercent: 65,
+          blocks: [{ id: 'txt-child', type: LessonBlockType.TEXT, content: '<p>Cũ</p>' }],
+        },
+      ],
+    };
+
+    const loc = findBlockLocation([row], 'img-child');
+    expect(loc?.block.id).toBe('img-child');
+    expect(loc?.parentRowId).toBe('row-sel');
+    expect(loc?.parentRowIndex).toBe(0);
+    expect(loc?.columnIndex).toBe(0);
+    expect(findBlockLocation([row], 'row-sel')?.parentRowId).toBeUndefined();
+    expect(findBlockLocation([row], 'missing')).toBeNull();
+
+    const updated = updateBlockRecursive([row], 'txt-child', { content: '<p>Mới</p>' });
+    const updatedRow = updated[0] as RowSectionBlockData;
+    expect(updatedRow.columns[0]).toBe(row.columns[0]);
+    expect((updatedRow.columns[1].blocks[0] as { content: string }).content).toBe('<p>Mới</p>');
+
+    const blockedLast = removeBlockRecursive([row], 'row-sel');
+    expect(blockedLast.blockedLastTopLevel).toBe(true);
+    expect(blockedLast.blocks).toHaveLength(1);
+
+    const removedChild = removeBlockRecursive(updated, 'img-child');
+    expect(removedChild.removedFromRowId).toBe('row-sel');
+    expect((removedChild.blocks[0] as RowSectionBlockData).columns[0].blocks).toHaveLength(0);
+    expect((removedChild.blocks[0] as RowSectionBlockData).columns[1].blocks).toHaveLength(1);
   });
 });

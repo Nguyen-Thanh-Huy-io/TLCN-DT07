@@ -6,6 +6,7 @@ import {
   CalloutBlockData,
   CharacterBlockData,
   ComparisonTableBlockData,
+  FaqBlockData,
   HeadingBlockData,
   ImageBlockData,
   LessonBlockItem,
@@ -34,6 +35,7 @@ import {
   RowSectionBlockEditor,
   TimelineBlockItemEditor,
 } from './StructuredBlockEditors';
+import { FaqBlockItemEditor } from './FaqBlockItemEditor';
 import {
   CharacterBlockItemEditor,
   ImageBlockItemEditor,
@@ -90,6 +92,9 @@ const SHARED_BLOCK_RENDERERS: Partial<Record<LessonBlockType, SharedBlockRendere
   ),
   [LessonBlockType.COMPARISON_TABLE]: (block, onChange) => (
     <ComparisonTableBlockItemEditor data={block as ComparisonTableBlockData} onChange={onChange} />
+  ),
+  [LessonBlockType.FAQ]: (block, onChange) => (
+    <FaqBlockItemEditor data={block as FaqBlockData} onChange={onChange} />
   ),
   [LessonBlockType.CALLOUT]: (block, onChange) => (
     <CalloutBlockItemEditor data={block as CalloutBlockData} onChange={onChange} />
@@ -183,6 +188,8 @@ export function BlockBuilderCanvas({
         return (
           <RowSectionBlockEditor
             data={block as RowSectionBlockData}
+            activeBlockId={activeBlockId}
+            onSelectBlock={onSelectBlock}
             onAddBlockToColumn={(colId, type) => onAddBlockToColumn?.(block.id, colId, type)}
             onUpdateBlockInColumn={(colId, childId, updates) =>
               onUpdateBlockInColumn?.(block.id, colId, childId, updates)
@@ -191,6 +198,15 @@ export function BlockBuilderCanvas({
               onRemoveBlockFromColumn?.(block.id, colId, childId)
             }
             renderChildBlock={(child, onChildChange) => {
+              if (child.type === LessonBlockType.VIDEO) {
+                return (
+                  <VideoBlockItemEditor
+                    data={child as VideoBlockData}
+                    onChange={onChildChange}
+                    topicId={quizTopicId}
+                  />
+                );
+              }
               const childRenderer = SHARED_BLOCK_RENDERERS[child.type];
               if (childRenderer) return childRenderer(child, onChildChange);
               const previewHtml = LessonBlockRegistry.blockToHtml(child);

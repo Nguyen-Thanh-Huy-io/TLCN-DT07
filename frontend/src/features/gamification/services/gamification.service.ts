@@ -119,12 +119,33 @@ export interface CreateGoalPayload {
   title?: string;
 }
 
+let cachedPublicXpRules: GamificationXpRuleItem[] | null = null;
+let pendingPublicXpRulesRequest: Promise<GamificationXpRuleItem[]> | null = null;
+
 export function emitGamificationRefresh(): void {
+  cachedPublicXpRules = null;
+  pendingPublicXpRulesRequest = null;
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(GAMIFICATION_CHANGE_EVENT));
 }
 
 export const GamificationApiService = {
+  async getPublicXpRules(): Promise<GamificationXpRuleItem[]> {
+    if (cachedPublicXpRules) return cachedPublicXpRules;
+    if (pendingPublicXpRulesRequest) return pendingPublicXpRulesRequest;
+    pendingPublicXpRulesRequest = api
+      .get<{ data: GamificationXpRuleItem[] }>(GAMIFICATION_API.PUBLIC_XP_RULES)
+      .then((res) => {
+        const list = Array.isArray(res.data.data) ? res.data.data : [];
+        cachedPublicXpRules = list;
+        return list;
+      })
+      .finally(() => {
+        pendingPublicXpRulesRequest = null;
+      });
+    return pendingPublicXpRulesRequest;
+  },
+
   async getOverview(): Promise<GamificationOverview> {
     const res = await api.get<{ data: GamificationOverview }>(GAMIFICATION_API.OVERVIEW);
     return res.data.data;
@@ -205,6 +226,33 @@ export function useGamificationOverview(enabled: boolean) {
   }, [enabled, reload]);
 
   return { overview, loading, reload };
+}
+
+export function useActivityXpReward(activityType: GamificationActivityType): number | null {
+  const [xpAmount, setXpAmount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const sync = () => {
+      GamificationApiService.getPublicXpRules()
+        .then((rules) => {
+          if (!alive) return;
+          const matched = rules.find((r) => r.activityType === activityType);
+          setXpAmount(matched && matched.isActive ? matched.xpAmount : 0);
+        })
+        .catch(() => {
+          if (alive) setXpAmount(null);
+        });
+    };
+    sync();
+    window.addEventListener(GAMIFICATION_CHANGE_EVENT, sync);
+    return () => {
+      alive = false;
+      window.removeEventListener(GAMIFICATION_CHANGE_EVENT, sync);
+    };
+  }, [activityType]);
+
+  return xpAmount;
 }
 
 // --- Merged from gamification-admin.service.ts ---

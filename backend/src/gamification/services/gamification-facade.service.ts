@@ -17,6 +17,7 @@ import {
   GamificationActivityInput,
 } from './activity-tracker.service';
 import { AchievementService } from './achievement.service';
+import { GamificationConfigService } from './gamification-config.service';
 import { GoalService } from './goal.service';
 import {
   resolveEffectiveStreak,
@@ -35,6 +36,7 @@ export class GamificationFacadeService {
     private readonly goalService: GoalService,
     private readonly achievementService: AchievementService,
     private readonly notificationService: NotificationService,
+    private readonly configService: GamificationConfigService,
   ) {}
 
   async processLearningActivity(input: GamificationActivityInput) {
@@ -106,7 +108,14 @@ export class GamificationFacadeService {
       currentDayStreak: streak.currentDayStreak,
       currentWeekStreak: streak.currentWeekStreak,
     };
-    const [goals, recentDays, achievements, readRows] = await Promise.all([
+    const [
+      goals,
+      recentDays,
+      achievements,
+      readRows,
+      activeRanks,
+      activeXpRules,
+    ] = await Promise.all([
       this.goalService.listGoals(userId),
       this.streakStats.getRecentDaysActivity(
         userId,
@@ -121,9 +130,11 @@ export class GamificationFacadeService {
         },
         select: { entityId: true },
       }),
+      this.configService.listActiveRanks(),
+      this.configService.listActiveXpRules(),
     ]);
 
-    const rank = resolveScholarRank(stats.totalXp);
+    const rank = resolveScholarRank(stats.totalXp, activeRanks);
     const primaryGoal = goals.find((g) => g.isPrimary) ?? null;
     const secondaryGoals = goals.filter((g) => !g.isPrimary);
 
@@ -140,6 +151,8 @@ export class GamificationFacadeService {
         totalActivitiesCount: stats.totalActivitiesCount,
       },
       rank,
+      ranks: activeRanks,
+      xpRules: activeXpRules,
       primaryGoal,
       secondaryGoals,
       recentDays,

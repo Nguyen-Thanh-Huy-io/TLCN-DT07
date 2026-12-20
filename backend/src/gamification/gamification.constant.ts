@@ -16,6 +16,9 @@ export const GAMIFICATION_ROUTES = {
   ADMIN_LEARNERS: 'admin/learners',
   ADMIN_ACHIEVEMENTS: 'admin/achievements',
   ADMIN_ACHIEVEMENT_BY_ID: 'admin/achievements/:id',
+  ADMIN_RANKS: 'admin/ranks',
+  ADMIN_RANK_BY_ID: 'admin/ranks/:id',
+  ADMIN_XP_RULES: 'admin/xp-rules',
 } as const;
 
 export enum AdminLearnerSortField {
@@ -51,6 +54,18 @@ export const GAMIFICATION_LIMITS = {
   MAX_GOAL_TARGET: 200,
 } as const;
 
+export const GAMIFICATION_CONFIG_CACHE_TTL_MS = 60_000;
+
+export const GAMIFICATION_RANK_LIMITS = {
+  MIN_XP: 0,
+  MAX_XP: 1_000_000,
+} as const;
+
+export const GAMIFICATION_XP_LIMITS = {
+  MIN: 0,
+  MAX: 1000,
+} as const;
+
 export const ACTIVITY_XP_MAP: Record<GamificationActivityType, number> = {
   [GamificationActivityType.LESSON_COMPLETED]: 25,
   [GamificationActivityType.QUIZ_SUBMITTED]: 20,
@@ -65,19 +80,117 @@ export const QUIZ_XP_BY_RESULT = {
   FAILED: 10,
 } as const;
 
+export interface SeedXpRuleSpec {
+  activityType: GamificationActivityType;
+  label: string;
+  description: string;
+  xpAmount: number;
+  failedXpAmount: number | null;
+}
+
+export const DEFAULT_XP_RULES: ReadonlyArray<SeedXpRuleSpec> = [
+  {
+    activityType: GamificationActivityType.LESSON_COMPLETED,
+    label: 'Hoàn thành bài học',
+    description: 'Cộng khi hoàn thành một bài học trong lộ trình (1 lần/bài).',
+    xpAmount: ACTIVITY_XP_MAP[GamificationActivityType.LESSON_COMPLETED],
+    failedXpAmount: null,
+  },
+  {
+    activityType: GamificationActivityType.QUIZ_SUBMITTED,
+    label: 'Nộp bài kiểm tra Quiz',
+    description: 'Phân biệt điểm thưởng khi đạt chuẩn và chưa đạt chuẩn.',
+    xpAmount: ACTIVITY_XP_MAP[GamificationActivityType.QUIZ_SUBMITTED],
+    failedXpAmount: QUIZ_XP_BY_RESULT.FAILED,
+  },
+  {
+    activityType: GamificationActivityType.ARTICLE_READ_COMPLETED,
+    label: 'Đọc xong bài viết tư liệu',
+    description:
+      'Cộng khi đánh dấu hoàn tất đọc một bài viết lịch sử (1 lần/bài).',
+    xpAmount: ACTIVITY_XP_MAP[GamificationActivityType.ARTICLE_READ_COMPLETED],
+    failedXpAmount: null,
+  },
+  {
+    activityType: GamificationActivityType.MINDMAP_CREATED,
+    label: 'Tạo sơ đồ tư duy',
+    description: 'Cộng khi tạo mới một sơ đồ tư duy lịch sử.',
+    xpAmount: ACTIVITY_XP_MAP[GamificationActivityType.MINDMAP_CREATED],
+    failedXpAmount: null,
+  },
+  {
+    activityType: GamificationActivityType.NOTE_CREATED,
+    label: 'Tạo ghi chú học tập',
+    description: 'Cộng khi lưu một ghi chú cá nhân trong lúc học.',
+    xpAmount: ACTIVITY_XP_MAP[GamificationActivityType.NOTE_CREATED],
+    failedXpAmount: null,
+  },
+  {
+    activityType: GamificationActivityType.FLASHCARD_REVIEWED,
+    label: 'Ôn tập thẻ Flashcard',
+    description: 'Cộng khi ôn một thẻ Flashcard (tối đa 1 lần/thẻ/ngày).',
+    xpAmount: ACTIVITY_XP_MAP[GamificationActivityType.FLASHCARD_REVIEWED],
+    failedXpAmount: null,
+  },
+];
+
 export interface ScholarRankSpec {
+  id?: string;
   code: string;
   label: string;
   minXp: number;
+  description?: string | null;
+  iconKey?: string;
 }
 
 export const SCHOLAR_RANKS: ReadonlyArray<ScholarRankSpec> = [
-  { code: 'SEEDLING', label: 'Mầm sử học', minXp: 0 },
-  { code: 'SEEKER', label: 'Người tầm sử', minXp: 100 },
-  { code: 'SCHOLAR', label: 'Học giả', minXp: 300 },
-  { code: 'HISTORIAN', label: 'Sử gia trẻ', minXp: 700 },
-  { code: 'CHANCELLOR', label: 'Học sĩ Quốc Tử Giám', minXp: 1500 },
-  { code: 'GRAND_HISTORIAN', label: 'Đại Sử Gia', minXp: 3000 },
+  {
+    code: 'SEEDLING',
+    label: 'Mầm sử học',
+    minXp: 0,
+    description:
+      'Bước khởi đầu trên hành trình khám phá lịch sử Việt Nam và thế giới.',
+    iconKey: 'Sparkles',
+  },
+  {
+    code: 'SEEKER',
+    label: 'Người tầm sử',
+    minXp: 100,
+    description:
+      'Bắt đầu chủ động tìm đọc tư liệu và duy trì nhịp học đều đặn.',
+    iconKey: 'BookOpen',
+  },
+  {
+    code: 'SCHOLAR',
+    label: 'Học giả',
+    minXp: 300,
+    description:
+      'Nắm vững nhiều mốc thời gian, nhân vật và sự kiện lịch sử cốt lõi.',
+    iconKey: 'ScrollText',
+  },
+  {
+    code: 'HISTORIAN',
+    label: 'Sử gia trẻ',
+    minXp: 700,
+    description:
+      'Có tư duy hệ thống sâu sắc và bền bỉ qua nhiều bài học, đề luyện tập.',
+    iconKey: 'Flame',
+  },
+  {
+    code: 'CHANCELLOR',
+    label: 'Học sĩ Quốc Tử Giám',
+    minXp: 1500,
+    description:
+      'Vững vàng tri thức sử học, đạt thành tích xuất sắc trên HISGO.',
+    iconKey: 'Award',
+  },
+  {
+    code: 'GRAND_HISTORIAN',
+    label: 'Đại Sử Gia',
+    minXp: 3000,
+    description: 'Danh hiệu cao quý nhất dành cho người thông tuệ lịch sử.',
+    iconKey: 'Trophy',
+  },
 ];
 
 export const PRESET_WEEKLY_STUDY_DAYS: Partial<
@@ -208,6 +321,15 @@ export const GAMIFICATION_MESSAGES = {
   ACHIEVEMENT_CODE_EXISTS: 'Mã huy hiệu này đã tồn tại trong hệ thống.',
   ACHIEVEMENT_LOCKED_FOR_DELETE: (count: number) =>
     `Đã có ${count} học viên đạt huy hiệu này nên không thể xoá. Hãy chuyển sang Tắt hiển thị để bảo toàn lịch sử.`,
+  RANK_NOT_FOUND: 'Không tìm thấy cấp bậc sử học.',
+  RANK_CODE_EXISTS: 'Mã cấp bậc này đã tồn tại trong hệ thống.',
+  RANK_MIN_XP_EXISTS:
+    'Mốc XP tối thiểu này đã được sử dụng cho một cấp bậc khác.',
+  BASE_RANK_PROTECTED:
+    'Không thể xoá cấp bậc khởi đầu (0 XP). Hãy chỉnh sửa tên hoặc mô tả thay vì xoá.',
+  BASE_RANK_REQUIRED:
+    'Hệ thống phải luôn có một cấp bậc khởi đầu đang bật tại mốc 0 XP.',
+  XP_RULE_NOT_FOUND: 'Không tìm thấy quy tắc điểm thưởng XP.',
 } as const;
 
 export const GAMIFICATION_NOTIFICATION_ROUTES = {

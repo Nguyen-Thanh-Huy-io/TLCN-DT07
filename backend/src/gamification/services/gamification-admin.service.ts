@@ -8,8 +8,11 @@ import { GoalStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/services/prisma.service';
 import {
   CreateAchievementDto,
+  CreateScholarRankDto,
   QueryAdminLearnersDto,
   UpdateAchievementDto,
+  UpdateScholarRankDto,
+  UpdateXpRuleItemDto,
 } from '../dto/gamification-admin.dto';
 import {
   AdminLearnerSortField,
@@ -22,20 +25,16 @@ import {
 } from '../utils/vn-date.util';
 import { AchievementService } from './achievement.service';
 import {
+  GamificationConfigService,
+  toGamificationCodeBase,
+} from './gamification-config.service';
+import {
   resolveEffectiveStreak,
   resolveScholarRank,
 } from './streak-stats.service';
 
 export function toAchievementCodeBase(title: string): string {
-  const ascii = title
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'D')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 48);
-  return ascii || 'ACHIEVEMENT';
+  return toGamificationCodeBase(title, 'ACHIEVEMENT');
 }
 
 const LEARNER_ORDER_STRATEGY: Record<
@@ -62,10 +61,14 @@ export class GamificationAdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly achievementService: AchievementService,
+    private readonly configService: GamificationConfigService,
   ) {}
 
   async getAdminOverview() {
-    await this.achievementService.ensureDefaultSeeded();
+    await Promise.all([
+      this.achievementService.ensureDefaultSeeded(),
+      this.configService.ensureDefaultSeeded(),
+    ]);
     const todayKey = toVnDateKey();
     const weekKey = toVnWeekKey();
     const recentKeys = listRecentVnDateKeys(7);
@@ -78,6 +81,9 @@ export class GamificationAdminService {
       completedGoalsCount,
       totalUnlockedBadgesCount,
       achievements,
+      ranks,
+      xpRules,
+      learnerXpRows,
     ] = await Promise.all([
       this.prisma.userLearningStats.count({
         where: { lastActiveDate: todayKey },
@@ -99,7 +105,22 @@ export class GamificationAdminService {
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: { _count: { select: { userAchievements: true } } },
       }),
+      this.configService.listAllRanks(),
+      this.configService.listAllXpRules(),
+      this.prisma.userLearningStats.findMany({
+        select: { totalXp: true },
+      }),
     ]);
+
+    const activeRanks = ranks.filter((item) => item.isActive);
+    const learnerCountByCode = new Map<string, number>();
+    for (const row of learnerXpRows) {
+      const resolved = resolveScholarRank(row.totalXp, activeRanks);
+      learnerCountByCode.set(
+        resolved.current.code,
+        (learnerCountByCode.get(resolved.current.code) ?? 0) + 1,
+      );
+    }
 
     return {
       summary: {
@@ -114,6 +135,11 @@ export class GamificationAdminService {
         ...ach,
         unlockedCount: _count.userAchievements,
       })),
+      ranks: ranks.map((rank) => ({
+        ...rank,
+        learnerCount: learnerCountByCode.get(rank.code) ?? 0,
+      })),
+      xpRules,
     };
   }
 
@@ -142,34 +168,37 @@ export class GamificationAdminService {
         : {}),
     };
 
-    const rows = await this.prisma.userLearningStats.findMany({
-      where: { user: userFilter },
-      orderBy: LEARNER_ORDER_STRATEGY[sortField],
-      take,
-      include: {
-        user: {
-          select: {
-            id: true,
-            username: true,
-            email: true,
-            role: true,
-            userProfile: {
-              select: { firstName: true, lastName: true, avatarUrl: true },
-            },
-            _count: {
-              select: {
-                userAchievements: true,
-                learningGoals: true,
+    const [rows, activeRanks] = await Promise.all([
+      this.prisma.userLearningStats.findMany({
+        where: { user: userFilter },
+        orderBy: LEARNER_ORDER_STRATEGY[sortField],
+        take,
+        include: {
+          user: {
+            select: {
+              id: true,
+              username: true,
+              email: true,
+              role: true,
+              userProfile: {
+                select: { firstName: true, lastName: true, avatarUrl: true },
+              },
+              _count: {
+                select: {
+                  userAchievements: true,
+                  learningGoals: true,
+                },
               },
             },
           },
         },
-      },
-    });
+      }),
+      this.configService.listActiveRanks(),
+    ]);
 
     return rows.map((row) => {
       const effectiveStreak = resolveEffectiveStreak(row);
-      const rank = resolveScholarRank(row.totalXp);
+      const rank = resolveScholarRank(row.totalXp, activeRanks);
       const fullName = [
         row.user.userProfile?.lastName,
         row.user.userProfile?.firstName,
@@ -302,5 +331,21 @@ export class GamificationAdminService {
 
     await this.prisma.achievement.delete({ where: { id } });
     return { deleted: true };
+  }
+
+  createRank(dto: CreateScholarRankDto) {
+    return this.configService.createRank(dto);
+  }
+
+  updateRank(id: string, dto: UpdateScholarRankDto) {
+    return this.configService.updateRank(id, dto);
+  }
+
+  deleteRank(id: string) {
+    return this.configService.deleteRank(id);
+  }
+
+  updateXpRules(rules: UpdateXpRuleItemDto[]) {
+    return this.configService.updateXpRules(rules);
   }
 }

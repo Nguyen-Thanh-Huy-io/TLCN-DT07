@@ -4,6 +4,11 @@ locals {
   secrets = {
     "hisgo-database-url"               = var.database_url
     "hisgo-jwt-secret"                 = var.jwt_secret
+    "hisgo-r2-account-id"              = var.r2_account_id
+    "hisgo-r2-access-key-id"           = var.r2_access_key_id
+    "hisgo-r2-secret-access-key"       = var.r2_secret_access_key
+    "hisgo-r2-bucket-name"             = var.r2_bucket_name
+    "hisgo-r2-public-url"              = var.r2_public_url
     "hisgo-cloudinary-cloud-name"      = var.cloudinary_cloud_name
     "hisgo-cloudinary-api-key"         = var.cloudinary_api_key
     "hisgo-cloudinary-api-secret"      = var.cloudinary_api_secret

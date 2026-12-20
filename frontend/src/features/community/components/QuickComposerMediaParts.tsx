@@ -213,7 +213,7 @@ export function ComposerVideoAttachment({
         videoTab === VideoSourceTab.UPLOAD ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-dashed border-[#CBB894] bg-[#FDF9F0] px-3.5 py-2.5">
             <span className="text-[12px] text-[#5C4E3C]">
-              Hỗ trợ <strong>.mp4, .webm, .mov</strong> (≤ 50MB, lưu Cloudinary).
+              Hỗ trợ <strong>.mp4, .webm, .mov</strong> (≤ 50MB, lưu Cloudflare R2).
             </span>
             <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[6px] bg-[#7A1F24] px-3 text-[12px] font-semibold text-[#FAF5E6] hover:bg-[#651A1E]">
               {uploadingVideo ? <Loader2 size={13} className="animate-spin" /> : <Video size={13} />}

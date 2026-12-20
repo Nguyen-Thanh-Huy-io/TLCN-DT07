@@ -1,6 +1,7 @@
 import { join } from 'path';
 
 export const UPLOAD_DIR = join(process.cwd(), 'uploads');
+export const R2_UPLOAD_FOLDER = 'hisgo/uploads';
 export const CLOUDINARY_UPLOAD_FOLDER = 'hisgo/uploads';
 
 export const UPLOAD_PREFIX = {

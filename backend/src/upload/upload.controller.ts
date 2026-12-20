@@ -65,7 +65,7 @@ export class UploadController {
   @UseGuards(AuthGuard)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
-    summary: 'Tải lên hình ảnh tư liệu lịch sử / Cộng đồng (lưu Cloudinary)',
+    summary: 'Tải lên hình ảnh tư liệu lịch sử / Cộng đồng (lưu Cloudflare R2)',
   })
   @ApiConsumes(MULTIPART_FORM_DATA)
   @ApiBody({
@@ -137,7 +137,7 @@ export class UploadController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary:
-      'Tải lên video tư liệu Cộng đồng lên Cloudinary (.mp4, .webm, .mov ≤ 50MB)',
+      'Tải lên video tư liệu Cộng đồng lên Cloudflare R2 (.mp4, .webm, .mov ≤ 50MB)',
   })
   @ApiConsumes(MULTIPART_FORM_DATA)
   @ApiBody({

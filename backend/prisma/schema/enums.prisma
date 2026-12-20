@@ -184,3 +184,8 @@ enum AchievementMetricType {
   REVIEWED_FLASHCARDS
   CREATED_MINDMAPS
 }
+
+enum QuizScope {
+  PRACTICE
+  CURRICULUM
+}

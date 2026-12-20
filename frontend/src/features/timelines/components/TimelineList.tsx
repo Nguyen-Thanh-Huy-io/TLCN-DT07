@@ -1,31 +1,135 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Icon } from '@/components/icons/Icon';
-import { IconName } from '@/constants/enums';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import { APP_ROUTES } from '@/constants/routes';
-import { ActionMenu, ConfirmDeleteModal } from '@/components/common/CommonUi';
+import { ConfirmDeleteModal } from '@/components/common/CommonUi';
+import { appToast } from '@/components/common/AppToastHost';
+import {
+  DEFAULT_PAGE_SIZE,
+  TablePaginationBar,
+  paginateItems,
+} from '@/components/common/TablePaginationBar';
+import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
+import {
+  buildUrlWithReturnTo,
+  getCurrentRelativeUrl,
+  replaceCurrentUrlParams,
+  saveRouteScroll,
+} from '@/utils/navigation-state.util';
 import { extractErrorMessage } from '@/services/api';
-import { TimelineApiService, type TimelineItem } from '@/services/entities/topic.service';
-import { CONTENT_STATUS_LABELS, type ContentStatusValue } from '@/services/entities/article.service';
-import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
-import { StatusPill } from '@/features/articles/components/ArticleList';
+import {
+  TimelineApiService,
+  TopicApiService,
+  type TimelineItem,
+} from '@/services/entities/topic.service';
+import type { TopicItem } from '@/types/models';
+import {
+  TimelineStatusFilter,
+  buildTimelineTree,
+  collectCollapsibleNodeIds,
+  filterTimelines,
+  flattenTimelineTree,
+} from '../utils/timeline-hierarchy.util';
+import { TimelineTreeRow } from './TimelineTreeRow';
 
-/** Danh sách dòng thời gian (số lượng nhỏ — tải 1 lần, tìm phía client). */
+const STATUS_FILTER_TABS: ReadonlyArray<readonly [TimelineStatusFilter, string]> = [
+  [TimelineStatusFilter.ALL, 'Tất cả'],
+  [TimelineStatusFilter.PUBLISHED, 'Đã xuất bản'],
+  [TimelineStatusFilter.PENDING_REVIEW, 'Chờ duyệt'],
+  [TimelineStatusFilter.DRAFT, 'Bản nháp'],
+  [TimelineStatusFilter.EMPTY_NODES, 'Chưa có mốc'],
+];
+
+const TOPIC_ID_QUERY_PARAM = 'topicId';
+const DEFAULT_STAT_TONE = 'text-slate-900';
+const TIMELINE_API_PAGE_LIMIT = 100;
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+function resolveInitialStatusFilter(raw: string | null): TimelineStatusFilter {
+  if (!raw) return TimelineStatusFilter.ALL;
+  const matched = Object.values(TimelineStatusFilter).find((v) => v === raw);
+  return matched ?? TimelineStatusFilter.ALL;
+}
+
+async function fetchAllTimelines(): Promise<TimelineItem[]> {
+  const firstPage = await TimelineApiService.list({
+    page: 1,
+    limit: TIMELINE_API_PAGE_LIMIT,
+  });
+  const totalPages = Math.max(1, firstPage.totalPages);
+  if (totalPages === 1) return firstPage.items;
+
+  const rest = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, idx) =>
+      TimelineApiService.list({
+        page: idx + 2,
+        limit: TIMELINE_API_PAGE_LIMIT,
+      }),
+    ),
+  );
+  return [firstPage, ...rest].flatMap((res) => res.items);
+}
+
+/** Danh sách dòng thời gian dạng cây N tầng theo Thời kỳ / Chủ đề, hỗ trợ thu/mở nhánh con & phân trang. */
 export function TimelineList() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [items, setItems] = useState<TimelineItem[]>([]);
+  const [topicTree, setTopicTree] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<ContentStatusValue | ''>('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [statusFilter, setStatusFilter] = useState<TimelineStatusFilter>(() =>
+    resolveInitialStatusFilter(searchParams.get('status')),
+  );
+  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [deleting, setDeleting] = useState<TimelineItem | null>(null);
+
+  useRouteScrollRestoration(APP_ROUTES.TIMELINES.LIST, !loading);
+
+  useEffect(() => {
+    const statusParam =
+      statusFilter === TimelineStatusFilter.ALL ? '' : statusFilter;
+    replaceCurrentUrlParams({ q: search.trim(), status: statusParam });
+  }, [search, statusFilter]);
+
+  const navigateWithReturn = (targetHref: string) => {
+    saveRouteScroll(APP_ROUTES.TIMELINES.LIST);
+    router.push(
+      buildUrlWithReturnTo(
+        targetHref,
+        getCurrentRelativeUrl(APP_ROUTES.TIMELINES.LIST),
+      ),
+    );
+  };
+
+  const navigateToCreate = (topicId?: string | null) => {
+    const target = topicId
+      ? `${APP_ROUTES.TIMELINES.CREATE}?${TOPIC_ID_QUERY_PARAM}=${encodeURIComponent(topicId)}`
+      : APP_ROUTES.TIMELINES.CREATE;
+    navigateWithReturn(target);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      setItems((await TimelineApiService.list({ limit: 100 })).items);
+      const [allTimelines, treeRes] = await Promise.all([
+        fetchAllTimelines(),
+        TopicApiService.getTopicTree().catch(() => [] as TopicItem[]),
+      ]);
+      setItems(allTimelines);
+      setTopicTree(treeRes);
     } catch (err) {
       setError(extractErrorMessage(err, 'Không tải được danh sách dòng thời gian.'));
     } finally {
@@ -39,117 +143,276 @@ export function TimelineList() {
     });
   }, [load]);
 
+  const stats = useMemo(() => {
+    const totalTimelines = items.length;
+    const totalNodes = items.reduce((sum, t) => sum + (t._count?.nodes ?? 0), 0);
+    const emptyTimelines = items.filter((t) => (t._count?.nodes ?? 0) === 0).length;
+    return { totalTimelines, totalNodes, emptyTimelines };
+  }, [items]);
+
+  const filteredItems = useMemo(
+    () => filterTimelines(items, topicTree, search, statusFilter),
+    [items, topicTree, search, statusFilter],
+  );
+
+  const treeNodes = useMemo(
+    () => buildTimelineTree(filteredItems, topicTree),
+    [filteredItems, topicTree],
+  );
+
+  const collapsibleIds = useMemo(
+    () => collectCollapsibleNodeIds(treeNodes),
+    [treeNodes],
+  );
+
+  const effectiveCollapsed = useMemo(
+    () => (search.trim() ? {} : collapsedIds),
+    [search, collapsedIds],
+  );
+
+  const visibleRows = useMemo(
+    () => flattenTimelineTree(treeNodes, effectiveCollapsed),
+    [treeNodes, effectiveCollapsed],
+  );
+
+  const paginated = useMemo(
+    () => paginateItems(visibleRows, page, pageSize),
+    [visibleRows, page, pageSize],
+  );
+
+  const areAllCollapsed =
+    collapsibleIds.length > 0 &&
+    collapsibleIds.every((id) => Boolean(effectiveCollapsed[id]));
+
+  const toggleNodeCollapse = (nodeId: string) => {
+    setCollapsedIds((prev) => ({ ...prev, [nodeId]: !prev[nodeId] }));
+  };
+
+  const toggleAllGroups = () => {
+    if (areAllCollapsed) {
+      setCollapsedIds({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    for (const id of collapsibleIds) {
+      next[id] = true;
+    }
+    setCollapsedIds(next);
+  };
+
   const handleDelete = async () => {
     if (!deleting) return;
+    const target = deleting;
+    setDeleting(null);
     try {
-      await TimelineApiService.remove(deleting.id);
-      load();
+      await appToast.promise(TimelineApiService.remove(target.id), {
+        loading: { title: 'Đang xóa dòng thời gian...', message: target.title },
+        success: { title: 'Đã xóa dòng thời gian', message: target.title },
+        error: (err) => ({
+          title: 'Xóa dòng thời gian thất bại',
+          message: extractErrorMessage(err, 'Xoá dòng thời gian thất bại.'),
+        }),
+      });
+      void load();
     } catch (err) {
       setError(extractErrorMessage(err, 'Xoá dòng thời gian thất bại.'));
-    } finally {
-      setDeleting(null);
     }
   };
 
-  const visible = items.filter(
-    (t) => (!status || t.status === status) && t.title.toLowerCase().includes(search.trim().toLowerCase()),
-  );
-
   return (
-    <div className="panel management-panel">
-      <div className="toolbar">
-        <label className="search-box">
-          <Icon name={IconName.SEARCH} size={15} className="text-slate-500" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm dòng thời gian…"
-            className="text-slate-800 placeholder:text-slate-500 font-medium text-xs sm:text-sm"
-          />
-        </label>
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as ContentStatusValue | '')}
-          className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs sm:text-sm text-slate-700"
-        >
-          <option value="">Mọi trạng thái</option>
-          {Object.entries(CONTENT_STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+    <div className="w-full space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Quản lý dòng thời gian
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Tổ chức dòng thời gian theo cây Thời kỳ / Chủ đề và liên kết sự kiện lịch sử trên HISGO.
+          </p>
+        </div>
         <button
           type="button"
-          className="primary-button !h-9 !px-3.5 !text-xs sm:!text-sm font-bold ml-auto"
-          onClick={() => router.push(APP_ROUTES.TIMELINES.CREATE)}
+          onClick={() => navigateToCreate()}
+          className="primary-button !h-10 !px-4 !text-sm font-bold"
         >
-          <Icon name={IconName.PLUS} size={15} />
-          Tạo dòng thời gian
+          <Plus size={16} /> Tạo dòng thời gian
         </button>
       </div>
-      {error && <div className="mx-4 mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-      <div className="table-scroll">
-        <table className="management-table">
-          <thead>
-            <tr>
-              <th>TIÊU ĐỀ</th>
-              <th>CHỦ ĐỀ (TOPIC)</th>
-              <th>SỐ MỐC</th>
-              <th>THỨ TỰ</th>
-              <th>TRẠNG THÁI</th>
-              <th>CẬP NHẬT</th>
-              <th>THAO TÁC</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="p-6 text-center text-slate-500">
-                  Đang tải…
-                </td>
+
+      {/* 3 thẻ thống kê tổng quan */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {[
+          {
+            value: pad2(stats.totalTimelines),
+            label: 'Dòng thời gian',
+            tone: DEFAULT_STAT_TONE,
+          },
+          {
+            value: stats.totalNodes.toLocaleString('vi-VN'),
+            label: 'Mốc sự kiện',
+            tone: DEFAULT_STAT_TONE,
+          },
+          {
+            value: pad2(stats.emptyTimelines),
+            label: 'Chưa có mốc',
+            tone: stats.emptyTimelines > 0 ? 'text-amber-600' : DEFAULT_STAT_TONE,
+          },
+        ].map((card) => (
+          <div
+            key={card.label}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs"
+          >
+            <div className={`text-3xl font-bold tracking-tight tabular-nums ${card.tone}`}>
+              {card.value}
+            </div>
+            <div className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              {card.label}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* Bảng cây phân cấp N tầng */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
+        <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STATUS_FILTER_TABS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(key);
+                  setPage(1);
+                }}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  statusFilter === key
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+            {collapsibleIds.length > 0 && !search.trim() && (
+              <button
+                type="button"
+                onClick={toggleAllGroups}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer whitespace-nowrap"
+              >
+                {areAllCollapsed ? (
+                  <>
+                    <ChevronsUpDown size={13} />
+                    <span>Mở rộng</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronsDownUp size={13} />
+                    <span>Thu gọn</span>
+                  </>
+                )}
+              </button>
+            )}
+            <div className="relative w-full sm:w-72">
+              <Search
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Tìm tiêu đề, chủ đề..."
+                className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-7 text-xs text-slate-800 outline-none focus:border-slate-400 focus:bg-white"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Xoá tìm kiếm"
+                  onClick={() => {
+                    setSearch('');
+                    setPage(1);
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="px-5 py-3">Tên dòng thời gian</th>
+                <th className="px-4 py-3">Đường dẫn</th>
+                <th className="px-4 py-3">Trạng thái</th>
+                <th className="px-4 py-3 text-right">Số mốc</th>
+                <th className="px-5 py-3 text-right">Thao tác</th>
               </tr>
-            ) : visible.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-6 text-center text-slate-500">
-                  {items.length === 0 ? 'Chưa có dòng thời gian nào.' : 'Không có dòng thời gian phù hợp.'}
-                </td>
-              </tr>
-            ) : (
-              visible.map((t) => (
-                <tr key={t.id} className="cursor-pointer" onClick={() => router.push(APP_ROUTES.TIMELINES.DETAIL(t.id))}>
-                  <td>
-                    <strong className="text-sm font-semibold text-slate-900">{t.title}</strong>
-                    {t.description && <div className="line-clamp-1 text-xs text-slate-500">{t.description}</div>}
-                  </td>
-                  <td className="text-sm text-slate-700">
-                    {t.topic ? (
-                      <span className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                        {t.topic.name}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-                  <td className="text-sm text-slate-700">{t._count?.nodes ?? 0}</td>
-                  <td className="text-sm text-slate-700">{t.displayOrder}</td>
-                  <td>
-                    <StatusPill status={t.status} />
-                  </td>
-                  <td className="text-xs text-slate-500">{new Date(t.updatedAt).toLocaleDateString('vi-VN')}</td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    <ActionMenu
-                      onEdit={() => router.push(APP_ROUTES.TIMELINES.DETAIL(t.id))}
-                      onView={() => window.open(PUBLIC_ROUTES.TIMELINE(t.slug), '_blank')}
-                      onDelete={() => setDeleting(t)}
-                    />
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-slate-500">
+                    Đang tải danh sách dòng thời gian…
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              ) : paginated.pageItems.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-8 text-center text-slate-500">
+                    {items.length === 0
+                      ? 'Chưa có dòng thời gian nào.'
+                      : 'Không có dòng thời gian nào phù hợp.'}
+                  </td>
+                </tr>
+              ) : (
+                paginated.pageItems.map((row) => (
+                  <TimelineTreeRow
+                    key={row.key}
+                    row={row}
+                    onToggleCollapse={toggleNodeCollapse}
+                    onCreateUnderTopic={(topicId) => navigateToCreate(topicId)}
+                    onEditTimeline={(id) =>
+                      navigateWithReturn(APP_ROUTES.TIMELINES.DETAIL(id))
+                    }
+                    onDeleteTimeline={(tl) => setDeleting(tl)}
+                  />
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <TablePaginationBar
+          currentPage={paginated.currentPage}
+          totalPages={paginated.totalPages}
+          totalItems={paginated.totalItems}
+          startIndex={paginated.startIndex}
+          endIndex={paginated.endIndex}
+          pageSize={pageSize}
+          itemLabel="dòng trong cây"
+          onPageChange={setPage}
+          onPageSizeChange={(next) => {
+            setPageSize(next);
+            setPage(1);
+          }}
+        />
+      </section>
+
       <ConfirmDeleteModal
         isOpen={!!deleting}
         onClose={() => setDeleting(null)}

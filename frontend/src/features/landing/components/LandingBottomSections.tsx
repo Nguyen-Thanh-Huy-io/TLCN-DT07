@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Layers3, Compass, GraduationCap, Landmark, BookOpen, Check, Layers, Lightbulb, X, Globe2, History, ShieldCheck, FolderTree } from 'lucide-react';
-import { LANDING_ROUTES, type LandingCategoryShowcase, type LandingEra, type LandingStats, type LandingCourse, type LandingQuiz } from '../landing.adapter';
+import { ArrowRight, Layers3, GraduationCap, BookOpen, Check, Layers, Lightbulb, X, Globe2, History, ShieldCheck, FolderTree, Clock3, Sparkles } from 'lucide-react';
+import { LANDING_ROUTES, type LandingCategoryShowcase, type LandingCuriosityPrompt, type LandingEra, type LandingStats, type LandingCourse, type LandingQuiz } from '../landing.adapter';
 import { HlBadge, HlButton, SectionHead, HlCover, Reveal, HlProgress, cn } from './LandingTopSections';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { useLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
@@ -26,6 +27,7 @@ export function CategoryShowcaseSection({ showcases }: { showcases: LandingCateg
     <section className="hl-section hl-entities-section" id="categories-showcase">
       <div className="hl-container">
         <SectionHead
+          eyebrow="Bộ sưu tập tuyển chọn"
           title="Khám phá theo chuyên mục lịch sử"
           description="Hệ thống bài viết chuyên sâu được phân loại động theo từng chuyên mục trong thư viện HISGO."
           action={
@@ -35,16 +37,18 @@ export function CategoryShowcaseSection({ showcases }: { showcases: LandingCateg
             </HlButton>
           }
         />
-        <div className="hl-tabs">
+        <div className="hl-tabs" role="tablist" aria-label="Chuyên mục lịch sử">
           {showcases.map((cat) => (
             <button
               key={cat.id}
               type="button"
+              role="tab"
+              aria-selected={cat.slug === active.slug}
               className={cat.slug === active.slug ? 'active' : ''}
               onClick={() => setSelectedSlug(cat.slug)}
             >
-              <FolderTree />
-              {cat.name} ({cat.articleCount})
+              <span>{cat.name}</span>
+              <span className="hl-tab-count">{cat.articleCount.toLocaleString('vi-VN')}</span>
             </button>
           ))}
         </div>
@@ -58,34 +62,34 @@ export function CategoryShowcaseSection({ showcases }: { showcases: LandingCateg
           >
             {active.articles.map((article) => (
               <article className="hl-figure-card" key={article.id}>
-                <div className="hl-figure-top">
+                <Link href={article.href} className="hl-catalog-media">
                   {article.imageUrl ? (
                     <RemoteImage src={article.imageUrl} alt={article.title} />
                   ) : (
-                    <span className="hl-figure-initials">{initials(article.title)}</span>
+                    <div className="hl-catalog-monogram" aria-hidden="true">
+                      <span>{initials(article.title)}</span>
+                    </div>
                   )}
-                  <div>
-                    {article.dateLabel && <HlBadge>{article.dateLabel}</HlBadge>}
-                    <h3>{article.title}</h3>
-                    {article.categoryName && (
-                      <div>
-                        <span>{article.categoryName}</span>
-                      </div>
-                    )}
-                  </div>
+                </Link>
+                <div className="hl-catalog-body">
+                  {(article.dateLabel || article.categoryName) && (
+                    <div className="hl-catalog-meta">
+                      {article.dateLabel && <HlBadge>{article.dateLabel}</HlBadge>}
+                      {article.categoryName && <span>{article.categoryName}</span>}
+                    </div>
+                  )}
+                  <h3>
+                    <Link href={article.href}>{article.title}</Link>
+                  </h3>
+                  {article.summary && <p className="hl-catalog-summary">{article.summary}</p>}
                 </div>
-                {article.summary && (
-                  <blockquote>
-                    <span>{article.summary}</span>
-                  </blockquote>
-                )}
                 <div className="hl-figure-foot">
                   <span>
                     <Layers3 />
                     {active.name}
                   </span>
                   <Link href={article.href}>
-                    Đọc bài viết
+                    Đọc tư liệu
                     <ArrowRight />
                   </Link>
                 </div>
@@ -98,91 +102,148 @@ export function CategoryShowcaseSection({ showcases }: { showcases: LandingCateg
   );
 }
 
+function CuriosityPromptStrip({ prompts }: { prompts: LandingCuriosityPrompt[] }) {
+  if (prompts.length === 0) return null;
+  return (
+    <div className="hl-curiosity-strip">
+      <div className="hl-curiosity-head">
+        <span>
+          <Sparkles size={14} />
+          Khơi gợi khám phá
+        </span>
+        <small>Chọn một gợi ý để mở trực tiếp tư liệu hoặc bản đồ tương tác</small>
+      </div>
+      <div className="hl-curiosity-grid">
+        {prompts.map((prompt, idx) => (
+          <Reveal key={prompt.id} delay={idx * 0.05}>
+            <Link href={prompt.href} className="hl-curiosity-card h-full">
+              <small>{prompt.topicLabel}</small>
+              <p>{prompt.question}</p>
+              <span className="hl-curiosity-action">
+                Khám phá
+                <ArrowRight />
+              </span>
+            </Link>
+          </Reveal>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // === ExploreSections.tsx ===
+const PILLAR_ASSETS = {
+  TIMELINE: '/assets/hero-cover.jpg',
+  CATEGORY_PRIMARY: '/assets/citadel.jpg',
+  CATEGORY_SECONDARY: '/assets/chapters/nhan-vat-lich-su.jpg',
+  CURRICULUM: '/assets/temple.jpg',
+} as const;
+
 export function CorePillars({
   stats,
   showcases,
+  prompts = [],
 }: {
   stats: LandingStats;
   showcases: LandingCategoryShowcase[];
+  prompts?: LandingCuriosityPrompt[];
 }) {
   const firstCat = showcases[0];
   const secondCat = showcases[1];
   const pillars = [
     {
-      icon: Compass,
       no: '01',
       title: 'Dòng thời gian Đa tầng',
       text: 'Duyệt ngang & dọc, khám phá các mốc lịch sử trong cùng lát cắt thời gian.',
       href: LANDING_ROUTES.TIMELINE,
-      meta: `${stats.events} mốc sự kiện`,
-      color: 'red',
+      meta: `${stats.events.toLocaleString('vi-VN')} mốc sự kiện`,
+      image: PILLAR_ASSETS.TIMELINE,
     },
     {
-      icon: BookOpen,
       no: '02',
       title: firstCat ? firstCat.name : 'Thư viện Bài viết',
       text: firstCat?.description ?? 'Hệ thống bài viết chuyên sâu được biên tập và liên kết theo dòng lịch sử.',
       href: firstCat ? firstCat.href : LANDING_ROUTES.ARTICLES,
-      meta: firstCat ? `${firstCat.articleCount} bài viết` : `${stats.articles} bài viết`,
-      color: 'green',
+      meta: firstCat
+        ? `${firstCat.articleCount.toLocaleString('vi-VN')} bài viết`
+        : `${stats.articles.toLocaleString('vi-VN')} bài viết`,
+      image: PILLAR_ASSETS.CATEGORY_PRIMARY,
     },
     {
-      icon: Landmark,
       no: '03',
       title: secondCat ? secondCat.name : 'Khám phá Chuyên mục',
       text: secondCat?.description ?? 'Tra cứu linh hoạt theo từng chuyên mục và chủ đề lịch sử trong thư viện.',
       href: secondCat ? secondCat.href : LANDING_ROUTES.ARTICLES,
-      meta: secondCat ? `${secondCat.articleCount} bài viết` : `${stats.categories} chuyên mục`,
-      color: 'blue',
+      meta: secondCat
+        ? `${secondCat.articleCount.toLocaleString('vi-VN')} bài viết`
+        : `${stats.categories.toLocaleString('vi-VN')} chuyên mục`,
+      image: PILLAR_ASSETS.CATEGORY_SECONDARY,
     },
     {
-      icon: GraduationCap,
       no: '04',
       title: 'Chương trình học',
       text: 'Lộ trình phân chương, bài đọc có trích dẫn nguồn và theo dõi tiến độ của riêng bạn.',
       href: LANDING_ROUTES.CURRICULUM,
-      meta: `${stats.paths} lộ trình`,
-      color: 'gold',
+      meta: `${stats.paths.toLocaleString('vi-VN')} lộ trình`,
+      image: PILLAR_ASSETS.CURRICULUM,
     },
   ];
 
   return (
     <section className="hl-section hl-container">
       <SectionHead
+        eyebrow="Kiến trúc khám phá"
         title="Bốn lối vào khám phá lịch sử"
         description="Hệ sinh thái HISGO với đa dạng góc nhìn, phù hợp nhịp học và sự tò mò của riêng bạn."
       />
       <div className="hl-pillar-grid">
-        {pillars.map((p) => (
-          <Reveal key={p.title}>
-            <motion.div whileHover={{ y: -7 }}>
-              <Link href={p.href} className={`hl-pillar-card ${p.color}`}>
+        {pillars.map((p, idx) => (
+          <Reveal key={p.title} delay={idx * 0.06}>
+            <Link href={p.href} className="hl-pillar-card">
+              <div className="hl-pillar-media">
+                <Image
+                  src={p.image}
+                  alt=""
+                  fill
+                  sizes="(max-width: 768px) 100vw, 180px"
+                />
+                <div className="hl-pillar-media-shade" aria-hidden="true" />
                 <span className="hl-pillar-no">{p.no}</span>
-                <span className="hl-pillar-icon">
-                  <p.icon />
-                </span>
+              </div>
+              <div className="hl-pillar-body">
+                <div className="hl-pillar-top">
+                  <span className="hl-pillar-meta">{p.meta}</span>
+                  <span className="hl-pillar-arrow" aria-hidden="true">
+                    <ArrowRight />
+                  </span>
+                </div>
                 <h3>{p.title}</h3>
                 <p>{p.text}</p>
-                <div>
-                  <span>{p.meta}</span>
-                  <ArrowRight />
-                </div>
-              </Link>
-            </motion.div>
+              </div>
+            </Link>
           </Reveal>
         ))}
       </div>
+      <CuriosityPromptStrip prompts={prompts} />
     </section>
   );
 }
 
+function resolveEraGridClass(count: number): string {
+  if (count === 3) return 'hl-era-grid hl-era-grid--3';
+  if (count === 2 || count === 4) return 'hl-era-grid hl-era-grid--2';
+  return 'hl-era-grid hl-era-grid--auto';
+}
+
 export function EraBento({ eras }: { eras: LandingEra[] }) {
   if (eras.length === 0) return null;
+  const gridClass = resolveEraGridClass(eras.length);
+
   return (
-    <section className="hl-section hl-era-section" id="explore">
+    <section className="hl-section hl-era-section hl-section-museum-dark" id="explore">
       <div className="hl-container">
         <SectionHead
+          eyebrow="Triển lãm thời kỳ"
           title={`Hành trình qua ${eras.length} kỷ nguyên lịch sử`}
           description="Việt Nam và thế giới, mỗi thời kỳ là một lớp ký ức với sự kiện, con người và không gian đan cài."
           action={
@@ -192,34 +253,39 @@ export function EraBento({ eras }: { eras: LandingEra[] }) {
             </HlButton>
           }
         />
-        <div className="hl-bento-grid">
-          {eras.map((era) => (
-            <Reveal className={`hl-bento-item ${era.size}`} key={era.id}>
-              <motion.div whileHover={{ y: -4 }} className="hl-bento-hover">
-                <Link className="hl-era-card" href={era.href}>
+        <div className={gridClass}>
+          {eras.map((era, idx) => (
+            <Reveal key={era.id} className="hl-era-item" delay={idx * 0.07}>
+              <Link className="hl-era-card" href={era.href}>
+                <div className="hl-era-media">
                   <HlCover src={era.imageUrl} alt="" fallbackText={era.name} />
-                  <div className="hl-era-shade" />
-                  <div className="hl-era-top">
-                    <HlBadge>{era.years}</HlBadge>
+                  <div className="hl-era-media-tint" aria-hidden="true" />
+                  <span className="hl-era-arrow" aria-hidden="true">
+                    <ArrowRight />
+                  </span>
+                </div>
+                <div className="hl-era-body">
+                  {era.years && <p className="hl-era-years">{era.years}</p>}
+                  <h3>{era.name}</h3>
+                  {era.subEras.length > 0 && (
+                    <div className="hl-suberas">
+                      {era.subEras.map((s) => (
+                        <span key={s}>{s}</span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="hl-era-foot">
                     <span>
+                      {era.eventCount.toLocaleString('vi-VN')} sự kiện
+                      {era.articleCount > 0 ? ` · ${era.articleCount.toLocaleString('vi-VN')} bài viết` : ''}
+                    </span>
+                    <span className="hl-era-cta">
+                      Khám phá
                       <ArrowRight />
                     </span>
                   </div>
-                  <div className="hl-era-content">
-                    <p>
-                      {era.eventCount} sự kiện{era.articleCount > 0 ? ` • ${era.articleCount} bài viết` : ''}
-                    </p>
-                    <h3>{era.name}</h3>
-                    {era.subEras.length > 0 && (
-                      <div className="hl-suberas">
-                        {era.subEras.map((s) => (
-                          <span key={s}>{s}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </Link>
-              </motion.div>
+                </div>
+              </Link>
             </Reveal>
           ))}
         </div>
@@ -242,7 +308,15 @@ function CourseCard({ course }: { course: LandingCourse }) {
   const percent = course.lessons.length ? Math.round((done / course.lessons.length) * 100) : 0;
   return (
     <article className="hl-course-card">
-      <RemoteImage src={course.imageUrl} alt="" />
+      <div className="hl-course-media">
+        <RemoteImage src={course.imageUrl} alt="" />
+        {course.estimatedDurationLabel && (
+          <span className="hl-course-duration">
+            <Clock3 />
+            {course.estimatedDurationLabel}
+          </span>
+        )}
+      </div>
       <div className="hl-course-body">
         <HlBadge>{course.kind}</HlBadge>
         <h3>{course.title}</h3>
@@ -337,6 +411,7 @@ export function LearningQuiz({ courses, quiz }: { courses: LandingCourse[]; quiz
   return (
     <section className="hl-section hl-container">
       <SectionHead
+        eyebrow="Hành trình học tập"
         title="Lộ trình học tập dành riêng cho bạn"
         description="Học theo chương trình có cấu trúc, kiểm tra kiến thức ngay sau mỗi chặng để nhớ lâu hơn."
         action={
@@ -346,14 +421,14 @@ export function LearningQuiz({ courses, quiz }: { courses: LandingCourse[]; quiz
           </HlButton>
         }
       />
-      <div className={cn('hl-learning-grid', !quiz && 'no-quiz')}>
+      <Reveal className={cn('hl-learning-grid', !quiz && 'no-quiz')}>
         <div className="hl-course-list">
           {courses.map((c) => (
             <CourseCard key={c.id} course={c} />
           ))}
         </div>
         {quiz && <DailyQuiz quiz={quiz} />}
-      </div>
+      </Reveal>
     </section>
   );
 }
@@ -382,13 +457,13 @@ export function JoinBanner() {
               <em>Hãy đi cùng nó.</em>
             </h2>
             <p>
-              Từ Văn Lang đến thế giới hiện đại: học theo lộ trình, đối sánh các khu vực và hiểu vì sao mỗi sự kiện
-              xảy ra đúng lúc ấy.
+              Từ Văn Lang đến thế giới hiện đại: học theo lộ trình, kết nối mốc sự kiện, nhân vật và hiểu vì sao
+              mỗi bước ngoặt xảy ra đúng lúc ấy.
             </p>
             <div className="hl-join-proof">
               <ShieldCheck />
               <span>
-                <strong>Nội dung được biên tập & duyệt bởi hai người</strong>
+                <strong>Nội dung được biên tập &amp; duyệt bởi hai người</strong>
                 <small>Mỗi bài học đều qua biên tập viên và người duyệt độc lập.</small>
               </span>
             </div>
@@ -398,7 +473,7 @@ export function JoinBanner() {
               <>
                 <h3>Chào mừng trở lại, {user.username}</h3>
                 <p>Tiếp tục lộ trình đang học hoặc tìm một thời kỳ mới để khám phá.</p>
-                <HlButton href="/tai-khoan#hoc-tap" variant="gold">
+                <HlButton href={LANDING_ROUTES.ACCOUNT_LEARNING} variant="gold">
                   Lộ trình của tôi <ArrowRight />
                 </HlButton>
                 <HlButton href={LANDING_ROUTES.CURRICULUM} variant="outline" className="hl-join-secondary">
@@ -418,10 +493,10 @@ export function JoinBanner() {
                     </li>
                   ))}
                 </ul>
-                <HlButton href="/dang-ky" variant="gold">
+                <HlButton href={LANDING_ROUTES.REGISTER} variant="gold">
                   Tạo tài khoản miễn phí <ArrowRight />
                 </HlButton>
-                <HlButton href="/login?redirect=%2F" variant="outline" className="hl-join-secondary">
+                <HlButton href={LANDING_ROUTES.LOGIN_REDIRECT_HOME} variant="outline" className="hl-join-secondary">
                   Tôi đã có tài khoản
                 </HlButton>
               </>

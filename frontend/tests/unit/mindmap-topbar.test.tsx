@@ -17,17 +17,12 @@ function renderTopBar(overrides: Partial<MindmapTopBarProps> = {}) {
     saveState: MindmapSaveState.SAVED,
     canUndo: true,
     canRedo: false,
-    hasSelectedNode: true,
-    isLinking: false,
     readerOpen: false,
     sidebarOpen: true,
     onBack: vi.fn(),
     onTitleChange: vi.fn(),
     onUndo: vi.fn(),
     onRedo: vi.fn(),
-    onAddChild: vi.fn(),
-    onAddSibling: vi.fn(),
-    onToggleLink: vi.fn(),
     onToggleReader: vi.fn(),
     onToggleSidebar: vi.fn(),
     onPrint: vi.fn(),
@@ -39,50 +34,28 @@ function renderTopBar(overrides: Partial<MindmapTopBarProps> = {}) {
   return { ...utils, props };
 }
 
-describe('MindmapTopBar (Refactored 3-Cluster Layout)', () => {
-  it('renders all 3 core clusters and excludes cluttered sticky note button', () => {
-    renderTopBar();
+describe('MindmapTopBar (Clean Header Layout)', () => {
+  it('renders left/right clusters + recall trigger slot and excludes cluttered node/sticky buttons', () => {
+    renderTopBar({
+      recallTriggerSlot: <button type="button">Ôn tập</button>,
+    });
 
     // Cụm 1: Danh sách, Title, Trạng thái lưu
     expect(screen.getByText('Danh sách')).toBeInTheDocument();
     expect(screen.getByDisplayValue(DEFAULT_TITLE)).toBeInTheDocument();
     expect(screen.getByText('Đã lưu')).toBeInTheDocument();
 
-    // Cụm 2: Thao tác vẽ cây cốt lõi
-    expect(screen.getByText('Nhánh con')).toBeInTheDocument();
-    expect(screen.getByText('Anh em')).toBeInTheDocument();
-    expect(screen.getByText('Nối dây')).toBeInTheDocument();
-
-    // Đã loại bỏ nút Ghi chú dán theo thiết kế mới
+    // Cụm 2: Chỉ giữ nút Ôn tập ở giữa, đã bỏ 3 nút thừa (đã nằm trên node & phím tắt)
+    expect(screen.getByText('Ôn tập')).toBeInTheDocument();
+    expect(screen.queryByText('Nhánh con')).toBeNull();
+    expect(screen.queryByText('Anh em')).toBeNull();
+    expect(screen.queryByText('Nối dây')).toBeNull();
     expect(screen.queryByText(STICKY_BUTTON_TEXT)).toBeNull();
 
     // Cụm 3: Tiện ích & Xuất bản
     expect(screen.getByText('Tài liệu học')).toBeInTheDocument();
     expect(screen.getByText('Xuất')).toBeInTheDocument();
     expect(screen.getByText('Chia sẻ')).toBeInTheDocument();
-  });
-
-  it('triggers core tree building actions when clicking child and sibling buttons', () => {
-    const onAddChild = vi.fn();
-    const onAddSibling = vi.fn();
-    const onToggleLink = vi.fn();
-
-    renderTopBar({ onAddChild, onAddSibling, onToggleLink });
-
-    fireEvent.click(screen.getByText('Nhánh con'));
-    expect(onAddChild).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByText('Anh em'));
-    expect(onAddSibling).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByText('Nối dây'));
-    expect(onToggleLink).toHaveBeenCalledTimes(1);
-  });
-
-  it('disables sibling button when no node is selected', () => {
-    renderTopBar({ hasSelectedNode: false });
-    const siblingBtn = screen.getByTitle('Thêm nhánh ngang hàng (Phím tắt: Enter)');
-    expect(siblingBtn).toBeDisabled();
   });
 
   it('handles undo/redo and title changes correctly', () => {
@@ -110,17 +83,12 @@ describe('MindmapTopBar (Refactored 3-Cluster Layout)', () => {
         saveState={MindmapSaveState.SAVING}
         canUndo={false}
         canRedo={false}
-        hasSelectedNode={false}
-        isLinking={false}
         readerOpen={false}
         sidebarOpen={false}
         onBack={vi.fn()}
         onTitleChange={vi.fn()}
         onUndo={vi.fn()}
         onRedo={vi.fn()}
-        onAddChild={vi.fn()}
-        onAddSibling={vi.fn()}
-        onToggleLink={vi.fn()}
         onToggleReader={vi.fn()}
         onToggleSidebar={vi.fn()}
         onPrint={vi.fn()}
@@ -134,17 +102,12 @@ describe('MindmapTopBar (Refactored 3-Cluster Layout)', () => {
         saveState={MindmapSaveState.ERROR}
         canUndo={false}
         canRedo={false}
-        hasSelectedNode={false}
-        isLinking={false}
         readerOpen={false}
         sidebarOpen={false}
         onBack={vi.fn()}
         onTitleChange={vi.fn()}
         onUndo={vi.fn()}
         onRedo={vi.fn()}
-        onAddChild={vi.fn()}
-        onAddSibling={vi.fn()}
-        onToggleLink={vi.fn()}
         onToggleReader={vi.fn()}
         onToggleSidebar={vi.fn()}
         onPrint={vi.fn()}

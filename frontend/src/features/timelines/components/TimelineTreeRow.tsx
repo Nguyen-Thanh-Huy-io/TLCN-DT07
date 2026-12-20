@@ -1,0 +1,257 @@
+'use client';
+
+import React from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  FolderOpen,
+  Landmark,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import type { TimelineItem } from '@/services/entities/topic.service';
+import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import { StatusPill } from '@/features/articles/components/ArticleList';
+import {
+  TimelineRowKind,
+  type TimelineVisibleRow,
+} from '../utils/timeline-hierarchy.util';
+
+const DEPTH_PADDING_CLASSES = [
+  'pl-0',
+  'pl-6',
+  'pl-12',
+  'pl-16',
+  'pl-20',
+] as const;
+
+const ICON_BTN_CLASS =
+  'rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:bg-slate-100 cursor-pointer';
+
+export interface TimelineTreeRowProps {
+  readonly row: TimelineVisibleRow;
+  readonly onToggleCollapse: (nodeId: string) => void;
+  readonly onCreateUnderTopic: (topicId: string | null) => void;
+  readonly onEditTimeline: (timelineId: string) => void;
+  readonly onDeleteTimeline: (timeline: TimelineItem) => void;
+}
+
+function getRowBgClass(isGroupOnly: boolean, isCollapsible: boolean): string {
+  if (isGroupOnly) return 'bg-slate-50/80 hover:bg-slate-100/70';
+  if (isCollapsible) return 'bg-slate-50/40 hover:bg-slate-50';
+  return 'hover:bg-slate-50/70';
+}
+
+function renderRowIcon(row: TimelineVisibleRow) {
+  if (row.isUncategorized && row.rowKind === TimelineRowKind.NODE) {
+    return <FolderOpen size={15} className="text-amber-600" />;
+  }
+  if (row.isCollapsible) {
+    return <Landmark size={15} className="text-[#7A1F24]" />;
+  }
+  return <Clock size={15} className="text-slate-600" />;
+}
+
+function renderCollapseControl(
+  row: TimelineVisibleRow,
+  onToggleCollapse: (nodeId: string) => void,
+) {
+  if (!row.isCollapsible) {
+    return (
+      <span className="mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center font-mono text-xs text-slate-400">
+        {row.depth > 0 ? '↳' : ''}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggleCollapse(row.nodeId);
+      }}
+      aria-label={row.isCollapsed ? 'Mở rộng nhánh' : 'Thu gọn nhánh'}
+      className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+    >
+      {row.isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+    </button>
+  );
+}
+
+function renderStatusCell(
+  tl: TimelineItem | null,
+  directNodeCount: number,
+  isCollapsed: boolean,
+) {
+  if (!tl) {
+    return (
+      <span className="text-xs font-medium text-slate-500">
+        {isCollapsed ? 'Đang thu gọn' : 'Đang mở rộng'}
+      </span>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <StatusPill status={tl.status} />
+      {directNodeCount === 0 && (
+        <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+          Chưa có mốc
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Một dòng trong bảng cây N tầng quản lý dòng thời gian CMS. */
+export function TimelineTreeRow({
+  row,
+  onToggleCollapse,
+  onCreateUnderTopic,
+  onEditTimeline,
+  onDeleteTimeline,
+}: TimelineTreeRowProps) {
+  const indentClass =
+    DEPTH_PADDING_CLASSES[Math.min(row.depth, DEPTH_PADDING_CLASSES.length - 1)];
+  const tl = row.timeline;
+  const publicHref = tl ? PUBLIC_ROUTES.TIMELINE(tl.slug) : null;
+  const directNodeCount = tl ? tl._count?.nodes ?? 0 : row.nodeCount;
+  const rowBgClass = getRowBgClass(tl === null, row.isCollapsible);
+
+  const handleRowClick = () => {
+    if (tl) {
+      onEditTimeline(tl.id);
+      return;
+    }
+    if (row.isCollapsible) {
+      onToggleCollapse(row.nodeId);
+    }
+  };
+
+  return (
+    <tr
+      onClick={handleRowClick}
+      className={`${rowBgClass} transition-colors cursor-pointer`}
+    >
+      <td className="px-5 py-3">
+        <div className={`flex items-start gap-2.5 ${indentClass}`}>
+          {renderCollapseControl(row, onToggleCollapse)}
+
+          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white">
+            {renderRowIcon(row)}
+          </span>
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong
+                className={
+                  row.isCollapsible || tl === null
+                    ? 'font-bold text-slate-900'
+                    : 'font-semibold text-slate-900'
+                }
+              >
+                {row.title}
+              </strong>
+
+              {!row.isUncategorized &&
+                row.displayOrder < Number.MAX_SAFE_INTEGER && (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-500">
+                    #{row.displayOrder}
+                  </span>
+                )}
+
+              {row.showParentBadge && row.parentName && (
+                <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                  {row.parentName}
+                </span>
+              )}
+
+              {row.isCollapsible && (
+                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {row.totalTimelines} dòng thời gian
+                </span>
+              )}
+            </div>
+
+            {row.description && (
+              <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
+                {row.description}
+              </p>
+            )}
+          </div>
+        </div>
+      </td>
+
+      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+        {publicHref ? (
+          <a
+            href={publicHref}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex max-w-[230px] items-center gap-1 rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-700 hover:bg-slate-200/70 hover:text-slate-900"
+          >
+            <span className="truncate">{publicHref}</span>
+            <ExternalLink size={11} className="shrink-0 text-slate-400" />
+          </a>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        )}
+      </td>
+
+      <td className="px-4 py-3">
+        {renderStatusCell(tl, directNodeCount, row.isCollapsed)}
+      </td>
+
+      <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
+        {row.nodeCount}
+      </td>
+
+      <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-1.5">
+          {row.rowKind === TimelineRowKind.NODE && row.topicId && (
+            <button
+              type="button"
+              title={`Tạo dòng thời gian trong "${row.parentName ?? row.title}"`}
+              onClick={() => onCreateUnderTopic(row.topicId)}
+              className="rounded-lg border border-slate-200 bg-white p-1.5 text-blue-600 transition-colors hover:bg-blue-50 cursor-pointer"
+            >
+              <Plus size={14} />
+            </button>
+          )}
+          {tl && publicHref && (
+            <>
+              <button
+                type="button"
+                title="Xem trang công khai"
+                onClick={() =>
+                  window.open(publicHref, '_blank', 'noopener,noreferrer')
+                }
+                className={ICON_BTN_CLASS}
+              >
+                <ExternalLink size={14} />
+              </button>
+              <button
+                type="button"
+                title="Chỉnh sửa"
+                onClick={() => onEditTimeline(tl.id)}
+                className={ICON_BTN_CLASS}
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                type="button"
+                title="Xoá dòng thời gian"
+                onClick={() => onDeleteTimeline(tl)}
+                className="rounded-lg border border-slate-200 bg-white p-1.5 text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
+              >
+                <Trash2 size={14} />
+              </button>
+            </>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+}

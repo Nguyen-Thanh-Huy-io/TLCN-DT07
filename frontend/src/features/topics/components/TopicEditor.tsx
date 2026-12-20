@@ -8,6 +8,8 @@ import { TopicApiService } from '@/services/entities/topic.service';
 import type { TopicItem } from '@/types/models';
 import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
 import { CurriculumSidePanel } from '@/components/common/CurriculumSidePanel';
+import { ConfirmDialog } from '@/components/common/CommonUi';
+import { useSmartBack } from '@/hooks/useSmartBack';
 import { TopicParentModalPicker } from './TopicParentModalPicker';
 import { TopicEditorHeader, TopicInspectorSidebar, PublishActionType } from './TopicEditorParts';
 import { TopicChildrenManager, TopicCoreFieldsCard, TopicHierarchyCard } from './TopicEditorFormParts';
@@ -132,6 +134,7 @@ export interface TopicEditorProps {
 /** Màn soạn Chủ đề: nối hook `useTopicEditor` với các khối giao diện. */
 export function TopicEditor({ topicId }: TopicEditorProps) {
   const router = useRouter();
+  const goBack = useSmartBack(APP_ROUTES.CURRICULUM);
   const editor = useTopicEditor(topicId);
   const { form, isEditMode } = editor;
   const [isParentPickerOpen, setIsParentPickerOpen] = useState(false);
@@ -168,7 +171,7 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
         savingAction={editor.savingAction}
         isCurriculumPreviewOpen={isCurriculumPreviewOpen}
         onToggleCurriculumPreview={() => setIsCurriculumPreviewOpen((prev) => !prev)}
-        onCancel={() => router.push(APP_ROUTES.CURRICULUM)}
+        onCancel={goBack}
         onAction={editor.handleAction}
         isReviewer={editor.isReviewer}
         archiveBusy={editor.actionLoading}
@@ -253,6 +256,16 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
         currentTopicTitle={form.name}
         currentDisplayOrder={form.displayOrder}
         highlightTopicId={topicId || form.parentId || undefined}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(editor.pendingDetachChild)}
+        onClose={editor.cancelDetachChild}
+        onConfirm={() => void editor.confirmDetachChild()}
+        title="Tách chủ đề trực thuộc"
+        message={`Bạn có chắc chắn muốn tách chủ đề "${editor.pendingDetachChild?.name ?? ''}" ra khỏi chủ đề này không? Chủ đề này sẽ trở thành Chủ đề gốc độc lập.`}
+        confirmLabel="Tách chủ đề"
+        tone="danger"
       />
     </div>
   );

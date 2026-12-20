@@ -78,9 +78,15 @@ export function LessonTagPicker({
     const key = search.trim().toLowerCase();
     const cached = TAG_SEARCH_CACHE.get(key);
     if (cached) {
-      setAllTags(cached);
-      setLoading(false);
-      return;
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setAllTags(cached);
+        setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
     }
 
     let active = true;
@@ -116,7 +122,7 @@ export function LessonTagPicker({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
+      if (e.key === KeyboardKey.ESCAPE) setIsOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);

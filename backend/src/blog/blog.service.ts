@@ -125,6 +125,7 @@ export class BlogService {
           select: {
             id: true,
             username: true,
+            role: true,
             userProfile: {
               select: {
                 bio: true,
@@ -258,11 +259,17 @@ export class BlogService {
   ) {
     const existing = await this.prisma.blogPost.findUnique({
       where: { id: postId },
+      include: { author: { select: { role: true } } },
     });
     if (!existing) {
       throw new NotFoundException(`Blog ${postId} không tồn tại`);
     }
-    assertCanModifyBlogPost(existing.authorId, requesterId, requesterRole);
+    assertCanModifyBlogPost(
+      existing.authorId,
+      requesterId,
+      requesterRole,
+      existing.author?.role,
+    );
     assertCanSetBlogPublication(
       dto.postType ?? existing.postType,
       dto,
@@ -377,11 +384,17 @@ export class BlogService {
   async deletePost(postId: string, requesterId: string, requesterRole: string) {
     const existing = await this.prisma.blogPost.findUnique({
       where: { id: postId },
+      include: { author: { select: { role: true } } },
     });
     if (!existing) {
       throw new NotFoundException(`Blog ${postId} không tồn tại`);
     }
-    assertCanModifyBlogPost(existing.authorId, requesterId, requesterRole);
+    assertCanModifyBlogPost(
+      existing.authorId,
+      requesterId,
+      requesterRole,
+      existing.author?.role,
+    );
 
     await this.prisma.blogPost.delete({ where: { id: postId } });
     return { success: true, id: postId };

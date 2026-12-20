@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { Sparkles, X } from 'lucide-react';
+import { appToast } from '@/components/common/AppToastHost';
+import { extractErrorMessage } from '@/services/api';
 import { KeyboardKey } from '@/constants/enums';
 import {
   MINDMAP_CANVAS,
@@ -28,6 +30,7 @@ import {
   type MindmapGraph,
   type MindmapNode,
 } from '../services/mindmap.service';
+import { exportMindmapToPngFile } from '../utils/mindmap-export-image.util';
 import { computeMindmapLayout } from '../utils/mindmap-layout.strategy';
 import {
   addChildNodeToGraph,
@@ -121,6 +124,9 @@ function MindmapCanvasInner({
         prevSidebarOpenRef.current = currentSidebar;
         return false;
       });
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setReaderOpen(false);
+      }
       setCopilotOpen(true);
     } else {
       setCopilotOpen(false);
@@ -136,6 +142,9 @@ function MindmapCanvasInner({
       if (next) {
         prevSidebarOpenRef.current = false;
         setCopilotOpen(false);
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          setReaderOpen(false);
+        }
       }
       return next;
     });
@@ -316,6 +325,7 @@ function MindmapCanvasInner({
     setReaderOpen(true);
     if (typeof window !== 'undefined' && window.innerWidth < 1200) {
       setSidebarOpen(false);
+      setCopilotOpen(false);
     }
   }, []);
 
@@ -652,6 +662,49 @@ function MindmapCanvasInner({
     [commitGraph],
   );
 
+  const [isExportingPng, setIsExportingPng] = useState(false);
+
+  const handleExportPng = useCallback(async () => {
+    if (isExportingPng) return;
+    setIsExportingPng(true);
+    try {
+      const exported = await appToast.promise(
+        exportMindmapToPngFile({
+          title,
+          periodLabel: initialMindmap.periodLabel,
+          graph,
+          tree,
+          layout,
+        }),
+        {
+          loading: {
+            title: 'Đang kết xuất ảnh sơ đồ tư duy...',
+            message: 'Hệ thống đang dựng ảnh PNG độ phân giải cao.',
+          },
+          success: (res) => ({
+            title: 'Xuất ảnh PNG thành công',
+            message: `Đã tải xuống "${res.file.name}".`,
+          }),
+          error: (err) => ({
+            title: 'Xuất ảnh PNG thất bại',
+            message: extractErrorMessage(err, 'Không thể kết xuất ảnh sơ đồ tư duy.'),
+          }),
+        },
+      );
+      const link = document.createElement('a');
+      link.href = exported.previewUrl;
+      link.download = exported.file.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(exported.previewUrl), 2000);
+    } catch {
+      // Lỗi đã được hiển thị qua appToast.promise
+    } finally {
+      setIsExportingPng(false);
+    }
+  }, [graph, initialMindmap.periodLabel, isExportingPng, layout, title, tree]);
+
   const toggleFullscreen = async () => {
     if (!studioRef.current) return;
     if (!document.fullscreenElement) {
@@ -670,16 +723,13 @@ function MindmapCanvasInner({
     <div
       ref={studioRef}
       data-fullscreen-studio="true"
-      className="fixed inset-0 z-[70] flex flex-col bg-white text-slate-900"
+      className="fixed inset-0 z-[70] flex h-[100dvh] flex-col bg-white text-slate-900"
     >
       <MindmapTopBar
         title={title}
         saveState={saveState}
         canUndo={history.canUndo && !recallSession.isStudyMode}
         canRedo={history.canRedo && !recallSession.isStudyMode}
-        hasSelectedNode={Boolean(selectedNode)}
-        isLinking={Boolean(linkFromId)}
-        isStudyMode={recallSession.isStudyMode}
         recallTriggerSlot={
           <button
             type="button"
@@ -691,10 +741,11 @@ function MindmapCanvasInner({
                 setTimeout(() => fitView(), 60);
               } else {
                 setSidebarOpen(false);
+                setReaderOpen(false);
                 recallSession.startFullReview();
               }
             }}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold whitespace-nowrap transition cursor-pointer sm:px-3 ${
               recallSession.isStudyMode
                 ? 'border-[#7A1F24] bg-[#7A1F24] text-white shadow-xs'
                 : 'border-[#E6D5B8] bg-[#FDF9F2] text-[#7A1F24] hover:border-[#B8893F] hover:bg-[#FAF5E6]'
@@ -713,15 +764,14 @@ function MindmapCanvasInner({
         }}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onAddChild={() => handleAddChild()}
-        onAddSibling={() => handleAddSibling()}
-        onToggleLink={() => setLinkFromId(linkFromId ? null : selectedNodeId ?? tree.rootId)}
         onToggleReader={() => {
           if (readerOpen) setReaderOpen(false);
           else openReaderWithAutoFit();
         }}
         onToggleSidebar={handleToggleSidebar}
         onPrint={() => window.print()}
+        onExportPng={() => void handleExportPng()}
+        isExportingPng={isExportingPng}
         onExportFlashcards={() => setExportFlashcardsOpen(true)}
         onShareToCommunity={() => setShareOpen(true)}
       />
@@ -738,7 +788,10 @@ function MindmapCanvasInner({
           />
         )}
 
-        <div className="relative flex-1 overflow-hidden">
+        <div
+          data-tour="mindmap-canvas-stage"
+          className="relative flex-1 overflow-hidden"
+        >
           <MindmapFlowStage
             activeGraph={activeGraph}
             tree={tree}
@@ -776,6 +829,7 @@ function MindmapCanvasInner({
               setCopilotOpen(false);
               setSidebarOpen(true);
             }}
+            onToggleLink={(nodeId) => setLinkFromId((prev) => (prev === nodeId ? null : nodeId))}
             onOpenArticleInReader={openArticleInReader}
           />
 
@@ -826,9 +880,9 @@ function MindmapCanvasInner({
           )}
 
           {linkFromId && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full border border-blue-200 bg-white/95 px-4 py-2 shadow-lg backdrop-blur-sm animate-in fade-in slide-in-from-top-2">
-              <span className="flex h-2 w-2 rounded-full bg-blue-500 animate-ping" />
-              <span className="text-xs font-semibold text-slate-800">
+            <div className="absolute top-3 left-1/2 z-30 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-blue-200 bg-white/95 px-3 py-1.5 shadow-lg backdrop-blur-sm sm:top-4 sm:gap-2.5 sm:px-4 sm:py-2 animate-in fade-in slide-in-from-top-2">
+              <span className="flex h-2 w-2 shrink-0 rounded-full bg-blue-500 animate-ping" />
+              <span className="truncate text-[11px] font-semibold text-slate-800 sm:text-xs">
                 Đang chọn node đích để nối dây liên kết
               </span>
               <kbd className="hidden sm:inline-block rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">

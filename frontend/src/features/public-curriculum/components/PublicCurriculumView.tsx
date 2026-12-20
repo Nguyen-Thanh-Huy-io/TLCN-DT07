@@ -5,18 +5,19 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
-  BookOpen,
   CheckCircle2,
   Compass,
-  Layers,
   ListTree,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import {
+  GuidedTourButton,
+  TourButtonVariant,
+} from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import type { LearningPathItem, LibraryLesson } from '@/services/entities/learner.service';
-import type { TagItem } from '@/types/models';
 import { LearningPathType } from '@/constants/enums';
 import {
   PUBLIC_CURRICULUM_ROUTES,
@@ -32,15 +33,13 @@ import {
 import { useLessonProgress } from './hub/LessonQuizIslands';
 import { LearningJourneyRoadmap } from './journey/LearningJourneyRoadmap';
 import {
-  CurriculumNavigationTabs,
   CURRICULUM_TAB_KEYS,
   type CurriculumTabKey,
 } from './CurriculumNavigationTabs';
 import { CurriculumFilterBar } from './CurriculumFilterBar';
-import { CurriculumTrackRoadmap } from './CurriculumTrackRoadmap';
-import { CurriculumTrackShowcase } from './CurriculumTrackShowcase';
+import { CurriculumZigZagWorkspace } from './CurriculumZigZagWorkspace';
+import { CurriculumThematicWorkspace } from './CurriculumThematicWorkspace';
 import { groupPathsIntoTracks, type CurriculumTrackGroup } from '../utils/curriculum-track.util';
-import { CurriculumThematicGrid } from './CurriculumThematicGrid';
 import { CurriculumLibraryBrowser } from './CurriculumLibraryBrowser';
 
 enum CurriculumDetailViewMode {
@@ -87,60 +86,6 @@ function resolveCurriculumCta(
     : { href: '#danh-muc-khoa-hoc', label: 'Bắt đầu lộ trình học' };
 }
 
-function CompactCurriculumHeader({
-  stats,
-  completedCount,
-  cta,
-}: {
-  stats: { totalPaths: number; totalChapters: number; totalLessons: number };
-  completedCount: number;
-  cta: { href: string; label: string };
-}) {
-  return (
-    <section className="flex flex-col justify-between gap-4 border-b border-lh-line/80 pb-6 md:flex-row md:items-center">
-      <div>
-        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-lh-brand">
-          <Sparkles className="size-3.5 text-lh-gold" /> Chương trình học lịch sử
-        </div>
-        <h1 className="mt-1 font-[family-name:var(--font-heading)] text-2xl font-extrabold text-lh-ink sm:text-3xl">
-          Lộ trình &amp; Chuyên đề Lịch sử
-        </h1>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-        <div className="inline-flex items-center gap-1.5 rounded-xl border border-lh-line bg-lh-surface px-3 py-1.5 text-xs text-lh-ink shadow-xs">
-          <Layers className="size-3.5 text-amber-600" />
-          <span className="font-bold">{stats.totalPaths}</span>
-          <span className="text-lh-muted">lộ trình</span>
-        </div>
-        <div className="inline-flex items-center gap-1.5 rounded-xl border border-lh-line bg-lh-surface px-3 py-1.5 text-xs text-lh-ink shadow-xs">
-          <ListTree className="size-3.5 text-sky-600" />
-          <span className="font-bold">{stats.totalChapters}</span>
-          <span className="text-lh-muted">chương</span>
-        </div>
-        <div className="inline-flex items-center gap-1.5 rounded-xl border border-lh-line bg-lh-surface px-3 py-1.5 text-xs text-lh-ink shadow-xs">
-          <BookOpen className="size-3.5 text-emerald-600" />
-          <span className="font-bold">{stats.totalLessons}</span>
-          <span className="text-lh-muted">bài học</span>
-        </div>
-        {completedCount > 0 && (
-          <div className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800 shadow-xs">
-            <CheckCircle2 className="size-3.5 text-emerald-600" />
-            <span className="font-bold">{completedCount}</span>
-            <span className="text-emerald-700">đã học</span>
-          </div>
-        )}
-        <Link
-          href={cta.href}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-lh-brand px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-lh-brand/90"
-        >
-          {cta.label} <ArrowRight className="size-3.5" />
-        </Link>
-      </div>
-    </section>
-  );
-}
-
 function CurriculumTabPanel({
   loading,
   error,
@@ -153,7 +98,6 @@ function CurriculumTabPanel({
   availableTags,
   selectedTagId,
   selectedPathId,
-  selectedTopicId,
   loggedIn,
   onReload,
   onSelectTrack,
@@ -176,7 +120,6 @@ function CurriculumTabPanel({
   availableTags: Array<{ id: string; name: string; colorHex: string | null }>;
   selectedTagId: string | null;
   selectedPathId: string | null;
-  selectedTopicId: string | null;
   loggedIn: boolean;
   onReload: () => void;
   onSelectTrack: (id: string) => void;
@@ -209,40 +152,36 @@ function CurriculumTabPanel({
   }
   if (activeTab === CURRICULUM_TAB_KEYS.CORE_TRACKS) {
     return (
-      <div className="space-y-6">
-        <CurriculumTrackShowcase
+      <div id="truc-thoi-gian-mach" className="scroll-mt-24">
+        <CurriculumZigZagWorkspace
           tracks={trackGroups}
-          selectedTrackId={activeTrackId}
+          activeTrackId={activeTrackId}
+          paths={activeTrackPaths}
+          selectedPathId={selectedPathId}
+          loggedIn={loggedIn}
           onSelectTrack={onSelectTrack}
+          onSelectPath={onSelectPathAndScroll}
+          isCompleted={isCompleted}
+          isEnrolled={isEnrolled}
+          isQuizPassed={isQuizPassed}
+          bestQuizScores={bestQuizScores}
+          onEnroll={onEnroll}
         />
-        <div id="truc-thoi-gian-mach" className="scroll-mt-24 pt-2">
-          <CurriculumTrackRoadmap
-            paths={activeTrackPaths}
-            selectedPathId={selectedPathId}
-            selectedTopicId={selectedTopicId}
-            onSelectPath={onSelectPathAndScroll}
-            isCompleted={isCompleted}
-            isEnrolled={isEnrolled}
-            isQuizPassed={isQuizPassed}
-            bestQuizScores={bestQuizScores}
-            onEnroll={onEnroll}
-            loggedIn={loggedIn}
-          />
-        </div>
       </div>
     );
   }
   if (activeTab === CURRICULUM_TAB_KEYS.THEMATIC) {
     return (
-      <CurriculumThematicGrid
+      <CurriculumThematicWorkspace
         paths={thematicCourses}
         selectedPathId={selectedPathId}
-        selectedTopicId={selectedTopicId}
+        loggedIn={loggedIn}
         onSelectPath={onSelectPathAndScroll}
         isCompleted={isCompleted}
         isEnrolled={isEnrolled}
+        isQuizPassed={isQuizPassed}
+        bestQuizScores={bestQuizScores}
         onEnroll={onEnroll}
-        loggedIn={loggedIn}
       />
     );
   }
@@ -514,9 +453,6 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
   const onSelectPathAndScroll = (path: LearningPathItem) => {
     handleSelectPath(path);
     updateQueryParams({ pathId: path.id });
-    requestAnimationFrame(() => {
-      document.getElementById('de-cuong-chi-tiet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
   };
 
   const resultCount =
@@ -525,64 +461,133 @@ export function PublicCurriculumView({ initialPathId }: PublicCurriculumViewProp
       : activeTab === CURRICULUM_TAB_KEYS.THEMATIC
         ? thematicCourses.length
         : filteredLibraryLessons.length;
-  const showActivePathDetail =
-    Boolean(activePath) &&
-    (activeTab === CURRICULUM_TAB_KEYS.CORE_TRACKS || activeTab === CURRICULUM_TAB_KEYS.THEMATIC);
+  const showActivePathDetail = false;
+
+  const curriculumHeroTabs: ReadonlyArray<{ key: CurriculumTabKey; label: string }> = [
+    { key: CURRICULUM_TAB_KEYS.CORE_TRACKS, label: 'Lộ trình cốt lõi' },
+    { key: CURRICULUM_TAB_KEYS.THEMATIC, label: 'Chuyên đề' },
+    { key: CURRICULUM_TAB_KEYS.LIBRARY, label: 'Thư viện bài học' },
+  ];
 
   return (
     <div className="lh-app">
       <Header activeTab="curriculum" />
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 space-y-6">
-        <CompactCurriculumHeader stats={stats} completedCount={completedIds?.length || 0} cta={cta} />
 
-        <section id="danh-muc-khoa-hoc" className="scroll-mt-24">
-          <div className="space-y-5">
-            <CurriculumNavigationTabs
-              activeTab={activeTab}
-              onTabChange={handleTabChange}
-              counts={{
-                coreTracks: coreTracks.length,
-                thematic: thematicCourses.length,
-                library: filteredLibraryLessons.length,
-              }}
-            />
+      {/* Hero Band đồng bộ bộ 3 Học tập + ảnh mẫu: Trái (Eyebrow + H1 + mô tả), Phải (3 tab chuyển chế độ) */}
+      <section className="relative overflow-hidden border-b border-[#5D1519]/30 bg-gradient-to-br from-[#4E1015] via-[#65171D] to-[#4A1015] pt-8 pb-7 text-white shadow-inner">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(212,174,103,0.18),transparent_55%)]" />
+        <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl space-y-2.5">
+              <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.12em] text-[#E7C77E] uppercase">
+                <span className="h-2 w-2 rounded-full bg-[#E7C77E]" aria-hidden="true" />
+                <span>Lộ trình chương trình học · {stats.totalLessons} bài học</span>
+              </div>
+              <h1 className="font-[family-name:var(--font-heading)] text-2xl font-extrabold tracking-tight text-[#FFF8EC] sm:text-4xl">
+                {activeTab === CURRICULUM_TAB_KEYS.CORE_TRACKS && activeTrack
+                  ? activeTrack.title
+                  : activeTab === CURRICULUM_TAB_KEYS.THEMATIC
+                    ? 'Khóa học theo Chuyên đề'
+                    : 'Thư viện Bài học Lịch sử'}
+              </h1>
+              <p className="text-sm leading-relaxed text-[#F5EEDC]/85">
+                Học lịch sử theo chặng tuần tự từ khởi thủy đến hiện đại, mở khóa từng bài và kiểm tra vượt cấp cuối chặng.
+              </p>
+            </div>
 
-            <CurriculumFilterBar
-              searchKeyword={searchKeyword}
-              onSearchChange={setSearchKeyword}
-              topics={activeTopics}
-              selectedTopicId={selectedTopicId}
-              onSelectTopic={setSelectedTopicId}
-              resultCount={resultCount}
-            />
+            <div className="flex flex-col items-start gap-3 lg:items-end">
+              <div className="flex flex-wrap items-center gap-2">
+                {(completedIds?.length || 0) > 0 && (
+                  <span className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-300/35 bg-emerald-950/35 px-3 py-1.5 text-xs font-bold text-emerald-200 tabular-nums">
+                    <CheckCircle2 className="size-3.5 text-emerald-400" />
+                    <span>{completedIds?.length || 0} bài đã học</span>
+                  </span>
+                )}
+                <GuidedTourButton
+                  tourId={TourId.CURRICULUM}
+                  variant={TourButtonVariant.DARK_HERO}
+                />
+                <Link
+                  href={cta.href}
+                  data-tour="curriculum-cta"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4AE67]/45 bg-black/25 px-3.5 py-1.5 text-xs font-bold text-[#FFF6E3] transition hover:bg-white/15"
+                >
+                  <span>{cta.label}</span>
+                  <ArrowRight className="size-3.5 text-[#E7C77E]" />
+                </Link>
+              </div>
+
+              <nav
+                aria-label="Chuyển đổi chế độ Chương trình học"
+                data-tour="curriculum-tabs"
+                className="inline-flex w-full flex-wrap items-center gap-1 rounded-2xl border border-[#D4AE67]/30 bg-black/25 p-1.5 backdrop-blur-xs sm:w-auto sm:flex-nowrap"
+              >
+                {curriculumHeroTabs.map((tab) => {
+                  const isActive = activeTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => handleTabChange(tab.key)}
+                      aria-pressed={isActive}
+                      className={`inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap transition sm:flex-initial sm:text-[13px] ${
+                        isActive
+                          ? 'bg-[#FFF8EC] text-[#5C1218] shadow-sm ring-1 ring-[#D4AE67]/60'
+                          : 'text-[#F5EEDC]/85 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
           </div>
+        </div>
+      </section>
 
-          <div className="mt-8">
-            <CurriculumTabPanel
-              loading={loading}
-              error={error}
-              activeTab={activeTab}
-              trackGroups={trackGroups}
-              activeTrackId={activeTrack?.id || null}
-              activeTrackPaths={activeTrackPaths}
-              thematicCourses={thematicCourses}
-              filteredLibraryLessons={filteredLibraryLessons}
-              availableTags={availableTags.map((t) => ({ id: t.id, name: t.name, colorHex: t.colorHex ?? null }))}
-              selectedTagId={selectedTagId}
-              selectedPathId={activePath?.id || null}
-              selectedTopicId={selectedTopicId}
-              loggedIn={loggedIn}
-              onReload={reload}
-              onSelectTrack={handleSelectTrack}
-              onSelectPathAndScroll={onSelectPathAndScroll}
-              onSelectTag={setSelectedTagId}
-              isCompleted={isCompleted}
-              isEnrolled={isEnrolled}
-              isQuizPassed={isQuizPassed}
-              bestQuizScores={bestQuizScores ?? {}}
-              onEnroll={enroll}
-            />
-          </div>
+      <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <section
+          id="danh-muc-khoa-hoc"
+          data-tour="curriculum-workspace"
+          className="scroll-mt-24"
+        >
+          {activeTab !== CURRICULUM_TAB_KEYS.CORE_TRACKS && (
+            <div className="mb-6">
+              <CurriculumFilterBar
+                searchKeyword={searchKeyword}
+                onSearchChange={setSearchKeyword}
+                topics={activeTopics}
+                selectedTopicId={selectedTopicId}
+                onSelectTopic={setSelectedTopicId}
+                resultCount={resultCount}
+              />
+            </div>
+          )}
+
+          <CurriculumTabPanel
+            loading={loading}
+            error={error}
+            activeTab={activeTab}
+            trackGroups={trackGroups}
+            activeTrackId={activeTrack?.id || null}
+            activeTrackPaths={activeTrackPaths}
+            thematicCourses={thematicCourses}
+            filteredLibraryLessons={filteredLibraryLessons}
+            availableTags={availableTags.map((t) => ({ id: t.id, name: t.name, colorHex: t.colorHex ?? null }))}
+            selectedTagId={selectedTagId}
+            selectedPathId={activePath?.id || null}
+            loggedIn={loggedIn}
+            onReload={reload}
+            onSelectTrack={handleSelectTrack}
+            onSelectPathAndScroll={onSelectPathAndScroll}
+            onSelectTag={setSelectedTagId}
+            isCompleted={isCompleted}
+            isEnrolled={isEnrolled}
+            isQuizPassed={isQuizPassed}
+            bestQuizScores={bestQuizScores ?? {}}
+            onEnroll={enroll}
+          />
         </section>
 
         {showActivePathDetail && activePath && (

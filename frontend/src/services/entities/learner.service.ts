@@ -3,7 +3,10 @@ import {
   ContentStatus,
   DifficultyLevel,
   LearnerHistoryKindEnum,
+  LearningPathType,
 } from '@/constants/enums';
+
+export type LearningPathTypeValue = LearningPathType | 'CHRONOLOGICAL' | 'THEMATIC';
 import type { QuizQuestion, UserQuizAnswer } from '@/types/quiz.types';
 import type { LessonItem } from '@/types/models';
 
@@ -212,6 +215,7 @@ export class LearnerApiService {
     kind: LearnerHistoryKindEnum;
     page?: number;
     limit?: number;
+    quizId?: string;
   }): Promise<PaginatedResult<T>> {
     const res = await api.get(ROUTES.HISTORY, { params });
     return parsePaginatedResponse<T>(res.data);
@@ -406,7 +410,7 @@ export interface LearningPathItem {
   slug: string;
   description?: string | null;
   coverImageUrl?: string | null;
-  pathType: 'CHRONOLOGICAL' | 'THEMATIC';
+  pathType: LearningPathTypeValue;
   isSequential: boolean;
   displayOrder: number;
   status: ContentStatus;
@@ -444,7 +448,7 @@ export interface CreateLearningPathDto {
   title: string;
   description?: string;
   coverImageUrl?: string;
-  pathType?: 'CHRONOLOGICAL' | 'THEMATIC';
+  pathType?: LearningPathTypeValue;
   isSequential?: boolean;
   displayOrder?: number;
   status?: ContentStatus;

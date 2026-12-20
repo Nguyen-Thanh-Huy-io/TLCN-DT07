@@ -13,6 +13,7 @@ import {
 } from '@/services/entities/quiz.service';
 import {
   ALL_FILTER_VALUE,
+  KeyboardKey,
   QuestionDifficultyEnum,
 } from '@/constants/enums';
 import { QuestionBankModal } from './QuestionBankModal';
@@ -148,7 +149,7 @@ export function QuestionBankPickerModal({
   useEffect(() => {
     if (!isOpen || isCreateOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === KeyboardKey.ESCAPE) onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);

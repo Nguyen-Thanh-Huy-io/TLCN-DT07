@@ -72,7 +72,15 @@ export interface LandingCourse {
   kind: string;
   chapters: number;
   lessons: Array<{ id: string; slug: string }>;
+  estimatedDurationLabel: string;
   imageUrl: string;
+}
+
+export interface LandingCuriosityPrompt {
+  id: string;
+  question: string;
+  topicLabel: string;
+  href: string;
 }
 
 export interface LandingQuiz {
@@ -97,6 +105,7 @@ export interface LandingData {
   timelineEras: Era[];
   categoryShowcases: LandingCategoryShowcase[];
   courses: LandingCourse[];
+  curiosityPrompts: LandingCuriosityPrompt[];
   quiz: LandingQuiz | null;
   stats: LandingStats;
 }
@@ -116,12 +125,21 @@ export const LANDING_ROUTES = {
   TIMELINE: '/dong-thoi-gian',
   CURRICULUM: '/chuong-trinh-hoc',
   ARTICLES: '/bai-viet',
+  REGISTER: '/dang-ky',
+  LOGIN_REDIRECT_HOME: '/login?redirect=%2F',
+  ACCOUNT_LEARNING: '/tai-khoan#hoc-tap',
+  CONCEPT_CANVAS: '/kham-pha-khai-niem',
   CATEGORY: (slug: string) => `/bai-viet?chuyen-muc=${encodeURIComponent(slug)}`,
   EVENT: (slug: string) => `/bai-viet/${slug}`,
   PERIOD: (slug: string) => `/giai-doan/${slug}`,
   LESSON: (slug: string) => `/bai-hoc/${slug}`,
 } as const;
 
+const ESTIMATED_MINUTES_PER_LESSON = 10;
+const MINUTES_PER_HOUR = 60;
+const MAX_CURIOSITY_PROMPTS = 4;
+const SPOTLIGHT_MIN_HISTORICAL_YEAR = -5000;
+const MAX_SPOTLIGHTS = 4;
 const COURSE_COVERS = ['/assets/hero.jpg', '/assets/citadel.jpg', '/assets/temple.jpg', '/assets/mountain.jpg'];
 const ERA_SIZES: LandingEra['size'][] = ['wide', 'tall', 'normal', 'wide', 'normal', 'normal'];
 const PATH_KIND_LABELS: Record<LearningPathItem['pathType'], string> = {
@@ -186,15 +204,35 @@ function eraCover(
   return VN_ERA_COVERS.find(([re]) => re.test(root.name))?.[1] ?? null;
 }
 
-function buildSpotlights(
+export function formatSpotlightYear(year: number): string {
+  if (Math.abs(year) >= 10000) {
+    return `${Math.abs(year).toLocaleString('vi-VN')} ${year < 0 ? 'TCN' : 'SCN'}`;
+  }
+  return formatYear(year);
+}
+
+export function buildSpotlights(
   events: PublicEventSummaryDto[],
   periods: PublicPeriodDto[],
   rootOf: ReturnType<typeof rootResolver>,
 ): LandingSpotlight[] {
   const withSlug = events.filter((e) => e.slug);
-  // Ưu tiên sự kiện có ảnh
-  const ranked = [...withSlug].sort((a, b) => Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl)));
-  const picked = ranked.slice(0, 4);
+  const historicalWithImage = withSlug
+    .filter((e) => Boolean(e.imageUrl) && e.startYear >= SPOTLIGHT_MIN_HISTORICAL_YEAR)
+    .sort(
+      (a, b) =>
+        Number(Boolean(b.isCuratedNode)) - Number(Boolean(a.isCuratedNode)) ||
+        a.startYear - b.startYear,
+    );
+
+  const picked = spreadEvenly(historicalWithImage, MAX_SPOTLIGHTS);
+  if (picked.length < MAX_SPOTLIGHTS) {
+    const pickedIds = new Set(picked.map((e) => e.id));
+    const fallbackPool = withSlug
+      .filter((e) => !pickedIds.has(e.id))
+      .sort((a, b) => Number(Boolean(b.imageUrl)) - Number(Boolean(a.imageUrl)));
+    picked.push(...fallbackPool.slice(0, MAX_SPOTLIGHTS - picked.length));
+  }
 
   const coverOf = (e: PublicEventSummaryDto) => {
     const root = rootOf(e.periodSlug);
@@ -205,7 +243,7 @@ function buildSpotlights(
     const root = rootOf(e.periodSlug);
     return {
       id: e.id,
-      yearLabel: formatYear(e.startYear),
+      yearLabel: formatSpotlightYear(e.startYear),
       era: root ? shortPeriodName(root.name) : '',
       title: e.title,
       summary: truncate(e.description, 190),
@@ -240,7 +278,7 @@ function buildEras(
       .slice(0, 3)
       .map((p) => truncate(shortPeriodName(p.name).split(':')[0], 26)),
     eventCount: eventCounts.get(root.id) ?? 0,
-    articleCount: articleCounts.get(root.id) ?? 0,
+    articleCount: root.totalArticleCount ?? articleCounts.get(root.id) ?? 0,
     imageUrl: eraCover(root, periods, events, rootOf),
     size: ERA_SIZES[i % ERA_SIZES.length],
     href: LANDING_ROUTES.PERIOD(root.slug),
@@ -289,6 +327,63 @@ function buildCategoryShowcases(showcases: PublicCategoryShowcaseDto[]): Landing
   }));
 }
 
+export function estimateCourseDurationLabel(lessonCount: number): string {
+  if (lessonCount <= 0) return '';
+  const minutes = lessonCount * ESTIMATED_MINUTES_PER_LESSON;
+  if (minutes < MINUTES_PER_HOUR) return `~${minutes} phút`;
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
+  const rem = minutes % MINUTES_PER_HOUR;
+  return rem === 0 ? `~${hours} giờ` : `~${hours}g ${rem}p`;
+}
+
+export function buildCuriosityPrompts(
+  spotlights: LandingSpotlight[],
+  eras: LandingEra[],
+  showcases: LandingCategoryShowcase[],
+): LandingCuriosityPrompt[] {
+  const candidates: LandingCuriosityPrompt[] = [];
+  if (spotlights[0]) {
+    candidates.push({
+      id: `spotlight-${spotlights[0].id}`,
+      question: `Điều gì làm nên bước ngoặt "${truncate(spotlights[0].title, 54)}"?`,
+      topicLabel: spotlights[0].yearLabel,
+      href: spotlights[0].href,
+    });
+  }
+  if (eras[0]) {
+    candidates.push({
+      id: `era-${eras[0].id}`,
+      question: `Bức tranh toàn cảnh thời kỳ ${eras[0].name}?`,
+      topicLabel: eras[0].years || 'Thời kỳ',
+      href: eras[0].href,
+    });
+  }
+  if (showcases[0]) {
+    candidates.push({
+      id: `showcase-${showcases[0].id}`,
+      question: `Khám phá ${showcases[0].articleCount.toLocaleString('vi-VN')} tư liệu thuộc ${showcases[0].name}?`,
+      topicLabel: showcases[0].name,
+      href: showcases[0].href,
+    });
+  }
+  candidates.push({
+    id: 'concept-canvas',
+    question: 'Kết nối nhân vật, sự kiện và nguyên nhân trên Bản đồ Khái niệm?',
+    topicLabel: 'Bản đồ Khái niệm AI',
+    href: LANDING_ROUTES.CONCEPT_CANVAS,
+  });
+
+  const seenHrefs = new Set<string>();
+  const unique: LandingCuriosityPrompt[] = [];
+  for (const item of candidates) {
+    if (!seenHrefs.has(item.href)) {
+      seenHrefs.add(item.href);
+      unique.push(item);
+    }
+  }
+  return unique.slice(0, MAX_CURIOSITY_PROMPTS);
+}
+
 function buildCourses(paths: LearningPathItem[]): LandingCourse[] {
   return paths
     .filter((p) => p.status === ContentStatus.PUBLISHED)
@@ -306,6 +401,7 @@ function buildCourses(paths: LearningPathItem[]): LandingCourse[] {
         kind: PATH_KIND_LABELS[p.pathType] ?? 'Lộ trình',
         chapters: (p.chapters || []).length,
         lessons,
+        estimatedDurationLabel: estimateCourseDurationLabel(lessons.length),
         imageUrl: p.coverImageUrl || COURSE_COVERS[i % COURSE_COVERS.length],
       };
     });
@@ -334,14 +430,18 @@ export function buildDailyQuiz(events: PublicEventSummaryDto[], day: Date): Land
 
 export function buildLandingData(source: LandingSource, today: Date = new Date()): LandingData {
   const rootOf = rootResolver(source.periods);
+  const spotlights = buildSpotlights(source.events, source.periods, rootOf);
+  const eras = buildEras(source.periods, source.events, source.categoryShowcases, rootOf);
+  const categoryShowcases = buildCategoryShowcases(source.categoryShowcases);
   const courses = buildCourses(source.paths);
   return {
-    spotlights: buildSpotlights(source.events, source.periods, rootOf),
-    eras: buildEras(source.periods, source.events, source.categoryShowcases, rootOf),
+    spotlights,
+    eras,
     timeline: buildTimeline(source.events),
     timelineEras: buildEraDataset(source.periods, source.events),
-    categoryShowcases: buildCategoryShowcases(source.categoryShowcases),
+    categoryShowcases,
     courses,
+    curiosityPrompts: buildCuriosityPrompts(spotlights, eras, categoryShowcases),
     quiz: buildDailyQuiz(source.events, today),
     stats: {
       events: source.events.length,

@@ -13,6 +13,7 @@ import {
   isCloudRunMetadataRuntime,
   parseAiJsonText,
   parseServiceAccountJsonText,
+  shouldUseLowRagThinking,
 } from './google-ai.helper';
 import {
   CachedAccessToken,
@@ -47,6 +48,7 @@ const DEFAULT_RAG_TIMEOUT_MS = 30_000;
 const DEFAULT_TEMPERATURE = 0.35;
 const ERROR_SNIPPET_MAX_CHARS = 300;
 const JSON_MIME_TYPE = 'application/json';
+const LOW_RAG_THINKING_CONFIG = { thinkingLevel: 'LOW' } as const;
 
 @Injectable()
 export class GoogleAiService {
@@ -212,6 +214,9 @@ export class GoogleAiService {
           ? { maxOutputTokens: options.maxOutputTokens }
           : {}),
         ...(!useGoogleSearch ? { responseMimeType: JSON_MIME_TYPE } : {}),
+        ...(shouldUseLowRagThinking(options, config.gemini_model)
+          ? { thinkingConfig: LOW_RAG_THINKING_CONFIG }
+          : {}),
       },
     };
   }

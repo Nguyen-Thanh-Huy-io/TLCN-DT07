@@ -6,8 +6,6 @@ on:
       - main
       - master
       - develop
-      - "feat/**"
-      - "fix/**"
     paths:
       - "backend/**"
       - ".github/workflows/backend-ci.yml"
@@ -104,12 +102,11 @@ jobs:
           retention-days: 7
 
   # ─────────────────────────────────────────────
-  # JOB 2: Integration E2E & Non-Functional Perf Smoke
+  # JOB 2: Integration E2E, Build & Perf Smoke (chạy song song với Job 1)
   # ─────────────────────────────────────────────
   integration-e2e-and-perf:
-    name: API Integration E2E & Perf Smoke
+    name: API Integration E2E, Build & Perf Smoke
     runs-on: ubuntu-latest
-    needs: lint-and-unit
 
     services:
       postgres:
@@ -213,78 +210,32 @@ jobs:
           retention-days: 7
 
   # ─────────────────────────────────────────────
-  # JOB 3: Backend Build
+  # JOB 3: Docker Build (Buildx GHA Cache), Smoke, Trivy Scan & Push
   # ─────────────────────────────────────────────
-  build:
-    name: Backend Build
+  docker-build-and-scan:
+    name: Docker Build, Trivy Scan & Publish
     runs-on: ubuntu-latest
-    needs: lint-and-unit
-
-    defaults:
-      run:
-        working-directory: ./backend
+    needs: [lint-and-unit, integration-e2e-and-perf]
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image with GHA layer cache
+        uses: docker/build-push-action@v5
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build Backend
-        run: npm run build
-
-  # ─────────────────────────────────────────────
-  # JOB 4: Docker Build & Smoke Verification
-  # ─────────────────────────────────────────────
-  docker-build:
-    name: Docker Build & Smoke Check
-    runs-on: ubuntu-latest
-    needs: [integration-e2e-and-perf, build]
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Build Docker image
-        run: docker build -f ./backend/Dockerfile -t ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} ./backend
+          context: ./backend
+          file: ./backend/Dockerfile
+          load: true
+          tags: ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }}
+          cache-from: type=gha,scope=backend-ci
+          cache-to: type=gha,mode=max,scope=backend-ci
 
       - name: Verify compiled entrypoint inside container
         run: docker run --rm --entrypoint node ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} -e "require('fs').statSync('dist/src/main.js')"
-
-      - name: Save Docker image
-        run: docker save ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} -o hisgo-backend.tar
-
-      - name: Upload Docker image artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-docker-image
-          path: hisgo-backend.tar
-          retention-days: 1
-
-  # ─────────────────────────────────────────────
-  # JOB 5: Trivy Security Scan
-  # ─────────────────────────────────────────────
-  trivy:
-    name: Trivy Security Scan
-    runs-on: ubuntu-latest
-    needs: docker-build
-
-    steps:
-      - name: Download Docker image artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-docker-image
-
-      - name: Load Docker image
-        run: docker load -i hisgo-backend.tar
 
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
@@ -295,36 +246,25 @@ jobs:
           ignore-unfixed: true
           severity: "CRITICAL,HIGH"
 
-  # ─────────────────────────────────────────────
-  # JOB 6: Docker Push (CD Publish)
-  # ─────────────────────────────────────────────
-  docker-push:
-    name: Docker Push
-    runs-on: ubuntu-latest
-    needs: trivy
-    if: >-
-      github.repository == vars.CI_ALLOWED_REPOSITORY &&
-      github.event_name == 'push' &&
-      (github.ref == 'refs/heads/main' ||
-       github.ref == 'refs/heads/master' ||
-       github.ref == 'refs/heads/develop')
-
-    steps:
-      - name: Download Docker image artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-docker-image
-
-      - name: Load Docker image
-        run: docker load -i hisgo-backend.tar
-
       - name: Log in to Docker Hub
+        if: >-
+          github.repository == (vars.CI_ALLOWED_REPOSITORY || 'Nguyen-Thanh-Huy-io/TLCN-DT07') &&
+          github.event_name == 'push' &&
+          (github.ref == 'refs/heads/main' ||
+           github.ref == 'refs/heads/master' ||
+           github.ref == 'refs/heads/develop')
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Tag and Push Docker image
+        if: >-
+          github.repository == (vars.CI_ALLOWED_REPOSITORY || 'Nguyen-Thanh-Huy-io/TLCN-DT07') &&
+          github.event_name == 'push' &&
+          (github.ref == 'refs/heads/main' ||
+           github.ref == 'refs/heads/master' ||
+           github.ref == 'refs/heads/develop')
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
@@ -339,12 +279,12 @@ jobs:
           fi
 
   # ─────────────────────────────────────────────
-  # JOB 7: Production Release Approval Gate (CD)
+  # JOB 4: Production Release Approval Gate (CD)
   # ─────────────────────────────────────────────
   deploy-production:
     name: Production Release Gate
     runs-on: ubuntu-latest
-    needs: docker-push
+    needs: docker-build-and-scan
     if: >-
       github.repository == vars.CI_ALLOWED_REPOSITORY &&
       github.event_name == 'push' &&

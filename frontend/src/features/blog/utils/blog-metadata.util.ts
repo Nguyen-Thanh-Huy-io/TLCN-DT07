@@ -1,13 +1,4 @@
-import { StoryBlockTypeEnum } from '@/constants/enums';
-
-export interface StoryBlock {
-  id: string;
-  type: StoryBlockTypeEnum;
-  heading?: string;
-  text?: string;
-  caption?: string;
-  imageUrl?: string;
-}
+export type { BlogKeyPointItem, StoryBlock } from './blog-block.strategy';
 
 export interface ReferenceItem {
   id: string;

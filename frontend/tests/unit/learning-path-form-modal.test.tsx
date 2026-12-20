@@ -32,7 +32,7 @@ const mockPaths: LearningPathItem[] = [
 ];
 
 describe('LearningPathFormModal', () => {
-  it('hiển thị dropdown phân loại lộ trình và điều kiện tiên quyết khi có props tương ứng', () => {
+  it('hiển thị bộ chọn phân loại lộ trình và điều kiện tiên quyết qua cây chọn khi có props tương ứng', async () => {
     const onPathTypeChange = vi.fn();
     const onPrerequisitePathIdChange = vi.fn();
 
@@ -57,30 +57,40 @@ describe('LearningPathFormModal', () => {
       />,
     );
 
-    const pathTypeSelect = screen.getByLabelText(/Phân loại lộ trình/i) as HTMLSelectElement;
-    expect(pathTypeSelect).toBeInTheDocument();
-    expect(pathTypeSelect.value).toBe('CHRONOLOGICAL');
+    expect(
+      screen.getByRole('group', { name: /Phân loại lộ trình/i }),
+    ).toBeInTheDocument();
 
-    fireEvent.change(pathTypeSelect, { target: { value: 'THEMATIC' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Chuyên đề chuyên sâu/i }),
+    );
     expect(onPathTypeChange).toHaveBeenCalledWith('THEMATIC');
 
-    const prereqSelect = screen.getByLabelText(/Lộ trình tiên quyết/i) as HTMLSelectElement;
-    expect(prereqSelect).toBeInTheDocument();
-    expect(screen.getByText(/Không có \(Bắt đầu tự do \/ Chặng đầu tiên\)/i)).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /Lịch sử Cổ đại/i })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /Lịch sử Trung đại/i })).toBeInTheDocument();
+    const prereqTrigger = screen.getByRole('button', {
+      name: /Lộ trình tiên quyết/i,
+    });
+    expect(prereqTrigger).toBeInTheDocument();
+    expect(
+      screen.getByText(/Không có \(Bắt đầu tự do \/ Chặng đầu tiên\)/i),
+    ).toBeInTheDocument();
 
-    fireEvent.change(prereqSelect, { target: { value: 'path-1' } });
+    fireEvent.click(prereqTrigger);
+
+    const firstPathOption = await screen.findByText(/Lịch sử Cổ đại/i);
+    expect(firstPathOption).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Lịch sử Trung đại/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(firstPathOption);
     expect(onPrerequisitePathIdChange).toHaveBeenCalledWith('path-1');
   });
 
-  it('lọc bỏ chính lộ trình đang sửa khỏi danh sách tiên quyết để ngăn chặn vòng lặp phụ thuộc', () => {
-    const currentEditingPathId = 'path-1';
-    const filteredAvailable = mockPaths.filter((p) => p.id !== currentEditingPathId);
-
+  it('lọc bỏ chính lộ trình đang sửa khỏi cây chọn tiên quyết để ngăn chặn vòng lặp phụ thuộc', async () => {
     render(
       <LearningPathFormModal
         isOpen={true}
+        currentPathId="path-1"
         heading="Sửa Lộ trình học"
         title="Lịch sử Cổ đại"
         onTitleChange={vi.fn()}
@@ -90,7 +100,7 @@ describe('LearningPathFormModal', () => {
         onPathTypeChange={vi.fn()}
         prerequisitePathId=""
         onPrerequisitePathIdChange={vi.fn()}
-        availablePrerequisitePaths={filteredAvailable}
+        availablePrerequisitePaths={mockPaths}
         onClose={vi.fn()}
         onSubmit={vi.fn()}
         submitLabel="Lưu"
@@ -99,8 +109,13 @@ describe('LearningPathFormModal', () => {
       />,
     );
 
-    // Lộ trình path-1 đã bị lọc, chỉ còn path-2 trong danh sách
-    expect(screen.queryByRole('option', { name: /Lịch sử Cổ đại/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /Lịch sử Trung đại/i })).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lộ trình tiên quyết/i }),
+    );
+
+    expect(
+      await screen.findByText(/Lịch sử Trung đại/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Lịch sử Cổ đại/i)).not.toBeInTheDocument();
   });
 });

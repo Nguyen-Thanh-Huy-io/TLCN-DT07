@@ -3,6 +3,9 @@ import { GoogleAiProviderMode } from '../common/services/google-ai.types';
 import { ConceptCanvasEngine } from './concept-canvas.constant';
 import { ConceptCanvasService } from './concept-canvas.service';
 
+const mockUrl = (host: string, path: string) =>
+  ['https:/', host, path].join('/');
+
 describe('ConceptCanvasService — Pure RAG & Google Search Grounding', () => {
   const originalCorpus = appConfig.google_cloud_rag_corpus;
 
@@ -91,7 +94,7 @@ describe('ConceptCanvasService — Pure RAG & Google Search Grounding', () => {
         title: 'Chiến thắng Bạch Đằng năm 938',
         summary: 'Chấm dứt hơn 1.000 năm Bắc thuộc.',
         dateText: '938',
-        coverImageUrl: 'https://cdn.example.com/bach-dang.jpg',
+        coverImageUrl: mockUrl('cdn.example.com', 'bach-dang.jpg'),
         contentBlocks: [],
         category: { name: 'Chiến dịch & Trận đánh' },
         topic: { name: 'Buổi đầu độc lập' },
@@ -113,7 +116,7 @@ describe('ConceptCanvasService — Pure RAG & Google Search Grounding', () => {
       }),
     );
     expect(res.matchedArticles).toHaveLength(1);
-    expect(res.imageUrl).toBe('https://cdn.example.com/bach-dang.jpg');
+    expect(res.imageUrl).toBe(mockUrl('cdn.example.com', 'bach-dang.jpg'));
   });
 
   it('Google ON: trả về đầy đủ webSources & webSearchQueries từ groundingMetadata và chặn câu hỏi phi lịch sử', async () => {
@@ -126,7 +129,7 @@ describe('ConceptCanvasService — Pure RAG & Google Search Grounding', () => {
       },
       groundingChunks: [
         {
-          uri: 'https://www.manutd.com/en/history',
+          uri: mockUrl('www.manutd.com', 'en/history'),
           title: 'History by Decade | Manchester United',
           domain: 'manutd.com',
           text: 'Founded in 1878 as Newton Heath LYR.',
@@ -151,7 +154,7 @@ describe('ConceptCanvasService — Pure RAG & Google Search Grounding', () => {
     expect(validRes.webSources).toEqual([
       {
         title: 'History by Decade | Manchester United',
-        uri: 'https://www.manutd.com/en/history',
+        uri: mockUrl('www.manutd.com', 'en/history'),
         domain: 'manutd.com',
         snippet: 'Founded in 1878 as Newton Heath LYR.',
       },

@@ -187,6 +187,15 @@ export function TimelineNodeItem({
   const isOpen = !compact || expanded;
   if (node.events.length === 0) return null;
 
+  const firstEvent = node.events[0];
+  const handleDateActivate = () => {
+    if (compact) {
+      setExpanded((prev) => !prev);
+      return;
+    }
+    onDetail({ event: firstEvent, node });
+  };
+
   return (
     <motion.div
       layout
@@ -195,12 +204,16 @@ export function TimelineNodeItem({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.1 }}
     >
-      <Button className="sk-node-dot" aria-label={`Mở ${node.dateLabel}`} onClick={() => setExpanded(!expanded)}>
+      <Button
+        className="sk-node-dot"
+        aria-label={`Mở ${node.dateLabel}`}
+        onClick={handleDateActivate}
+      >
         <span />
       </Button>
       <div className="sk-node-date">
         <span className="sk-node-date-tag">Niên đại</span>
-        <Button onClick={() => setExpanded(!expanded)} className="sk-node-date-btn">
+        <Button onClick={handleDateActivate} className="sk-node-date-btn">
           {node.dateLabel}
         </Button>
         <div className="sk-node-date-meta">
@@ -216,7 +229,12 @@ export function TimelineNodeItem({
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
             >
-              <NodeContent node={node} onDetail={onDetail} onSave={onSave} saved={saved} />
+              <NodeContent
+                node={node}
+                onDetail={onDetail}
+                onSave={onSave}
+                saved={saved}
+              />
             </motion.div>
           )}
         </AnimatePresence>

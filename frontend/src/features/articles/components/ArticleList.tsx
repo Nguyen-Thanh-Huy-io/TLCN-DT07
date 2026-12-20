@@ -1,14 +1,23 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { FolderTree, Star, Tag, X } from 'lucide-react';
 import { Icon } from '@/components/icons/Icon';
 import { ContentStatus, IconName } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import { ActionMenu, ConfirmDeleteModal } from '@/components/common/CommonUi';
+import { appToast } from '@/components/common/AppToastHost';
 import { TreeSelectModal, type TreeSelectNode } from '@/components/common/TreeSelectModal';
 import { TagFilterModal } from '@/components/common/TagFilterModal';
+import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
+import {
+  buildUrlWithReturnTo,
+  getCurrentRelativeUrl,
+  readPositiveIntParam,
+  replaceCurrentUrlParams,
+  saveRouteScroll,
+} from '@/utils/navigation-state.util';
 import { extractErrorMessage } from '@/services/api';
 import {
   CmsAction,
@@ -252,30 +261,65 @@ function buildCategoryTreeNodes(categories: CategoryItem[]): TreeSelectNode[] {
   return roots.map(toNode);
 }
 
+function readInitialScopeParam(rawScope: string | null): CmsOwnershipScope | null {
+  if (rawScope === CmsOwnershipScope.MINE || rawScope === CmsOwnershipScope.ALL) {
+    return rawScope;
+  }
+  return null;
+}
+
 /** Danh sách bài viết trong CMS: lọc chuyên mục / tag / trạng thái, tìm theo tiêu đề, phân trang server. */
 export function ArticleList() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const access = useCmsAccess();
   const canCreate = access.can(CmsAction.CREATE, CmsResource.ARTICLE);
   const canFeature = access.can(CmsAction.FEATURE, CmsResource.ARTICLE);
   const canArchive = access.can(CmsAction.ARCHIVE, CmsResource.ARTICLE);
-  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(null);
+  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(() =>
+    readInitialScopeParam(searchParams.get('scope')),
+  );
   const mineOnly = (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE;
   const [items, setItems] = useState<ArticleItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => readPositiveIntParam(searchParams, 'page', 1));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [categoryId, setCategoryId] = useState(() => searchParams.get('categoryId') ?? '');
   const [selectedTag, setSelectedTag] = useState<TagItem | null>(null);
-  const [status, setStatus] = useState<ContentStatusValue | ''>('');
-  const [featuredOnly, setFeaturedOnly] = useState(false);
+  const [status, setStatus] = useState<ContentStatusValue | ''>(
+    () => (searchParams.get('status') as ContentStatusValue | '') ?? '',
+  );
+  const [featuredOnly, setFeaturedOnly] = useState(
+    () => searchParams.get('featured') === '1',
+  );
   const [togglingFeaturedId, setTogglingFeaturedId] = useState<string | null>(null);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isTagModalOpen, setIsTagModalOpen] = useState(false);
   const [deleting, setDeleting] = useState<ArticleItem | null>(null);
+
+  useRouteScrollRestoration(APP_ROUTES.ARTICLES.LIST, !loading);
+
+  useEffect(() => {
+    replaceCurrentUrlParams(
+      {
+        q: search.trim(),
+        categoryId,
+        status,
+        featured: featuredOnly ? '1' : '',
+        scope: scopeOverride ?? '',
+        page,
+      },
+      { page: 1 },
+    );
+  }, [search, categoryId, status, featuredOnly, scopeOverride, page]);
+
+  const navigateWithReturn = (targetHref: string) => {
+    saveRouteScroll(APP_ROUTES.ARTICLES.LIST);
+    router.push(buildUrlWithReturnTo(targetHref, getCurrentRelativeUrl(APP_ROUTES.ARTICLES.LIST)));
+  };
 
   useEffect(() => {
     CategoryApiService.list().then(setCategories).catch(() => setCategories([]));
@@ -317,10 +361,30 @@ export function ArticleList() {
     return () => clearTimeout(timer);
   }, [load]);
 
-  // Đổi bộ lọc → quay về trang 1.
-  useEffect(() => {
-    void Promise.resolve().then(() => setPage(1));
-  }, [search, categoryId, selectedTag, status, featuredOnly, mineOnly]);
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    setPage(1);
+  };
+  const handleCategoryChange = (nextId: string) => {
+    setCategoryId(nextId);
+    setPage(1);
+  };
+  const handleTagChange = (nextTag: TagItem | null) => {
+    setSelectedTag(nextTag);
+    setPage(1);
+  };
+  const handleScopeChange = (nextScope: CmsOwnershipScope) => {
+    setScopeOverride(nextScope);
+    setPage(1);
+  };
+  const handleStatusChange = (nextStatus: ContentStatusValue | '') => {
+    setStatus(nextStatus);
+    setPage(1);
+  };
+  const handleToggleFeaturedFilter = () => {
+    setFeaturedOnly((v) => !v);
+    setPage(1);
+  };
 
   const handleToggleFeatured = async (article: ArticleItem) => {
     if (!canFeature || togglingFeaturedId) return;
@@ -343,12 +407,19 @@ export function ArticleList() {
 
   const handleDelete = async () => {
     if (!deleting) return;
+    const target = deleting;
+    setDeleting(null);
     try {
-      await ArticleApiService.remove(deleting.id);
-      setDeleting(null);
-      load();
+      await appToast.promise(ArticleApiService.remove(target.id), {
+        loading: { title: 'Đang xóa bài viết...', message: target.title },
+        success: { title: 'Đã xóa bài viết', message: target.title },
+        error: (err) => ({
+          title: 'Xóa bài viết thất bại',
+          message: extractErrorMessage(err, 'Xoá bài viết thất bại.'),
+        }),
+      });
+      void load();
     } catch (err) {
-      setDeleting(null);
       setError(extractErrorMessage(err, 'Xoá bài viết thất bại.'));
     }
   };
@@ -363,7 +434,7 @@ export function ArticleList() {
           <Icon name={IconName.SEARCH} size={15} className="text-slate-500" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
             placeholder="Tìm theo tiêu đề, tóm tắt…"
             className="text-slate-800 placeholder:text-slate-500 font-medium text-xs sm:text-sm"
           />
@@ -383,7 +454,7 @@ export function ArticleList() {
           {categoryId && (
             <button
               type="button"
-              onClick={() => setCategoryId('')}
+              onClick={() => handleCategoryChange('')}
               aria-label="Bỏ lọc chuyên mục"
               title="Bỏ lọc chuyên mục"
               className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
@@ -408,7 +479,7 @@ export function ArticleList() {
           {selectedTag && (
             <button
               type="button"
-              onClick={() => setSelectedTag(null)}
+              onClick={() => handleTagChange(null)}
               aria-label="Bỏ lọc thẻ"
               title="Bỏ lọc thẻ"
               className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
@@ -417,8 +488,8 @@ export function ArticleList() {
             </button>
           )}
         </div>
-        <ArticleScopeToggle mineOnly={mineOnly} onSelect={setScopeOverride} />
-        <select value={status} onChange={(e) => setStatus(e.target.value as ContentStatusValue | '')} className={selectClass}>
+        <ArticleScopeToggle mineOnly={mineOnly} onSelect={handleScopeChange} />
+        <select value={status} onChange={(e) => handleStatusChange(e.target.value as ContentStatusValue | '')} className={selectClass}>
           <option value="">Mọi trạng thái</option>
           {Object.entries(CONTENT_STATUS_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
@@ -428,7 +499,7 @@ export function ArticleList() {
         </select>
         <button
           type="button"
-          onClick={() => setFeaturedOnly((v) => !v)}
+          onClick={handleToggleFeaturedFilter}
           aria-pressed={featuredOnly}
           className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs sm:text-sm font-semibold transition-colors ${
             featuredOnly
@@ -444,7 +515,7 @@ export function ArticleList() {
           <button
             type="button"
             className="primary-button !h-9 !px-3.5 !text-xs sm:!text-sm font-bold ml-auto"
-            onClick={() => router.push(APP_ROUTES.ARTICLES.CREATE)}
+            onClick={() => navigateWithReturn(APP_ROUTES.ARTICLES.CREATE)}
           >
             <Icon name={IconName.PLUS} size={15} />
             Viết bài mới
@@ -492,7 +563,7 @@ export function ArticleList() {
                   mineOnly={mineOnly}
                   togglingFeaturedId={togglingFeaturedId}
                   onToggleFeatured={(item) => void handleToggleFeatured(item)}
-                  onOpenDetail={(id) => router.push(APP_ROUTES.ARTICLES.DETAIL(id))}
+                  onOpenDetail={(id) => navigateWithReturn(APP_ROUTES.ARTICLES.DETAIL(id))}
                   onDelete={setDeleting}
                 />
               ))
@@ -533,7 +604,7 @@ export function ArticleList() {
         subtitle="Chọn một chuyên mục gốc hoặc nhánh con để lọc danh sách bài viết"
         nodes={categoryTreeNodes}
         selectedIds={categoryId ? [categoryId] : []}
-        onChangeSelected={(ids) => setCategoryId(ids[0] ?? '')}
+        onChangeSelected={(ids) => handleCategoryChange(ids[0] ?? '')}
         multiple={false}
         emptyText="Chưa có chuyên mục nào."
         unitLabel="chuyên mục"
@@ -544,7 +615,7 @@ export function ArticleList() {
         isOpen={isTagModalOpen}
         onClose={() => setIsTagModalOpen(false)}
         selectedTag={selectedTag}
-        onSelect={setSelectedTag}
+        onSelect={handleTagChange}
       />
     </div>
   );

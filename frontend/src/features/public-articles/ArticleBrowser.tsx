@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowDownUp,
   BookOpen,
+  ChevronDown,
   Landmark,
   LayoutGrid,
   List,
@@ -14,15 +15,18 @@ import {
   X,
 } from 'lucide-react';
 import { FilterDialog } from '@/components/filters/ChipFilter';
+import { CategoryHoverNavBar } from '@/components/filters/CategoryHoverNavBar';
 import { TocDrawer } from '@/components/common/TocDrawer';
-import type {
-  PublicArticleCatalogResponse,
-  PublicCategory,
-  PublicTopicRef,
+import {
+  PUBLIC_ROUTES,
+  type PublicArticleCatalogResponse,
+  type PublicCategory,
+  type PublicTopicRef,
 } from '@/services/public/public-content.service';
+import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
+import { saveRouteScroll } from '@/utils/navigation-state.util';
 import {
   ARTICLE_SORT_LABELS,
-  ArticleFilterKey,
   ArticleSortOption,
   ArticleViewMode,
   EMPTY_ARTICLE_FILTERS,
@@ -51,55 +55,12 @@ export interface ArticleBrowserProps {
   initialParams: ArticleCatalogInitialParams;
 }
 
-interface ActiveChipItem {
-  id: string;
-  label: string;
-  onRemove: () => void;
-}
-
-function buildActiveFilterChips(input: {
-  filters: ArticleFilters;
-  categories: PublicCategory[];
-  topics: PublicTopicRef[];
-  focusedTopicId: string | null;
-  tagNamesById: Map<string, string>;
-  onRemoveCategory: (id: string) => void;
-  onToggleSimple: (key: ArticleFilterKey, val: string) => void;
-  onClearFocusedTopic: () => void;
-}): ActiveChipItem[] {
-  const catById = new Map(input.categories.map((c) => [c.id, c]));
-  const deepestSubs = getDeepestSelectedCategoryIds(input.filters.subCategoryIds, input.categories);
-  const activeCatIds =
-    deepestSubs.length > 0
-      ? deepestSubs
-      : input.filters.rootCategoryId
-        ? [input.filters.rootCategoryId]
-        : [];
-  const chips: ActiveChipItem[] = [];
-
-  if (input.focusedTopicId) {
-    const tName = input.topics.find((t) => t.id === input.focusedTopicId)?.name ?? input.focusedTopicId;
-    chips.push({ id: `topic-${input.focusedTopicId}`, label: `Chủ đề: ${tName}`, onRemove: input.onClearFocusedTopic });
-  }
-  for (const cid of activeCatIds) {
-    const label = catById.get(cid)?.name ?? cid;
-    chips.push({ id: `cat-${cid}`, label, onRemove: () => input.onRemoveCategory(cid) });
-  }
-  for (const tagVal of input.filters.tags) {
-    const label = input.tagNamesById.get(tagVal) ?? `#${tagVal}`;
-    chips.push({
-      id: `tag-${tagVal}`,
-      label,
-      onRemove: () => input.onToggleSimple(ArticleFilterKey.TAGS, tagVal),
-    });
-  }
-  return chips;
-}
+const TOOLBAR_FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1F24] focus-visible:ring-offset-2 focus-visible:ring-offset-white';
 
 function resolveHeroHeading(
   filters: ArticleFilters,
   categories: PublicCategory[],
-  totalCount: number,
 ): { title: string; subtitle: string } {
   const deepestSubs = getDeepestSelectedCategoryIds(filters.subCategoryIds, categories);
   const singleId =
@@ -115,13 +76,14 @@ function resolveHeroHeading(
         title: cat.name,
         subtitle:
           cat.description ??
-          `Khám phá ${totalCount.toLocaleString('vi-VN')} bài viết chuyên sâu thuộc mục ${cat.name.toLowerCase()}.`,
+          `Các bài viết chuyên sâu thuộc chuyên mục ${cat.name.toLowerCase()}.`,
       };
     }
   }
   return {
     title: 'Tất cả bài viết lịch sử',
-    subtitle: `Khám phá ${totalCount.toLocaleString('vi-VN')} bài viết chuyên sâu về sự kiện, nhân vật, di tích, triều đại, thể chế và sử liệu.`,
+    subtitle:
+      'Kho tư liệu chuyên sâu về sự kiện, nhân vật, di tích, triều đại, thể chế và sử liệu.',
   };
 }
 
@@ -138,44 +100,23 @@ export function ArticleBrowser({
     initialParams,
   });
 
-  const {
-    filters,
-    focusedTopicId,
-    handleRemoveCategoryChip,
-    handleToggleSimpleFilter,
-    setFocusedTopicId,
-  } = f;
+  useRouteScrollRestoration(PUBLIC_ROUTES.ARTICLES, !f.loading);
 
-  const tagNamesById = useMemo(
-    () => new Map(f.catalog.facets.tags.map((t) => [t.id, t.name])),
-    [f.catalog.facets.tags],
+  const { filters, focusedTopicId, setFocusedTopicId } = f;
+
+  const focusedTopicName = useMemo(
+    () => (focusedTopicId ? topics.find((t) => t.id === focusedTopicId)?.name ?? null : null),
+    [focusedTopicId, topics],
+  );
+  const secondaryFilterCount = filters.tags.length + (focusedTopicId ? 1 : 0);
+  const hasActiveCriteria = Boolean(
+    filters.rootCategoryId ||
+      filters.subCategoryIds.length > 0 ||
+      secondaryFilterCount > 0 ||
+      f.queryInput.trim(),
   );
 
-  const chips = useMemo(
-    () =>
-      buildActiveFilterChips({
-        filters,
-        categories,
-        topics,
-        focusedTopicId,
-        tagNamesById,
-        onRemoveCategory: handleRemoveCategoryChip,
-        onToggleSimple: handleToggleSimpleFilter,
-        onClearFocusedTopic: () => setFocusedTopicId(null),
-      }),
-    [
-      filters,
-      categories,
-      topics,
-      focusedTopicId,
-      tagNamesById,
-      handleRemoveCategoryChip,
-      handleToggleSimpleFilter,
-      setFocusedTopicId,
-    ],
-  );
-
-  const hero = resolveHeroHeading(filters, categories, f.catalog.total);
+  const hero = resolveHeroHeading(filters, categories);
   const allCategoriesTotal = useMemo(
     () => Object.values(f.catalog.facets.categoryCounts).reduce((sum, n) => sum + n, 0),
     [f.catalog.facets.categoryCounts],
@@ -186,92 +127,162 @@ export function ArticleBrowser({
       <section className="el-intro">
         <span className="sk-section-eyebrow">THƯ VIỆN TRI THỨC LỊCH SỬ</span>
         <h1>{hero.title}</h1>
-        <p>{hero.subtitle}</p>
+        <p className="!text-[#635343]">{hero.subtitle}</p>
       </section>
 
       <div className="el-wrap" id="el-content-anchor">
-        <div className="sk-filter-bar">
-          <div className="sk-search-field">
-            <Search size={17} />
+        <CategoryHoverNavBar
+          categories={categories}
+          branchCategoryCounts={f.branchCategoryCounts}
+          selectedRootId={filters.rootCategoryId}
+          selectedSubIds={filters.subCategoryIds}
+          totalCount={allCategoriesTotal}
+          onSelectAll={() =>
+            f.handleApplyDialogFilters({
+              ...filters,
+              rootCategoryId: null,
+              subCategoryIds: [],
+            })
+          }
+          onSelectCategory={(rootCategoryId, subCategoryIds) =>
+            f.handleApplyDialogFilters({
+              ...filters,
+              rootCategoryId,
+              subCategoryIds,
+            })
+          }
+        />
+
+        {/* Một khung công cụ duy nhất: Tìm kiếm · Bộ lọc (chỉ icon) · Sắp xếp · Kiểu hiển thị */}
+        <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-[#DDD0B8] bg-white/95 p-1.5 shadow-[0_4px_16px_rgba(61,32,20,0.05)] lg:flex-row lg:items-center">
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <Search
+              size={17}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 text-[#635343]"
+            />
             <input
+              type="search"
               aria-label="Tìm bài viết lịch sử"
               placeholder="Tìm tên bài viết, nhân vật, sự kiện, di tích, năm lịch sử..."
               value={f.queryInput}
               onChange={(e) => f.setQueryInput(e.target.value)}
+              className={`min-h-[44px] w-full rounded-xl bg-transparent py-2 pr-11 pl-10 text-sm text-[#2D1A10] placeholder:text-[#635343] ${TOOLBAR_FOCUS_RING}`}
             />
             {f.queryInput && (
               <button
                 type="button"
-                className="sk-button"
                 aria-label="Xóa tìm kiếm"
                 onClick={() => f.setQueryInput('')}
+                className={`absolute right-1 inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl text-[#635343] transition hover:bg-[#F3EBD8] hover:text-[#2D1A10] ${TOOLBAR_FOCUS_RING}`}
               >
-                <X size={14} />
+                <X size={15} />
               </button>
             )}
           </div>
 
-          <button
-            type="button"
-            className={`sk-button sk-filter-open ${f.activeFilterCount > 0 ? 'sk-is-on' : ''}`}
-            onClick={() => f.setSheetOpen(true)}
-          >
-            <SlidersHorizontal size={16} />
-            <span>Bộ lọc</span>
-            {f.activeFilterCount > 0 && <span className="sk-badge">{f.activeFilterCount}</span>}
-          </button>
+          <span
+            aria-hidden="true"
+            className="hidden h-7 w-px shrink-0 bg-[#E6DAC2] lg:block"
+          />
 
-          <div className="sk-split-segment" role="group" aria-label="Sắp xếp bài viết">
-            <ArrowDownUp size={13} />
-            {(Object.keys(ARTICLE_SORT_LABELS) as ArticleSortOption[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                className={f.sort === s ? 'sk-selected' : ''}
-                aria-pressed={f.sort === s}
-                onClick={() => f.handleChangeSort(s)}
-              >
-                {ARTICLE_SORT_LABELS[s]}
-              </button>
-            ))}
-          </div>
-
-          <div className="el-view-mode-toggle" role="group" aria-label="Chế độ hiển thị">
+          <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+            {/* Nút Bộ lọc: chỉ hiện icon thanh trượt + badge đếm bộ lọc phụ (ẩn khi = 0) */}
             <button
               type="button"
-              className={`el-view-btn ${f.viewMode === ArticleViewMode.GRID ? 'sk-active' : ''}`}
-              onClick={() => f.setViewMode(ArticleViewMode.GRID)}
-              title="Xem dạng lưới thẻ tạp chí"
-              aria-label="Xem dạng lưới"
+              aria-label="Bộ lọc"
+              title="Bộ lọc"
+              aria-expanded={f.sheetOpen}
+              aria-haspopup="dialog"
+              onClick={() => f.setSheetOpen(true)}
+              className={`relative inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl transition ${TOOLBAR_FOCUS_RING} ${
+                secondaryFilterCount > 0
+                  ? 'bg-[#7A1F24]/10 text-[#7A1F24] hover:bg-[#7A1F24]/15'
+                  : 'text-[#2D1A10] hover:bg-[#F4ECDC]'
+              }`}
             >
-              <LayoutGrid size={15} />
-            </button>
-            <button
-              type="button"
-              className={`el-view-btn ${f.viewMode === ArticleViewMode.LIST ? 'sk-active' : ''}`}
-              onClick={() => f.setViewMode(ArticleViewMode.LIST)}
-              title="Xem dạng danh sách"
-              aria-label="Xem dạng danh sách"
-            >
-              <List size={16} />
-            </button>
-          </div>
-
-          {chips.length > 0 && (
-            <div className="sk-active-filters">
-              {chips.map((c) => (
-                <button key={c.id} type="button" onClick={c.onRemove} aria-label={`Bỏ lọc ${c.label}`}>
-                  {c.label}
-                  <X size={13} />
-                </button>
-              ))}
-              {chips.length > 1 && (
-                <button type="button" className="sk-active-clear" onClick={f.resetAll}>
-                  Xóa tất cả
-                </button>
+              <SlidersHorizontal size={17} aria-hidden="true" />
+              {secondaryFilterCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#7A1F24] px-1 text-[10.5px] font-bold tabular-nums text-[#FFF8EC]">
+                  {secondaryFilterCount}
+                </span>
               )}
+            </button>
+
+            <span
+              aria-hidden="true"
+              className="hidden h-6 w-px shrink-0 bg-[#E6DAC2] sm:block"
+            />
+
+            {/* Dropdown Sắp xếp */}
+            <div className="relative flex min-w-0 flex-1 items-center sm:flex-initial">
+              <ArrowDownUp
+                size={15}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 text-[#635343]"
+              />
+              <select
+                aria-label="Sắp xếp bài viết"
+                value={f.sort}
+                onChange={(e) => f.handleChangeSort(e.target.value as ArticleSortOption)}
+                className={`min-h-[44px] w-full cursor-pointer appearance-none rounded-xl bg-transparent py-2 pr-8 pl-9 text-[13px] font-semibold text-[#2D1A10] transition hover:bg-[#F4ECDC] sm:w-auto ${TOOLBAR_FOCUS_RING}`}
+              >
+                {(Object.keys(ARTICLE_SORT_LABELS) as ArticleSortOption[]).map((s) => (
+                  <option key={s} value={s} className="bg-white text-[#2D1A10]">
+                    {ARTICLE_SORT_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={14}
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 text-[#635343]"
+              />
             </div>
-          )}
+
+            <span
+              aria-hidden="true"
+              className="hidden h-6 w-px shrink-0 bg-[#E6DAC2] sm:block"
+            />
+
+            {/* Segmented control chuyển kiểu xem: có nhãn chữ trên desktop, chỉ icon trên mobile, >= 44px */}
+            <div
+              className="inline-flex shrink-0 items-center rounded-xl bg-[#F4ECDC] p-0.5"
+              role="group"
+              aria-label="Chế độ hiển thị"
+            >
+              <button
+                type="button"
+                aria-pressed={f.viewMode === ArticleViewMode.GRID}
+                onClick={() => f.setViewMode(ArticleViewMode.GRID)}
+                title="Xem dạng lưới"
+                aria-label="Xem dạng lưới"
+                className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition md:px-3.5 ${TOOLBAR_FOCUS_RING} ${
+                  f.viewMode === ArticleViewMode.GRID
+                    ? 'bg-white text-[#7A1F24] shadow-2xs'
+                    : 'text-[#635343] hover:text-[#2D1A10]'
+                }`}
+              >
+                <LayoutGrid size={16} aria-hidden="true" />
+                <span className="hidden md:inline">Lưới</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={f.viewMode === ArticleViewMode.LIST}
+                onClick={() => f.setViewMode(ArticleViewMode.LIST)}
+                title="Xem dạng danh sách"
+                aria-label="Xem dạng danh sách"
+                className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-semibold transition md:px-3.5 ${TOOLBAR_FOCUS_RING} ${
+                  f.viewMode === ArticleViewMode.LIST
+                    ? 'bg-white text-[#7A1F24] shadow-2xs'
+                    : 'text-[#635343] hover:text-[#2D1A10]'
+                }`}
+              >
+                <List size={16} aria-hidden="true" />
+                <span className="hidden md:inline">Danh sách</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <FilterDialog
@@ -297,29 +308,42 @@ export function ArticleBrowser({
               categories={categories}
               branchCategoryCounts={f.branchCategoryCounts}
               tagOptions={f.catalog.facets.tags}
+              focusedTopicName={focusedTopicName}
+              onClearFocusedTopic={() => setFocusedTopicId(null)}
             />
           )}
         </FilterDialog>
 
-        <div className="el-toolbar">
-          <span>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#635343]">
+          <span className="tabular-nums">
             {f.loading ? (
               'Đang tải danh sách bài viết…'
             ) : (
               <>
-                Tìm thấy <strong>{f.catalog.total.toLocaleString('vi-VN')}</strong> bài viết lịch sử
+                Tìm thấy{' '}
+                <strong className="font-bold text-[#2D1A10]">
+                  {f.catalog.total.toLocaleString('vi-VN')}
+                </strong>{' '}
+                bài viết lịch sử
                 {f.catalog.totalPages > 1 && (
                   <>
                     {' '}
-                    · Trang <strong>{f.page}</strong>/{f.catalog.totalPages}
+                    · Trang{' '}
+                    <strong className="font-bold text-[#2D1A10]">{f.page}</strong>/
+                    {f.catalog.totalPages}
                   </>
                 )}
               </>
             )}
           </span>
-          {(f.activeFilterCount > 0 || Boolean(f.queryInput)) && (
-            <button type="button" className="el-reset-link" onClick={f.resetAll}>
-              Đặt lại bộ lọc
+          {hasActiveCriteria && (
+            <button
+              type="button"
+              onClick={f.resetAll}
+              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-bold text-[#7A1F24] transition hover:bg-[#7A1F24]/10 ${TOOLBAR_FOCUS_RING}`}
+            >
+              <X size={14} aria-hidden="true" />
+              <span>Đặt lại bộ lọc</span>
             </button>
           )}
         </div>
@@ -329,7 +353,7 @@ export function ArticleBrowser({
           error={f.error}
           rows={f.rows}
           viewMode={f.viewMode}
-          hasActiveCriteria={f.activeFilterCount > 0 || Boolean(f.queryInput)}
+          hasActiveCriteria={hasActiveCriteria}
           onRetry={f.retryLoad}
           onReset={f.resetAll}
         />
@@ -429,11 +453,22 @@ function ArticleCatalogBody({
   }
 
   return (
-    <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+    <div
+      className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}
+      onClickCapture={(e) => {
+        if (e.target instanceof Element && e.target.closest('a[href^="/bai-viet/"]')) {
+          saveRouteScroll(PUBLIC_ROUTES.ARTICLES);
+        }
+      }}
+    >
       {viewMode === ArticleViewMode.GRID ? (
-        <div className="el-grid">
-          {rows.map((row) => (
-            <ArticleGridCard key={row.item.id} row={row} />
+        <div className="el-grid el-grid-bento">
+          {rows.map((row, index) => (
+            <ArticleGridCard
+              key={row.item.id}
+              row={row}
+              featured={index === 0 && rows.length >= 3}
+            />
           ))}
         </div>
       ) : (

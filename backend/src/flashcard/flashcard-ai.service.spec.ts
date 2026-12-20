@@ -16,6 +16,7 @@ describe('FlashcardAiService', () => {
   let mockPrisma: {
     note: { findMany: jest.Mock };
     article: { findMany: jest.Mock };
+    lesson: { findMany: jest.Mock };
     savedMaterial: { findMany: jest.Mock };
     quizAttemptAnswer: { findMany: jest.Mock };
   };
@@ -28,6 +29,7 @@ describe('FlashcardAiService', () => {
     mockPrisma = {
       note: { findMany: jest.fn().mockResolvedValue([]) },
       article: { findMany: jest.fn().mockResolvedValue([]) },
+      lesson: { findMany: jest.fn().mockResolvedValue([]) },
       savedMaterial: { findMany: jest.fn().mockResolvedValue([]) },
       quizAttemptAnswer: { findMany: jest.fn().mockResolvedValue([]) },
     };
@@ -222,5 +224,57 @@ describe('FlashcardAiService', () => {
       }),
     );
     expect(FLASHCARD_LIMITS.AI_TIMEOUT_MS).toBeGreaterThanOrEqual(35000);
+  });
+
+  it('cho phép chỉ chọn đích danh Bài học (không topicHint, tắt RAG) và bật strictSourceMode', async () => {
+    config.google_cloud_rag_corpus =
+      'projects/demo/locations/us-central1/ragCorpora/999';
+    const googleAi = new GoogleAiService();
+    jest.spyOn(googleAi, 'isConfigured').mockReturnValue(true);
+    const ragSpy = jest
+      .spyOn(googleAi, 'generateGroundedJson')
+      .mockResolvedValue({
+        data: {
+          deckTitle: 'Ôn tập: Chiến thắng Bạch Đằng 938',
+          cards: [
+            {
+              front: 'Ngô Quyền sử dụng chiến thuật gì?',
+              back: 'Đóng cọc gỗ bịt sắt nhọn ở cửa sông Bạch Đằng kết hợp thủy triều lên xuống để tiêu diệt quân Nam Hán năm 938.',
+            },
+          ],
+        },
+        groundingChunks: [],
+        usedRag: false,
+        providerMode: GoogleAiProviderMode.GEMINI_API_KEY,
+      });
+
+    mockPrisma.lesson.findMany.mockResolvedValue([
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        slug: 'bach-dang-938',
+        title: 'Chiến thắng Bạch Đằng 938',
+        description: 'Mở đầu thời kỳ độc lập tự chủ lâu dài.',
+        content: [
+          { type: 'TEXT', content: '<p>Ngô Quyền đánh tan quân Nam Hán.</p>' },
+        ],
+      },
+    ]);
+
+    const strictService = new FlashcardAiService(mockPrisma as never, googleAi);
+    const res = await strictService.generatePreview('user-1', {
+      lessonIds: ['22222222-2222-4222-8222-222222222222'],
+      useRagExpansion: false,
+      maxCards: 5,
+    });
+
+    expect(ragSpy).toHaveBeenCalledWith(
+      expect.not.objectContaining({
+        ragCorpus: expect.any(String),
+      }),
+    );
+    expect(res.lessonCount).toBe(1);
+    expect(res.provenance.strictSourceMode).toBe(true);
+    expect(res.provenance.usedRag).toBe(false);
+    expect(res.provenance.sources[0].title).toBe('Chiến thắng Bạch Đằng 938');
   });
 });

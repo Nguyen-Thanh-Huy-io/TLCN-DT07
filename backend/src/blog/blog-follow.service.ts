@@ -141,6 +141,40 @@ function stripScoreField(
   return result;
 }
 
+const ACCENT_FALLBACK_SCAN_LIMIT = 200;
+
+function normalizeVietnameseSearchText(value?: string | null): string {
+  if (!value) return '';
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .trim();
+}
+
+function matchesMemberAccentInsensitive(
+  user: DirectoryMemberSource,
+  search: string,
+): boolean {
+  const tokens = normalizeVietnameseSearchText(search)
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  const haystack = normalizeVietnameseSearchText(
+    [
+      user.username,
+      user.userProfile?.firstName,
+      user.userProfile?.lastName,
+      user.userProfile?.bio,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
+  return tokens.every((token) => haystack.includes(token));
+}
+
 function buildMemberSearchWhere(
   search?: string,
 ): Prisma.authUserWhereInput | undefined {
@@ -396,7 +430,7 @@ export class BlogFollowService {
       ...(searchWhere ?? {}),
     };
 
-    const [users, total] = await Promise.all([
+    let [users, total] = await Promise.all([
       this.prisma.authUser.findMany({
         where,
         include: MEMBER_DIRECTORY_INCLUDE,
@@ -406,6 +440,24 @@ export class BlogFollowService {
       }),
       this.prisma.authUser.count({ where }),
     ]);
+
+    if (total === 0 && query.search?.trim()) {
+      const candidates = await this.prisma.authUser.findMany({
+        where: {
+          status: UserStatus.ACTIVE,
+          deletedAt: null,
+          ...followWhere,
+        },
+        include: MEMBER_DIRECTORY_INCLUDE,
+        orderBy: buildMemberOrderBy(query.sort),
+        take: ACCENT_FALLBACK_SCAN_LIMIT,
+      });
+      const matched = candidates.filter((u) =>
+        matchesMemberAccentInsensitive(u, query.search ?? ''),
+      );
+      total = matched.length;
+      users = matched.slice((page - 1) * limit, page * limit);
+    }
 
     const followedSet = await this.getFollowedAuthorSet(
       users.map((u) => u.id),

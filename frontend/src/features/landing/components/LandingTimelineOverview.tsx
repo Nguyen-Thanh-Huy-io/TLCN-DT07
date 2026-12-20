@@ -7,6 +7,7 @@ import { EventDetailModal } from '@/components/timeline/TimelineChrome';
 import { TimelineTreeOverview } from '@/components/timeline/TimelineTreeOverview';
 import type { Era, TimeNode, TimelineEvent } from '@/components/timeline/sk-adapter';
 import { LANDING_ROUTES } from '../landing.adapter';
+import { Reveal, SectionHead } from './LandingTopSections';
 import '@/components/timeline/sk-timeline.css';
 
 const TIMELINE_FOCUS_QUERY_KEY = 'focus';
@@ -63,22 +64,20 @@ export function LandingTimelineOverview({ eras }: LandingTimelineOverviewProps) 
 
   return (
     <section className="hl-section hl-container" id="editorial-timeline-overview">
-      <div className="hl-section-head">
-        <div>
-          <h2>Lịch sử không chỉ để đọc, mà để trải nghiệm</h2>
-          <p>
-            Trượt qua từng giai đoạn biên niên sử, khoan sâu vào hơn 6.000 tư liệu lịch sử và
-            điều hướng trực tiếp trên dải mốc thời gian.
-          </p>
-        </div>
-      </div>
-
-      <TimelineTreeOverview
-        eras={eras}
-        ctaLabel={HOMEPAGE_OVERVIEW_CTA_LABEL}
-        onDetail={setDetail}
-        onJumpToVertical={handleOpenFullTimeline}
+      <SectionHead
+        eyebrow="Biên niên sử tương tác"
+        title="Lịch sử không chỉ để đọc, mà để trải nghiệm"
+        description="Trượt qua từng giai đoạn biên niên sử, khoan sâu vào hơn 6.000 tư liệu lịch sử và điều hướng trực tiếp trên dải mốc thời gian."
       />
+
+      <Reveal>
+        <TimelineTreeOverview
+          eras={eras}
+          ctaLabel={HOMEPAGE_OVERVIEW_CTA_LABEL}
+          onDetail={setDetail}
+          onJumpToVertical={handleOpenFullTimeline}
+        />
+      </Reveal>
 
       <p className="hl-preview-note">
         Muốn lọc chuyên sâu theo danh mục, thẻ và từ khóa?{' '}

@@ -1,0 +1,229 @@
+'use client';
+
+import { motion } from 'framer-motion';
+import { Globe, Landmark } from 'lucide-react';
+import type { Era, SubEra } from './sk-adapter';
+
+const TOC_ERA_PREFIX = 'era:';
+const TOC_SUB_PREFIX = 'sub:';
+const WORLD_SCOPE_ALIASES = new Set(['world', 'the-gioi']);
+const VIETNAM_SCOPE_ALIASES = new Set(['vietnam', 'viet-nam']);
+
+function collectDescendantIds(subs: SubEra[], rootId: string): Set<string> {
+  const result = new Set<string>([rootId]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const s of subs) {
+      if (s.parentId && result.has(s.parentId) && !result.has(s.id)) {
+        result.add(s.id);
+        added = true;
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Bung các thời kỳ con cấp 2 của một nhánh gốc (VD: "Lịch sử Việt Nam" hoặc
+ * "Lịch sử & Văn minh Thế giới") lên làm danh sách Era cấp 1 để hiển thị
+ * trực tiếp "Thời kỳ 01, 02..." thay vì bọc thêm một tầng accordion thừa.
+ */
+export function promoteRootEraToChildEras(rootEra: Era): Era[] {
+  const sourceSubs =
+    rootEra.tocSubEras && rootEra.tocSubEras.length > 0 ? rootEra.tocSubEras : rootEra.subEras;
+
+  const directChildren = sourceSubs.filter(
+    (s) => s.id !== rootEra.id && s.parentId === rootEra.id,
+  );
+  if (directChildren.length === 0) {
+    return [rootEra];
+  }
+
+  const promoted: Era[] = [];
+  const claimedSubIds = new Set<string>();
+
+  for (const child of directChildren) {
+    const descIds = collectDescendantIds(sourceSubs, child.id);
+    const childActiveSubs = rootEra.subEras
+      .filter((s) => descIds.has(s.id))
+      .map((s) => ({ ...s, eraId: child.id }));
+    if (childActiveSubs.length === 0) continue;
+
+    for (const s of childActiveSubs) claimedSubIds.add(s.id);
+
+    const childTocSubs = sourceSubs
+      .filter((s) => s.id !== child.id && descIds.has(s.id))
+      .map((s) => ({ ...s, eraId: child.id }));
+
+    promoted.push({
+      id: child.id,
+      slug: child.slug,
+      title: child.title,
+      periodLabel: child.periodLabel,
+      overview: child.summary || rootEra.overview,
+      subEras: childActiveSubs,
+      tocSubEras: childTocSubs,
+    });
+  }
+
+  const unclaimedDirectSubs = rootEra.subEras.filter((s) => !claimedSubIds.has(s.id));
+  if (unclaimedDirectSubs.length > 0) {
+    promoted.unshift({
+      id: rootEra.id,
+      slug: rootEra.slug,
+      title: rootEra.title,
+      periodLabel: rootEra.periodLabel,
+      overview: rootEra.overview,
+      subEras: unclaimedDirectSubs,
+      tocSubEras: unclaimedDirectSubs.filter((s) => s.id !== rootEra.id),
+    });
+  }
+
+  return promoted.length > 0 ? promoted : [rootEra];
+}
+
+export function isWorldHistoryRealm(era: Era): boolean {
+  const haystack = `${era.slug} ${era.title}`.toLocaleLowerCase('vi');
+  return (
+    haystack.includes('the-gioi') ||
+    haystack.includes('thế giới') ||
+    haystack.includes('world')
+  );
+}
+
+export function formatRealmSwitchLabel(era: Era): string {
+  const lower = era.title.toLocaleLowerCase('vi');
+  if (lower.includes('việt nam')) return 'Lịch sử Việt Nam';
+  if (lower.includes('thế giới')) return 'Lịch sử Thế giới';
+  return era.title;
+}
+
+function eraOwnsTocId(era: Era, tocId: string): boolean {
+  if (tocId.startsWith(TOC_ERA_PREFIX)) {
+    const targetId = tocId.slice(TOC_ERA_PREFIX.length);
+    if (era.id === targetId) return true;
+    const allSubs = era.tocSubEras ?? era.subEras;
+    return allSubs.some((s) => s.id === targetId);
+  }
+  if (tocId.startsWith(TOC_SUB_PREFIX)) {
+    const targetId = tocId.slice(TOC_SUB_PREFIX.length);
+    const allSubs = era.tocSubEras ?? era.subEras;
+    return allSubs.some((s) => s.id === targetId);
+  }
+  return false;
+}
+
+function matchesScopeSlug(era: Era, scopeSlug: string): boolean {
+  const normalized = scopeSlug.trim().toLocaleLowerCase('vi');
+  if (!normalized) return false;
+  if (era.slug.toLocaleLowerCase('vi') === normalized) return true;
+  if (WORLD_SCOPE_ALIASES.has(normalized)) return isWorldHistoryRealm(era);
+  if (VIETNAM_SCOPE_ALIASES.has(normalized)) return !isWorldHistoryRealm(era);
+  return false;
+}
+
+export function resolveInitialRealmId(
+  rootEras: Era[],
+  initialScopeSlug: string | null,
+  initialFocusTocId: string | null,
+): string | null {
+  if (rootEras.length < 2) return null;
+
+  if (initialFocusTocId) {
+    const owner = rootEras.find((era) => eraOwnsTocId(era, initialFocusTocId));
+    if (owner) return owner.id;
+  }
+
+  if (initialScopeSlug) {
+    const bySlug = rootEras.find((era) => matchesScopeSlug(era, initialScopeSlug));
+    if (bySlug) return bySlug.id;
+  }
+
+  return rootEras[0].id;
+}
+
+/**
+ * Chuẩn hóa `focusedTocId` khi nhánh gốc đã được bung thành các Era cấp 2:
+ * - Nếu trỏ đúng vào root realm -> bỏ (vì switch đã chọn đúng realm).
+ * - Nếu `sub:<id>` trỏ vào một node vừa được thăng cấp thành Era -> đổi sang `era:<id>`.
+ */
+export function normalizeFocusTocIdForScopedEras(
+  tocId: string | null,
+  activeRealmId: string | null,
+  scopedEras: Era[],
+): string | null {
+  if (!tocId) return null;
+  if (activeRealmId && tocId === `${TOC_ERA_PREFIX}${activeRealmId}`) {
+    return null;
+  }
+  if (tocId.startsWith(TOC_SUB_PREFIX)) {
+    const subId = tocId.slice(TOC_SUB_PREFIX.length);
+    if (scopedEras.some((e) => e.id === subId)) {
+      return `${TOC_ERA_PREFIX}${subId}`;
+    }
+  }
+  return tocId;
+}
+
+interface TimelineRealmSwitchProps {
+  readonly realms: readonly Era[];
+  readonly activeRealmId: string;
+  readonly hidden?: boolean;
+  readonly onSelectRealm: (realmId: string) => void;
+}
+
+export function TimelineRealmSwitch({
+  realms,
+  activeRealmId,
+  hidden = false,
+  onSelectRealm,
+}: TimelineRealmSwitchProps) {
+  if (hidden || realms.length < 2) return null;
+
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-3.5 z-40 flex justify-center px-3"
+      role="region"
+      aria-label="Chuyển đổi mạch lịch sử"
+    >
+      <div
+        role="tablist"
+        aria-label="Chọn phạm vi dòng thời gian"
+        className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-[#D8C5A0]/90 bg-[#FFFDF8]/88 p-1 shadow-[0_8px_24px_rgba(61,32,20,0.14)] backdrop-blur-lg"
+      >
+        {realms.map((realm) => {
+          const isActive = realm.id === activeRealmId;
+          const isWorld = isWorldHistoryRealm(realm);
+          const label = formatRealmSwitchLabel(realm);
+          return (
+            <button
+              key={realm.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onSelectRealm(realm.id)}
+              className={`relative inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-[color,transform] active:scale-[0.98] sm:px-4 sm:text-[13px] ${
+                isActive
+                  ? 'text-[#FFFDF8]'
+                  : 'text-[#5C4433] hover:text-[#7A1F24]'
+              }`}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="timeline-realm-switch-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-full bg-[#7A1F24] shadow-[0_4px_12px_rgba(122,31,36,0.3)]"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                {isWorld ? <Globe size={15} /> : <Landmark size={15} />}
+                <span>{label}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

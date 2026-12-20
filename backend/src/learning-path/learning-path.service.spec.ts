@@ -9,6 +9,7 @@ import { LearningPathService } from './learning-path.service';
 describe('LearningPathService', () => {
   let service: LearningPathService;
   const mockPrerequisitePolicy = {
+    acquirePrerequisiteDagLock: jest.fn().mockResolvedValue(undefined),
     assertNoCircularDependency: jest.fn().mockResolvedValue(undefined),
     validateEnrollmentEligibility: jest
       .fn()
@@ -255,6 +256,27 @@ describe('LearningPathService', () => {
       await expect(
         service.updateChapter('ch-1', { title: ' Chương mới ' }),
       ).resolves.toMatchObject({ title: 'Chương mới' });
+    });
+
+    it('updatePath có prerequisitePathId chạy trong $transaction với acquirePrerequisiteDagLock', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce({
+        id: 'path-2',
+        status: 'DRAFT',
+      });
+      prisma.learningPath.update.mockResolvedValueOnce({
+        id: 'path-2',
+        prerequisitePathId: 'path-1',
+      });
+
+      await service.updatePath('path-2', { prerequisitePathId: 'path-1' });
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(
+        mockPrerequisitePolicy.acquirePrerequisiteDagLock,
+      ).toHaveBeenCalledWith(prisma);
+      expect(
+        mockPrerequisitePolicy.assertNoCircularDependency,
+      ).toHaveBeenCalledWith('path-2', 'path-1', prisma);
     });
   });
 

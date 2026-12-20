@@ -13,6 +13,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { MediaType } from '@/constants/enums';
 import { UploadApiService, extractErrorMessage } from '@/services/api';
 import { LessonBlockType } from '../../types/editor.types';
 import {
@@ -87,13 +88,13 @@ function TimelineMediaItemRow({ item, onChange, onRemove }: TimelineMediaItemRow
       <div className="flex flex-wrap items-center gap-1.5">
         <span
           className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-            item.type === 'IMAGE'
+            item.type === MediaType.IMAGE
               ? 'bg-emerald-50 text-emerald-700'
               : 'bg-sky-50 text-sky-700'
           }`}
         >
-          {item.type === 'IMAGE' ? <ImageIcon size={11} /> : <Film size={11} />}
-          <span>{item.type === 'IMAGE' ? 'Ảnh' : 'Video'}</span>
+          {item.type === MediaType.IMAGE ? <ImageIcon size={11} /> : <Film size={11} />}
+          <span>{item.type === MediaType.IMAGE ? 'Ảnh' : 'Video'}</span>
         </span>
 
         <input
@@ -101,14 +102,14 @@ function TimelineMediaItemRow({ item, onChange, onRemove }: TimelineMediaItemRow
           value={item.url || ''}
           onChange={(e) => onChange({ url: e.target.value })}
           placeholder={
-            item.type === 'IMAGE'
+            item.type === MediaType.IMAGE
               ? 'Dán đường dẫn ảnh (https://...) hoặc tải từ máy...'
               : 'Dán link YouTube (watch / youtu.be / embed) hoặc .mp4...'
           }
           className="min-w-[160px] flex-1 rounded-md border border-stone-200 px-2 py-1 text-[11px] text-stone-800 focus:border-stone-600 focus:outline-none"
         />
 
-        {item.type === 'IMAGE' && (
+        {item.type === MediaType.IMAGE && (
           <>
             <input
               ref={fileRef}
@@ -140,7 +141,7 @@ function TimelineMediaItemRow({ item, onChange, onRemove }: TimelineMediaItemRow
       </div>
 
       <div className="flex items-center gap-2">
-        {item.type === 'IMAGE' && item.url?.trim() && (
+        {item.type === MediaType.IMAGE && item.url?.trim() && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={item.url}
@@ -209,11 +210,11 @@ export function TimelineBlockItemEditor({ data, onChange }: TimelineBlockItemEdi
     const list = Array.isArray(node.mediaList) ? [...node.mediaList] : [];
     if (
       node.thumbnailUrl?.trim() &&
-      !list.some((m) => m.type === 'IMAGE' && m.url === node.thumbnailUrl?.trim())
+      !list.some((m) => m.type === MediaType.IMAGE && m.url === node.thumbnailUrl?.trim())
     ) {
       list.unshift({
         id: createBlockUUID('tlm'),
-        type: 'IMAGE',
+        type: MediaType.IMAGE,
         url: node.thumbnailUrl.trim(),
         caption: node.mediaCaption || '',
       });
@@ -221,7 +222,7 @@ export function TimelineBlockItemEditor({ data, onChange }: TimelineBlockItemEdi
     return list;
   };
 
-  const addNodeMedia = (nodeIdx: number, type: 'IMAGE' | 'VIDEO') => {
+  const addNodeMedia = (nodeIdx: number, type: MediaType.IMAGE | MediaType.VIDEO) => {
     const current = getNodeMediaList(nodes[nodeIdx]);
     updateNode(nodeIdx, {
       mediaList: [...current, { id: createBlockUUID('tlm'), type, url: '', caption: '' }],
@@ -367,7 +368,7 @@ export function TimelineBlockItemEditor({ data, onChange }: TimelineBlockItemEdi
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   <button
                     type="button"
-                    onClick={() => addNodeMedia(idx, 'IMAGE')}
+                    onClick={() => addNodeMedia(idx, MediaType.IMAGE)}
                     className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 transition cursor-pointer"
                   >
                     <ImageIcon size={12} />
@@ -375,7 +376,7 @@ export function TimelineBlockItemEditor({ data, onChange }: TimelineBlockItemEdi
                   </button>
                   <button
                     type="button"
-                    onClick={() => addNodeMedia(idx, 'VIDEO')}
+                    onClick={() => addNodeMedia(idx, MediaType.VIDEO)}
                     className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 transition cursor-pointer"
                   >
                     <Film size={12} />

@@ -36,7 +36,11 @@ import {
   resolveCanvasDropPreview,
   type CanvasDropPreview,
 } from '../utils/mindmap-drop-preview.strategy';
-import type { MindmapLayoutResult, NodeLayoutPlacement } from '../utils/mindmap-layout.strategy';
+import {
+  estimateEdgeLabelWidth,
+  type MindmapLayoutResult,
+  type NodeLayoutPlacement,
+} from '../utils/mindmap-layout.strategy';
 import type { NodeRecallMask } from '../utils/mindmap-recall.strategy';
 import {
   resolveNodePalette,
@@ -93,6 +97,7 @@ interface MindmapFlowNodeData extends Record<string, unknown> {
   onToggleCollapse: () => void;
   onChangeNote: (note: string) => void;
   onOpenInspector: (tab: MindmapInspectorTab) => void;
+  onToggleLink?: () => void;
   onOpenArticleInReader: (slug: string) => void;
 }
 
@@ -152,6 +157,7 @@ function MindmapFlowNodeRenderer({ data }: NodeProps<MindmapFlowNode>) {
         onToggleCollapse={data.onToggleCollapse}
         onChangeNote={data.onChangeNote}
         onOpenInspector={data.onOpenInspector}
+        onToggleLink={data.onToggleLink}
         onOpenArticleInReader={data.onOpenArticleInReader}
       />
     </div>
@@ -202,29 +208,32 @@ function MindmapFlowEdgeRenderer({ data }: EdgeProps<MindmapFlowEdge>) {
           strokeLinecap="round"
         />
       )}
-      {data.label && (
-        <g transform={`translate(${data.midX}, ${data.midY})`}>
-          <rect
-            x={-36}
-            y={-10}
-            width={72}
-            height={20}
-            rx={6}
-            fill="#FFFFFF"
-            stroke={data.stroke}
-            strokeWidth={1}
-          />
-          <text
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontSize={10}
-            fontWeight={600}
-            fill="#1E293B"
-          >
-            {data.label}
-          </text>
-        </g>
-      )}
+      {data.label && (() => {
+        const pillWidth = estimateEdgeLabelWidth(data.label);
+        return (
+          <g transform={`translate(${data.midX}, ${data.midY})`}>
+            <rect
+              x={-pillWidth / 2}
+              y={-11}
+              width={pillWidth}
+              height={22}
+              rx={7}
+              fill="#FFFFFF"
+              stroke={data.stroke}
+              strokeWidth={1}
+            />
+            <text
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={10.5}
+              fontWeight={600}
+              fill="#1E293B"
+            >
+              {data.label}
+            </text>
+          </g>
+        );
+      })()}
     </g>
   );
 }
@@ -313,6 +322,7 @@ export interface MindmapFlowStageProps {
   onToggleCollapse: (nodeId: string) => void;
   onChangeNote: (nodeId: string, note: string) => void;
   onOpenInspector: (nodeId: string, tab: MindmapInspectorTab) => void;
+  onToggleLink?: (nodeId: string) => void;
   onOpenArticleInReader: (slug: string) => void;
 }
 
@@ -348,6 +358,7 @@ export function MindmapFlowStage({
   onToggleCollapse,
   onChangeNote,
   onOpenInspector,
+  onToggleLink,
   onOpenArticleInReader,
 }: MindmapFlowStageProps) {
   const reactFlow = useReactFlow();
@@ -403,6 +414,7 @@ export function MindmapFlowStage({
           onToggleCollapse: () => onToggleCollapse(node.id),
           onChangeNote: (note) => onChangeNote(node.id, note),
           onOpenInspector: (tab) => onOpenInspector(node.id, tab),
+          onToggleLink: onToggleLink ? () => onToggleLink(node.id) : undefined,
           onOpenArticleInReader,
         },
       });
@@ -432,6 +444,7 @@ export function MindmapFlowStage({
     onOpenInspector,
     onStopEditing,
     onToggleCollapse,
+    onToggleLink,
     registerNodeRef,
     selectedNodeId,
     structure,

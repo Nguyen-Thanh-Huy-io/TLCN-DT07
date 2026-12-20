@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { QuizQuestionType, OrderingItem } from '@/features/lessons/types/editor.types';
+import { QuizQuestionType, OrderingItem, type PassageSubQuestion } from '@/features/lessons/types/editor.types';
+import { PassageGroupSubQuestionsEditor } from './PassageGroupSubQuestionsEditor';
 import { TopicItem } from '@/types/models';
 import { MatchingPairsValue, MatchingPairsEditor, TimelineOrderingItemsEditor } from '@/components/common/MatchingPairsEditor';
 import { OptionItemState, QUESTION_TYPE_CARDS } from './question-modal.helper';
@@ -26,7 +27,7 @@ export function QuestionTypeCardSelector({
   onSelectType,
 }: QuestionTypeCardSelectorProps) {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
       {QUESTION_TYPE_CARDS.map((card) => {
         const isSelected = currentType === card.type;
         const IconComp = card.icon;
@@ -228,10 +229,14 @@ export interface QuestionAnswersSectionProps {
   correctAnswer: boolean;
   orderingItems: OrderingItem[];
   matchingPairsValue: MatchingPairsValue;
+  passageSource: string;
+  subQuestions: PassageSubQuestion[];
   expandedNotes: Record<string, boolean>;
   onChangeCorrectAnswer: (val: boolean) => void;
   onChangeOrderingItems: (items: OrderingItem[]) => void;
   onChangeMatchingPairs: (pairs: MatchingPairsValue) => void;
+  onChangePassageSource: (val: string) => void;
+  onChangeSubQuestions: (items: PassageSubQuestion[]) => void;
   onToggleOptionCorrect: (optId: string) => void;
   onUpdateOptionText: (optId: string, text: string) => void;
   onUpdateOptionExplanation: (optId: string, explanation: string) => void;
@@ -247,10 +252,14 @@ export function QuestionAnswersSection({
   correctAnswer,
   orderingItems,
   matchingPairsValue,
+  passageSource,
+  subQuestions,
   expandedNotes,
   onChangeCorrectAnswer,
   onChangeOrderingItems,
   onChangeMatchingPairs,
+  onChangePassageSource,
+  onChangeSubQuestions,
   onToggleOptionCorrect,
   onUpdateOptionText,
   onUpdateOptionExplanation,
@@ -259,6 +268,18 @@ export function QuestionAnswersSection({
   onRemoveOption,
   onError,
 }: QuestionAnswersSectionProps) {
+  if (type === QuizQuestionType.PASSAGE_GROUP) {
+    return (
+      <div className="pt-1">
+        <PassageGroupSubQuestionsEditor
+          passageSource={passageSource}
+          subQuestions={subQuestions}
+          onChangePassageSource={onChangePassageSource}
+          onChangeSubQuestions={onChangeSubQuestions}
+        />
+      </div>
+    );
+  }
   if (type === QuizQuestionType.TRUE_FALSE) {
     return (
       <div className="pt-1">
@@ -371,6 +392,7 @@ const QUESTION_TYPE_FOOTER_LABELS: Record<QuizQuestionType, string> = {
   [QuizQuestionType.ORDERING]: 'Loại 4: Sắp xếp dòng thời gian',
   [QuizQuestionType.MATCHING]: 'Loại 5: Ghép nối cặp thông tin',
   [QuizQuestionType.FILL_IN_BLANK]: 'Loại 6: Điền vào chỗ trống',
+  [QuizQuestionType.PASSAGE_GROUP]: 'Loại 7: Đọc hiểu tư liệu chung (nhiều câu con)',
 };
 
 export function getQuestionTypeFooterLabel(type: QuizQuestionType): string {

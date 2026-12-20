@@ -13,24 +13,7 @@ import { LessonApiService } from '@/services/entities/learner.service';
 import { extractErrorMessage } from '@/services/api';
 import { mapBackendTopicTreeToCurriculum } from './useCurriculumTree';
 import { NodeDetailStrategyFactory, DetailStrategyCallbacks } from '../strategies/node-detail.strategy';
-
-/** Breadcrumb của bài học: chủ đề gốc → (chủ đề con) → bài học. */
-function lessonAncestors(lesson: AnyCurriculumNode & { topicId: string }, tree: CurriculumTopicNode[]): AnyCurriculumNode[] {
-  for (const root of tree) {
-    if (root.id === lesson.topicId) return [root, lesson];
-    const sub = (root.subTopics || root.children || []).find((s) => s.id === lesson.topicId);
-    if (sub) return [root, sub, lesson];
-  }
-  return [lesson];
-}
-
-/** Chuỗi tổ tiên của nút đang chọn, dùng cho breadcrumb ở khung chi tiết. */
-function ancestorPath(node: AnyCurriculumNode, tree: CurriculumTopicNode[]): AnyCurriculumNode[] {
-  if (node.type === CurriculumNodeType.LESSON) return lessonAncestors(node, tree);
-  if (!node.parentId) return [node];
-  const parent = tree.find((t) => t.id === node.parentId);
-  return parent ? [parent, node] : [node];
-}
+import { findNodeAncestorPath } from '../utils/curriculum-metrics.util';
 
 export function CurriculumExplorer() {
   const router = useRouter();
@@ -45,7 +28,7 @@ export function CurriculumExplorer() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Resizable Split Pane Logic
-  const [treeWidth, setTreeWidth] = useState<number>(360);
+  const [treeWidth, setTreeWidth] = useState<number>(380);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
   // Tải dữ liệu cây phân cấp thực tế từ Backend
@@ -58,12 +41,10 @@ export function CurriculumExplorer() {
         setTreeData(mapped);
         setSelectedNode((prev) => {
           if (!prev) return mapped[0] || null;
-          // Giữ node đang chọn nếu còn tồn tại
           const exists = mapped.some((m) => m.id === prev.id);
           return exists ? prev : mapped[0] || null;
         });
       } else {
-        // Danh sách rỗng là trạng thái hợp lệ — không thay bằng dữ liệu mẫu giả.
         setTreeData([]);
       }
     } catch (err) {
@@ -126,13 +107,12 @@ export function CurriculumExplorer() {
   };
 
   const handleResetWidth = () => {
-    setTreeWidth(360);
-    localStorage.setItem('hisgo_curriculum_tree_width', '360');
+    setTreeWidth(380);
+    localStorage.setItem('hisgo_curriculum_tree_width', '380');
   };
 
-  // Tính toán chuỗi đường dẫn (Breadcrumb / Ancestors)
   const ancestors = useMemo(
-    () => (selectedNode ? ancestorPath(selectedNode, treeData) : []),
+    () => (selectedNode ? findNodeAncestorPath(selectedNode, treeData) : []),
     [selectedNode, treeData],
   );
 
@@ -158,8 +138,6 @@ export function CurriculumExplorer() {
         router.push(APP_ROUTES.TOPICS.DETAIL(node.id));
         break;
       case CurriculumNodeType.LESSON:
-        // BUG cũ: thiếu `node.id` nên luôn mở trang Tạo bài học MỚI trống trơn thay vì
-        // đúng bài học vừa bấm "Sửa" — đây chính là nguyên nhân "bấm vào không được".
         router.push(APP_ROUTES.LESSONS.DETAIL(node.id));
         break;
     }
@@ -188,63 +166,36 @@ export function CurriculumExplorer() {
   };
 
   return (
-    <div className="curriculum-explorer-view space-y-2.5">
-      {/* Top Perspective & Primary Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg p-2 px-3">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 border-r border-slate-200 pr-3 shrink-0">
-            <span className="w-2 h-2 rounded-full bg-slate-900" />
-            <h1 className="text-xs font-bold text-slate-900 tracking-tight whitespace-nowrap">
-              Chương trình học
-            </h1>
-          </div>
-
-        </div>
-
-        {/* Quick actions: Không còn nút Thêm Giai đoạn, vào thẳng Tạo Chủ đề.
-            Đã bỏ nút "Quản lý Bảng" (từng trỏ sang /topics) — trang đó đã bị gỡ vì trùng
-            với chính cây này (cùng 1 dữ liệu, chỉ khác dạng bảng phẳng vs cây). */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            className="primary-button !h-7 !text-xs !px-2.5"
-            onClick={() => handleAddTopic()}
-          >
-            <Icon name={IconName.PLUS} size={12} />
-            <span>Tạo Chủ đề</span>
-          </button>
-        </div>
-      </div>
-
+    <div className="curriculum-explorer-view space-y-3">
       {deleteError ? (
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
           {deleteError}
         </div>
       ) : null}
 
-      {/* Master-Detail 2-Column Resizable Grid */}
+      {/* Khung Master-Detail 2 cột liền mạch chia đường kẻ 1px */}
       <div
         id="curriculum-workspace-container"
+        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
         style={{
           display: 'grid',
-          gridTemplateColumns: `${treeWidth}px 6px minmax(0, 1fr)`,
-          gap: '6px',
-          height: 'calc(100vh - 145px)',
-          minHeight: '580px',
+          gridTemplateColumns: `${treeWidth}px 1px minmax(0, 1fr)`,
+          height: 'calc(100dvh - 230px)',
+          minHeight: '600px',
           userSelect: isDragging ? 'none' : 'auto',
         }}
       >
-        {/* Left Column: Pure Topic-Centric Tree Explorer */}
+        {/* Cột trái: Cây Chủ đề */}
         <div
+          className="min-h-0 overflow-hidden bg-slate-50/35"
           style={{
             height: '100%',
-            minHeight: '580px',
             width: `${treeWidth}px`,
           }}
         >
           {loading && treeData.length === 0 ? (
-            <div className="flex h-full items-center justify-center rounded-xl border border-slate-200 bg-white text-sm text-slate-500">
-              Đang tải cây chủ đề...
+            <div className="flex h-full items-center justify-center text-xs font-medium text-slate-500">
+              Đang tải cây chủ đề…
             </div>
           ) : (
             <CurriculumTree
@@ -253,22 +204,25 @@ export function CurriculumExplorer() {
               onSelectNode={handleSelectNode}
               onAddTopic={handleAddTopic}
               onAddLesson={(topicId) => handleAddChildLesson('', topicId)}
+              framed={false}
             />
           )}
         </div>
 
-        {/* Resizer Divider Bar */}
+        {/* Vách chia 1px hỗ trợ kéo giãn */}
         <div
-          className={`curriculum-resizer-divider ${isDragging ? 'dragging' : ''}`}
           onMouseDown={handleStartDrag}
           onDoubleClick={handleResetWidth}
-          title="Kéo sang trái/phải để điều chỉnh độ rộng (Nhấp đúp để đặt lại)"
+          title="Kéo trái/phải để điều chỉnh độ rộng (Nhấp đúp để đặt lại)"
+          className={`relative bg-slate-200 cursor-col-resize select-none transition-colors ${
+            isDragging ? 'bg-slate-400' : 'hover:bg-slate-300'
+          }`}
         >
-          <div className="resizer-line" />
+          <span className="absolute inset-y-0 -left-1 -right-1" />
         </div>
 
-        {/* Right Column: Detail Workspace */}
-        <div style={{ height: '100%', minHeight: '580px', minWidth: 0 }}>
+        {/* Cột phải: Khung chi tiết */}
+        <div className="min-h-0 min-w-0 overflow-hidden bg-white">
           <CurriculumDetailPane
             selectedNode={selectedNode}
             ancestors={ancestors}
@@ -283,7 +237,6 @@ export function CurriculumExplorer() {
         </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
       {deleteTarget ? (
         <ConfirmDeleteModal
           isOpen={!!deleteTarget}
@@ -315,14 +268,14 @@ export function CurriculumDetailPane({
 }: CurriculumDetailPaneProps) {
   if (!selectedNode) {
     return (
-      <div className="bg-white border border-slate-200 rounded-lg p-8 flex flex-col items-center justify-center text-center h-full min-h-[400px]">
-        <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mb-2.5">
+      <div className="flex h-full min-h-[400px] flex-col items-center justify-center p-8 text-center">
+        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500">
           <Icon name={IconName.FOLDER} size={20} />
         </div>
         <h3 className="text-sm font-semibold text-slate-900">
           Chưa chọn mục nào
         </h3>
-        <p className="text-xs text-slate-500 mt-1 max-w-xs leading-relaxed">
+        <p className="mt-1 max-w-xs text-xs leading-relaxed text-slate-500">
           Chọn một giai đoạn, chủ đề hoặc bài học ở cây bên trái để xem và chỉnh sửa thông tin.
         </p>
       </div>
@@ -332,10 +285,9 @@ export function CurriculumDetailPane({
   const strategy = NodeDetailStrategyFactory.create(selectedNode);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 flex flex-col h-full">
-      {/* Ancestor Trail Breadcrumb */}
+    <div className="flex h-full flex-col p-5">
       {ancestors.length > 0 && (
-        <div className="ancestor-trail flex items-center gap-1 text-xs text-slate-500 mb-3 pb-2 border-b border-slate-100 flex-wrap">
+        <div className="ancestor-trail mb-3 flex flex-wrap items-center gap-1 border-b border-slate-100 pb-2.5 text-xs text-slate-500">
           {ancestors.map((item, index) => {
             const isLast = index === ancestors.length - 1;
             return (
@@ -349,10 +301,10 @@ export function CurriculumDetailPane({
                 )}
                 <button
                   type="button"
-                  className={`text-xs transition-colors flex items-center gap-1 px-1.5 py-0.5 rounded ${
+                  className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-xs transition-colors ${
                     isLast
-                      ? 'font-semibold text-slate-900 bg-slate-100'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-slate-100 font-semibold text-slate-900'
+                      : 'text-slate-500 hover:text-slate-800 cursor-pointer'
                   }`}
                   onClick={() => !isLast && callbacks.onSelectNode(item)}
                 >
@@ -371,7 +323,7 @@ export function CurriculumDetailPane({
 
       {strategy.renderHeader()}
       {strategy.renderOverview()}
-      <div className="flex-1 overflow-y-auto pr-1 custom-scrollbar">
+      <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto pr-1">
         {strategy.renderChildList(callbacks)}
       </div>
       {strategy.renderActionButtons(callbacks)}

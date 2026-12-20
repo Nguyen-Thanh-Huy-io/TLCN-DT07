@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ContentStatus } from '@prisma/client';
+import { cleanGroundedSegmentSnippet } from '../common/services/google-ai.helper';
 import { RagGroundingChunk } from '../common/services/google-ai.service';
 import { PrismaService } from '../common/services/prisma.service';
 import {
@@ -8,6 +9,7 @@ import {
   AssistantLinkKind,
 } from './ai-assistant.constant';
 import {
+  AssistantInlineCitation,
   AssistantSourceCitation,
   AssistantSuggestedLink,
   PageContentSnapshot,
@@ -348,6 +350,48 @@ export function resolveRagGroundingAttachments(chunks: RagGroundingChunk[]): {
       AI_ASSISTANT_LIMITS.MAX_SOURCE_CITATIONS,
     ),
   };
+}
+
+export function resolveRagInlineCitations(
+  reply: string,
+  chunks: readonly RagGroundingChunk[],
+  verifiedLinks: readonly AssistantSuggestedLink[],
+): AssistantInlineCitation[] {
+  const lines = reply.split('\n').map(cleanGroundedSegmentSnippet);
+  const linksByHref = new Map(verifiedLinks.map((link) => [link.href, link]));
+  const citations = new Map<string, AssistantInlineCitation>();
+
+  for (const chunk of chunks) {
+    if (chunk.isWeb || !chunk.supportedSegments?.length) continue;
+
+    const { links, citations: documents } = resolveRagGroundingAttachments([
+      chunk,
+    ]);
+    const link = linksByHref.get(links[0]?.href ?? '');
+    const book = extractGcsObjectPath(chunk.uri)
+      .toLowerCase()
+      .startsWith('books/');
+    const title = link?.title ?? (book ? documents[0]?.title : undefined);
+    if (!title) continue;
+
+    for (const segment of chunk.supportedSegments) {
+      const lineIndex = lines.findIndex((line) => line.includes(segment));
+      if (
+        lineIndex < 0 ||
+        lines.slice(lineIndex + 1).some((line) => line.includes(segment))
+      ) {
+        continue;
+      }
+
+      citations.set(`${lineIndex}:${link?.href ?? chunk.uri}`, {
+        lineIndex,
+        title,
+        ...(link ? { href: link.href } : {}),
+      });
+    }
+  }
+
+  return [...citations.values()];
 }
 
 /** Hợp nhất link theo ưu tiên: Trang đang xem -> RAG Grounding -> Tìm kiếm đa thực thể DB. */

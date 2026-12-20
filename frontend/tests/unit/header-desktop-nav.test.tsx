@@ -40,7 +40,7 @@ describe('HeaderDesktopNav Component', () => {
     fireEvent.click(learningBtn);
 
     expect(screen.getByText('Chương trình học')).toBeInTheDocument();
-    expect(screen.getByText('Luyện tập trắc nghiệm')).toBeInTheDocument();
+    expect(screen.getByText('Không gian Ôn luyện')).toBeInTheDocument();
   });
 
   it('mở dropdown Cộng đồng khi nhấp vào nút Cộng đồng', () => {

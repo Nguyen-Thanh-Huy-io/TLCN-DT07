@@ -5,8 +5,9 @@ import { Sidebar, PageHeader } from "@/components/layout/Sidebar";
 import { usePathname, useRouter } from "next/navigation";
 import { ScrollToTopButton, HeritageAmbientBackground } from "@/components/hisgo/Footer";
 import { HisgoAiChatWidget } from "@/features/ai-assistant/components/HisgoAiChatWidget";
+import { AppToastHost } from "@/components/common/AppToastHost";
+import { ExternalLink } from "lucide-react";
 import { Icon } from "@/components/icons/Icon";
-import { Avatar } from "@/components/common/CommonUi";
 import { IconName } from "@/constants/enums";
 import { navigationFacade } from "@/services/navigation/navigation-strategy.service";
 import { useAuthSession } from "@/services/auth/use-auth-session";
@@ -15,7 +16,7 @@ import {
   USER_ROLE_LABELS,
 } from "@/services/auth/public-auth.service";
 import { canAccessCmsPageByPolicy } from "@/services/auth/cms-rbac.policy";
-import { NavigationPageKey } from "@/constants/routes";
+import { APP_ROUTES, NavigationPageKey } from "@/constants/routes";
 import { NotificationBell } from "@/components/hisgo/NotificationBell";
 
 export function canAccessCmsPage(page: string, role?: string | null): boolean {
@@ -75,10 +76,9 @@ export function CmsAccessGate({ page, children }: { page: string; children: Reac
 }
 
 export function Topbar({ page, openNav }: { page: string; openNav: () => void }) {
-  const { groupTitle, parentLabel, parentRoute, pageTitle } =
+  const { parentLabel, parentRoute, pageTitle } =
     navigationFacade.resolveBreadcrumb(page);
   const isRootDashboard = page === NavigationPageKey.DASHBOARD || !page;
-  const user = useAuthSession();
 
   return (
     <header className="topbar">
@@ -91,39 +91,32 @@ export function Topbar({ page, openNav }: { page: string; openNav: () => void })
         >
           <Icon name={IconName.MENU} size={15} />
         </button>
-        <Link href="/" className="text-slate-700 hover:text-slate-900 transition-colors font-medium text-xs">
-          HISGO CMS
+        <Link href={APP_ROUTES.CMS} className="text-slate-600 hover:text-slate-900 transition-colors font-medium text-xs">
+          CMS
         </Link>
         <Icon name={IconName.CHEVRON} size={12} className="text-slate-400" />
-        {!isRootDashboard && parentLabel && parentRoute ? (
+        {!isRootDashboard && parentLabel && parentRoute && (
           <>
             <Link href={parentRoute} className="text-slate-600 hover:text-slate-900 transition-colors text-xs">
               {parentLabel}
             </Link>
             <Icon name={IconName.CHEVRON} size={12} className="text-slate-400" />
           </>
-        ) : !isRootDashboard && groupTitle !== 'HISGO CMS' ? (
-          <>
-            <span className="text-slate-600 text-xs">{groupTitle}</span>
-            <Icon name={IconName.CHEVRON} size={12} className="text-slate-400" />
-          </>
-        ) : null}
+        )}
         <strong className="text-slate-900 text-xs font-semibold">{pageTitle}</strong>
       </div>
 
       <div className="top-actions">
-        <label className="global-search">
-          <Icon name={IconName.SEARCH} size={14} className="text-slate-400" />
-          <input placeholder="Tìm nhanh (⌘K)..." />
-          <kbd>⌘K</kbd>
-        </label>
+        <Link
+          href={APP_ROUTES.DASHBOARD}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+        >
+          <ExternalLink size={13} />
+          <span className="hidden sm:inline">Trang công khai</span>
+        </Link>
         <NotificationBell variant="topbar" />
-        <span className="top-divider" />
-        <Avatar text={(user?.username || user?.email || '').slice(0, 2).toUpperCase()} small />
-        <div className="top-user">
-          <strong>{user?.username || user?.email}</strong>
-          <span>{user ? USER_ROLE_LABELS[user.role] ?? user.role : ''}</span>
-        </div>
       </div>
     </header>
   );
@@ -137,6 +130,7 @@ const DASHBOARD_PAGE_KEY = 'dashboard';
 const PUBLIC_ROUTE_PREFIXES = [
   '/login',
   '/dang-ky',
+  '/quen-mat-khau',
   '/auth',
   '/tai-khoan',
   '/chuong-trinh-hoc',
@@ -146,6 +140,8 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/dong-thoi-gian',
   '/giai-doan',
   '/luyen-tap',
+  '/the-ghi-nho',
+  '/so-do-tu-duy',
   '/cong-dong',
   '/kham-pha-khai-niem',
 ];
@@ -197,6 +193,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
         {children}
         <HisgoAiChatWidget />
         <ScrollToTopButton />
+        <AppToastHost />
       </>
     );
   }
@@ -239,8 +236,8 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
         </main>
       </div>
     </div>
-    <HisgoAiChatWidget />
     <ScrollToTopButton />
+    <AppToastHost />
     </CmsAccessGate>
   );
 }

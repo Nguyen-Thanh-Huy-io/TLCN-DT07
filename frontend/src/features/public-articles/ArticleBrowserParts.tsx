@@ -13,6 +13,7 @@ import {
   Quote,
   Tag,
   Users,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { PublicContentFilterSections } from '@/components/filters/PublicContentFilterSections';
@@ -39,28 +40,78 @@ const META_ICON_MAP: Record<ArticleMetaIconKey, LucideIcon> = {
   [ArticleMetaIconKey.QUOTE]: Quote,
 };
 
-/** Nội dung hộp thoại Bộ lọc nâng cao — tái sử dụng 100% PublicContentFilterSections. */
+/** Nội dung hộp thoại Bộ lọc nâng cao — tái sử dụng PublicContentFilterSections + chip lọc phụ bên trong panel. */
 export function ArticleFilterDialogSections({
   draft,
   setDraft,
   categories,
   branchCategoryCounts,
   tagOptions,
+  focusedTopicName,
+  onClearFocusedTopic,
 }: {
   draft: ArticleFilters;
   setDraft: (update: (d: ArticleFilters) => ArticleFilters) => void;
   categories: PublicCategory[];
   branchCategoryCounts: Map<string, number>;
   tagOptions: ArticleCatalogTagFacet[];
+  focusedTopicName?: string | null;
+  onClearFocusedTopic?: () => void;
 }) {
+  const tagNameById = new Map(tagOptions.map((t) => [t.id, t.name]));
+  const hasSecondaryChips = Boolean(focusedTopicName) || draft.tags.length > 0;
+
   return (
-    <PublicContentFilterSections
-      draft={draft}
-      setDraft={setDraft}
-      categories={categories}
-      branchCategoryCounts={branchCategoryCounts}
-      tagOptions={tagOptions}
-    />
+    <div className="space-y-4">
+      {hasSecondaryChips && (
+        <div className="rounded-xl border border-[#E5D8BF] bg-[#FAF6EC] p-3 dark:border-white/10 dark:bg-[#1E1916]">
+          <p className="mb-2 text-xs font-semibold text-[#6E5D4C] dark:text-[#B8A99A]">
+            Bộ lọc phụ đang chọn
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {focusedTopicName && onClearFocusedTopic && (
+              <button
+                type="button"
+                onClick={onClearFocusedTopic}
+                aria-label={`Bỏ lọc thời kỳ ${focusedTopicName}`}
+                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#7A1F24]/30 bg-white px-3 py-1 text-xs font-semibold text-[#7A1F24] transition hover:bg-[#7A1F24]/10 focus-visible:ring-2 focus-visible:ring-[#7A1F24] focus-visible:outline-none dark:border-[#F09A9E]/30 dark:bg-[#2A231E] dark:text-[#F09A9E]"
+              >
+                <span>Thời kỳ: {focusedTopicName}</span>
+                <X size={13} />
+              </button>
+            )}
+            {draft.tags.map((tagId) => {
+              const label = tagNameById.get(tagId) ?? `#${tagId}`;
+              return (
+                <button
+                  key={tagId}
+                  type="button"
+                  onClick={() =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      tags: prev.tags.filter((t) => t !== tagId),
+                    }))
+                  }
+                  aria-label={`Bỏ lọc thẻ ${label}`}
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#7A1F24]/30 bg-white px-3 py-1 text-xs font-semibold text-[#7A1F24] transition hover:bg-[#7A1F24]/10 focus-visible:ring-2 focus-visible:ring-[#7A1F24] focus-visible:outline-none dark:border-[#F09A9E]/30 dark:bg-[#2A231E] dark:text-[#F09A9E]"
+                >
+                  <span>{label}</span>
+                  <X size={13} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <PublicContentFilterSections
+        draft={draft}
+        setDraft={setDraft}
+        categories={categories}
+        branchCategoryCounts={branchCategoryCounts}
+        tagOptions={tagOptions}
+      />
+    </div>
   );
 }
 
@@ -225,8 +276,14 @@ export function ArticleCatalogPagination({
   );
 }
 
-export function ArticleGridCard({ row: { item } }: { row: ArticleRow }) {
-  const strategy = getArticleCardMetaStrategy(item.kind);
+export function ArticleGridCard({
+  row: { item },
+  featured = false,
+}: {
+  row: ArticleRow;
+  featured?: boolean;
+}) {
+  const strategy = getArticleCardMetaStrategy();
   const href = PUBLIC_ROUTES.ARTICLE(item.slug);
   const primaryBadge = strategy.primaryBadgeOf(item);
   const locationBadge = strategy.locationBadgeOf(item);
@@ -234,7 +291,7 @@ export function ArticleGridCard({ row: { item } }: { row: ArticleRow }) {
   const PrimaryMetaIcon = primaryMeta ? META_ICON_MAP[primaryMeta.icon] : null;
 
   return (
-    <article className="el-card">
+    <article className={featured ? 'el-card el-card-featured' : 'el-card'}>
       <Link href={href} className="el-card-media block">
         {item.imageUrl ? (
           <RemoteImage src={item.imageUrl} alt={item.title} loading="lazy" />
@@ -284,7 +341,7 @@ export function ArticleGridCard({ row: { item } }: { row: ArticleRow }) {
 }
 
 export function ArticleListItem({ row: { item } }: { row: ArticleRow }) {
-  const strategy = getArticleCardMetaStrategy(item.kind);
+  const strategy = getArticleCardMetaStrategy();
   const href = PUBLIC_ROUTES.ARTICLE(item.slug);
   const primaryBadge = strategy.primaryBadgeOf(item);
   const metaRows = strategy.metaRowsOf(item);

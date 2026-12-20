@@ -1,9 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Loader2, Sparkles, X } from 'lucide-react';
-import { useSavedMaterialsSnapshot } from '@/features/saved-materials/services/saved-material.service';
+import { Check, Database, Loader2, Lock, Sparkles, X } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { AiSourcePickerPanel } from '@/features/ai-sources/components/AiSourcePickerPanel';
+import {
+  AiSourceKind,
+  FlashcardSaveTargetMode,
+} from '@/features/ai-sources/constants/ai-source.constants';
+import { useAiSourcePicker } from '@/features/ai-sources/hooks/useAiSourcePicker';
+import type { AiProvenanceSummary } from '@/features/ai-sources/services/ai-source.service';
 import {
   AI_CARD_COUNT_OPTIONS,
   AI_SUGGESTED_TOPICS,
@@ -11,59 +18,50 @@ import {
 } from '../constants/flashcard.constants';
 import {
   FlashcardApiService,
-  type GeneratedCardDraft,
+  type FlashcardDeck,
 } from '../services/flashcard.service';
+import {
+  AiFlashcardDraftReviewPanel,
+  type EditableFlashcardDraft,
+} from './AiFlashcardDraftReviewPanel';
 
-interface EditableDraft extends GeneratedCardDraft {
-  selected: boolean;
-}
+const FLASHCARD_ALLOWED_SOURCES: ReadonlyArray<AiSourceKind> = [
+  AiSourceKind.ARTICLE,
+  AiSourceKind.LESSON,
+  AiSourceKind.NOTE,
+  AiSourceKind.WRONG_QUIZ,
+];
 
-function AiSourceSelectorPanel({
+function AiFlashcardSourceStepPanel({
   topicHint,
   onTopicHintChange,
-  includeNotes,
-  onIncludeNotesChange,
-  includeWrongQuizzes,
-  onIncludeWrongQuizzesChange,
-  includeArticles,
-  onIncludeArticlesChange,
-  savedArticleCount,
+  sourcePicker,
   maxCards,
   onMaxCardsChange,
 }: {
   topicHint: string;
   onTopicHintChange: (val: string) => void;
-  includeNotes: boolean;
-  onIncludeNotesChange: (val: boolean) => void;
-  includeWrongQuizzes: boolean;
-  onIncludeWrongQuizzesChange: (val: boolean) => void;
-  includeArticles: boolean;
-  onIncludeArticlesChange: (val: boolean) => void;
-  savedArticleCount: number;
+  sourcePicker: ReturnType<typeof useAiSourcePicker>;
   maxCards: number;
-  onMaxCardsChange: (val: number) => void;
+  onMaxCardsChange: (count: number) => void;
 }) {
   return (
     <div className="space-y-4">
-      <p className="leading-relaxed text-stone-600">
-        Nhập <strong>chủ đề lịch sử bất kỳ</strong> để AI biên soạn theo chuẩn SGK Lịch sử Việt Nam (đáp án mặt sau đầy đủ bối cảnh, mốc thời gian, kết quả &amp; ý nghĩa), hoặc kết hợp với <strong>ghi chú cá nhân</strong>, <strong>bài viết đã lưu</strong> và <strong>câu làm sai</strong>.
-      </p>
-
-      <div className="space-y-2 rounded-xl border border-[var(--border,#E2D5B8)] bg-white p-4">
+      <div className="space-y-2 rounded-xl border border-[var(--border,#E2D5B8)] bg-white p-3.5">
         <label className="block space-y-1.5">
           <span className="font-bold text-stone-800">
-            Chủ đề lịch sử trọng tâm (tuỳ chọn — tạo được ngay cả khi chưa có ghi chú)
+            Chủ đề hoặc góc nhìn trọng tâm (tuỳ chọn — có thể bỏ trống nếu đã chọn tài liệu)
           </span>
           <input
             type="text"
             value={topicHint}
             onChange={(e) => onTopicHintChange(e.target.value)}
             maxLength={200}
-            placeholder="VD: Khởi nghĩa Lam Sơn, Chiến dịch Điện Biên Phủ 1954, Cải cách Hồ Quý Ly…"
+            placeholder="VD: Khởi nghĩa Lam Sơn, Chỉ hỏi về diễn biến 3 đợt tấn công…"
             className="w-full rounded-xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 px-3 py-2 text-xs font-semibold outline-none focus:border-[var(--gold,#B8893F)]"
           />
         </label>
-        <div className="flex flex-wrap gap-1.5 pt-1">
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
           {AI_SUGGESTED_TOPICS.map((topic) => (
             <button
               key={topic}
@@ -77,40 +75,62 @@ function AiSourceSelectorPanel({
         </div>
       </div>
 
-      <div className="space-y-2 rounded-xl border border-[var(--border,#E2D5B8)] bg-white p-4">
-        <div className="font-bold text-stone-800">
-          Kết hợp dữ liệu cá nhân trong tài khoản
-        </div>
-        <label className="flex items-center gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={includeNotes}
-            onChange={(e) => onIncludeNotesChange(e.target.checked)}
-            className="size-4 accent-[#7A1F24]"
-          />
-          <span>Ghi chú & đánh dấu đã lưu trong tài khoản</span>
-        </label>
-        <label className="flex items-center gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={includeWrongQuizzes}
-            onChange={(e) => onIncludeWrongQuizzesChange(e.target.checked)}
-            className="size-4 accent-[#7A1F24]"
-          />
-          <span>Câu hỏi từng làm sai trong Quiz (kèm đáp án & giải thích)</span>
-        </label>
-        <label className="flex items-center gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={includeArticles && savedArticleCount > 0}
-            disabled={savedArticleCount === 0}
-            onChange={(e) => onIncludeArticlesChange(e.target.checked)}
-            className="size-4 accent-[#7A1F24]"
-          />
-          <span>
-            Bài viết đã ghim trong Tủ sách ({savedArticleCount} bài)
+      <AiSourcePickerPanel
+        allowedKinds={FLASHCARD_ALLOWED_SOURCES}
+        activeKind={sourcePicker.activeKind}
+        onChangeKind={sourcePicker.setActiveKind}
+        searchQuery={sourcePicker.searchQuery}
+        onSearchQueryChange={sourcePicker.setSearchQuery}
+        onlySaved={sourcePicker.onlySaved}
+        onOnlySavedChange={sourcePicker.setOnlySaved}
+        items={sourcePicker.items}
+        loading={sourcePicker.loading}
+        loadError={sourcePicker.loadError}
+        selectedItems={sourcePicker.selectedItems}
+        onToggleItem={sourcePicker.toggleItem}
+        onRemoveItem={sourcePicker.removeItem}
+        onClearAll={sourcePicker.clearAll}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border,#E2D5B8)] bg-white p-3.5">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={sourcePicker.useRagExpansion}
+          onClick={() =>
+            sourcePicker.setUseRagExpansion(!sourcePicker.useRagExpansion)
+          }
+          className="flex flex-1 items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            {sourcePicker.useRagExpansion ? (
+              <Database size={14} className="shrink-0 text-[#B8893F]" />
+            ) : (
+              <Lock size={14} className="shrink-0 text-emerald-700" />
+            )}
+            <span>
+              <span className="block font-bold text-stone-800">
+                Mở rộng thêm từ kho HISGO RAG
+              </span>
+              <span className="block text-[11px] text-stone-500">
+                {sourcePicker.useRagExpansion
+                  ? 'AI kết hợp kho tri thức chuẩn HISGO cùng tài liệu đã chọn.'
+                  : 'Bám sát 100% đúng các tài liệu bạn đã tick chọn.'}
+              </span>
+            </span>
           </span>
-        </label>
+          <span
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+              sourcePicker.useRagExpansion ? 'bg-[#7A1F24]' : 'bg-stone-300'
+            }`}
+          >
+            <span
+              className={`inline-block size-3.5 transform rounded-full bg-white transition-transform ${
+                sourcePicker.useRagExpansion ? 'translate-x-4.5' : 'translate-x-0.5'
+              }`}
+            />
+          </span>
+        </button>
       </div>
 
       <div className="space-y-2">
@@ -136,7 +156,7 @@ function AiSourceSelectorPanel({
   );
 }
 
-/** Hộp thoại AI phân tích Chủ đề, Ghi chú & Bài viết đã lưu để tạo bộ thẻ ghi nhớ. */
+/** Hộp thoại AI chọn đích danh tài liệu/chủ đề để tạo hoặc gộp bộ thẻ ghi nhớ SM-2. */
 export function AiFlashcardGeneratorModal({
   initialTopicHint,
   initialIncludeWrongQuizzes,
@@ -148,18 +168,19 @@ export function AiFlashcardGeneratorModal({
   onCreated: () => Promise<void>;
   onClose: () => void;
 }) {
-  const { articleIds: savedArticleIds } = useSavedMaterialsSnapshot();
   const [topicHint, setTopicHint] = useState(initialTopicHint ?? '');
-  const [includeNotes, setIncludeNotes] = useState(
-    initialIncludeWrongQuizzes ? false : true,
-  );
-  const [includeWrongQuizzes, setIncludeWrongQuizzes] = useState(
-    initialIncludeWrongQuizzes ?? true,
-  );
-  const [includeArticles, setIncludeArticles] = useState(
-    initialIncludeWrongQuizzes ? false : true,
-  );
   const [maxCards, setMaxCards] = useState<number>(10);
+
+  const sourcePicker = useAiSourcePicker({
+    allowedKinds: FLASHCARD_ALLOWED_SOURCES,
+    initialKind: initialIncludeWrongQuizzes
+      ? AiSourceKind.WRONG_QUIZ
+      : AiSourceKind.ARTICLE,
+    hasTextInput: topicHint.trim().length > 0,
+    preselectFirstKind: initialIncludeWrongQuizzes
+      ? AiSourceKind.WRONG_QUIZ
+      : null,
+  });
 
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -167,29 +188,69 @@ export function AiFlashcardGeneratorModal({
 
   const [deckTitle, setDeckTitle] = useState('');
   const [engine, setEngine] = useState<AiGeneratorEngine | null>(null);
-  const [drafts, setDrafts] = useState<EditableDraft[] | null>(null);
+  const [provenance, setProvenance] = useState<AiProvenanceSummary | null>(
+    null,
+  );
+  const [drafts, setDrafts] = useState<EditableFlashcardDraft[] | null>(null);
+
+  const [saveTargetMode, setSaveTargetMode] = useState<FlashcardSaveTargetMode>(
+    FlashcardSaveTargetMode.NEW_DECK,
+  );
+  const [existingDecks, setExistingDecks] = useState<FlashcardDeck[]>([]);
+  const [targetDeckId, setTargetDeckId] = useState('');
 
   const hasAnySource =
-    topicHint.trim().length > 0 ||
-    includeNotes ||
-    includeWrongQuizzes ||
-    (includeArticles && savedArticleIds.length > 0);
+    topicHint.trim().length > 0 || sourcePicker.selectedItems.length > 0;
 
   const handleGenerate = async () => {
     if (generating || !hasAnySource) return;
     setGenerating(true);
     setError(null);
     try {
-      const res = await FlashcardApiService.generatePreview({
-        ...(topicHint.trim() ? { topicHint: topicHint.trim() } : {}),
-        includeNotes,
-        includeWrongQuizzes,
-        articleIds: includeArticles ? savedArticleIds : [],
-        maxCards,
-      });
+      const { articleIds, lessonIds, noteIds, wrongQuestionIds } =
+        sourcePicker.selectedIds;
+      const [res, decks] = await Promise.all([
+        appToast.promise(
+          FlashcardApiService.generatePreview({
+            ...(topicHint.trim() ? { topicHint: topicHint.trim() } : {}),
+            includeNotes: false,
+            includeWrongQuizzes: false,
+            articleIds,
+            lessonIds,
+            noteIds,
+            wrongQuestionIds,
+            useRagExpansion: sourcePicker.useRagExpansion,
+            maxCards,
+          }),
+          {
+            loading: {
+              title: 'AI đang phân tích tài liệu & soạn thẻ ghi nhớ...',
+              message: 'Quá trình này có thể mất vài giây.',
+            },
+            success: (data) => ({
+              title: `AI đã tạo ${data.cards.length} thẻ nháp`,
+              message: 'Bạn có thể chỉnh sửa và chọn đích lưu trước khi hoàn tất.',
+            }),
+            error: (err) => ({
+              title: 'AI tạo thẻ thất bại',
+              message: extractErrorMessage(
+                err,
+                'Không phân tích được dữ liệu để tạo thẻ.',
+              ),
+            }),
+          },
+        ),
+        FlashcardApiService.listDecks().catch(() => [] as FlashcardDeck[]),
+      ]);
+
       setDeckTitle(res.deckTitle);
       setEngine(res.engine);
+      setProvenance(res.provenance ?? null);
       setDrafts(res.cards.map((c) => ({ ...c, selected: true })));
+      setExistingDecks(decks);
+      if (decks[0]) {
+        setTargetDeckId((prev) => prev || decks[0].id);
+      }
     } catch (err) {
       setError(
         extractErrorMessage(err, 'Không phân tích được dữ liệu để tạo thẻ.'),
@@ -203,8 +264,15 @@ export function AiFlashcardGeneratorModal({
     ? drafts.filter((d) => d.selected && d.front.trim() && d.back.trim()).length
     : 0;
 
+  const canSave =
+    !saving &&
+    selectedCount > 0 &&
+    (saveTargetMode === FlashcardSaveTargetMode.NEW_DECK
+      ? deckTitle.trim().length > 0
+      : targetDeckId.length > 0);
+
   const handleSaveDeck = async () => {
-    if (!drafts || selectedCount === 0 || !deckTitle.trim() || saving) return;
+    if (!drafts || !canSave) return;
     setSaving(true);
     setError(null);
     try {
@@ -215,10 +283,44 @@ export function AiFlashcardGeneratorModal({
           back: back.trim(),
           ...(sourceNoteId ? { sourceNoteId } : {}),
         }));
-      await FlashcardApiService.createDeckBatch({
-        title: deckTitle.trim(),
-        cards,
-      });
+
+      if (saveTargetMode === FlashcardSaveTargetMode.EXISTING_DECK) {
+        await appToast.promise(
+          FlashcardApiService.addCardsBatch(targetDeckId, { cards }),
+          {
+            loading: 'Đang gộp thẻ vào bộ đã chọn...',
+            success: (result) => ({
+              title: 'Gộp thẻ vào bộ thành công',
+              message:
+                result.skippedCount > 0
+                  ? `Đã thêm ${result.addedCount} thẻ mới (bỏ qua ${result.skippedCount} thẻ trùng).`
+                  : `Đã thêm ${result.addedCount} thẻ mới vào bộ thẻ.`,
+            }),
+            error: (err) => ({
+              title: 'Gộp thẻ thất bại',
+              message: extractErrorMessage(err, 'Không thêm được thẻ vào bộ.'),
+            }),
+          },
+        );
+      } else {
+        await appToast.promise(
+          FlashcardApiService.createDeckBatch({
+            title: deckTitle.trim(),
+            cards,
+          }),
+          {
+            loading: 'Đang lưu bộ thẻ ghi nhớ...',
+            success: {
+              title: 'Tạo bộ thẻ AI thành công',
+              message: `Đã lưu "${deckTitle.trim()}" với ${cards.length} thẻ ghi nhớ SM-2.`,
+            },
+            error: (err) => ({
+              title: 'Lưu bộ thẻ thất bại',
+              message: extractErrorMessage(err, 'Không lưu được bộ thẻ mới.'),
+            }),
+          },
+        );
+      }
       await onCreated();
       onClose();
     } catch (err) {
@@ -228,7 +330,7 @@ export function AiFlashcardGeneratorModal({
     }
   };
 
-  const updateDraft = (idx: number, patch: Partial<EditableDraft>) => {
+  const updateDraft = (idx: number, patch: Partial<EditableFlashcardDraft>) => {
     setDrafts(
       (prev) => prev?.map((d, i) => (i === idx ? { ...d, ...patch } : d)) ?? null,
     );
@@ -268,95 +370,28 @@ export function AiFlashcardGeneratorModal({
           )}
 
           {!drafts ? (
-            <AiSourceSelectorPanel
+            <AiFlashcardSourceStepPanel
               topicHint={topicHint}
               onTopicHintChange={setTopicHint}
-              includeNotes={includeNotes}
-              onIncludeNotesChange={setIncludeNotes}
-              includeWrongQuizzes={includeWrongQuizzes}
-              onIncludeWrongQuizzesChange={setIncludeWrongQuizzes}
-              includeArticles={includeArticles}
-              onIncludeArticlesChange={setIncludeArticles}
-              savedArticleCount={savedArticleIds.length}
+              sourcePicker={sourcePicker}
               maxCards={maxCards}
               onMaxCardsChange={setMaxCards}
             />
           ) : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border,#E2D5B8)] bg-white px-2.5 py-1 text-[11px] font-semibold text-[var(--primary,#7A1F24)]">
-                  <Sparkles size={12} className="text-[var(--gold,#B8893F)]" />
-                  {engine === AiGeneratorEngine.GEMINI_FLASH
-                    ? 'Sinh bởi Gemini AI'
-                    : 'Tổng hợp tự động từ chủ đề & sổ tay'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setDrafts(null)}
-                  className="text-xs font-bold text-[#7A1F24] hover:underline cursor-pointer"
-                >
-                  Chọn lại nguồn
-                </button>
-              </div>
-
-              <label className="block space-y-1">
-                <span className="font-bold text-stone-800">Tên bộ thẻ</span>
-                <input
-                  type="text"
-                  value={deckTitle}
-                  onChange={(e) => setDeckTitle(e.target.value)}
-                  maxLength={150}
-                  className="w-full rounded-xl border border-[var(--border,#E2D5B8)] bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-[var(--gold,#B8893F)]"
-                />
-              </label>
-
-              <ul className="space-y-2.5">
-                {drafts.map((card, idx) => (
-                  <li
-                    key={idx}
-                    className={`rounded-xl border p-3 transition ${
-                      card.selected
-                        ? 'border-[var(--border,#E2D5B8)] bg-white'
-                        : 'border-stone-200 bg-stone-50 opacity-60'
-                    }`}
-                  >
-                    <div className="mb-2 flex items-center justify-between">
-                      <label className="inline-flex items-center gap-2 font-bold text-stone-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={card.selected}
-                          onChange={(e) =>
-                            updateDraft(idx, { selected: e.target.checked })
-                          }
-                          className="size-3.5 accent-[#7A1F24]"
-                        />
-                        Thẻ #{idx + 1}
-                      </label>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <textarea
-                        rows={3}
-                        value={card.front}
-                        onChange={(e) =>
-                          updateDraft(idx, { front: e.target.value })
-                        }
-                        placeholder="Mặt trước"
-                        className="rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 p-2 text-xs leading-relaxed outline-none"
-                      />
-                      <textarea
-                        rows={4}
-                        value={card.back}
-                        onChange={(e) =>
-                          updateDraft(idx, { back: e.target.value })
-                        }
-                        placeholder="Mặt sau"
-                        className="rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 p-2 text-xs leading-relaxed outline-none"
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <AiFlashcardDraftReviewPanel
+              engine={engine}
+              provenance={provenance}
+              saveTargetMode={saveTargetMode}
+              onSaveTargetModeChange={setSaveTargetMode}
+              deckTitle={deckTitle}
+              onDeckTitleChange={setDeckTitle}
+              existingDecks={existingDecks}
+              targetDeckId={targetDeckId}
+              onTargetDeckIdChange={setTargetDeckId}
+              drafts={drafts}
+              onUpdateDraft={updateDraft}
+              onBackToSources={() => setDrafts(null)}
+            />
           )}
         </div>
 
@@ -385,7 +420,7 @@ export function AiFlashcardGeneratorModal({
           ) : (
             <button
               type="button"
-              disabled={saving || selectedCount === 0 || !deckTitle.trim()}
+              disabled={!canSave}
               onClick={() => void handleSaveDeck()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-5 py-2 text-xs font-bold text-white shadow-xs hover:brightness-110 disabled:opacity-50 cursor-pointer"
             >
@@ -394,7 +429,9 @@ export function AiFlashcardGeneratorModal({
               ) : (
                 <Check size={13} />
               )}
-              Lưu bộ thẻ ({selectedCount} thẻ)
+              {saveTargetMode === FlashcardSaveTargetMode.EXISTING_DECK
+                ? `Gộp vào bộ (${selectedCount} thẻ)`
+                : `Lưu bộ thẻ (${selectedCount} thẻ)`}
             </button>
           )}
         </div>

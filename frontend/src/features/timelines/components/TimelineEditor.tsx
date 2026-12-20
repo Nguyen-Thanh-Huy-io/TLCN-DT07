@@ -14,6 +14,11 @@ import { TimelineApiService, type TimelineNodeItem } from '@/services/entities/t
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { StatusPill, YearInput } from '@/features/articles/components/ArticleList';
 import { ArchiveStatusButton } from '@/components/common/CommonUi';
+import { appToast } from '@/components/common/AppToastHost';
+import { LoadingButton, LoadingButtonVariant } from '@/components/common/LoadingButton';
+import { useSmartBack } from '@/hooks/useSmartBack';
+import { RETURN_TO_QUERY_PARAM, buildUrlWithReturnTo, readCurrentSearchParams } from '@/utils/navigation-state.util';
+import { TopicApiService } from '@/services/entities/topic.service';
 import { TopicPicker, type PickedTopic } from '@/features/topics/components/TopicEditor';
 import { TopicCoverImagePicker } from '@/features/topics/components/TopicCoverImagePicker';
 
@@ -121,6 +126,17 @@ const emptyNode = (): NodeDraft => ({
 
 const blankToNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
+enum TimelineSaveAction {
+  DRAFT = 'DRAFT',
+  PENDING_REVIEW = 'PENDING_REVIEW',
+  PUBLISHED = 'PUBLISHED',
+  SAVE = 'SAVE',
+  ARCHIVE = 'ARCHIVE',
+}
+
+const TIMELINE_SAVE_ERROR_TITLE = 'Lưu dòng thời gian thất bại';
+const TIMELINE_SAVE_FAILED_MSG = 'Lưu dòng thời gian thất bại.';
+
 export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const router = useRouter();
   const user = useAuthSession();
@@ -136,7 +152,9 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
   const [nodes, setNodes] = useState<NodeDraft[]>([]);
   const [loading, setLoading] = useState(Boolean(timelineId));
-  const [saving, setSaving] = useState(false);
+  const [savingAction, setSavingAction] = useState<TimelineSaveAction | null>(null);
+  const saving = savingAction !== null;
+  const goBack = useSmartBack(APP_ROUTES.TIMELINES.LIST);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -175,6 +193,13 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
       queueMicrotask(() => {
         void load(timelineId);
       });
+      return;
+    }
+    const preselectTopicId = readCurrentSearchParams().get('topicId');
+    if (preselectTopicId) {
+      void TopicApiService.getTopicById(preselectTopicId)
+        .then((t) => setTopic({ id: t.id, name: t.name }))
+        .catch(() => {});
     }
   }, [timelineId, load]);
 
@@ -196,12 +221,21 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
       [...list].sort((a, b) => (a.year ?? Infinity) - (b.year ?? Infinity) || (a.month ?? 0) - (b.month ?? 0) || (a.day ?? 0) - (b.day ?? 0)),
     );
 
-  const save = async (nextStatus?: ContentStatusValue) => {
+  const save = async (nextStatus?: ContentStatusValue, actionKey?: TimelineSaveAction) => {
     if (!title.trim()) return setError('Dòng thời gian cần có tiêu đề.');
     const invalid = nodes.findIndex((n) => !n.title.trim());
     if (invalid >= 0) return setError(`Mốc thứ ${invalid + 1} chưa có tiêu đề.`);
 
-    setSaving(true);
+    const resolvedAction =
+      actionKey ??
+      (nextStatus === ContentStatus.PUBLISHED
+        ? TimelineSaveAction.PUBLISHED
+        : nextStatus === ContentStatus.PENDING_REVIEW
+          ? TimelineSaveAction.PENDING_REVIEW
+          : nextStatus === ContentStatus.DRAFT
+            ? TimelineSaveAction.DRAFT
+            : TimelineSaveAction.SAVE);
+    setSavingAction(resolvedAction);
     setError(null);
     setNotice(null);
     const payload = {
@@ -227,18 +261,47 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
     };
     try {
       if (!timelineId) {
-        const created = await TimelineApiService.create({ ...payload, status: nextStatus ?? ContentStatus.DRAFT });
-        router.replace(APP_ROUTES.TIMELINES.DETAIL(created.id));
+        const created = await appToast.promise(
+          TimelineApiService.create({ ...payload, status: nextStatus ?? ContentStatus.DRAFT }),
+          {
+            loading: { title: 'Đang tạo dòng thời gian...' },
+            success: { title: 'Đã tạo dòng thời gian', message: payload.title },
+            error: (err) => ({
+              title: TIMELINE_SAVE_ERROR_TITLE,
+              message: extractErrorMessage(err, TIMELINE_SAVE_FAILED_MSG),
+            }),
+          },
+        );
+        const returnTo = readCurrentSearchParams().get(RETURN_TO_QUERY_PARAM);
+        router.replace(buildUrlWithReturnTo(APP_ROUTES.TIMELINES.DETAIL(created.id), returnTo));
         return;
       }
-      const saved = await TimelineApiService.update(timelineId, payload);
+      const saved = await appToast.promise(TimelineApiService.update(timelineId, payload), {
+        loading: {
+          title:
+            resolvedAction === TimelineSaveAction.ARCHIVE
+              ? 'Đang cập nhật trạng thái lưu trữ...'
+              : 'Đang lưu dòng thời gian...',
+        },
+        success: {
+          title:
+            resolvedAction === TimelineSaveAction.PUBLISHED
+              ? 'Đã xuất bản dòng thời gian'
+              : 'Đã lưu dòng thời gian',
+          message: savedSlug ?? payload.title,
+        },
+        error: (err) => ({
+          title: TIMELINE_SAVE_ERROR_TITLE,
+          message: extractErrorMessage(err, TIMELINE_SAVE_FAILED_MSG),
+        }),
+      });
       setStatus(saved.status);
       setSavedSlug(saved.slug);
       setNotice('Đã lưu dòng thời gian.');
     } catch (err) {
-      setError(extractErrorMessage(err, 'Lưu dòng thời gian thất bại.'));
+      setError(extractErrorMessage(err, TIMELINE_SAVE_FAILED_MSG));
     } finally {
-      setSaving(false);
+      setSavingAction(null);
     }
   };
 
@@ -250,41 +313,106 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const isArchived = status === ContentStatus.ARCHIVED;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-4">
-      <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-slate-200 pb-4">
-        <Link href={APP_ROUTES.TIMELINES.LIST} className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900">
-          <ArrowLeft size={16} /> Dòng thời gian
-        </Link>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-slate-900">{title || 'Dòng thời gian mới'}</h1>
-        {timelineId && <StatusPill status={status} />}
-        {savedSlug && status === ContentStatus.PUBLISHED && (
-          <a href={PUBLIC_ROUTES.TIMELINE(savedSlug)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-slate-600">
-            <ExternalLink size={14} /> Xem công khai
-          </a>
-        )}
-        {!lockedForEditor && !isArchived && (
-          <>
-            <button type="button" disabled={saving} onClick={() => save(status === ContentStatus.PUBLISHED ? undefined : ContentStatus.DRAFT)} className="secondary-button !h-9 !text-sm">
-              <Save size={15} /> {status === ContentStatus.PUBLISHED ? 'Lưu thay đổi' : 'Lưu nháp'}
-            </button>
-            {!isReviewer && status !== ContentStatus.PENDING_REVIEW && (
-              <button type="button" disabled={saving} onClick={() => save(ContentStatus.PENDING_REVIEW)} className="primary-button !h-9 !text-sm">
-                <Send size={15} /> Gửi duyệt
-              </button>
-            )}
-            {isReviewer && status !== ContentStatus.PUBLISHED && (
-              <button type="button" disabled={saving} onClick={() => save(ContentStatus.PUBLISHED)} className="primary-button !h-9 !text-sm">
-                <Upload size={15} /> Xuất bản
-              </button>
-            )}
-            {isReviewer && status === ContentStatus.PUBLISHED && (
-              <button type="button" disabled={saving} onClick={() => save(ContentStatus.DRAFT)} className="secondary-button !h-9 !text-sm">
-                Chuyển về nháp
-              </button>
-            )}
-          </>
-        )}
-        {timelineId && <ArchiveStatusButton status={status} isReviewer={isReviewer} disabled={saving} onChangeStatus={save} />}
+    <div className="mx-auto max-w-5xl px-4 py-5">
+      <div className="sticky top-2 z-20 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={goBack}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+          >
+            <ArrowLeft size={14} /> Dòng thời gian
+          </button>
+          <h1 className="min-w-0 truncate text-base font-bold text-slate-900 sm:text-lg">
+            {title || 'Dòng thời gian mới'}
+          </h1>
+          {timelineId && <StatusPill status={status} />}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {savedSlug && status === ContentStatus.PUBLISHED && (
+            <a
+              href={PUBLIC_ROUTES.TIMELINE(savedSlug)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            >
+              <ExternalLink size={14} /> Xem công khai
+            </a>
+          )}
+          {!lockedForEditor && !isArchived && (
+            <>
+              <LoadingButton
+                variant={
+                  status === ContentStatus.PUBLISHED
+                    ? LoadingButtonVariant.PRIMARY
+                    : LoadingButtonVariant.SECONDARY
+                }
+                loading={savingAction === TimelineSaveAction.SAVE || savingAction === TimelineSaveAction.DRAFT}
+                loadingText="Đang lưu..."
+                disabled={saving}
+                icon={<Save size={15} />}
+                onClick={() => {
+                  const isPublished = status === ContentStatus.PUBLISHED;
+                  void save(
+                    isPublished ? undefined : ContentStatus.DRAFT,
+                    isPublished ? TimelineSaveAction.SAVE : TimelineSaveAction.DRAFT,
+                  );
+                }}
+                className="!h-9 !text-xs sm:!text-sm"
+              >
+                {status === ContentStatus.PUBLISHED ? 'Lưu thay đổi' : 'Lưu nháp'}
+              </LoadingButton>
+              {!isReviewer && status !== ContentStatus.PENDING_REVIEW && (
+                <LoadingButton
+                  variant={LoadingButtonVariant.PRIMARY}
+                  loading={savingAction === TimelineSaveAction.PENDING_REVIEW}
+                  loadingText="Đang gửi..."
+                  disabled={saving}
+                  icon={<Send size={15} />}
+                  onClick={() => void save(ContentStatus.PENDING_REVIEW, TimelineSaveAction.PENDING_REVIEW)}
+                  className="!h-9 !text-xs sm:!text-sm"
+                >
+                  Gửi duyệt
+                </LoadingButton>
+              )}
+              {isReviewer && status !== ContentStatus.PUBLISHED && (
+                <LoadingButton
+                  variant={LoadingButtonVariant.PRIMARY}
+                  loading={savingAction === TimelineSaveAction.PUBLISHED}
+                  loadingText="Đang xuất bản..."
+                  disabled={saving}
+                  icon={<Upload size={15} />}
+                  onClick={() => void save(ContentStatus.PUBLISHED, TimelineSaveAction.PUBLISHED)}
+                  className="!h-9 !text-xs sm:!text-sm"
+                >
+                  Xuất bản
+                </LoadingButton>
+              )}
+              {isReviewer && status === ContentStatus.PUBLISHED && (
+                <LoadingButton
+                  variant={LoadingButtonVariant.SECONDARY}
+                  loading={savingAction === TimelineSaveAction.DRAFT}
+                  loadingText="Đang chuyển..."
+                  disabled={saving}
+                  onClick={() => void save(ContentStatus.DRAFT, TimelineSaveAction.DRAFT)}
+                  className="!h-9 !text-xs sm:!text-sm"
+                >
+                  Chuyển về nháp
+                </LoadingButton>
+              )}
+            </>
+          )}
+          {timelineId && (
+            <ArchiveStatusButton
+              status={status}
+              isReviewer={isReviewer}
+              disabled={saving}
+              loading={savingAction === TimelineSaveAction.ARCHIVE}
+              onChangeStatus={(next) => void save(next, TimelineSaveAction.ARCHIVE)}
+            />
+          )}
+        </div>
       </div>
 
       {lockedForEditor && (
@@ -467,7 +595,17 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
                             e.target.value = '';
                             if (!file) return;
                             try {
-                              const uploaded = await UploadApiService.uploadImage(file);
+                              const uploaded = await appToast.promise(
+                                UploadApiService.uploadImage(file),
+                                {
+                                  loading: { title: 'Đang tải ảnh mốc lên...', message: file.name },
+                                  success: { title: 'Đã tải ảnh mốc thành công' },
+                                  error: (err) => ({
+                                    title: 'Tải ảnh thất bại',
+                                    message: extractErrorMessage(err, 'Không tải được ảnh mốc lên máy chủ.'),
+                                  }),
+                                },
+                              );
                               if (uploaded?.url) updateNode(n.key, { imageUrl: uploaded.url });
                             } catch (err) {
                               setError(extractErrorMessage(err, 'Không tải được ảnh mốc lên máy chủ.'));

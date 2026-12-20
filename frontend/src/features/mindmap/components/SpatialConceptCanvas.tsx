@@ -18,7 +18,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { APP_ROUTES, AccountTabKey, accountTabRoute } from '@/constants/routes';
+import { APP_ROUTES, LEARNING_ROUTES } from '@/constants/routes';
 import { extractErrorMessage } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { ReaderSourceKind } from '../constants/mindmap.constants';
@@ -363,7 +363,7 @@ function SpatialConceptCanvasInner({
       const payload = convertSpatialNodesToMindmapPayload(nodesRef.current);
       const created = await MindmapApiService.create(payload);
       router.push(
-        `${accountTabRoute(AccountTabKey.MINDMAPS)}&${MINDMAP_OPEN_ID_PARAM}=${encodeURIComponent(created.id)}`,
+        `${LEARNING_ROUTES.MINDMAPS}?${MINDMAP_OPEN_ID_PARAM}=${encodeURIComponent(created.id)}`,
       );
     } catch (err) {
       setBannerError(extractErrorMessage(err, 'Không thể lưu sang Mindmap Studio lúc này.'));
@@ -566,7 +566,10 @@ function SpatialConceptCanvasInner({
         nodes.length > 0 ? 'h-[calc(100vh-76px)] min-h-[560px]' : 'min-h-[calc(100vh-76px)]'
       }`}
     >
-      <div className="relative h-full min-h-[inherit] min-w-0 flex-1 overflow-hidden">
+      <div
+        data-tour="explore-canvas"
+        className="relative h-full min-h-[inherit] min-w-0 flex-1 overflow-hidden"
+      >
         {nodes.length > 0 && (
           <SpatialCanvasToolbar
             drawerOpen={drawerOpen}

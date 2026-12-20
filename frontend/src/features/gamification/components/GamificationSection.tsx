@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Award,
   CheckCircle2,
   Flame,
   Lock,
@@ -21,12 +22,52 @@ import {
   type AchievementProgressItem,
   type GamificationOverview,
   type LearningGoalItem,
+  type RecentDayActivity,
 } from '../services/gamification.service';
+import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { ConfirmDialog } from '@/components/common/CommonUi';
 import { AchievementBadgeAvatar, CircularProgressRing } from './GoalAimModal';
+
+enum AchievementFilterTab {
+  ALL = 'ALL',
+  UNLOCKED = 'UNLOCKED',
+  LOCKED = 'LOCKED',
+}
 
 function formatShortVnDate(dateKey: string): string {
   const [, month, day] = dateKey.split('-');
   return `${day}/${month}`;
+}
+
+function ActivityWeekRow({ label, days }: { label: string; days: RecentDayActivity[] }) {
+  if (days.length === 0) return null;
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-[#7A6B57]">{label}</p>
+      <div className="grid grid-cols-7 gap-2">
+        {days.map((day) => {
+          const active = day.count > 0;
+          return (
+            <div
+              key={day.date}
+              title={`${formatShortVnDate(day.date)}: ${day.count} hoạt động (+${day.xp} XP)`}
+              className={`flex flex-col items-center rounded-xl border py-2 px-1 text-center transition ${
+                active
+                  ? 'border-[#C99C48] bg-gradient-to-b from-[#FFF4D8] to-[#F3DFB1] text-[#3D0A0E] shadow-2xs'
+                  : day.isCurrentWeek
+                    ? 'border-[#E2D5B8] bg-white text-[#7A6B57]'
+                    : 'border-transparent bg-[#EFE8D5]/70 text-stone-400'
+              }`}
+            >
+              <span className="text-[10px] font-bold">{formatShortVnDate(day.date)}</span>
+              <span className="mt-1 text-xs font-extrabold">{active ? day.count : '·'}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function GoalCard({
@@ -160,17 +201,48 @@ export function GamificationSection({
   onRefresh: () => void;
 }) {
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDeleteGoalId, setPendingDeleteGoalId] = useState<string | null>(null);
+  const [badgeFilter, setBadgeFilter] = useState<AchievementFilterTab>(AchievementFilterTab.ALL);
 
-  const handleDeleteGoal = async (id: string) => {
+  const handleDeleteGoal = (id: string) => {
     if (deletingId) return;
+    setPendingDeleteGoalId(id);
+  };
+
+  const confirmDeleteGoal = async () => {
+    const id = pendingDeleteGoalId;
+    if (!id || deletingId) return;
     setDeletingId(id);
     try {
       await GamificationApiService.deleteGoal(id);
+      appToast.success('Đã xoá mục tiêu học tập');
       onRefresh();
+    } catch (err) {
+      appToast.error('Xoá mục tiêu thất bại', extractErrorMessage(err, 'Vui lòng thử lại sau.'));
     } finally {
       setDeletingId(null);
     }
   };
+
+  const sortedAchievements = useMemo(() => {
+    const list = overview?.achievements ?? [];
+    return [...list].sort((a, b) => {
+      const aUnlocked = a.unlockedAt ? 1 : 0;
+      const bUnlocked = b.unlockedAt ? 1 : 0;
+      if (aUnlocked !== bUnlocked) return bUnlocked - aUnlocked;
+      return b.progressPercent - a.progressPercent;
+    });
+  }, [overview?.achievements]);
+
+  const filteredAchievements = useMemo(() => {
+    if (badgeFilter === AchievementFilterTab.UNLOCKED) {
+      return sortedAchievements.filter((a) => Boolean(a.unlockedAt));
+    }
+    if (badgeFilter === AchievementFilterTab.LOCKED) {
+      return sortedAchievements.filter((a) => !a.unlockedAt);
+    }
+    return sortedAchievements;
+  }, [badgeFilter, sortedAchievements]);
 
   if (!overview) {
     return (
@@ -186,11 +258,17 @@ export function GamificationSection({
     ...overview.secondaryGoals,
   ];
   const unlockedCount = overview.achievements.filter((a) => Boolean(a.unlockedAt)).length;
+  const lockedCount = overview.achievements.length - unlockedCount;
+  const xpToNextRank = overview.rank.next
+    ? Math.max(0, overview.rank.next.minXp - overview.stats.totalXp)
+    : 0;
+  const prevWeekDays = overview.recentDays.slice(0, 7);
+  const currentWeekDays = overview.recentDays.slice(7, 14);
 
   return (
     <div className="space-y-6">
-      {/* 1. Nhịp học 14 ngày gần nhất */}
-      <section className="rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] p-5 sm:p-6 shadow-xs">
+      {/* 1. Cấp bậc & Nhịp học 14 ngày gần nhất */}
+      <section className="rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] p-5 sm:p-6 shadow-xs space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-[family-name:var(--font-heading)] text-lg font-bold text-[#2D1A10] flex items-center gap-2">
@@ -202,6 +280,7 @@ export function GamificationSection({
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs font-bold text-[#7A1F24]">
+            <Award size={15} className="text-[#B8893F]" />
             <span>{overview.rank.current.label}</span>
             <span className="rounded-full bg-[#EFE3C7] px-2.5 py-1 text-[#2D1A10]">
               {overview.stats.totalXp} XP
@@ -209,26 +288,29 @@ export function GamificationSection({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-7 sm:grid-cols-14 gap-2">
-          {overview.recentDays.map((day) => {
-            const active = day.count > 0;
-            return (
-              <div
-                key={day.date}
-                title={`${formatShortVnDate(day.date)}: ${day.count} hoạt động (+${day.xp} XP)`}
-                className={`flex flex-col items-center rounded-xl border py-2 text-center ${
-                  active
-                    ? 'border-[#C99C48] bg-gradient-to-b from-[#FFF4D8] to-[#F3DFB1] text-[#3D0A0E]'
-                    : day.isCurrentWeek
-                      ? 'border-[#E2D5B8] bg-white text-[#7A6B57]'
-                      : 'border-transparent bg-[#EFE8D5]/70 text-stone-400'
-                }`}
-              >
-                <span className="text-[10px] font-bold">{formatShortVnDate(day.date)}</span>
-                <span className="mt-1 text-xs font-extrabold">{active ? day.count : '·'}</span>
-              </div>
-            );
-          })}
+        {/* Thanh tiến độ lên cấp bậc tiếp theo */}
+        <div className="rounded-xl border border-[#E2D5B8] bg-white px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#2D1A10]">
+              Tiến độ danh hiệu: <strong className="text-[#7A1F24]">{overview.rank.current.label}</strong>
+            </span>
+            <span className="font-semibold text-[#7A6B57]">
+              {overview.rank.next
+                ? `Còn ${xpToNextRank} XP để lên ${overview.rank.next.label}`
+                : 'Đã đạt danh hiệu cao nhất!'}
+            </span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#EFE6D2]">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#C99C48] to-[#7A1F24] transition-all duration-500"
+              style={{ width: `${overview.rank.progressPercent}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <ActivityWeekRow label="Tuần trước" days={prevWeekDays} />
+          <ActivityWeekRow label="Tuần này" days={currentWeekDays} />
         </div>
       </section>
 
@@ -294,14 +376,56 @@ export function GamificationSection({
               Tự động mở khóa và cộng XP thưởng khi bạn hoàn thành các cột mốc học tập.
             </p>
           </div>
+
+          <div className="flex items-center gap-1.5 rounded-xl border border-[#E2D5B8] bg-white p-1">
+            {[
+              { id: AchievementFilterTab.ALL, label: `Tất cả (${overview.achievements.length})` },
+              { id: AchievementFilterTab.UNLOCKED, label: `Đã mở (${unlockedCount})` },
+              { id: AchievementFilterTab.LOCKED, label: `Chưa mở (${lockedCount})` },
+            ].map((tab) => {
+              const active = badgeFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setBadgeFilter(tab.id)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                    active
+                      ? 'bg-[#7A1F24] text-white shadow-2xs'
+                      : 'text-[#7A6B57] hover:bg-[#F5EEDC] hover:text-[#2D1A10]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {overview.achievements.map((item) => (
-            <AchievementCard key={item.id} item={item} />
-          ))}
-        </div>
+        {filteredAchievements.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-[#D4AE67] bg-white/70 p-6 text-center text-xs text-[#7A6B57]">
+            {badgeFilter === AchievementFilterTab.UNLOCKED
+              ? 'Bạn chưa mở khóa huy hiệu nào. Hãy hoàn thành bài học, làm quiz hoặc ôn thẻ để nhận huy hiệu đầu tiên!'
+              : 'Tuyệt vời! Bạn đã mở khóa toàn bộ huy hiệu hiện có.'}
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {filteredAchievements.map((item) => (
+              <AchievementCard key={item.id} item={item} />
+            ))}
+          </div>
+        )}
       </section>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteGoalId)}
+        onClose={() => setPendingDeleteGoalId(null)}
+        onConfirm={() => void confirmDeleteGoal()}
+        title="Xoá mục tiêu học tập"
+        message="Bạn có chắc muốn xoá mục tiêu học tập này không?"
+        confirmLabel="Xoá mục tiêu"
+        tone="danger"
+      />
     </div>
   );
 }

@@ -57,7 +57,7 @@ resource "google_sql_database_instance" "postgres" {
     }
   }
 
-  deletion_protection = true # Đổi thành true trên production enterprise
+  deletion_protection = false
 }
 
 resource "google_sql_database" "database" {

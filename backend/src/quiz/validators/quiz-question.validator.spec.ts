@@ -283,4 +283,79 @@ describe('QuizQuestionValidator (Automated Unit Tests)', () => {
       );
     });
   });
+
+  describe('6. Đọc hiểu tư liệu chung (PASSAGE_GROUP)', () => {
+    it('chuẩn hóa thành công câu hỏi chùm có passageSource và câu con SINGLE_CHOICE + TRUE_FALSE', () => {
+      const raw = [
+        {
+          id: 'q_pg_1',
+          type: QuizQuestionType.PASSAGE_GROUP,
+          prompt: 'Đọc đoạn tư liệu về Chiến dịch Điện Biên Phủ 1954...',
+          passageSource: '  Sách giáo khoa Lịch sử 12  ',
+          subQuestions: [
+            {
+              id: 'sub_1',
+              type: QuizQuestionType.SINGLE_CHOICE,
+              prompt: 'Chiến dịch kéo dài bao nhiêu ngày đêm?',
+              options: [
+                { id: 'o1', text: '56 ngày đêm', isCorrect: true },
+                { id: 'o2', text: '12 ngày đêm', isCorrect: false },
+              ],
+            },
+            {
+              id: 'sub_2',
+              type: QuizQuestionType.TRUE_FALSE,
+              prompt: 'Chiến thắng Điện Biên Phủ diễn ra năm 1954',
+              correctAnswer: true,
+              explanation: 'Ngày 7/5/1954',
+            },
+          ],
+        },
+      ];
+      const result = validateAndNormalizeQuestions(raw);
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        type: QuizQuestionType.PASSAGE_GROUP,
+        passageSource: 'Sách giáo khoa Lịch sử 12',
+      });
+      expect((result[0] as any).subQuestions).toHaveLength(2);
+    });
+
+    it('ném lỗi nếu subQuestions rỗng hoặc trùng id câu con', () => {
+      expect(() =>
+        validateAndNormalizeQuestions([
+          {
+            id: 'q_pg_empty',
+            type: QuizQuestionType.PASSAGE_GROUP,
+            prompt: 'Đoạn trích',
+            subQuestions: [],
+          },
+        ]),
+      ).toThrow(/subQuestions/);
+
+      expect(() =>
+        validateAndNormalizeQuestions([
+          {
+            id: 'q_pg_dup',
+            type: QuizQuestionType.PASSAGE_GROUP,
+            prompt: 'Đoạn trích',
+            subQuestions: [
+              {
+                id: 'dup',
+                type: QuizQuestionType.TRUE_FALSE,
+                prompt: 'A',
+                correctAnswer: true,
+              },
+              {
+                id: 'dup',
+                type: QuizQuestionType.TRUE_FALSE,
+                prompt: 'B',
+                correctAnswer: false,
+              },
+            ],
+          },
+        ]),
+      ).toThrow(/bị trùng `id`/);
+    });
+  });
 });

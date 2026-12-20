@@ -9,14 +9,14 @@ export enum NavGroupId {
 }
 
 export const NAV_GROUP_TITLES: Record<NavGroupId, string> = {
-  [NavGroupId.DASHBOARD]: 'TỔNG QUAN & BÁO CÁO',
+  [NavGroupId.DASHBOARD]: 'TỔNG QUAN',
   [NavGroupId.LEARNING]: 'QUẢN TRỊ BÀI HỌC & QUIZ',
   [NavGroupId.KNOWLEDGE]: 'KHO DỮ LIỆU LỊCH SỬ',
   [NavGroupId.SYSTEM]: 'HỆ THỐNG & PHÂN QUYỀN',
 };
 
 export const NAV_ITEM_LABELS = {
-  DASHBOARD: 'Dashboard tổng quan',
+  DASHBOARD: 'Tổng quan',
   LESSONS: 'Quản lý bài học',
   QUIZZES: 'Đề thi & Ngân hàng câu hỏi',
   ARTICLES: 'Bài viết',
@@ -24,7 +24,7 @@ export const NAV_ITEM_LABELS = {
   TIMELINES: 'Dòng thời gian',
   TAGS: 'Tag',
   USERS: 'Quản lý người dùng và phân quyền',
-  GAMIFICATION: 'Gamification & Huy hiệu',
+  GAMIFICATION: 'Thành tựu & Huy hiệu',
   REVIEW: 'Hàng chờ duyệt',
 } as const;
 
@@ -140,7 +140,7 @@ export const PAGE_META: Record<NavigationPageKey, PageMetaItem> = {
     subtitle: 'Quản lý tài khoản và phân quyền hệ thống',
   },
   gamification: {
-    title: 'Gamification & Huy hiệu',
+    title: 'Thành tựu & Huy hiệu',
     subtitle: 'Quản lý huy hiệu thành tựu và theo dõi nhịp học tập của học viên',
   },
   quizzes: {

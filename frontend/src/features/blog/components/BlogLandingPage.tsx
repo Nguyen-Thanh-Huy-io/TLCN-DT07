@@ -1,10 +1,10 @@
 import Link from 'next/link';
-import { TrendingUp } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
 import { BlogComposerBar } from '@/features/blog/components/BlogLandingParts';
 import { BlogFeaturedSlider } from '@/features/blog/components/BlogLandingParts';
 import { BlogBrowser } from '@/features/blog/components/BlogBrowser';
+import { BlogTrendingAside } from '@/features/blog/components/BlogTrendingAside';
 import { fetchBlogPosts, type PublicBlogPostSummary } from '@/services/public/public-content.service';
 import {
   BLOG_ACCENT_PALETTE as accentPalette,
@@ -97,30 +97,27 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
             </p>
           </div>
 
-          <BlogComposerBar />
-
           {authorPosts.length === 0 ? (
-            <div className="rounded-[28px] border border-[#d7c7b2] bg-[#fffdf9] p-10 text-center shadow-[0_20px_40px_rgba(31,42,43,0.06)]">
-              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.24em] text-[#8a4d2d]">HISGO Blog</p>
-              <h2 className="mb-4 font-[family-name:var(--font-heading)] text-3xl">
-                Chưa có bài viết nào của tác giả &ldquo;{authorTrimmed}&rdquo;
-              </h2>
-              <p className="mb-6 text-[#536560]">
-                Tác giả này hiện chưa có bài viết nào được xuất bản hoặc tên tác giả không khớp.
-              </p>
-              <Link
-                href="/blog"
-                className="inline-flex items-center justify-center rounded-full bg-[#1f2a2b] px-5 py-3 text-xs font-bold uppercase tracking-[0.18em] text-[#f7f1e7] transition hover:bg-[#8a4d2d]"
-              >
-                Quay lại danh sách blog
-              </Link>
-            </div>
+            <>
+              <BlogComposerBar className="mb-8" />
+              <div className="rounded-[28px] border border-[#d7c7b2] bg-[#fffdf9] p-10 text-center shadow-[0_20px_40px_rgba(31,42,43,0.06)]">
+                <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.24em] text-[#8a4d2d]">HISGO Blog</p>
+                <h2 className="mb-4 font-[family-name:var(--font-heading)] text-3xl">
+                  Chưa có bài viết nào của tác giả &ldquo;{authorTrimmed}&rdquo;
+                </h2>
+                <p className="mb-6 text-[#536560]">
+                  Tác giả này hiện chưa có bài viết nào được xuất bản hoặc tên tác giả không khớp.
+                </p>
+                <Link
+                  href="/blog"
+                  className="inline-flex items-center justify-center rounded-full bg-[#1f2a2b] px-5 py-3 text-xs font-bold uppercase tracking-[0.18em] text-[#f7f1e7] transition hover:bg-[#8a4d2d]"
+                >
+                  Quay lại danh sách blog
+                </Link>
+              </div>
+            </>
           ) : (
-            <BlogBrowser
-              posts={authorPosts}
-              eyebrowLabel="Tác giả"
-              headingTitle={`Bài viết của ${authorTrimmed}`}
-            />
+            <BlogBrowser posts={authorPosts} />
           )}
         </main>
         <Footer />
@@ -132,7 +129,9 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
     .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0))
     .slice(0, 5);
   const featuredPost = featuredPosts[0] ?? null;
-  const sidebarPosts = posts.slice(0, 4);
+  const trendingPosts = [...posts]
+    .sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0))
+    .slice(0, 12);
 
   if (!featuredPost) {
     return (
@@ -173,75 +172,15 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
           </p>
         </div>
 
-        <BlogComposerBar />
-
-        <section className="mb-12 mt-8 grid gap-6 lg:grid-cols-[1.55fr_0.7fr]">
-          <BlogFeaturedSlider posts={featuredPosts} autoPlayInterval={10000} />
-
-          <aside className="h-full">
-            <div className="flex h-full flex-col justify-between rounded-[28px] border border-[#d7c7b2] bg-[#fffdf9] p-6 shadow-[0_24px_50px_rgba(31,42,43,0.06)]">
-              <div>
-                <div className="mb-5 flex items-center justify-between border-b border-[#efe3d8] pb-4">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#8a4d2d]/10 text-[#8a4d2d]">
-                      <TrendingUp size={15} />
-                    </span>
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#8a4d2d]">
-                        Đọc nhiều
-                      </p>
-                      <h3 className="font-[family-name:var(--font-heading)] text-xl text-[#1f2a2b]">
-                        Xu hướng tuần
-                      </h3>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-medium text-[#7d5d3d]">
-                    Top nổi bật
-                  </span>
-                </div>
-
-                <ul className="space-y-4">
-                  {sidebarPosts.map((post, index) => (
-                    <li
-                      key={post.slug}
-                      className="border-b border-[#efe3d8] pb-4 last:border-b-0 last:pb-0"
-                    >
-                      <Link href={`/blog/${post.slug}`} className="group flex items-start gap-3.5">
-                        <span className="font-[family-name:var(--font-heading)] text-2xl font-bold leading-none text-[#d7c7b2] transition group-hover:text-[#8a4d2d]">
-                          {String(index + 1).padStart(2, '0')}
-                        </span>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7d5d3d]">
-                            <span>{post.category}</span>
-                            <span>•</span>
-                            <span>{post.date}</span>
-                          </div>
-                          <h4 className="line-clamp-2 text-sm font-semibold leading-snug text-[#1f2a2b] transition group-hover:text-[#8a4d2d]">
-                            {post.title}
-                          </h4>
-                        </div>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-5 rounded-2xl border border-[#efe3d8] bg-[#fbf7f0] p-4 text-center">
-                <p className="text-xs text-[#536560]">
-                  Góp phần gìn giữ và lan tỏa tri thức cùng cộng đồng HISGO
-                </p>
-                <Link
-                  href="/blog/create"
-                  className="mt-2 inline-flex items-center justify-center text-xs font-bold text-[#8a4d2d] hover:underline"
-                >
-                  Viết bài chia sẻ →
-                </Link>
-              </div>
-            </div>
-          </aside>
-        </section>
-
-        <BlogBrowser posts={posts} />
+        <BlogBrowser
+          posts={posts}
+          featuredSection={
+            <section className="grid gap-6 lg:grid-cols-[1.55fr_0.7fr] lg:items-stretch">
+              <BlogFeaturedSlider posts={featuredPosts} autoPlayInterval={10000} />
+              <BlogTrendingAside posts={trendingPosts} />
+            </section>
+          }
+        />
       </main>
       <Footer />
     </div>

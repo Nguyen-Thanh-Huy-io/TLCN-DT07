@@ -8,19 +8,21 @@ import {
   ChapterItem,
   ChapterQuizInputDto,
   CurriculumTrackItem,
+  type LearningPathTypeValue,
 } from '@/services/entities/learner.service';
 import { LessonApiService } from '@/services/entities/learner.service';
 import { QuizApiService, type StandaloneQuizItem } from '@/services/entities/quiz.service';
 import { LessonItem } from '@/types/models';
 import type { PickedTopic } from '@/features/topics/components/TopicEditor';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
 import {
   CmsAction,
   CmsResource,
   useCmsAccess,
 } from '@/services/auth/use-cms-access';
 import { ContentRevisionApiService, isRevisionPending, type ContentRevisionItem } from '@/services/entities/content-revision.service';
-import { ContentStatus, StudioTab, SortDirection, CommonFilterOption, NoticeTone } from '@/constants/enums';
+import { ContentStatus, StudioTab, SortDirection, CommonFilterOption, NoticeTone, LearningPathType } from '@/constants/enums';
 
 export const LOCKED_STATUSES: string[] = [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED];
 
@@ -80,19 +82,20 @@ export function useHisgoStudio() {
   const [newPathDesc, setNewPathDesc] = useState<string>('');
   const [newPathCover, setNewPathCover] = useState<string>('');
   const [newPathSequential, setNewPathSequential] = useState<boolean>(false);
-  const [newPathType, setNewPathType] = useState<'CHRONOLOGICAL' | 'THEMATIC'>('CHRONOLOGICAL');
+  const [newPathType, setNewPathType] = useState<LearningPathTypeValue>(LearningPathType.CHRONOLOGICAL);
   const [newPathTrackId, setNewPathTrackId] = useState<string>('');
   const [newPathStageOrder, setNewPathStageOrder] = useState<number>(0);
   const [newPathPrerequisiteId, setNewPathPrerequisiteId] = useState<string>('');
   const [newPathStageExamQuizId, setNewPathStageExamQuizId] = useState<string>('');
   const [newPathStageExamPassScore, setNewPathStageExamPassScore] = useState<number>(70);
-  // Modal: Sửa Lộ trình học hiện tại (trước đây chỉ có Tạo, chưa có Sửa)
+  // Modal: Sửa Lộ trình học hiện tại hoặc lộ trình chọn trực tiếp từ danh sách
   const [showEditPathModal, setShowEditPathModal] = useState<boolean>(false);
+  const [editingPath, setEditingPath] = useState<LearningPathItem | null>(null);
   const [editPathTitle, setEditPathTitle] = useState<string>('');
   const [editPathDesc, setEditPathDesc] = useState<string>('');
   const [editPathCover, setEditPathCover] = useState<string>('');
   const [editPathSequential, setEditPathSequential] = useState<boolean>(false);
-  const [editPathType, setEditPathType] = useState<'CHRONOLOGICAL' | 'THEMATIC'>('CHRONOLOGICAL');
+  const [editPathType, setEditPathType] = useState<LearningPathTypeValue>(LearningPathType.CHRONOLOGICAL);
   const [editPathTrackId, setEditPathTrackId] = useState<string>('');
   const [editPathPrerequisiteId, setEditPathPrerequisiteId] = useState<string>('');
   const [editPathStageExamQuizId, setEditPathStageExamQuizId] = useState<string>('');
@@ -120,6 +123,13 @@ export function useHisgoStudio() {
   // (trước đây 2 nơi cùng hiển thị "danh sách bài học", gây trùng lặp giao diện).
   const [deletingLibraryLesson, setDeletingLibraryLesson] = useState<LessonItem | null>(null);
   const [isDeletingLibraryLesson, setIsDeletingLibraryLesson] = useState<boolean>(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const closeConfirm = () => setPendingConfirm(null);
   // Tải danh sách Mạch tiến trình, Lộ trình học và Đề thi từ Backend
   const loadLearningPaths = useCallback(async () => {
     try {
@@ -422,18 +432,25 @@ export function useHisgoStudio() {
       setActionLoading(false);
     }
   };
-  const handleDeleteTrack = async (track: CurriculumTrackItem) => {
-    if (!window.confirm(`Xóa mạch "${track.title}"? Các lộ trình bên trong vẫn được giữ lại.`)) return;
-    try {
-      setActionLoading(true);
-      await LearningPathApiService.deleteTrack(track.id);
-      await loadLearningPaths();
-      setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa mạch "${track.title}".` });
-    } catch (err) {
-      showError(err, 'Không thể xóa mạch tiến trình.');
-    } finally {
-      setActionLoading(false);
-    }
+  const handleDeleteTrack = (track: CurriculumTrackItem) => {
+    setPendingConfirm({
+      title: 'Xóa mạch tiến trình',
+      message: `Xóa mạch "${track.title}"? Các lộ trình bên trong vẫn được giữ lại.`,
+      confirmLabel: 'Xóa mạch',
+      onConfirm: async () => {
+        try {
+          setActionLoading(true);
+          await LearningPathApiService.deleteTrack(track.id);
+          await loadLearningPaths();
+          setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa mạch "${track.title}".` });
+          appToast.success('Đã xóa mạch tiến trình', track.title);
+        } catch (err) {
+          showError(err, 'Không thể xóa mạch tiến trình.');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
   };
   const handleOpenCreateStageInTrack = (
     trackId: string,
@@ -444,7 +461,7 @@ export function useHisgoStudio() {
     setNewPathDesc('');
     setNewPathCover('');
     setNewPathSequential(true);
-    setNewPathType('CHRONOLOGICAL');
+    setNewPathType(LearningPathType.CHRONOLOGICAL);
     setNewPathTrackId(trackId);
     setNewPathStageOrder(nextStageOrder);
     setNewPathPrerequisiteId(lastStageId || '');
@@ -457,7 +474,7 @@ export function useHisgoStudio() {
     setNewPathDesc('');
     setNewPathCover('');
     setNewPathSequential(false);
-    setNewPathType('THEMATIC');
+    setNewPathType(LearningPathType.THEMATIC);
     setNewPathTrackId('');
     setNewPathStageOrder(0);
     setNewPathPrerequisiteId('');
@@ -472,7 +489,7 @@ export function useHisgoStudio() {
     }
     try {
       setActionLoading(true);
-      const isThematic = newPathType === 'THEMATIC';
+      const isThematic = newPathType === LearningPathType.THEMATIC;
       const created = await LearningPathApiService.createLearningPath({
         title: newPathTitle.trim(),
         description: newPathDesc.trim() || undefined,
@@ -492,7 +509,7 @@ export function useHisgoStudio() {
       setNewPathDesc('');
       setNewPathCover('');
       setNewPathSequential(false);
-      setNewPathType('CHRONOLOGICAL');
+      setNewPathType(LearningPathType.CHRONOLOGICAL);
       setNewPathTrackId('');
       setNewPathStageOrder(0);
       setNewPathPrerequisiteId('');
@@ -504,45 +521,53 @@ export function useHisgoStudio() {
       setActionLoading(false);
     }
   };
-  const handleOpenEditPathModal = () => {
-    if (!currentPath) return;
+  const handleOpenEditPathModal = (target?: LearningPathItem) => {
+    const resolvedTarget =
+      target && typeof target === 'object' && 'id' in target
+        ? target
+        : currentPath;
+    if (!resolvedTarget) return;
+    setEditingPath(resolvedTarget);
     // Biên tập viên có bản sửa đang chờ: mở tiếp bản sửa đó (lưu sẽ cập nhật bản sửa).
-    const source = (!isReviewer && pathPending ? pathPending.draft : currentPath) as {
+    const usePendingDraft =
+      !isReviewer && pathPending && currentPath?.id === resolvedTarget.id;
+    const source = (usePendingDraft ? pathPending.draft : resolvedTarget) as {
       title?: string;
       description?: string | null;
       coverImageUrl?: string | null;
       isSequential?: boolean;
-      pathType?: 'CHRONOLOGICAL' | 'THEMATIC';
+      pathType?: LearningPathTypeValue;
       trackId?: string | null;
       prerequisitePathId?: string | null;
       stageExamQuizId?: string | null;
       stageExamPassScore?: number | null;
     };
-    setEditPathTitle(source.title || currentPath.title);
+    setEditPathTitle(source.title || resolvedTarget.title);
     setEditPathDesc(source.description || '');
-    setEditPathCover(source.coverImageUrl ?? currentPath.coverImageUrl ?? '');
-    setEditPathSequential(Boolean(source.isSequential ?? currentPath.isSequential));
-    setEditPathType(source.pathType ?? currentPath.pathType ?? 'CHRONOLOGICAL');
-    setEditPathTrackId(source.trackId ?? currentPath.trackId ?? '');
-    setEditPathPrerequisiteId(source.prerequisitePathId ?? currentPath.prerequisitePathId ?? '');
-    setEditPathStageExamQuizId(source.stageExamQuizId ?? currentPath.stageExamQuizId ?? '');
+    setEditPathCover(source.coverImageUrl ?? resolvedTarget.coverImageUrl ?? '');
+    setEditPathSequential(Boolean(source.isSequential ?? resolvedTarget.isSequential));
+    setEditPathType(source.pathType ?? resolvedTarget.pathType ?? LearningPathType.CHRONOLOGICAL);
+    setEditPathTrackId(source.trackId ?? resolvedTarget.trackId ?? '');
+    setEditPathPrerequisiteId(source.prerequisitePathId ?? resolvedTarget.prerequisitePathId ?? '');
+    setEditPathStageExamQuizId(source.stageExamQuizId ?? resolvedTarget.stageExamQuizId ?? '');
     setEditPathStageExamPassScore(
       source.stageExamPassScore ??
-        currentPath.stageExamPassScore ??
-        currentPath.stageExamQuiz?.passingScorePercent ??
+        resolvedTarget.stageExamPassScore ??
+        resolvedTarget.stageExamQuiz?.passingScorePercent ??
         70,
     );
     setShowEditPathModal(true);
   };
   const handleUpdatePath = async () => {
-    if (!currentPath || !editPathTitle.trim()) {
+    const target = editingPath ?? currentPath;
+    if (!target || !editPathTitle.trim()) {
       alert('Vui lòng nhập tên lộ trình học!');
       return;
     }
     try {
       setActionLoading(true);
-      const isThematic = editPathType === 'THEMATIC';
-      const saved = await LearningPathApiService.updateLearningPath(currentPath.id, {
+      const isThematic = editPathType === LearningPathType.THEMATIC;
+      const saved = await LearningPathApiService.updateLearningPath(target.id, {
         title: editPathTitle.trim(),
         description: editPathDesc.trim() || undefined,
         coverImageUrl: editPathCover.trim() || undefined,
@@ -554,35 +579,51 @@ export function useHisgoStudio() {
         stageExamPassScore: editPathStageExamQuizId ? editPathStageExamPassScore : null,
       });
       setShowEditPathModal(false);
+      setEditingPath(null);
       if (isRevisionPending(saved)) {
         // Lộ trình đang xuất bản: thành bản sửa chờ duyệt, bản công khai giữ nguyên.
         setRevisionNotice(saved.message);
-        await refreshPathPending();
+        if (currentPath?.id === target.id) {
+          await refreshPathPending();
+        }
+        appToast.success('Đã gửi bản sửa chờ duyệt', editPathTitle.trim());
         return;
       }
       await loadLearningPaths();
+      appToast.success('Đã cập nhật lộ trình', editPathTitle.trim());
     } catch (err) {
       showError(err, 'Không thể lưu thay đổi. Vui lòng kiểm tra lại!');
     } finally {
       setActionLoading(false);
     }
   };
-  const handleDeletePath = async () => {
-    if (!currentPath) return;
-    if (!window.confirm(`Xóa vĩnh viễn lộ trình "${currentPath.title}"? Các bài học gốc trong thư viện vẫn được giữ nguyên.`)) {
-      return;
-    }
-    try {
-      setActionLoading(true);
-      await LearningPathApiService.deleteLearningPath(currentPath.id);
-      selectPath(null);
-      await loadLearningPaths();
-      setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa lộ trình "${currentPath.title}".` });
-    } catch (err) {
-      showError(err, 'Không thể xóa lộ trình này. Vui lòng kiểm tra lại!');
-    } finally {
-      setActionLoading(false);
-    }
+  const handleDeletePath = (target?: LearningPathItem) => {
+    const pathSnapshot =
+      target && typeof target === 'object' && 'id' in target
+        ? target
+        : currentPath;
+    if (!pathSnapshot) return;
+    setPendingConfirm({
+      title: 'Xóa vĩnh viễn lộ trình',
+      message: `Xóa vĩnh viễn lộ trình "${pathSnapshot.title}"? Các bài học gốc trong thư viện vẫn được giữ nguyên.`,
+      confirmLabel: 'Xóa lộ trình',
+      onConfirm: async () => {
+        try {
+          setActionLoading(true);
+          await LearningPathApiService.deleteLearningPath(pathSnapshot.id);
+          if (currentPath?.id === pathSnapshot.id) {
+            selectPath(null);
+          }
+          await loadLearningPaths();
+          setNotice({ tone: NoticeTone.SUCCESS, text: `Đã xóa lộ trình "${pathSnapshot.title}".` });
+          appToast.success('Đã xóa lộ trình', pathSnapshot.title);
+        } catch (err) {
+          showError(err, 'Không thể xóa lộ trình này. Vui lòng kiểm tra lại!');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+    });
   };
   /** Mở sửa tên / mô tả chương; biên tập viên có bản sửa chờ duyệt thì mở tiếp bản sửa đó. */
   const handleOpenEditChapter = async (chapter: { id: string; title: string; description?: string | null; status?: string }) => {
@@ -804,6 +845,7 @@ export function useHisgoStudio() {
     setNewPathStageExamPassScore,
     showEditPathModal,
     setShowEditPathModal,
+    editingPath,
     editPathTitle,
     setEditPathTitle,
     editPathDesc,
@@ -850,6 +892,8 @@ export function useHisgoStudio() {
     deletingLibraryLesson,
     setDeletingLibraryLesson,
     isDeletingLibraryLesson,
+    pendingConfirm,
+    closeConfirm,
     loadLearningPaths,
     currentPath,
     structureLocked,

@@ -2,6 +2,7 @@ export const FLASHCARD_ROUTES = {
   ROOT: 'flashcards',
   DECKS: 'decks',
   DECKS_BATCH: 'decks/batch',
+  DECK_CARDS_BATCH: 'decks/:deckId/cards/batch',
   GENERATE_PREVIEW: 'generate-preview',
   DECK: 'decks/:deckId',
   DECK_CARDS: 'decks/:deckId/cards',
@@ -58,8 +59,14 @@ export const FLASHCARD_MESSAGES = {
   TOO_MANY_DECKS: 'Bạn đã đạt giới hạn số bộ thẻ tối đa.',
   TOO_MANY_CARDS: 'Bộ thẻ này đã đạt giới hạn số thẻ tối đa.',
   NO_AI_SOURCES:
-    'Chưa có chủ đề hoặc dữ liệu nguồn (ghi chú, bài đã lưu, câu làm sai) để tạo thẻ.',
+    'Chưa có chủ đề hoặc dữ liệu nguồn (bài viết, bài học, ghi chú, câu làm sai) để tạo thẻ.',
 } as const;
+
+export const FLASHCARD_STRICT_SOURCE_DIRECTIVE = `
+CHẾ ĐỘ BÁM SÁT TÀI LIỆU ĐÃ CHỌN (STRICT GROUNDING):
+- Chỉ sử dụng kiến thức, sự kiện, niên đại, nhân vật và luận điểm CÓ TRONG phần [TƯ LIỆU NGƯỜI HỌC ĐÃ CHỌN] bên dưới.
+- TUYỆT ĐỐI KHÔNG tự bịa thêm chi tiết lịch sử hoặc lôi sự kiện từ chủ đề khác ngoài tài liệu người học đã chọn.
+- Được phép diễn giải cho mạch lạc và sắp xếp thành hỏi–đáp rõ ràng, nhưng mọi dữ kiện đều phải bám đúng vào tài liệu đã cung cấp.`;
 
 export const FLASHCARD_AI_SYSTEM_PROMPT = `Bạn là trợ lý học tập Lịch sử Việt Nam học thuật của nền tảng HISGO.
 Nhiệm vụ: biên soạn bộ thẻ ghi nhớ (Flashcards) chuyên sâu, chuẩn xác theo Sách giáo khoa Lịch sử Việt Nam (Chương trình GDPT 2018) và chính sử Việt Nam.

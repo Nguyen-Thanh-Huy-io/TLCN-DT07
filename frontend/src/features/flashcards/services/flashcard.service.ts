@@ -1,4 +1,5 @@
 import api from '@/services/api';
+import type { AiProvenanceSummary } from '@/features/ai-sources/services/ai-source.service';
 import {
   AiGeneratorEngine,
   FLASHCARD_API,
@@ -13,6 +14,11 @@ export interface FlashcardDeck {
   description: string | null;
   totalCards: number;
   dueCards: number;
+  dueReviewCards?: number;
+  newCards?: number;
+  learningCards?: number;
+  masteredCards?: number;
+  nextDueAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -44,7 +50,16 @@ export interface GeneratedFlashcardPreview {
   engine: AiGeneratorEngine;
   noteCount: number;
   articleCount: number;
+  lessonCount?: number;
   wrongQuizCount: number;
+  provenance?: AiProvenanceSummary;
+}
+
+export interface AddCardsBatchResult {
+  deckId: string;
+  addedCount: number;
+  skippedCount: number;
+  totalCards: number;
 }
 
 export const FlashcardApiService = {
@@ -64,11 +79,21 @@ export const FlashcardApiService = {
   }): Promise<FlashcardDeck> {
     return unwrap(await api.post(FLASHCARD_API.DECKS_BATCH, input));
   },
+  async addCardsBatch(
+    deckId: string,
+    input: { cards: GeneratedCardDraft[] },
+  ): Promise<AddCardsBatchResult> {
+    return unwrap(await api.post(FLASHCARD_API.DECK_CARDS_BATCH(deckId), input));
+  },
   async generatePreview(input: {
     topicHint?: string;
     includeNotes?: boolean;
     includeWrongQuizzes?: boolean;
     articleIds?: string[];
+    lessonIds?: string[];
+    noteIds?: string[];
+    wrongQuestionIds?: string[];
+    useRagExpansion?: boolean;
     maxCards?: number;
   }): Promise<GeneratedFlashcardPreview> {
     return unwrap(await api.post(FLASHCARD_API.GENERATE_PREVIEW, input));

@@ -3,7 +3,7 @@
 import { useState, useMemo, type ReactNode } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { ArrowRight, ChevronLeft, ChevronRight, Compass, Play, Search, Sparkles, BookOpen, CheckCircle2, Clock3, UserRound, Zap } from 'lucide-react';
 import { LANDING_ROUTES, type LandingSpotlight, type LandingStats, type LandingCourse } from '../landing.adapter';
@@ -13,7 +13,7 @@ import { PUBLIC_CURRICULUM_ROUTES } from '@/features/public-curriculum/facades/u
 // === LandingUi.tsx ===
 export const cn = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(' ');
 
-type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'gold';
+type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'gold' | 'hero-outline';
 
 export function HlButton({
   children,
@@ -87,14 +87,26 @@ export function SectionHead({
   );
 }
 
-export function Reveal({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function Reveal({
+  children,
+  className = '',
+  delay = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  delay?: number;
+}) {
+  const shouldReduceMotion = useReducedMotion();
+  if (shouldReduceMotion) {
+    return <div className={className}>{children}</div>;
+  }
   return (
     <motion.div
       className={className}
-      initial={{ opacity: 0, y: 24 }}
+      initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.55 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
     </motion.div>
@@ -112,45 +124,46 @@ export function HlCover({ src, alt, fallbackText }: { src: string | null; alt: s
 }
 
 // === LandingHeroCover.tsx ===
-const HERO_COVER_BADGES = [
-  { year: '938', label: 'Chiến thắng Bạch Đằng', className: 'hl-hero-cover-badge--a' },
-  { year: '1010', label: 'Chiếu dời đô', className: 'hl-hero-cover-badge--b' },
-  { year: '1428', label: 'Bình Ngô đại cáo', className: 'hl-hero-cover-badge--c' },
+const HERO_FALLBACK_COVER_IMAGE = '/assets/hero-cover.jpg';
+const HERO_MUSEUM_MILESTONES = [
+  { year: '938', label: 'Chiến thắng Bạch Đằng' },
+  { year: '1010', label: 'Chiếu dời đô' },
+  { year: '1428', label: 'Bình Ngô đại cáo' },
 ] as const;
 
-/** Ảnh bìa động hiển thị khi chưa có dữ liệu "Tâm điểm lịch sử", giúp Hero không bị trống. */
+/** Khung trưng bày mặc định khi chưa có dữ liệu "Tâm điểm lịch sử", giữ chất bảo tàng trang trọng. */
 function LandingHeroCover() {
   return (
     <motion.div
       className="hl-hero-cover"
-      initial={{ opacity: 0, scale: 0.96, x: 30 }}
-      animate={{ opacity: 1, scale: 1, x: 0 }}
-      transition={{ duration: 0.8, delay: 0.1 }}
+      initial={{ opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: 0.7, delay: 0.1 }}
       aria-hidden="true"
     >
       <div className="hl-hero-cover-frame">
         <Image
-          src="/assets/hero-cover.jpg"
+          src={HERO_FALLBACK_COVER_IMAGE}
           alt=""
           fill
           priority
-          sizes="(max-width: 1024px) 100vw, 50vw"
+          sizes="(max-width: 1024px) 100vw, 48vw"
           className="hl-hero-cover-img"
         />
         <div className="hl-hero-cover-shade" />
-        <div className="hl-hero-cover-rays" />
-        <Compass className="hl-hero-cover-compass" />
         <div className="hl-hero-cover-caption">
-          <span>Hành trình nghìn năm</span>
+          <span>Triển lãm nghìn năm</span>
           <strong>Dựng nước &amp; Giữ nước</strong>
         </div>
-      </div>
-      {HERO_COVER_BADGES.map((b) => (
-        <div key={b.year} className={cn('hl-hero-cover-badge', b.className)}>
-          <strong>{b.year}</strong>
-          <span>{b.label}</span>
+        <div className="hl-hero-cover-milestones">
+          {HERO_MUSEUM_MILESTONES.map((milestone) => (
+            <div key={milestone.year} className="hl-hero-cover-milestone">
+              <strong>{milestone.year}</strong>
+              <span>{milestone.label}</span>
+            </div>
+          ))}
         </div>
-      ))}
+      </div>
     </motion.div>
   );
 }
@@ -173,14 +186,33 @@ export function LandingHero({
 
   return (
     <section className="hl-hero" id="top">
+      <div className="hl-hero-backdrop" aria-hidden="true">
+        {item?.imageUrl ? (
+          <RemoteImage src={item.imageUrl} alt="" />
+        ) : (
+          <Image
+            src={HERO_FALLBACK_COVER_IMAGE}
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover"
+          />
+        )}
+      </div>
+      <div className="hl-hero-scrim" aria-hidden="true" />
+
       <div className="hl-container hl-hero-grid">
         <motion.div
           className="hl-hero-copy"
-          initial={{ opacity: 0, y: 22 }}
+          initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65 }}
+          transition={{ duration: 0.6 }}
         >
-          <p className="hl-hero-lead">Nền tảng khám phá lịch sử tương tác</p>
+          <div className="hl-eyebrow hl-eyebrow--hero">
+            <span />
+            Bảo tàng Tri thức Lịch sử số
+          </div>
           <h1 className="hl-hero-title">
             <span>Chạm vào quá khứ.</span>
             <em>Hiểu sâu hiện tại.</em>
@@ -205,12 +237,12 @@ export function LandingHero({
             </div>
           )}
           <div className="hl-hero-ctas">
-            <HlButton href={LANDING_ROUTES.TIMELINE}>
+            <HlButton href={LANDING_ROUTES.TIMELINE} variant="gold">
               <Compass />
               Khám phá Dòng thời gian
               <ArrowRight />
             </HlButton>
-            <HlButton href={LANDING_ROUTES.CURRICULUM} variant="outline">
+            <HlButton href={LANDING_ROUTES.CURRICULUM} variant="hero-outline">
               <Play />
               Bắt đầu lộ trình học
             </HlButton>
@@ -218,10 +250,11 @@ export function LandingHero({
           <div className="hl-trust-row">
             <span>
               <strong>
-                {stats.events} mốc sự kiện · {stats.articles} bài viết · {stats.categories} chuyên mục
+                {stats.events.toLocaleString('vi-VN')} mốc sự kiện · {stats.articles.toLocaleString('vi-VN')} bài viết ·{' '}
+                {stats.categories.toLocaleString('vi-VN')} chuyên mục
               </strong>
               <br />
-              được hệ thống hóa và liên kết trực quan
+              được biên tập hai lớp và liên kết trực quan theo dòng lịch sử
             </span>
           </div>
         </motion.div>
@@ -230,24 +263,29 @@ export function LandingHero({
         {item && (
           <motion.div
             className="hl-spotlight-shell"
-            initial={{ opacity: 0, x: 30 }}
+            initial={{ opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.7, delay: 0.1 }}
+            transition={{ duration: 0.65, delay: 0.1 }}
           >
             <div className="hl-spotlight-top">
-              <h2 className="hl-spotlight-heading">
+              <p className="hl-spotlight-heading">
                 <Sparkles size={14} />
                 Tâm điểm lịch sử
-              </h2>
+              </p>
+              {spotlights.length > 1 && (
+                <span className="hl-spotlight-counter">
+                  {String(slide + 1).padStart(2, '0')} / {String(spotlights.length).padStart(2, '0')}
+                </span>
+              )}
             </div>
             <AnimatePresence mode="wait">
               <motion.article
                 key={item.id}
                 className="hl-spotlight-card"
-                initial={{ opacity: 0, x: 22 }}
+                initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -22 }}
-                transition={{ duration: 0.3 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.28 }}
               >
                 <HlCover src={item.imageUrl} alt={item.title} fallbackText={item.yearLabel} />
                 <div className="hl-spotlight-overlay" />
@@ -274,9 +312,6 @@ export function LandingHero({
             </AnimatePresence>
             {spotlights.length > 1 && (
               <div className="hl-spotlight-nav">
-                <span>
-                  {String(slide + 1).padStart(2, '0')} / {String(spotlights.length).padStart(2, '0')}
-                </span>
                 <div className="hl-dots">
                   {spotlights.map((s, i) => (
                     <button
@@ -333,10 +368,10 @@ export function ResumeBar({ courses }: { courses: LandingCourse[] }) {
             </div>
           </div>
           <div className="hl-resume-guest-actions">
-            <HlButton href="/dang-ky">
+            <HlButton href={LANDING_ROUTES.REGISTER}>
               Đăng ký miễn phí <ArrowRight />
             </HlButton>
-            <HlButton href="/login?redirect=%2F" variant="outline">
+            <HlButton href={LANDING_ROUTES.LOGIN_REDIRECT_HOME} variant="outline">
               Đăng nhập
             </HlButton>
           </div>
@@ -413,11 +448,11 @@ export function ResumeBar({ courses }: { courses: LandingCourse[] }) {
             <div>
               <small>Tra cứu nhanh</small>
               <strong>Dòng thời gian đa tầng</strong>
-              <p>Lọc theo quốc gia / khu vực</p>
+              <p>Lọc theo thời kỳ, chuyên mục &amp; thẻ</p>
             </div>
             <ArrowRight />
           </Link>
-          <Link className="hl-resume-item compact" href="/tai-khoan#hoc-tap">
+          <Link className="hl-resume-item compact" href={LANDING_ROUTES.ACCOUNT_LEARNING}>
             <span className="hl-resume-icon">
               <UserRound />
             </span>
@@ -464,7 +499,11 @@ export function LandingView({ data }: { data: LandingData }) {
           openSearch={openGlobalSearch}
         />
         <ResumeBar courses={data.courses} />
-        <CorePillars stats={data.stats} showcases={data.categoryShowcases} />
+        <CorePillars
+          stats={data.stats}
+          showcases={data.categoryShowcases}
+          prompts={data.curiosityPrompts}
+        />
         <EraBento eras={data.eras} />
         <LandingTimelineOverview eras={data.timelineEras} />
         <CategoryShowcaseSection showcases={data.categoryShowcases} />

@@ -2,14 +2,15 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { TipTapContent } from '@/features/lessons/components/TipTapContent';
+import { KeyboardKey } from '@/constants/enums';
 import { ConfirmDialog } from '@/components/common/CommonUi';
-import { QUIZ_QUESTION_TYPE_META, QuizQuestionType, OrderingItem, generateQuizId } from '@/features/lessons/types/editor.types';
+import { QUIZ_QUESTION_TYPE_META, QuizQuestionType, OrderingItem, PassageSubQuestion, generateQuizId } from '@/features/lessons/types/editor.types';
 import { CreateQuestionPayload, QuestionApiService, QuestionBankItem } from '@/services/entities/quiz.service';
 import { TopicItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
 import { CollapsibleExplanationField } from '@/components/common/EmojiPickerButton';
 import { MatchingPairsValue } from '@/components/common/MatchingPairsEditor';
-import { OptionItemState, QuestionDifficulty, createDefaultMatchingPairs, createDefaultOptions, createDefaultOrderingItems, validateQuestionForm, buildQuestionData, parseInitialQuestionState } from './question-modal.helper';
+import { OptionItemState, QuestionDifficulty, createDefaultMatchingPairs, createDefaultOptions, createDefaultOrderingItems, createDefaultPassageSubQuestions, validateQuestionForm, buildQuestionData, parseInitialQuestionState } from './question-modal.helper';
 import { QuestionTypeCardSelector, QuestionCategorySection, TopicCategoryModalPicker, QuestionAnswersSection, QuestionModalHeader, QuestionModalFooter } from './QuestionBankModalParts';
 import { QuestionTopicMode } from '../utils/practice-quiz.helper';
 
@@ -46,6 +47,10 @@ export function QuestionBankModal({
   const [matchingPairsValue, setMatchingPairsValue] = useState<MatchingPairsValue>(
     createDefaultMatchingPairs
   );
+  const [passageSource, setPassageSource] = useState('');
+  const [subQuestions, setSubQuestions] = useState<PassageSubQuestion[]>(
+    createDefaultPassageSubQuestions
+  );
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -81,6 +86,8 @@ export function QuestionBankModal({
       setCorrectAnswer(parsed.correctAnswer);
       setOrderingItems(parsed.orderingItems);
       setMatchingPairsValue(parsed.matchingPairsValue);
+      setPassageSource(parsed.passageSource);
+      setSubQuestions(parsed.subQuestions);
       setOptions(parsed.options);
       setExpandedNotes(parsed.expandedNotes);
       setErrorMsg('');
@@ -117,7 +124,7 @@ export function QuestionBankModal({
   useEffect(() => {
     if (!isOpen || isTopicModalOpen || closeConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleRequestClose();
+      if (e.key === KeyboardKey.ESCAPE) handleRequestClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -173,7 +180,8 @@ export function QuestionBankModal({
       prompt,
       options,
       orderingItems,
-      matchingPairsValue
+      matchingPairsValue,
+      subQuestions
     );
     if (validationError) {
       setErrorMsg(validationError);
@@ -187,7 +195,9 @@ export function QuestionBankModal({
         options,
         correctAnswer,
         orderingItems,
-        matchingPairsValue
+        matchingPairsValue,
+        passageSource,
+        subQuestions
       );
 
       const payload: CreateQuestionPayload = {
@@ -280,7 +290,10 @@ export function QuestionBankModal({
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <label className="block text-xs font-bold text-slate-800">
-                Nội dung câu hỏi <span className="text-red-500">*</span>
+                {type === QuizQuestionType.PASSAGE_GROUP
+                  ? 'Đoạn tư liệu / Ngữ liệu chung'
+                  : 'Nội dung câu hỏi'}{' '}
+                <span className="text-red-500">*</span>
               </label>
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-500 shrink-0">Độ khó:</span>
@@ -313,10 +326,14 @@ export function QuestionBankModal({
             correctAnswer={correctAnswer}
             orderingItems={orderingItems}
             matchingPairsValue={matchingPairsValue}
+            passageSource={passageSource}
+            subQuestions={subQuestions}
             expandedNotes={expandedNotes}
             onChangeCorrectAnswer={setCorrectAnswer}
             onChangeOrderingItems={setOrderingItems}
             onChangeMatchingPairs={setMatchingPairsValue}
+            onChangePassageSource={setPassageSource}
+            onChangeSubQuestions={setSubQuestions}
             onToggleOptionCorrect={handleToggleOptionCorrect}
             onUpdateOptionText={(optId, text) =>
               setOptions((prev) => prev.map((o) => (o.id === optId ? { ...o, text } : o)))

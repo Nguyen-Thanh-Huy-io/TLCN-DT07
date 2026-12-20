@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import {
   LEARNER_HISTORY_LIMITS,
   LearnerHistoryKind,
@@ -38,4 +38,12 @@ export class LearnerHistoryQueryDto {
   @Min(1)
   @Max(LEARNER_HISTORY_LIMITS.MAX_LIMIT)
   limit?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Lọc lịch sử làm đề theo mã đề thi cụ thể (chỉ áp dụng khi kind=QUIZ_ATTEMPTS)',
+  })
+  @IsOptional()
+  @IsUUID()
+  quizId?: string;
 }

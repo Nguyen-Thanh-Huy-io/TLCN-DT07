@@ -162,6 +162,37 @@ function normalizeFillInBlank(q: Raw): Raw {
   };
 }
 
+function normalizePassageGroup(q: Raw): Raw {
+  const passageSource =
+    typeof q.passageSource === 'string' && q.passageSource.trim()
+      ? { passageSource: q.passageSource.trim() }
+      : {};
+  const subQuestions = asArray(q.subQuestions)
+    .filter(isRecord)
+    .map((sub) => {
+      const subType =
+        sub.type === QuizQuestionType.TRUE_FALSE
+          ? QuizQuestionType.TRUE_FALSE
+          : QuizQuestionType.SINGLE_CHOICE;
+      const body =
+        subType === QuizQuestionType.TRUE_FALSE
+          ? normalizeTrueFalse(sub)
+          : normalizeChoice(sub, QuizQuestionType.SINGLE_CHOICE);
+      const explanation =
+        typeof sub.explanation === 'string'
+          ? { explanation: sub.explanation }
+          : {};
+      return {
+        id: sub.id,
+        prompt: sub.prompt,
+        ...explanation,
+        type: subType,
+        ...body,
+      };
+    });
+  return { ...passageSource, subQuestions };
+}
+
 function normalizeBody(q: Raw, type: QuizQuestionType): Raw {
   switch (type) {
     case QuizQuestionType.SINGLE_CHOICE:
@@ -175,6 +206,8 @@ function normalizeBody(q: Raw, type: QuizQuestionType): Raw {
       return normalizeMatching(q);
     case QuizQuestionType.FILL_IN_BLANK:
       return normalizeFillInBlank(q);
+    case QuizQuestionType.PASSAGE_GROUP:
+      return normalizePassageGroup(q);
   }
 }
 

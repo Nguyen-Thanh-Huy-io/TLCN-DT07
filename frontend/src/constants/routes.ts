@@ -44,6 +44,7 @@ export const APP_ROUTES = {
   GAMIFICATION: '/gamification',
   LOGIN: '/login',
   REGISTER: '/dang-ky',
+  FORGOT_PASSWORD: '/quen-mat-khau',
   GOOGLE_CALLBACK: '/auth/google/callback',
 } as const;
 
@@ -65,6 +66,32 @@ export const REVIEW_HUB_TAB_PARAM = 'tab';
 export const REVIEW_HUB_ALL_TAB = 'ALL';
 export const reviewHubRoute = (tab: string): string => `${APP_ROUTES.REVIEW}?${REVIEW_HUB_TAB_PARAM}=${tab}`;
 
+/** Đường dẫn công khai thuộc trụ cột Học tập HISGO. */
+export const PRACTICE_WORKSPACE_TAB_PARAM = 'tab';
+
+export enum PracticeWorkspaceTab {
+  QUIZZES = 'de-thi',
+  FLASHCARDS = 'the-ghi-nho',
+  MINDMAPS = 'so-do-tu-duy',
+}
+
+export const LEGACY_LEARNING_PATHS = {
+  FLASHCARDS: '/the-ghi-nho',
+  MINDMAPS: '/so-do-tu-duy',
+} as const;
+
+export const LEARNING_ROUTES = {
+  CURRICULUM: '/chuong-trinh-hoc',
+  PRACTICE: '/luyen-tap',
+  FLASHCARDS: `/luyen-tap?${PRACTICE_WORKSPACE_TAB_PARAM}=${PracticeWorkspaceTab.FLASHCARDS}`,
+  MINDMAPS: `/luyen-tap?${PRACTICE_WORKSPACE_TAB_PARAM}=${PracticeWorkspaceTab.MINDMAPS}`,
+} as const;
+
+export function practiceWorkspaceRoute(tab?: PracticeWorkspaceTab): string {
+  if (!tab || tab === PracticeWorkspaceTab.QUIZZES) return LEARNING_ROUTES.PRACTICE;
+  return `${LEARNING_ROUTES.PRACTICE}?${PRACTICE_WORKSPACE_TAB_PARAM}=${tab}`;
+}
+
 /** Đường dẫn công khai thuộc không gian Cộng đồng HISGO. */
 export const COMMUNITY_ROUTES = {
   FEED: '/cong-dong',
@@ -80,10 +107,14 @@ export enum AccountTabKey {
   HISTORY = 'lich-su',
   GAMIFICATION = 'muc-tieu',
   BOOKMARKS = 'tu-lieu',
-  FLASHCARDS = 'the-ghi-nho',
-  MINDMAPS = 'so-do-tu-duy',
   SECURITY = 'bao-mat',
 }
+
+/** Ánh xạ tab cũ của `/tai-khoan?tab=` sang trang độc lập trong mục Học tập để giữ tương thích ngược. */
+export const LEGACY_ACCOUNT_TAB_REDIRECTS: Record<string, string> = {
+  'the-ghi-nho': LEARNING_ROUTES.FLASHCARDS,
+  'so-do-tu-duy': LEARNING_ROUTES.MINDMAPS,
+};
 
 export const ACCOUNT_BASE_ROUTE = '/tai-khoan';
 export const ACCOUNT_TAB_PARAM = 'tab';

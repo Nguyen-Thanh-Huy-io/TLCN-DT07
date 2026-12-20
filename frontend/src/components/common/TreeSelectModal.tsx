@@ -417,27 +417,102 @@ export function TreeSelectTrigger({
 // ADAPTER HELPERS: CHUYỂN ĐỔI DỮ LIỆU TOPIC / LESSON SANG TREE SELECT NODE
 // ============================================================================
 
+function sortTopicsByOrder(list: readonly TopicItem[]): TopicItem[] {
+  return [...list].sort(
+    (a, b) =>
+      (a.displayOrder ?? 0) - (b.displayOrder ?? 0) ||
+      a.name.localeCompare(b.name, 'vi'),
+  );
+}
+
+function flattenAllTopics(topics: readonly TopicItem[]): TopicItem[] {
+  const map = new Map<string, TopicItem>();
+  const walk = (item: TopicItem) => {
+    if (!map.has(item.id)) {
+      map.set(item.id, item);
+    }
+    if (Array.isArray(item.children)) {
+      for (const child of item.children) {
+        walk(child);
+      }
+    }
+  };
+  for (const t of topics) {
+    walk(t);
+  }
+  return Array.from(map.values());
+}
+
+function appendUniqueId(map: Map<string, string[]>, parentId: string, childId: string) {
+  const list = map.get(parentId);
+  if (!list) {
+    map.set(parentId, [childId]);
+  } else if (!list.includes(childId)) {
+    list.push(childId);
+  }
+}
+
+function buildTopicChildrenIdMap(topics: readonly TopicItem[]): Map<string, string[]> {
+  const childrenMap = new Map<string, string[]>();
+  for (const t of flattenAllTopics(topics)) {
+    if (t.parentId) appendUniqueId(childrenMap, t.parentId, t.id);
+    for (const child of t.children ?? []) {
+      appendUniqueId(childrenMap, t.id, child.id);
+    }
+  }
+  return childrenMap;
+}
+
 /**
- * Chuyển đổi danh sách phẳng TopicItem[] thành cây phân cấp TreeSelectNode[]
+ * Thu thập ID của một chủ đề cùng toàn bộ chủ đề con/cháu (an toàn trước vòng lặp).
+ * Dùng để khi chọn nhánh cha trong bộ lọc sẽ khớp luôn cả nội dung thuộc nhánh con.
+ */
+export function collectTopicBranchIds(
+  topics: readonly TopicItem[],
+  rootTopicId: string,
+): Set<string> {
+  const childrenMap = buildTopicChildrenIdMap(topics);
+  const branchIds = new Set<string>();
+  const queue: string[] = [rootTopicId];
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    if (branchIds.has(currentId)) continue;
+    branchIds.add(currentId);
+    for (const childId of childrenMap.get(currentId) ?? []) {
+      queue.push(childId);
+    }
+  }
+  return branchIds;
+}
+
+/**
+ * Chuyển đổi danh sách phẳng (hoặc cây) TopicItem[] thành cây phân cấp TreeSelectNode[]
  */
 export function buildTopicTreeNodes(topics: TopicItem[]): TreeSelectNode[] {
   if (!topics || topics.length === 0) return [];
 
+  const all = sortTopicsByOrder(flattenAllTopics(topics));
+  const idSet = new Set(all.map((t) => t.id));
   const childrenMap = new Map<string, TopicItem[]>();
   const rootTopics: TopicItem[] = [];
 
-  topics.forEach((t) => {
-    if (t.parentId) {
-      const arr = childrenMap.get(t.parentId) || [];
+  for (const t of all) {
+    if (t.parentId && idSet.has(t.parentId) && t.parentId !== t.id) {
+      const arr = childrenMap.get(t.parentId) ?? [];
       arr.push(t);
       childrenMap.set(t.parentId, arr);
     } else {
       rootTopics.push(t);
     }
-  });
+  }
 
+  const visited = new Set<string>();
   const buildNode = (topic: TopicItem): TreeSelectNode => {
-    const children = (childrenMap.get(topic.id) || []).map(buildNode);
+    visited.add(topic.id);
+    const children = sortTopicsByOrder(childrenMap.get(topic.id) ?? [])
+      .filter((child) => !visited.has(child.id))
+      .map(buildNode);
     return {
       id: topic.id,
       label: topic.name,
@@ -446,6 +521,6 @@ export function buildTopicTreeNodes(topics: TopicItem[]): TreeSelectNode[] {
     };
   };
 
-  return rootTopics.map(buildNode);
+  return rootTopics.filter((r) => !visited.has(r.id)).map(buildNode);
 }
 

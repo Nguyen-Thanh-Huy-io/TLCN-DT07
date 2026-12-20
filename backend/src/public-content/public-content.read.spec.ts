@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, QuizScope } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { PUBLIC_QUIZ_LIST_MAX_LIMIT } from '../quiz/quiz.constant';
 import {
@@ -41,7 +41,7 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
     tag: { findMany: jest.fn() },
     lesson: { findMany: jest.fn() },
     topic: { findFirst: jest.fn() },
-    quiz: { findUnique: jest.fn(), findMany: jest.fn() },
+    quiz: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
     authUser: { findMany: jest.fn().mockResolvedValue([]) },
   };
 
@@ -413,12 +413,13 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
   });
 
   describe('đề luyện tập công khai', () => {
-    it('chỉ đề có câu hỏi và thuộc chủ đề đã xuất bản; lọc theo chủ đề; câu dựng từ ngân hàng', async () => {
+    it('chỉ đề PRACTICE có câu hỏi và thuộc chủ đề đã xuất bản; lọc theo chủ đề; câu dựng từ ngân hàng', async () => {
       prisma.quiz.findMany.mockResolvedValue([
         {
           id: 'qz-1',
           title: null,
           description: null,
+          scope: QuizScope.PRACTICE,
           timeLimitMinutes: null,
           passingScorePercent: null,
           topics: [{ id: 't-1', name: 'Nhà Trần', slug: 'nha-tran' }],
@@ -442,6 +443,7 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
       expect(prisma.quiz.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
+            scope: QuizScope.PRACTICE,
             topics: { some: { id: 't-1', status: PUBLISHED } },
             quizQuestions: { some: {} },
           },
@@ -450,6 +452,7 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
       );
       expect(quiz).toMatchObject({
         title: 'Đề luyện tập: Nhà Trần',
+        scope: QuizScope.PRACTICE,
         questions: [{ id: 'c-1', points: 10 }],
         passingScorePercent: expect.any(Number),
         timeLimitMinutes: expect.any(Number),
@@ -457,6 +460,44 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
       expect(quiz).not.toHaveProperty('quizQuestions');
       // Đáp án chỉ có ở kết quả nộp bài — danh sách đề công khai không được lộ.
       expect(quiz.questions[0]).not.toHaveProperty('correctAnswer');
+    });
+
+    it('getPublicQuizById trả đề CURRICULUM gắn vào chặng/chương đã xuất bản và ẩn đáp án', async () => {
+      prisma.quiz.findFirst.mockResolvedValue({
+        id: 'qz-stage',
+        title: 'Thi vượt cấp Chặng 1',
+        description: null,
+        scope: QuizScope.CURRICULUM,
+        timeLimitMinutes: 20,
+        passingScorePercent: 75,
+        topics: [],
+        quizQuestions: [
+          {
+            points: 10,
+            question: {
+              id: 'c-2',
+              type: 'TRUE_FALSE',
+              prompt: 'Chiến thắng Bạch Đằng diễn ra năm 938',
+              explanation: 'Năm 938',
+              data: { correctAnswer: true },
+            },
+          },
+        ],
+      });
+
+      const quiz = await service.getPublicQuizById('qz-stage');
+      expect(quiz).toMatchObject({
+        id: 'qz-stage',
+        scope: QuizScope.CURRICULUM,
+        passingScorePercent: 75,
+      });
+      expect(quiz.questions[0]).not.toHaveProperty('correctAnswer');
+      expect(quiz.questions[0]).not.toHaveProperty('explanation');
+
+      prisma.quiz.findFirst.mockResolvedValue(null);
+      await expect(service.getPublicQuizById('missing')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 });

@@ -21,6 +21,41 @@ export interface INavigationGroupStrategy {
 }
 
 /**
+ * Strategy 0: Dashboard Overview (Tổng quan)
+ */
+export class DashboardNavStrategy implements INavigationGroupStrategy {
+  readonly groupId = NavGroupId.DASHBOARD;
+  readonly title = NAV_GROUP_TITLES[NavGroupId.DASHBOARD];
+
+  private readonly items: NavItemConfig[] = [
+    {
+      id: 'nav-dashboard',
+      label: NAV_ITEM_LABELS.DASHBOARD,
+      icon: IconName.GRID,
+      page: NavigationPageKey.CMS,
+      route: APP_ROUTES.CMS,
+      groupId: this.groupId,
+      subtitle: 'Việc cần làm và tình trạng kho nội dung',
+    },
+  ];
+
+  getItems(): NavItemConfig[] {
+    return this.items;
+  }
+
+  matchesPage(pageKey: string): boolean {
+    return [
+      NavigationPageKey.CMS,
+      NavigationPageKey.DASHBOARD,
+    ].includes(pageKey as NavigationPageKey);
+  }
+
+  getItemByPage(pageKey: string): NavItemConfig | undefined {
+    return this.matchesPage(pageKey) ? this.items[0] : undefined;
+  }
+}
+
+/**
  * Strategy 1: Learning & Assessments (Quản trị Bài học & Quiz)
  */
 export class LearningNavStrategy implements INavigationGroupStrategy {
@@ -202,6 +237,7 @@ export class NavigationFacade {
 
   private constructor() {
     this.strategies = [
+      new DashboardNavStrategy(),
       new LearningNavStrategy(),
       new KnowledgeNavStrategy(),
       new SystemNavStrategy(),
@@ -233,7 +269,7 @@ export class NavigationFacade {
     switch (pageKey) {
       case NavigationPageKey.CMS:
       case NavigationPageKey.DASHBOARD:
-        return NavigationPageKey.CURRICULUM;
+        return NavigationPageKey.CMS;
       case NavigationPageKey.CURRICULUM:
       case NavigationPageKey.TOPICS:
       case NavigationPageKey.LESSONS:

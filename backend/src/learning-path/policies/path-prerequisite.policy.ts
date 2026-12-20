@@ -1,6 +1,8 @@
 import { Injectable, BadRequestException, Optional } from '@nestjs/common';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/services/prisma.service';
+
+const PREREQUISITE_DAG_LOCK_KEY = 'learning_path_prerequisite_dag';
 import {
   ChapterQuizzesUnlockStrategy,
   LessonCompletionUnlockStrategy,
@@ -40,10 +42,9 @@ export class PathPrerequisitePolicy {
   }
 
   /**
-   * Kiểm tra điều kiện tiên quyết khi người học muốn đăng ký một lộ trình.
-   * Áp dụng Strategy Pattern: kết hợp LessonCompletionUnlockStrategy (100% bài học),
-   * ChapterQuizzesUnlockStrategy (đề kiểm tra bắt buộc của từng chương)
-   * và StageExamUnlockStrategy (vượt qua bài kiểm tra cuối chặng nếu có).
+   * Kiểm tra điều kiện tiên quyết khi người học muốn đăng ký một lộ trình (Luật vượt cấp OR):
+   * - Hướng 1 (Học tuần tự): hoàn thành 100% bài học + toàn bộ đề kiểm tra bắt buộc của từng chương.
+   * - Hướng 2 (Thi vượt cấp): vượt qua bài kiểm tra cuối chặng (`stageExamQuizId`) nếu chặng tiên quyết có gắn đề.
    */
   async validateEnrollmentEligibility(
     userId: string,
@@ -115,15 +116,19 @@ export class PathPrerequisitePolicy {
       this.examStrategy.evaluate(context),
     ]);
 
-    const isEligible =
-      lessonCheck.passed && chapterQuizCheck.passed && examCheck.passed;
-    const reason = !lessonCheck.passed
-      ? lessonCheck.reason
-      : !chapterQuizCheck.passed
-        ? chapterQuizCheck.reason
-        : !examCheck.passed
-          ? examCheck.reason
-          : undefined;
+    const completedRegularly = lessonCheck.passed && chapterQuizCheck.passed;
+    const passedSkipExam = Boolean(prereq.stageExamQuizId) && examCheck.passed;
+    const isEligible = completedRegularly || passedSkipExam;
+
+    let reason: string | undefined;
+    if (!isEligible) {
+      const baseReason = !lessonCheck.passed
+        ? lessonCheck.reason
+        : chapterQuizCheck.reason;
+      reason = prereq.stageExamQuizId
+        ? `${baseReason ?? ''} Hoặc vượt qua bài thi vượt cấp "${examCheck.stageExamTitle}" (đạt tối thiểu ${examCheck.stageExamPassScore}%) để mở khóa sớm.`
+        : baseReason;
+    }
 
     return {
       isEligible,
@@ -140,11 +145,22 @@ export class PathPrerequisitePolicy {
   }
 
   /**
-   * Đảm bảo không tạo vòng lặp phụ thuộc (circular dependency: A -> B -> A).
+   * Khóa advisory mức transaction trên PostgreSQL để tuần tự hóa mọi cập nhật
+   * quan hệ tiên quyết, loại bỏ Race Condition (TOCTOU) giữa các request đồng thời.
+   */
+  async acquirePrerequisiteDagLock(
+    tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${PREREQUISITE_DAG_LOCK_KEY}))`;
+  }
+
+  /**
+   * Đảm bảo không tạo vòng lặp phụ thuộc (circular dependency: A -> B -> A, A -> B -> C -> A).
    */
   async assertNoCircularDependency(
     pathId: string,
     newPrerequisiteId?: string | null,
+    db: Pick<PrismaService, 'learningPath'> = this.prisma,
   ): Promise<void> {
     if (!newPrerequisiteId) return;
 
@@ -165,11 +181,17 @@ export class PathPrerequisitePolicy {
       }
       visited.add(currentCheckId);
 
-      const parent: { prerequisitePathId: string | null } | null =
-        await this.prisma.learningPath.findUnique({
+      const parent: { id?: string; prerequisitePathId: string | null } | null =
+        await db.learningPath.findUnique({
           where: { id: currentCheckId },
-          select: { prerequisitePathId: true },
+          select: { id: true, prerequisitePathId: true },
         });
+
+      if (!parent && currentCheckId === newPrerequisiteId) {
+        throw new BadRequestException(
+          'Lộ trình tiên quyết không tồn tại hoặc đã bị xóa.',
+        );
+      }
 
       currentCheckId = parent?.prerequisitePathId ?? null;
     }

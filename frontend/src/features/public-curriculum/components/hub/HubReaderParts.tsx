@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useState, type ButtonHTMLAttributes, type ReactNode, useEffect, useMemo } from 'react';
 import { BookmarkPlus, LockKeyhole, LogIn, UserPlus, BookOpen, Check, ChevronDown, Circle, FileText, GitCommitVertical, Link2, ListTree } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
+import { LearningPathType } from '@/constants/enums';
 import { type LearningPathItem } from '@/services/entities/learner.service';
+import { CURRICULUM_TAB_KEYS } from '../CurriculumNavigationTabs';
 import {
   LessonAccessState,
   DEFAULT_COVER_IMAGES,
   PUBLIC_CURRICULUM_ROUTES,
-  PUBLIC_DIFFICULTY_META,
 } from '../../facades/usePublicCurriculumFacade';
 import { AnimatePresence, motion } from 'framer-motion';
 import { publishedChapterLessons } from '../../facades/usePublicCurriculumFacade';
@@ -22,6 +23,88 @@ interface LessonPreview {
   title: string;
   description?: string | null;
   thumbnailUrl?: string | null;
+}
+
+function resolveCurriculumReturnTarget(learningPath: LearningPathItem | null): {
+  href: string;
+  label: string;
+} {
+  if (!learningPath) {
+    return { href: PUBLIC_CURRICULUM_ROUTES.CURRICULUM, label: 'Quay lại lộ trình học' };
+  }
+  const isThematic = learningPath.pathType === LearningPathType.THEMATIC;
+  const tab = isThematic ? CURRICULUM_TAB_KEYS.THEMATIC : CURRICULUM_TAB_KEYS.CORE_TRACKS;
+  return {
+    href: `${PUBLIC_CURRICULUM_ROUTES.CURRICULUM}?tab=${tab}&pathId=${learningPath.id}`,
+    label: isThematic ? 'Quay lại chuyên đề' : 'Quay lại lộ trình học',
+  };
+}
+
+function HubLessonGateBody({
+  access,
+  back,
+  learningPath,
+  lockedReason,
+  enrolling,
+  onEnrollClick,
+}: {
+  readonly access: Exclude<LessonAccessState, LessonAccessState.GRANTED>;
+  readonly back: string;
+  readonly learningPath: LearningPathItem | null;
+  readonly lockedReason?: string | null;
+  readonly enrolling: boolean;
+  readonly onEnrollClick: () => void;
+}) {
+  if (access === LessonAccessState.LOGIN_REQUIRED) {
+    return (
+      <>
+        <p className="mx-auto mt-5 max-w-md text-sm text-lh-ink">
+          Đăng nhập và đăng ký lộ trình (miễn phí) để đọc toàn bộ bài học, làm đề ôn tập và lưu tiến độ.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <Link href={`/login?redirect=${encodeURIComponent(back)}`} className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.primary}`}>
+            <LogIn className="size-4" /> Đăng nhập
+          </Link>
+          <Link href={`/dang-ky?redirect=${encodeURIComponent(back)}`} className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.outline}`}>
+            <UserPlus className="size-4" /> Tạo tài khoản
+          </Link>
+        </div>
+      </>
+    );
+  }
+
+  if (access === LessonAccessState.LOCKED_SEQUENTIAL) {
+    const returnTarget = resolveCurriculumReturnTarget(learningPath);
+    return (
+      <div className="mx-auto mt-5 max-w-md">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-left">
+          <p className="text-sm font-semibold text-amber-900">🔒 Bài học này đang bị khóa</p>
+          <p className="mt-1 text-xs leading-relaxed text-amber-800">
+            {lockedReason || 'Lộ trình này yêu cầu học theo thứ tự tuần tự. Vui lòng hoàn thành bài học trước đó để mở khóa bài học này.'}
+          </p>
+        </div>
+        <div className="mt-5 flex justify-center">
+          <Link href={returnTarget.href} className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.primary}`}>
+            {returnTarget.label}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <p className="mx-auto mt-5 max-w-md text-sm text-lh-ink">
+        Bạn chưa đăng ký lộ trình
+        {learningPath ? <strong> “{learningPath.title}”</strong> : ' chứa bài học này'}. Đăng ký miễn phí để bắt đầu học.
+      </p>
+      {learningPath && (
+        <HubButton className="mt-5" onClick={onEnrollClick} disabled={enrolling}>
+          <BookmarkPlus className="size-4" /> {enrolling ? 'Đang đăng ký...' : 'Đăng ký lộ trình & vào học'}
+        </HubButton>
+      )}
+    </>
+  );
 }
 
 /** Màn hình thay cho nội dung bài khi người đọc chưa đăng nhập hoặc chưa đăng ký lộ trình. */
@@ -77,56 +160,14 @@ export function HubLessonGate({
         </h1>
         {preview?.description && <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-lh-muted">{preview.description}</p>}
 
-        {access === LessonAccessState.LOGIN_REQUIRED ? (
-          <>
-            <p className="mx-auto mt-5 max-w-md text-sm text-lh-ink">
-              Đăng nhập và đăng ký lộ trình (miễn phí) để đọc toàn bộ bài học, làm đề ôn tập và lưu tiến độ.
-            </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <Link href={`/login?redirect=${encodeURIComponent(back)}`} className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.primary}`}>
-                <LogIn className="size-4" /> Đăng nhập
-              </Link>
-              <Link href={`/dang-ky?redirect=${encodeURIComponent(back)}`} className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.outline}`}>
-                <UserPlus className="size-4" /> Tạo tài khoản
-              </Link>
-            </div>
-          </>
-        ) : isLockedSequential ? (
-          <div className="mx-auto mt-5 max-w-md">
-            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-left">
-              <p className="text-sm font-semibold text-amber-900">
-                🔒 Bài học này đang bị khóa
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-amber-800">
-                {lockedReason || 'Lộ trình này yêu cầu học theo thứ tự tuần tự. Vui lòng hoàn thành bài học trước đó để mở khóa bài học này.'}
-              </p>
-            </div>
-            <div className="mt-5 flex justify-center">
-              <Link
-                href={
-                  learningPath
-                    ? `${PUBLIC_CURRICULUM_ROUTES.CURRICULUM}?pathId=${learningPath.id}`
-                    : PUBLIC_CURRICULUM_ROUTES.CURRICULUM
-                }
-                className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.primary}`}
-              >
-                Quay lại lộ trình học
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <>
-            <p className="mx-auto mt-5 max-w-md text-sm text-lh-ink">
-              Bạn chưa đăng ký lộ trình
-              {learningPath ? <strong> “{learningPath.title}”</strong> : ' chứa bài học này'}. Đăng ký miễn phí để bắt đầu học.
-            </p>
-            {learningPath && (
-              <HubButton className="mt-5" onClick={handleEnroll} disabled={enrolling}>
-                <BookmarkPlus className="size-4" /> {enrolling ? 'Đang đăng ký...' : 'Đăng ký lộ trình & vào học'}
-              </HubButton>
-            )}
-          </>
-        )}
+        <HubLessonGateBody
+          access={access}
+          back={back}
+          learningPath={learningPath}
+          lockedReason={lockedReason}
+          enrolling={enrolling}
+          onEnrollClick={handleEnroll}
+        />
         {error && <p className="mt-3 text-sm text-lh-red">{error}</p>}
       </div>
     </section>
@@ -249,7 +290,6 @@ export function HubSyllabus({
                       {chapterLessons.map(({ lesson }, index) => {
                         const active = lesson.id === activeLessonId;
                         const completed = isCompleted(lesson.id);
-                        const difficulty = lesson.difficulty ? PUBLIC_DIFFICULTY_META[lesson.difficulty] : null;
                         return (
                           <Link
                             key={lesson.id}
@@ -282,11 +322,6 @@ export function HubSyllabus({
                               </span>
                               <span className="mt-1 flex items-center gap-2 text-xs text-lh-muted">
                                 <BookOpen className="size-3.5" /> Bài đọc
-                                {difficulty && (
-                                  <>
-                                    <span>•</span> {difficulty.label}
-                                  </>
-                                )}
                               </span>
                             </span>
                           </Link>

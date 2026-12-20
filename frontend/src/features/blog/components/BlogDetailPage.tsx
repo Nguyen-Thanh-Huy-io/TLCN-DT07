@@ -1,104 +1,19 @@
 import Link from 'next/link';
-import { ArrowLeft, CalendarDays, MessageSquare, Share2, Users } from 'lucide-react';
+import { CalendarDays, MessageSquare, Share2, Users } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
 import { AuthorFollowButton, AuthorFollowVariant } from '@/components/common/AuthorFollowButton';
+import { SmartBackButton } from '@/components/common/SmartBackButton';
 import { fetchBlogPost, fetchBlogPosts, type PublicBlogPostSummary } from '@/services/public/public-content.service';
 import {
   BLOG_ACCENT_PALETTE as accentPalette,
   extractMetadataFromBlocks as extractMetadata,
 } from '@/features/blog/utils/blog-metadata.util';
-
-const renderParagraphs = (value: string) =>
-  (value || '')
-    .split(/\n{2,}|\r\n\r\n/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => part.replace(/\r\n/g, '\n'));
-
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-
-const buildParagraphHtml = (value: string) =>
-  renderParagraphs(value)
-    .map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\n/g, '<br />')}</p>`)
-    .join('');
-
-const META_TYPE = 'meta';
-const METADATA_KIND = 'metadata';
-
-const isMetadataBlock = (candidate: Record<string, unknown>): boolean => {
-  return (
-    (candidate.type === META_TYPE && candidate.kind === METADATA_KIND) ||
-    candidate.type === METADATA_KIND ||
-    candidate.kind === METADATA_KIND
-  );
-};
-
-const renderImageBlockHtml = (imageUrl: string, caption: string): string => {
-  const figureCaption = caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : '';
-  return `<figure><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(caption || 'Hình ảnh trong bài viết')}" />${figureCaption}</figure>`;
-};
-
-const renderTextBlockHtml = (heading: string, text: string): string => {
-  if (heading && text) {
-    return `<h3>${escapeHtml(heading)}</h3>${buildParagraphHtml(text)}`;
-  }
-  if (heading) {
-    return `<h3>${escapeHtml(heading)}</h3>`;
-  }
-  if (text) {
-    return buildParagraphHtml(text);
-  }
-  return '';
-};
-
-const renderSingleBlockHtml = (candidate: Record<string, unknown>): string => {
-  if (isMetadataBlock(candidate)) {
-    return '';
-  }
-
-  if (typeof candidate.content === 'string' && candidate.content.trim()) {
-    return buildParagraphHtml(candidate.content);
-  }
-
-  const heading = typeof candidate.heading === 'string' ? candidate.heading.trim() : '';
-  const text = typeof candidate.text === 'string' ? candidate.text.trim() : '';
-  const textHtml = renderTextBlockHtml(heading, text);
-  if (textHtml) {
-    return textHtml;
-  }
-
-  const quoteText = typeof candidate.quoteText === 'string' ? candidate.quoteText.trim() : '';
-  if (quoteText) {
-    return `<blockquote>${escapeHtml(quoteText).replace(/\n/g, '<br />')}</blockquote>`;
-  }
-
-  const imageUrl = typeof candidate.imageUrl === 'string' ? candidate.imageUrl.trim() : '';
-  if (imageUrl) {
-    const caption = typeof candidate.caption === 'string' ? candidate.caption.trim() : '';
-    return renderImageBlockHtml(imageUrl, caption);
-  }
-
-  return '';
-};
-
-const extractBlocksHtml = (contentBlocks: unknown): string => {
-  if (!Array.isArray(contentBlocks)) return '';
-
-  return contentBlocks
-    .map((block) => {
-      if (!block || typeof block !== 'object') return '';
-      return renderSingleBlockHtml(block as Record<string, unknown>);
-    })
-    .filter(Boolean)
-    .join('');
-};
+import {
+  escapeBlogHtml as escapeHtml,
+  renderBlogBlocksToHtml,
+  splitBlogParagraphs as renderParagraphs,
+} from '@/features/blog/utils/blog-block.strategy';
 
 const getRelatedBlogPosts = (
   currentPost: PublicBlogPostSummary,
@@ -160,16 +75,18 @@ export async function BlogDetailPage({ slug }: { slug: string }) {
           <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.24em] text-[#8a4d2d]">Không tìm thấy</p>
           <h1 className="mb-4 font-[family-name:var(--font-heading)] text-4xl">Bài viết không tồn tại</h1>
           <p className="mb-6 text-[#536560]">Đường dẫn bạn mở hiện chưa có trong thư viện blog của HISGO.</p>
-          <Link href="/blog" className="inline-flex items-center gap-2 rounded-full bg-[#1f2a2b] px-5 py-3 text-xs font-bold uppercase tracking-[0.18em] text-[#f7f1e7]">
-            <ArrowLeft size={15} /> Quay lại blog
-          </Link>
+          <SmartBackButton
+            fallbackHref="/blog"
+            label="Quay lại"
+            className="inline-flex items-center gap-2 rounded-full bg-[#1f2a2b] px-5 py-3 text-xs font-bold uppercase tracking-[0.18em] text-[#f7f1e7] cursor-pointer"
+          />
         </div>
         <Footer />
       </div>
     );
   }
 
-  const blocksHtml = extractBlocksHtml(post.contentBlocks);
+  const blocksHtml = renderBlogBlocksToHtml(post.contentBlocks);
   const articleBody =
     blocksHtml || `<p>${escapeHtml(post.excerpt || 'Nội dung bài viết đang được cập nhật.')}</p>`;
   const metadata = extractMetadata(post.contentBlocks);
@@ -182,6 +99,11 @@ export async function BlogDetailPage({ slug }: { slug: string }) {
 
       <div className="mx-auto max-w-[1280px] px-5 py-8 md:px-8 md:py-12">
         <div className="mb-8">
+          <SmartBackButton
+            fallbackHref="/blog"
+            label="Quay lại"
+            className="mb-4 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)] transition-colors hover:text-[var(--ink)] cursor-pointer"
+          />
           <p className="text-[10px] uppercase tracking-[0.24em] text-[var(--text-muted)]">BLOG</p>
           <h1 className="mt-4 max-w-5xl font-[family-name:var(--font-heading)] text-4xl leading-[0.95] tracking-[-0.04em] text-[var(--ink)] md:text-6xl">
             {post.title}
@@ -264,7 +186,7 @@ export async function BlogDetailPage({ slug }: { slug: string }) {
 
           <article className="space-y-8 text-[1.06rem] leading-[1.9] text-[var(--text-body)] md:text-[1.15rem]">
             <div
-              className="space-y-6 [&_h3]:mt-8 [&_h3]:mb-3 [&_h3]:font-[family-name:var(--font-heading)] [&_h3]:text-[1.8rem] [&_h3]:leading-[1.08] [&_h3]:tracking-[-0.03em] [&_h3]:text-[var(--ink)] [&_p]:mb-4 [&_blockquote]:border-l-4 [&_blockquote]:border-[var(--gold)] [&_blockquote]:pl-4 [&_blockquote]:italic [&_img]:mx-auto [&_img]:max-w-full [&_img]:rounded-[20px] [&_figure]:my-6 [&_figure]:overflow-hidden [&_figure]:rounded-[20px] [&_figure]:border [&_figure]:border-[var(--border)] [&_figure]:bg-[var(--bg-page)] [&_figure]:p-3 [&_figure]:text-center [&_figcaption]:mt-3 [&_figcaption]:text-center [&_figcaption]:text-sm [&_figcaption]:italic [&_figcaption]:text-[var(--text-muted)]"
+              className="hisgo-lesson-content tiptap-content-box !p-0 space-y-6 [&_h3]:mt-8 [&_h3]:mb-3 [&_h3]:font-[family-name:var(--font-heading)] [&_h3]:text-[1.8rem] [&_h3]:leading-[1.08] [&_h3]:tracking-[-0.03em] [&_h3]:text-[var(--ink)] [&_p]:mb-4 [&_blockquote]:border-l-4 [&_blockquote]:border-[var(--gold)] [&_blockquote]:pl-4 [&_blockquote]:italic [&_img]:mx-auto [&_img]:max-w-full [&_img]:rounded-[20px] [&_figure]:my-6 [&_figure]:overflow-hidden [&_figure]:rounded-[20px] [&_figure]:border [&_figure]:border-[var(--border)] [&_figure]:bg-[var(--bg-page)] [&_figure]:p-3 [&_figure]:text-center [&_figcaption]:mt-3 [&_figcaption]:text-center [&_figcaption]:text-sm [&_figcaption]:italic [&_figcaption]:text-[var(--text-muted)]"
               dangerouslySetInnerHTML={{ __html: articleBody }}
             />
           </article>

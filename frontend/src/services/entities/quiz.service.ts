@@ -1,10 +1,13 @@
 import api from '../api';
+import { QuizScope } from '@/constants/enums';
 import {
   type FillInBlankQuestion,
   type MatchingQuestion,
   type MultipleChoiceOption,
   type MultipleChoiceQuestion,
   type OrderingQuestion,
+  type PassageGroupQuestion,
+  type PassageSubQuestion,
   type QuizQuestion,
   QuizQuestionType,
   type SingleChoiceQuestion,
@@ -29,6 +32,7 @@ export interface StandaloneQuizItem {
   topicTitle?: string;
   topics?: Array<{ id: string; name: string; slug?: string }>;
   topicIds?: string[];
+  scope?: QuizScope;
   timeLimitMinutes: number;
   passingScorePercent: number;
   questionCount: number;
@@ -51,6 +55,7 @@ export interface CreateStandaloneQuizDto {
   topicIds?: string[];
   questionIds?: string[];
   questionItems?: QuizQuestionItemInput[];
+  scope?: QuizScope;
   timeLimitMinutes?: number;
   passingScorePercent?: number;
 }
@@ -61,12 +66,26 @@ export interface UpdateStandaloneQuizDto {
   topicIds?: string[];
   questionIds?: string[];
   questionItems?: QuizQuestionItemInput[];
+  scope?: QuizScope;
   timeLimitMinutes?: number;
   passingScorePercent?: number;
 }
 
 type WithoutAnswerKey<Q, K extends keyof Q> = Omit<Q, K | 'explanation'>;
 type ChoiceOptionView = Pick<MultipleChoiceOption, 'id' | 'text'>;
+
+export type PublicPassageSubQuestion =
+  | {
+      id: string;
+      type: QuizQuestionType.SINGLE_CHOICE;
+      prompt: string;
+      options: ChoiceOptionView[];
+    }
+  | {
+      id: string;
+      type: QuizQuestionType.TRUE_FALSE;
+      prompt: string;
+    };
 
 /** Câu hỏi của đề công khai trước khi nộp bài: server đã bỏ đáp án đúng và lời giải. */
 export type PublicQuizQuestion =
@@ -75,13 +94,17 @@ export type PublicQuizQuestion =
   | WithoutAnswerKey<TrueFalseQuestion, 'correctAnswer'>
   | WithoutAnswerKey<OrderingQuestion, 'correctOrder'>
   | WithoutAnswerKey<MatchingQuestion, 'correctPairs'>
-  | WithoutAnswerKey<FillInBlankQuestion, 'acceptedAnswers' | 'caseSensitive'>;
+  | WithoutAnswerKey<FillInBlankQuestion, 'acceptedAnswers' | 'caseSensitive'>
+  | (WithoutAnswerKey<PassageGroupQuestion, 'subQuestions'> & {
+      subQuestions: PublicPassageSubQuestion[];
+    });
 
 /** Đề luyện tập công khai (`GET /public/quizzes`): đề thuộc chủ đề đã xuất bản, có câu hỏi. */
 export interface PracticeQuizItem {
   id: string;
   title: string;
   description: string | null;
+  scope?: QuizScope;
   passingScorePercent: number;
   timeLimitMinutes: number;
   topics: Array<{ id: string; name: string; slug: string; timelineSlug?: string | null }>;
@@ -129,8 +152,24 @@ export interface QuizAttemptResult {
   scorePercent: number;
   isPassed: boolean;
   results: Record<string, boolean>;
+  subResults?: Record<string, Record<string, boolean>>;
   /** Câu hỏi đầy đủ (đáp án + lời giải) — chỉ có sau khi nộp bài. */
   questions: QuizQuestion[];
+}
+
+export interface ServerQuizSessionPayload {
+  quizId: string;
+  startedAt: number;
+  expiresAt: number;
+  answers: Record<string, UserQuizAnswer>;
+  touchedIds: string[];
+  questionOrder: string[];
+  updatedAt: number;
+}
+
+export interface ServerQuizSessionResponse {
+  session: ServerQuizSessionPayload | null;
+  serverNow: number;
 }
 
 export class QuizApiService {
@@ -139,6 +178,7 @@ export class QuizApiService {
     search?: string;
     topicId?: string;
     status?: string;
+    scope?: QuizScope;
     page?: number;
     limit?: number;
   }): Promise<{ items: StandaloneQuizItem[]; total: number; totalPages: number }> {
@@ -191,11 +231,50 @@ export class QuizApiService {
     return res.data?.data || res.data;
   }
 
-  /** Đề luyện tập công khai, có thể lọc theo chủ đề. */
+  /** Đề luyện tập công khai (scope = PRACTICE), có thể lọc theo chủ đề. */
   static async getPracticeQuizzes(topicId?: string): Promise<PracticeQuizItem[]> {
     const res = await api.get(PUBLIC_QUIZZES_PATH, { params: topicId ? { topicId } : undefined });
     const data = res.data?.data ?? res.data;
     return Array.isArray(data) ? data : [];
+  }
+
+  /** Chi tiết 1 đề công khai theo ID (bao gồm cả đề CURRICULUM mở từ Chương trình học). */
+  static async getPublicQuizById(id: string): Promise<PracticeQuizItem> {
+    const res = await api.get(`${PUBLIC_QUIZZES_PATH}/${encodeURIComponent(id)}`);
+    return res.data?.data ?? res.data;
+  }
+
+  /** Lấy phiên làm bài đang dở trên Redis (chống mất bài & reset giờ khi F5). */
+  static async getActiveExamSession(quizId: string): Promise<ServerQuizSessionResponse> {
+    const res = await api.get(`/quizzes/${quizId}/session`);
+    return res.data?.data ?? res.data;
+  }
+
+  /** Khởi tạo hoặc tiếp tục phiên làm bài trên Redis (server chốt expiresAt chuẩn). */
+  static async startExamSession(
+    quizId: string,
+    questionOrder?: string[],
+  ): Promise<ServerQuizSessionResponse> {
+    const res = await api.post(`/quizzes/${quizId}/session/start`, { questionOrder });
+    return res.data?.data ?? res.data;
+  }
+
+  /** Đồng bộ nháp đáp án lên Redis (giữ nguyên expiresAt ban đầu). */
+  static async saveExamDraft(
+    quizId: string,
+    payload: {
+      answers: Record<string, UserQuizAnswer>;
+      touchedIds: string[];
+      questionOrder?: string[];
+    },
+  ): Promise<ServerQuizSessionResponse> {
+    const res = await api.put(`/quizzes/${quizId}/session`, payload);
+    return res.data?.data ?? res.data;
+  }
+
+  /** Xóa phiên làm bài trên Redis sau khi nộp hoặc bỏ bài. */
+  static async clearExamSession(quizId: string): Promise<void> {
+    await api.delete(`/quizzes/${quizId}/session`);
   }
 }
 
@@ -209,6 +288,8 @@ export interface QuestionBankOption {
 export type QuestionBankData = Record<string, unknown> & {
   options?: QuestionBankOption[];
   correctAnswer?: boolean;
+  passageSource?: string;
+  subQuestions?: PassageSubQuestion[];
 };
 
 export interface QuestionAnswerStats {

@@ -2,13 +2,21 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BookOpen, Check, FolderPlus, Layers, Loader2, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { extractErrorMessage } from '@/services/api';
-import { AccountCard } from '@/components/common/AccountCard';
 import {
-  BridgeAccountTabValue,
-  BridgeQueryParam,
-} from '@/services/navigation/ecosystem-bridge.facade';
+  Check,
+  FolderPlus,
+  Loader2,
+  Sparkles,
+} from 'lucide-react';
+import {
+  LEARNING_SIDEBAR_ALL_ID,
+  LearningSplitWorkspace,
+  type LearningSidebarItem,
+} from '@/components/hisgo/LearningSplitWorkspace';
+import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { LEARNING_ROUTES } from '@/constants/routes';
+import { BridgeQueryParam } from '@/services/navigation/ecosystem-bridge.facade';
 import { DEFAULT_NOTE_DECK_TITLE } from '../constants/flashcard.constants';
 import {
   FlashcardApiService,
@@ -17,6 +25,7 @@ import {
 } from '../services/flashcard.service';
 import { AiFlashcardGeneratorModal } from './AiFlashcardGeneratorModal';
 import { FlashcardDeckDetail } from './FlashcardDeckDetail';
+import { FlashcardDeckListPanel } from './FlashcardDeckListPanel';
 import { FlashcardStudySession } from './FlashcardStudySession';
 
 /** Hộp tạo nhanh 1 thẻ ghi nhớ (dùng chung ở Thanh đọc bài, Sổ ghi chú và Tủ sách cá nhân). */
@@ -145,118 +154,51 @@ export function QuickCreateFlashcardBox({
   );
 }
 
-function FlashcardDeckListPanel({
-  decks,
-  loading,
-  newDeckTitle,
-  creatingDeck,
-  onNewDeckTitleChange,
-  onCreateDeck,
-  onDeleteDeck,
-  onStudyDue,
-  onOpenDeck,
-}: {
-  decks: FlashcardDeck[];
-  loading: boolean;
-  newDeckTitle: string;
-  creatingDeck: boolean;
-  onNewDeckTitleChange: (val: string) => void;
-  onCreateDeck: (event: React.FormEvent) => void;
-  onDeleteDeck: (deckId: string) => void;
-  onStudyDue: (deck: FlashcardDeck) => void;
-  onOpenDeck: (deck: FlashcardDeck) => void;
-}) {
-  return (
-    <div className="space-y-5">
-      <form onSubmit={onCreateDeck} className="flex flex-wrap gap-2">
-        <input
-          type="text"
-          required
-          value={newDeckTitle}
-          onChange={(e) => onNewDeckTitleChange(e.target.value)}
-          placeholder="Tên bộ thẻ mới (VD: Các triều đại phong kiến, Sự kiện 1945–1975…)"
-          maxLength={150}
-          className="min-w-[220px] flex-1 rounded-xl border border-[var(--border,#E2D5B8)] bg-white px-3.5 py-2 text-xs outline-none focus:border-[var(--gold,#B8893F)]"
-        />
-        <button
-          type="submit"
-          disabled={creatingDeck}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-4 py-2 text-xs font-bold text-white shadow-xs hover:brightness-110 disabled:opacity-50 cursor-pointer"
-        >
-          {creatingDeck ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-          Tạo bộ thẻ
-        </button>
-      </form>
-
-      {loading ? (
-        <div className="h-32 animate-pulse rounded-2xl bg-[#EAE0CB]" />
-      ) : decks.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--border,#E2D5B8)] bg-white/40 p-10 text-center">
-          <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[var(--bg-page,#F5EEDC)] text-[var(--gold,#B8893F)]">
-            <BookOpen size={26} />
-          </div>
-          <h3 className="mt-4 font-[family-name:var(--font-heading)] text-lg font-bold text-[var(--text-body,#2D1A10)]">
-            Chưa có bộ thẻ ghi nhớ nào
-          </h3>
-          <p className="mt-1 mx-auto max-w-md text-xs text-[var(--text-muted,#7A6B57)]">
-            Tạo bộ thẻ mới ở trên, hoặc bấm <strong>Tạo thẻ</strong> ngay trên ghi chú khi đang đọc bài viết / bài học.
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {decks.map((deck) => (
-            <article
-              key={deck.id}
-              className="flex flex-col justify-between rounded-2xl border border-[var(--border,#E2D5B8)] bg-white p-4 transition hover:border-[var(--gold,#B8893F)]"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-[family-name:var(--font-heading)] text-base font-bold text-[var(--text-body,#2D1A10)]">
-                    {deck.title}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteDeck(deck.id)}
-                    aria-label="Xoá bộ thẻ"
-                    className="rounded p-1 text-[var(--text-muted,#7A6B57)] hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-[var(--text-muted,#7A6B57)]">
-                  {deck.totalCards} thẻ ·{' '}
-                  <span className={deck.dueCards > 0 ? 'font-bold text-[var(--primary,#7A1F24)]' : ''}>
-                    {deck.dueCards} cần ôn
-                  </span>
-                </p>
-              </div>
-
-              <div className="mt-4 flex items-center gap-2 border-t border-[var(--border,#E2D5B8)]/50 pt-3">
-                <button
-                  type="button"
-                  onClick={() => onStudyDue(deck)}
-                  disabled={deck.dueCards === 0}
-                  className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:brightness-110 disabled:opacity-45 cursor-pointer"
-                >
-                  <Play size={12} /> Ôn ngay ({deck.dueCards})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenDeck(deck)}
-                  className="rounded-xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/60 px-3 py-1.5 text-xs font-bold text-[var(--text-body,#2D1A10)] hover:border-[var(--gold,#B8893F)] cursor-pointer"
-                >
-                  Quản lý thẻ
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+function buildFlashcardSidebarItems(
+  decks: FlashcardDeck[],
+  totalCards: number,
+): LearningSidebarItem[] {
+  return [
+    {
+      id: LEARNING_SIDEBAR_ALL_ID,
+      indexLabel: '00',
+      title: 'Tổng quan tất cả bộ thẻ',
+      subtitle: `${decks.length} bộ · ${totalCards} thẻ`,
+    },
+    ...decks.map((d, idx) => {
+      const mastered = d.masteredCards ?? 0;
+      const dueReview = d.dueReviewCards ?? 0;
+      const pct = d.totalCards > 0 ? Math.round((mastered / d.totalCards) * 100) : 0;
+      return {
+        id: d.id,
+        indexLabel: String(idx + 1).padStart(2, '0'),
+        title: d.title,
+        subtitle: `${mastered}/${d.totalCards} đã thuộc · ${pct}%`,
+        badge: dueReview > 0 ? `${dueReview} ôn` : undefined,
+      };
+    }),
+  ];
 }
 
-/** Tab "Thẻ ghi nhớ" trên trang /tai-khoan: quản lý bộ thẻ, tạo thẻ và ôn tập SM-2. */
+function buildFlashcardHeroBanner(
+  totalDueReview: number,
+  totalNewCards: number,
+  onStart: () => void,
+) {
+  if (totalDueReview + totalNewCards <= 0) return null;
+  const hasDue = totalDueReview > 0;
+  return {
+    title: hasDue
+      ? `Ôn tập hôm nay (${totalDueReview} thẻ đến hạn)`
+      : `Học thẻ mới hôm nay (${Math.min(10, totalNewCards)} thẻ)`,
+    description:
+      'Hệ thống tự động gom thẻ đến hạn ôn SM-2 và thẻ mới trong ngày, lặp lại thẻ hay quên ngay trong phiên.',
+    ctaLabel: hasDue ? 'Bắt đầu ôn ngay' : 'Học thẻ mới',
+    onCtaClick: onStart,
+  };
+}
+
+/** Không gian "Thẻ ghi nhớ SM-2": quản lý bộ thẻ, tạo thẻ và ôn tập lặp lại ngắt quãng. */
 export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (due: number) => void }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -273,7 +215,12 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
   const [deckCards, setDeckCards] = useState<FlashcardItem[]>([]);
   const [loadingCards, setLoadingCards] = useState(false);
 
-  const [studying, setStudying] = useState<{ deck: FlashcardDeck; all: boolean } | null>(null);
+  const [studying, setStudying] = useState<{
+    deck: FlashcardDeck;
+    studyDecks?: FlashcardDeck[];
+    maxNewCards?: number;
+    all: boolean;
+  } | null>(null);
   const [showAiGenerator, setShowAiGenerator] = useState(
     Boolean(urlAiTopic) || urlFromWrongQuiz,
   );
@@ -285,10 +232,7 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
   const closeAiGenerator = () => {
     setShowAiGenerator(false);
     if (urlAiTopic || urlFromWrongQuiz) {
-      router.replace(
-        `/tai-khoan?${BridgeQueryParam.TAB}=${BridgeAccountTabValue.FLASHCARDS}`,
-        { scroll: false },
-      );
+      router.replace(LEARNING_ROUTES.FLASHCARDS, { scroll: false });
     }
   };
 
@@ -343,6 +287,7 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
     try {
       await FlashcardApiService.createDeck({ title });
       setNewDeckTitle('');
+      appToast.success('Tạo bộ thẻ thành công', `Bộ thẻ "${title}" đã sẵn sàng để thêm thẻ ghi nhớ.`);
       await reloadDecks();
     } catch (err) {
       setError(extractErrorMessage(err, 'Không tạo được bộ thẻ mới.'));
@@ -352,7 +297,6 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
   };
 
   const handleDeleteDeck = async (deckId: string) => {
-    if (!window.confirm('Xoá bộ thẻ này và toàn bộ thẻ bên trong?')) return;
     try {
       await FlashcardApiService.deleteDeck(deckId);
       if (selectedDeck?.id === deckId) setSelectedDeck(null);
@@ -362,30 +306,44 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
     }
   };
 
-  const totalDue = decks.reduce((sum, d) => sum + d.dueCards, 0);
+  const handleStudyAllDue = (maxNewCards: number) => {
+    const dueDecks = decks.filter((d) => d.dueCards > 0);
+    if (dueDecks.length === 0) return;
+    if (dueDecks.length === 1) {
+      setStudying({ deck: dueDecks[0], maxNewCards, all: false });
+      return;
+    }
+    const totalDue = dueDecks.reduce((sum, d) => sum + d.dueCards, 0);
+    const totalCards = dueDecks.reduce((sum, d) => sum + d.totalCards, 0);
+    setStudying({
+      deck: {
+        ...dueDecks[0],
+        id: 'all-due-today',
+        title: `Ôn tập hôm nay (${dueDecks.length} bộ thẻ)`,
+        totalCards,
+        dueCards: totalDue,
+      },
+      studyDecks: dueDecks,
+      maxNewCards,
+      all: false,
+    });
+  };
+
+  const totalCards = decks.reduce((s, d) => s + d.totalCards, 0);
+  const totalMastered = decks.reduce((s, d) => s + (d.masteredCards ?? 0), 0);
+  const totalDueReview = decks.reduce((s, d) => s + (d.dueReviewCards ?? 0), 0);
+  const totalNewCards = decks.reduce((s, d) => s + (d.newCards ?? 0), 0);
+
+  const flashcardSidebarItems = buildFlashcardSidebarItems(decks, totalCards);
+
+  const handleSelectSidebarDeck = (id: string) => {
+    if (id === LEARNING_SIDEBAR_ALL_ID) return;
+    const picked = decks.find((d) => d.id === id);
+    if (picked) void openDeck(picked);
+  };
 
   return (
-    <AccountCard
-      id="the-ghi-nho"
-      icon={Layers}
-      eyebrow="Ghi nhớ chủ động (SM-2)"
-      title="Thẻ ghi nhớ ôn tập"
-      action={
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowAiGenerator(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--gold,#B8893F)] bg-[#FFFCF5] px-3 py-1.5 text-xs font-bold text-[var(--primary,#7A1F24)] shadow-2xs hover:bg-[var(--bg-page,#F5EEDC)] cursor-pointer"
-          >
-            <Sparkles size={13} className="text-[var(--gold,#B8893F)]" />
-            Tạo bộ thẻ bằng AI
-          </button>
-          <span className="rounded-xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)] px-3 py-1.5 text-xs font-bold text-[var(--primary,#7A1F24)]">
-            {totalDue} thẻ cần ôn hôm nay
-          </span>
-        </div>
-      }
-    >
+    <div id="the-ghi-nho" className="space-y-5">
       {showAiGenerator && (
         <AiFlashcardGeneratorModal
           initialTopicHint={aiPreset.topicHint}
@@ -395,49 +353,86 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
         />
       )}
       {error && (
-        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
           {error}
         </p>
       )}
 
       {studying ? (
-        <FlashcardStudySession
-          deck={studying.deck}
-          studyAll={studying.all}
-          onExit={() => {
-            const current = studying.deck;
-            setStudying(null);
-            void reloadDecks();
-            if (selectedDeck?.id === current.id) void openDeck(current);
-          }}
-        />
+        <div className="rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] p-5 sm:p-6 shadow-xs">
+          <FlashcardStudySession
+            deck={studying.deck}
+            studyDecks={studying.studyDecks}
+            maxNewCards={studying.maxNewCards}
+            studyAll={studying.all}
+            onExit={() => {
+              const current = studying.deck;
+              setStudying(null);
+              void reloadDecks();
+              if (selectedDeck?.id === current.id) void openDeck(current);
+            }}
+          />
+        </div>
       ) : selectedDeck ? (
-        <FlashcardDeckDetail
-          deck={selectedDeck}
-          cards={deckCards}
-          loading={loadingCards}
-          onBack={() => setSelectedDeck(null)}
-          onStudyDue={() => setStudying({ deck: selectedDeck, all: false })}
-          onStudyAll={() => setStudying({ deck: selectedDeck, all: true })}
-          onCardsChange={async (next) => {
-            setDeckCards(next);
-            await reloadDecks();
-          }}
-          onError={setError}
-        />
+        <div className="rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] p-5 sm:p-6 shadow-xs">
+          <FlashcardDeckDetail
+            deck={selectedDeck}
+            cards={deckCards}
+            loading={loadingCards}
+            onBack={() => setSelectedDeck(null)}
+            onStudyDue={() => setStudying({ deck: selectedDeck, all: false })}
+            onStudyAll={() => setStudying({ deck: selectedDeck, all: true })}
+            onCardsChange={async (next) => {
+              setDeckCards(next);
+              await reloadDecks();
+            }}
+            onError={setError}
+          />
+        </div>
       ) : (
-        <FlashcardDeckListPanel
-          decks={decks}
-          loading={loading}
-          newDeckTitle={newDeckTitle}
-          creatingDeck={creatingDeck}
-          onNewDeckTitleChange={setNewDeckTitle}
-          onCreateDeck={(e) => void handleCreateDeck(e)}
-          onDeleteDeck={(id) => void handleDeleteDeck(id)}
-          onStudyDue={(deck) => setStudying({ deck, all: false })}
-          onOpenDeck={(deck) => void openDeck(deck)}
-        />
+        <LearningSplitWorkspace
+          sidebarEyebrow="Thẻ ghi nhớ SM-2"
+          sidebarTitle="Chọn bộ thẻ"
+          sidebarSubtitle={`${decks.length} bộ thẻ · ${totalCards} thẻ`}
+          sidebarItems={flashcardSidebarItems}
+          activeSidebarId="all"
+          onSelectSidebar={handleSelectSidebarDeck}
+          sidebarFooter={
+            <button
+              type="button"
+              onClick={() => setShowAiGenerator(true)}
+              className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#7A1F24] px-3 py-2 text-xs font-bold text-[#FFF8EC] transition hover:bg-[#61171B]"
+            >
+              <Sparkles size={13} />
+              <span>Sinh bộ thẻ bằng AI</span>
+            </button>
+          }
+          stageEyebrow="LỊCH ÔN TẬP NGẮT QUÃNG SM-2"
+          kpiStats={[
+            { value: `${totalMastered}/${totalCards}`, label: 'thẻ thuộc' },
+            { value: `${totalDueReview}`, label: 'cần ôn' },
+            { value: `${totalNewCards}`, label: 'thẻ mới' },
+          ]}
+          heroBanner={buildFlashcardHeroBanner(totalDueReview, totalNewCards, () =>
+            handleStudyAllDue(10),
+          )}
+        >
+          <FlashcardDeckListPanel
+            decks={decks}
+            loading={loading}
+            newDeckTitle={newDeckTitle}
+            creatingDeck={creatingDeck}
+            onNewDeckTitleChange={setNewDeckTitle}
+            onCreateDeck={(e) => void handleCreateDeck(e)}
+            onOpenAiGenerator={() => setShowAiGenerator(true)}
+            onDeleteDeck={(id) => void handleDeleteDeck(id)}
+            onStudyAllDue={handleStudyAllDue}
+            onStudyDue={(deck) => setStudying({ deck, all: false })}
+            onStudyAll={(deck) => setStudying({ deck, all: true })}
+            onOpenDeck={(deck) => void openDeck(deck)}
+          />
+        </LearningSplitWorkspace>
       )}
-    </AccountCard>
+    </div>
   );
 }

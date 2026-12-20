@@ -19,6 +19,8 @@ import {
 } from '@/services/entities/content-revision.service';
 import { RevisionDetailModal } from '@/features/revisions/RevisionPanels';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { buildUrlWithReturnTo, getCurrentRelativeUrl } from '@/utils/navigation-state.util';
 import {
   ArticleReferenceData,
   BLOCK_TYPE_IMAGE,
@@ -127,7 +129,13 @@ export function RevisionReviewList({ onChanged }: { onChanged?: () => void }) {
               {items.map((r) => (
                 <tr key={r.id} className="border-b border-slate-50 last:border-b-0">
                   <td className="px-3 py-2.5 font-semibold text-slate-900">
-                    <Link href={EDIT_ROUTE[r.contentType](r.contentId)} className="hover:underline">
+                    <Link
+                      href={buildUrlWithReturnTo(
+                        EDIT_ROUTE[r.contentType](r.contentId),
+                        getCurrentRelativeUrl(APP_ROUTES.REVIEW),
+                      )}
+                      className="hover:underline"
+                    >
                       {r.title}
                     </Link>
                   </td>
@@ -154,6 +162,7 @@ export function RevisionReviewList({ onChanged }: { onChanged?: () => void }) {
           onDone={(message) => {
             setOpenId(null);
             setNotice(message);
+            appToast.success(message);
             load();
             onChanged?.();
           }}
@@ -307,8 +316,13 @@ export function ReviewHubView() {
             </button>
           ))}
         </div>
-        <button type="button" onClick={load} className="shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer pb-1">
-          <RefreshCw size={13} /> <span className="hidden sm:inline">Làm mới</span>
+        <button
+          type="button"
+          onClick={load}
+          disabled={loading}
+          className="shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer pb-1 disabled:opacity-50"
+        >
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> <span className="hidden sm:inline">Làm mới</span>
         </button>
       </div>
 

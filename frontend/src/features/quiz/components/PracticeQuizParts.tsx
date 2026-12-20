@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Search,
   X,
@@ -16,10 +17,11 @@ import {
   CheckCircle2,
   XCircle,
   Filter,
+  Loader2,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { QuizTopicOption, formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
+import { ALL_TOPICS_ID, QuizTopicOption, formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
 import { TopicFilterDropdown } from './TopicFilterDropdown';
 import type { PracticeQuizItem } from '@/services/entities/quiz.service';
 import { QUIZ_QUESTION_TYPE_META, type QuizQuestion } from '@/features/lessons/types/editor.types';
@@ -51,43 +53,84 @@ export function QuizFilterBar({
   filteredCount,
   disabled,
 }: QuizFilterBarProps) {
-  return (
-    <div className="flex flex-col sm:flex-row gap-3 mb-5">
-      <div className="relative flex-1">
-        <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-        <input
-          type="search"
-          value={query}
-          disabled={disabled}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Tìm đề theo tên hoặc chủ đề..."
-          aria-label="Tìm kiếm đề luyện tập"
-          className="w-full pl-10 pr-9 py-2.5 bg-white text-stone-900 placeholder-stone-400 text-sm rounded-xl border border-stone-200 focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none disabled:opacity-60"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => onQueryChange('')}
-            aria-label="Xóa từ khóa tìm kiếm"
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1 cursor-pointer"
-          >
-            <X size={14} />
-          </button>
-        )}
-      </div>
+  const quickTopics = topics.filter((t) => t.depth === 0).slice(0, 8);
 
-      <TopicFilterDropdown
-        selectedTopicId={selectedTopicId}
-        onSelectTopic={onSelectTopic}
-        topics={topics}
-        totalCount={totalCount}
-        disabled={disabled}
-      />
+  return (
+    <div className="space-y-3 mb-6">
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
+          <input
+            type="search"
+            value={query}
+            disabled={disabled}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Tìm đề theo tên hoặc chủ đề..."
+            aria-label="Tìm kiếm đề luyện tập"
+            className="w-full pl-10 pr-9 py-2.5 bg-white text-stone-900 placeholder-stone-400 text-sm rounded-xl border border-[var(--border,#E2D5B8)] focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none disabled:opacity-60 shadow-2xs"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => onQueryChange('')}
+              aria-label="Xóa từ khóa tìm kiếm"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <TopicFilterDropdown
+          selectedTopicId={selectedTopicId}
+          onSelectTopic={onSelectTopic}
+          topics={topics}
+          totalCount={totalCount}
+          disabled={disabled}
+        />
+      </div>
 
       {!disabled && filteredCount !== totalCount && (
         <p className="sm:hidden text-xs text-stone-500">
           Đang hiện {filteredCount}/{totalCount} đề
         </p>
+      )}
+
+      {/* Chip lọc nhanh theo chủ đề gốc */}
+      {!disabled && quickTopics.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onSelectTopic(ALL_TOPICS_ID)}
+            className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+              selectedTopicId === ALL_TOPICS_ID
+                ? 'bg-[#7A1F24] text-white shadow-2xs'
+                : 'border border-[var(--border,#E2D5B8)] bg-white text-stone-700 hover:border-[#B8893F]'
+            }`}
+          >
+            Tất cả ({totalCount})
+          </button>
+          {quickTopics.map((topic) => {
+            const active = selectedTopicId === topic.id;
+            return (
+              <button
+                key={topic.id}
+                type="button"
+                onClick={() => onSelectTopic(topic.id)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                  active
+                    ? 'bg-[#7A1F24] text-white shadow-2xs'
+                    : 'border border-[var(--border,#E2D5B8)] bg-white text-stone-700 hover:border-[#B8893F]'
+                }`}
+              >
+                {topic.name}{' '}
+                <span className={active ? 'text-[#F3DEAB]' : 'text-stone-400'}>
+                  ({topic.count})
+                </span>
+              </button>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -132,12 +175,63 @@ export function QuizGridSkeleton() {
   );
 }
 
+export enum QuizAttemptStatus {
+  NOT_ATTEMPTED = 'not_attempted',
+  ATTEMPTED_FAILED = 'attempted_failed',
+  PASSED = 'passed',
+}
+
+export interface QuizAttemptInfo {
+  readonly status: QuizAttemptStatus;
+  readonly bestScore: number | null;
+}
+
+export function resolveQuizAttemptInfo(
+  quiz: Pick<PracticeQuizItem, 'id' | 'passingScorePercent'>,
+  bestQuizScores?: Record<string, number>,
+  isQuizPassed?: (quizId: string) => boolean,
+): QuizAttemptInfo {
+  const rawScore = bestQuizScores?.[quiz.id];
+  const bestScore = typeof rawScore === 'number' && Number.isFinite(rawScore) ? Math.round(rawScore) : null;
+  const passing = quiz.passingScorePercent ?? 70;
+  if (isQuizPassed?.(quiz.id) || (bestScore !== null && bestScore >= passing)) {
+    return { status: QuizAttemptStatus.PASSED, bestScore };
+  }
+  if (bestScore !== null) {
+    return { status: QuizAttemptStatus.ATTEMPTED_FAILED, bestScore };
+  }
+  return { status: QuizAttemptStatus.NOT_ATTEMPTED, bestScore: null };
+}
+
 interface QuizSelectorGridProps {
   quizzes: PracticeQuizItem[];
   onOpenQuiz: (id: string) => void;
   onClearFilters: () => void;
   pageSize?: number;
   resetKey?: string;
+  initialPage?: number;
+  onPageChange?: (page: number) => void;
+  bestQuizScores?: Record<string, number>;
+  isQuizPassed?: (quizId: string) => boolean;
+}
+
+function QuizAttemptBadge({ attempt }: { readonly attempt: QuizAttemptInfo }) {
+  if (attempt.status === QuizAttemptStatus.PASSED) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
+        <CheckCircle2 size={11} />
+        <span>{attempt.bestScore !== null ? `Đã đạt · ${attempt.bestScore}%` : 'Đã đạt'}</span>
+      </span>
+    );
+  }
+  if (attempt.status === QuizAttemptStatus.ATTEMPTED_FAILED) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+        <span>Đã làm · {attempt.bestScore}%</span>
+      </span>
+    );
+  }
+  return null;
 }
 
 export function QuizSelectorGrid({
@@ -146,11 +240,15 @@ export function QuizSelectorGrid({
   onClearFilters,
   pageSize = PRACTICE_QUIZZES_PER_PAGE,
   resetKey,
+  initialPage = 1,
+  onPageChange,
+  bestQuizScores,
+  isQuizPassed,
 }: QuizSelectorGridProps) {
   const effectiveResetKey = resetKey ?? `${quizzes.length}:${quizzes[0]?.id ?? ''}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
     key: effectiveResetKey,
-    page: 1,
+    page: Math.max(1, initialPage),
   });
 
   const totalPages = Math.max(1, Math.ceil(quizzes.length / pageSize));
@@ -170,11 +268,12 @@ export function QuizSelectorGrid({
   const goToPage = (nextPage: number) => {
     const bounded = Math.min(Math.max(1, nextPage), totalPages);
     setPageState({ key: effectiveResetKey, page: bounded });
+    onPageChange?.(bounded);
   };
 
   if (quizzes.length === 0) {
     return (
-      <div className="p-10 text-center bg-white rounded-2xl border border-dashed border-stone-300">
+      <div className="p-10 text-center bg-white rounded-2xl border border-dashed border-[var(--border,#E2D5B8)]">
         <SearchX size={36} className="mx-auto text-stone-300 mb-2.5" />
         <p className="text-sm font-semibold text-stone-700">Không có đề nào khớp với từ khoá hoặc chủ đề đã chọn.</p>
         <button
@@ -193,37 +292,71 @@ export function QuizSelectorGrid({
 
   return (
     <div>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {pagedQuizzes.map((quiz) => (
-          <button
-            key={quiz.id}
-            type="button"
-            onClick={() => onOpenQuiz(quiz.id)}
-            className="group text-left p-5 rounded-2xl border border-stone-200 bg-white hover:border-[#8B261E]/50 hover:shadow-md transition-all flex flex-col cursor-pointer"
-          >
-            <span className="text-xs font-semibold text-[#8B261E] line-clamp-2">{topicLabelOf(quiz)}</span>
-            <span className="mt-1.5 text-base font-serif font-bold text-stone-900 leading-snug line-clamp-2">
-              {quiz.title}
-            </span>
+      <div className="overflow-hidden rounded-2xl border border-[var(--border,#E2D5B8)] bg-white divide-y divide-[#EFE4CE] shadow-2xs">
+        {pagedQuizzes.map((quiz, index) => {
+          const attempt = resolveQuizAttemptInfo(quiz, bestQuizScores, isQuizPassed);
+          const isPassed = attempt.status === QuizAttemptStatus.PASSED;
+          const isAttemptedFailed = attempt.status === QuizAttemptStatus.ATTEMPTED_FAILED;
+          const ctaLabel = isPassed ? 'Làm lại' : isAttemptedFailed ? 'Thi lại' : 'Làm bài';
+          const rowIndexLabel = String(startItem + index).padStart(2, '0');
 
-            <span className="mt-auto pt-4 flex items-center justify-between gap-2">
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
-                <span className="inline-flex items-center gap-1">
-                  <HelpCircle size={13} /> {quiz.questions.length} câu
+          return (
+            <button
+              key={quiz.id}
+              type="button"
+              onClick={() => onOpenQuiz(quiz.id)}
+              className={`group flex w-full flex-col gap-3 px-5 py-4 text-left transition-[background-color,transform] duration-200 active:scale-[0.995] sm:flex-row sm:items-center sm:justify-between sm:gap-5 cursor-pointer ${
+                isPassed
+                  ? 'bg-emerald-50/15 hover:bg-emerald-50/35'
+                  : 'hover:bg-[#FCF8EE]'
+              }`}
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
+                <span
+                  aria-hidden="true"
+                  className="hidden shrink-0 font-serif text-xl font-bold tabular-nums text-[#C8B48A] transition-colors group-hover:text-[#7A1F24] sm:inline-block sm:w-8"
+                >
+                  {rowIndexLabel}
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <Clock size={13} /> {quiz.timeLimitMinutes} phút
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#7A1F24]">
+                      {topicLabelOf(quiz)}
+                    </span>
+                    <QuizAttemptBadge attempt={attempt} />
+                  </div>
+                  <span className="block font-serif text-base font-bold leading-snug text-[#2D1A10] transition-colors group-hover:text-[#7A1F24]">
+                    {quiz.title}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 sm:justify-end sm:gap-5">
+                <span className="flex items-center gap-3 text-xs font-medium tabular-nums text-stone-500">
+                  <span className="inline-flex items-center gap-1">
+                    <HelpCircle size={13} className="text-[#B8893F]" /> {quiz.questions.length} câu
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock size={13} className="text-[#B8893F]" /> {quiz.timeLimitMinutes}p
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Trophy size={13} className="text-emerald-600" /> {quiz.passingScorePercent}%
+                  </span>
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <Trophy size={13} /> Đạt {quiz.passingScorePercent}%
+                <span
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-[background-color,color,border-color,transform] duration-200 ${
+                    isPassed
+                      ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600'
+                      : 'border border-[#D8C5A0] bg-[#FAF6EA] text-[#7A1F24] group-hover:border-[#7A1F24] group-hover:bg-[#7A1F24] group-hover:text-white'
+                  }`}
+                >
+                  {ctaLabel}{' '}
+                  <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
                 </span>
-              </span>
-              <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#8B261E]/10 text-[#8B261E] text-xs font-bold group-hover:bg-[#8B261E] group-hover:text-white transition-colors">
-                Làm bài <ArrowRight size={13} />
-              </span>
-            </span>
-          </button>
-        ))}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {totalPages > 1 && (
@@ -390,6 +523,10 @@ interface ExamMobileBarProps {
   wrongCount: number;
   showWrongOnly: boolean;
   onToggleWrongOnly: () => void;
+  /** Chỉ hiện nút quay lại khi đi từ Chặng học / Chuyên đề sang làm bài. */
+  returnHref?: string | null;
+  returnLabel?: string;
+  passed?: boolean;
 }
 
 /** Thanh dính đáy màn hình điện thoại: khung bên phải của desktop nằm cuối trang nên không thấy giờ. */
@@ -405,6 +542,9 @@ export function ExamMobileBar({
   wrongCount,
   showWrongOnly,
   onToggleWrongOnly,
+  returnHref,
+  returnLabel,
+  passed,
 }: ExamMobileBarProps) {
   return (
     <div
@@ -428,6 +568,17 @@ export function ExamMobileBar({
               <Filter size={13} /> {showWrongOnly ? 'Xem tất cả' : `${wrongCount} câu sai`}
             </button>
           )}
+          {returnHref && returnLabel && (
+            <Link
+              href={returnHref}
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-white ${
+                passed ? 'bg-emerald-700' : 'bg-[#7A1F24]'
+              }`}
+            >
+              <span>{returnLabel}</span>
+              <ArrowRight size={13} />
+            </Link>
+          )}
         </>
       ) : (
         <>
@@ -443,7 +594,8 @@ export function ExamMobileBar({
             disabled={submitting}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#8B261E] text-white text-sm font-bold cursor-pointer disabled:opacity-50"
           >
-            <ShieldCheck size={15} /> {submitting ? 'Đang nộp…' : 'Nộp bài'}
+            {submitting ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />}{' '}
+            {submitting ? 'Đang nộp…' : 'Nộp bài'}
           </button>
         </>
       )}

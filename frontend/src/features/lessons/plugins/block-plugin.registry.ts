@@ -1,3 +1,4 @@
+import { MediaType } from '@/constants/enums';
 import { sanitizeRichHtml } from '@/utils/common';
 import { LessonBlockType } from '../types/editor.types';
 import {
@@ -192,22 +193,26 @@ function isDirectVideoFile(url: string): boolean {
 
 function renderTimelineMediaListHtml(n: TimelineNode, showImage: boolean): string {
   if (!showImage) return '';
-  const items: Array<{ type: 'IMAGE' | 'VIDEO'; url: string; caption?: string }> = [];
+  const items: Array<{ type: MediaType.IMAGE | MediaType.VIDEO; url: string; caption?: string }> = [];
   if (Array.isArray(n.mediaList)) {
     for (const m of n.mediaList) {
       if (m?.url?.trim()) {
-        items.push({ type: m.type, url: m.url.trim(), caption: m.caption });
+        items.push({
+          type: m.type === MediaType.VIDEO ? MediaType.VIDEO : MediaType.IMAGE,
+          url: m.url.trim(),
+          caption: m.caption,
+        });
       }
     }
   }
-  if (n.thumbnailUrl?.trim() && !items.some((i) => i.type === 'IMAGE' && i.url === n.thumbnailUrl?.trim())) {
-    items.unshift({ type: 'IMAGE', url: n.thumbnailUrl.trim(), caption: n.mediaCaption });
+  if (n.thumbnailUrl?.trim() && !items.some((i) => i.type === MediaType.IMAGE && i.url === n.thumbnailUrl?.trim())) {
+    items.unshift({ type: MediaType.IMAGE, url: n.thumbnailUrl.trim(), caption: n.mediaCaption });
   }
   if (items.length === 0) return '';
 
   const htmlParts = items
     .map((item) => {
-      if (item.type === 'VIDEO') {
+      if (item.type === MediaType.VIDEO) {
         const safeCaption = item.caption ? `<figcaption class="hisgo-timeline-caption">${escapeHtml(item.caption)}</figcaption>` : '';
         if (isDirectVideoFile(item.url)) {
           return `<figure class="hisgo-timeline-figure hisgo-timeline-figure--video"><video controls preload="metadata" src="${safeUrl(item.url)}" class="w-full rounded-lg"></video>${safeCaption}</figure>`;
@@ -227,14 +232,14 @@ function renderCinematicNode(n: TimelineNode, showImage: boolean, showLocation: 
   const safeYear = escapeHtml(n.dateLabel || n.year);
   const firstImage =
     n.thumbnailUrl?.trim() ||
-    (Array.isArray(n.mediaList) ? n.mediaList.find((m) => m.type === 'IMAGE' && m.url?.trim())?.url?.trim() : '');
+    (Array.isArray(n.mediaList) ? n.mediaList.find((m) => m.type === MediaType.IMAGE && m.url?.trim())?.url?.trim() : '');
   const bgImg = showImage && firstImage ? safeUrl(firstImage) : '';
   const cardCls = bgImg ? 'hisgo-cinematic-card' : 'hisgo-cinematic-card hisgo-cinematic-card--fallback';
   const cardBgAttr = bgImg
     ? ` style="background-image: linear-gradient(180deg, rgba(15, 23, 42, 0.35) 0%, rgba(15, 23, 42, 0.78) 50%, rgba(15, 23, 42, 0.96) 100%), url('${bgImg}');"`
     : '';
-  const extraVideoHtml = showImage && Array.isArray(n.mediaList) && n.mediaList.some((m) => m.type === 'VIDEO' && m.url?.trim())
-    ? renderTimelineMediaListHtml({ ...n, thumbnailUrl: '', mediaList: n.mediaList.filter((m) => m.type === 'VIDEO') }, true)
+  const extraVideoHtml = showImage && Array.isArray(n.mediaList) && n.mediaList.some((m) => m.type === MediaType.VIDEO && m.url?.trim())
+    ? renderTimelineMediaListHtml({ ...n, thumbnailUrl: '', mediaList: n.mediaList.filter((m) => m.type === MediaType.VIDEO) }, true)
     : '';
   const detailHtml = renderCollapsibleDetail(n.detailContent, 'Xem chi tiết diễn biến lịch sử');
   return `

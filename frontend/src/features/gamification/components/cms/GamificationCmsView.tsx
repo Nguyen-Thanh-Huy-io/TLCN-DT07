@@ -78,7 +78,7 @@ export function GamificationCmsView() {
       setOverview(ov);
       setLearners(lr);
     } catch (err) {
-      setActionError(extractErrorMessage(err, 'Không tải được dữ liệu Gamification CMS.'));
+      setActionError(extractErrorMessage(err, 'Không tải được dữ liệu Thành tựu & Huy hiệu.'));
     } finally {
       setLoading(false);
     }

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Sparkles, BookOpen, ChevronRight, Home } from 'lucide-react';
 import {
   NAVIGATION_PILLARS,
@@ -39,6 +40,7 @@ export function HeaderMobileDrawer({
   loginHref,
   drawerRef,
 }: HeaderMobileDrawerProps) {
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const isHomeActive = pathname === '/';
   const timelineActive = isTimelineActive(pathname);
 
@@ -49,19 +51,27 @@ export function HeaderMobileDrawer({
   return (
     <>
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 top-16 bg-[var(--overlay-ink,#0f0708)]/60 backdrop-blur-xs z-40 xl:hidden"
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: shouldReduceMotion ? 0.08 : 0.2 }}
+        className="fixed inset-0 top-14 sm:top-16 bg-[var(--overlay-ink,#0f0708)]/60 backdrop-blur-xs z-40 xl:hidden"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Drawer */}
-      <div
+      <motion.div
         ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-label="Menu điều hướng di động"
-        className="absolute top-full left-0 right-0 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-[#D4AE67]/35 bg-[#521217] px-4 py-4 space-y-3 shadow-2xl z-50 xl:hidden animate-fadeIn"
+        initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+        transition={{ duration: shouldReduceMotion ? 0.08 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+        className="absolute top-full left-0 right-0 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-[#D4AE67]/35 bg-[#521217]/98 backdrop-blur-xl px-4 py-4 space-y-3 shadow-2xl z-50 xl:hidden"
       >
         {/* 1. Trang chủ */}
         <Link
@@ -240,7 +250,7 @@ export function HeaderMobileDrawer({
             </Link>
           )}
         </div>
-      </div>
+      </motion.div>
     </>
   );
 }

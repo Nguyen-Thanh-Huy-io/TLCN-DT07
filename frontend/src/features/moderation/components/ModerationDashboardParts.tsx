@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { AlertTriangle, Ban, Bot, CheckCircle2, ExternalLink, Flag, RefreshCw, RotateCcw, Search, ShieldAlert, ShieldCheck, Sparkles, Trash2, UserX } from 'lucide-react';
+import { AlertTriangle, Ban, Bot, CheckCircle2, ExternalLink, Flag, RotateCcw, Search, ShieldAlert, ShieldCheck, Sparkles, Trash2, UserX } from 'lucide-react';
 import { UserRole, UserStatus, ModerationActionTakenEnum, ModerationResolveActionEnum, ModerationSourceEnum, ModerationTargetTypeEnum } from '@/constants/enums';
 import { type ModerationRiskLevel, type ModerationTabKey } from '../api';
 import type { ModerationDashboardFacade } from './useModerationDashboard';

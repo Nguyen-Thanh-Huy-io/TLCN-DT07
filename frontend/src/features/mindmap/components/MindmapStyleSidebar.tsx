@@ -288,10 +288,16 @@ export function MindmapStyleSidebar({
   const currentTabMeta = tabs.find((t) => t.id === activeTab) ?? tabs[0];
 
   return (
-    <aside
-      aria-label="Bảng thiết kế Sơ đồ tư duy"
-      className="absolute inset-y-0 right-0 z-30 flex h-full w-80 max-w-[88vw] shrink-0 flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl lg:static lg:z-auto lg:max-w-none lg:shadow-sm print:hidden"
-    >
+    <>
+      <div
+        className="fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] lg:hidden print:hidden"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <aside
+        aria-label="Bảng thiết kế Sơ đồ tư duy"
+        className="absolute inset-y-0 right-0 z-40 flex h-full w-[min(320px,90vw)] shrink-0 flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl lg:static lg:z-auto lg:w-80 lg:shadow-sm print:hidden"
+      >
       {/* Hàng Tab Icon trên cùng khớp bố cục MindMeister */}
       <div className="flex items-center justify-between border-b border-slate-100 px-2.5 py-2">
         <button
@@ -616,6 +622,7 @@ export function MindmapStyleSidebar({
           />
         )}
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

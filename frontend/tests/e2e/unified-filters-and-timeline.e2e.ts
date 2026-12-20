@@ -64,7 +64,7 @@ test.describe('Unified Filters, CMS Hierarchy Timeline & Period Detail E2E', () 
     await expect(floatingToc).toBeVisible();
 
     // Khi mở Bộ lọc, nút Mục lục nổi phải tự ẩn
-    await page.locator(UiSelectors.FILTER_BAR).getByRole('button', { name: /Bộ lọc/i }).click();
+    await page.getByRole('button', { name: 'Bộ lọc', exact: true }).click();
     await expect(floatingToc).toHaveCount(0);
 
     // Chọn chuyên mục gốc có chuyên mục con (nếu DB đầy đủ) rồi áp dụng
@@ -74,18 +74,18 @@ test.describe('Unified Filters, CMS Hierarchy Timeline & Period Detail E2E', () 
 
     const applyBtn = page.locator('.sk-fs-apply');
     await applyBtn.click();
-    await expect(page.locator(UiSelectors.ACTIVE_FILTERS)).toBeVisible();
+    const resetBtn = page.getByRole('button', { name: /Đặt lại bộ lọc/i });
+    await expect(resetBtn).toBeVisible();
 
-    // Đặt lại bộ lọc và đổi kích thước trang sang 48 (nếu có nhiều trang)
-    const resetLink = page.locator('.el-reset-link');
-    if ((await resetLink.count()) > 0) {
-      await resetLink.click();
-    }
+    // Đặt lại bộ lọc và đổi kích thước trang sang 48 (nếu có)
+    await resetBtn.click();
 
-    const pageSizeSelect = page.locator('select[aria-label*="Số bài mỗi trang"], .el-pagination select').first();
-    if ((await pageSizeSelect.count()) > 0 && (await pageSizeSelect.isVisible())) {
-      await pageSizeSelect.selectOption('48');
-      await expect(pageSizeSelect).toHaveValue('48');
+    const page48Btn = page
+      .locator('nav[aria-label="Phân trang bài viết"]')
+      .getByRole('button', { name: '48', exact: true });
+    if ((await page48Btn.count()) > 0 && (await page48Btn.isVisible())) {
+      await page48Btn.click();
+      await expect(page48Btn).toHaveAttribute('aria-pressed', 'true');
     }
 
     tracker.expectNoErrors();

@@ -100,4 +100,91 @@ describe('quiz-grading', () => {
     expect(isAnswerCorrect(byId('match'), ['r1'])).toBe(false);
     expect(isAnswerCorrect(byId('fill'), 123)).toBe(false);
   });
+
+  describe('PASSAGE_GROUP (đoạn tư liệu + nhiều câu con, chấm từng phần)', () => {
+    const passageQuestion: QuizQuestion = {
+      id: 'passage-1',
+      type: QuizQuestionType.PASSAGE_GROUP,
+      prompt: 'Đọc đoạn trích Tuyên ngôn Độc lập 1945...',
+      passageSource: 'Hồ Chí Minh, 2/9/1945',
+      subQuestions: [
+        {
+          id: 'sub-1',
+          type: QuizQuestionType.SINGLE_CHOICE,
+          prompt: 'Văn kiện được đọc tại đâu?',
+          options: [
+            { id: 'o1', text: 'Quảng trường Ba Đình', isCorrect: true },
+            { id: 'o2', text: 'Nhà hát Lớn', isCorrect: false },
+          ],
+        },
+        {
+          id: 'sub-2',
+          type: QuizQuestionType.TRUE_FALSE,
+          prompt: 'Ngày 2/9/1945 khai sinh nước VNDCCH',
+          correctAnswer: true,
+        },
+        {
+          id: 'sub-3',
+          type: QuizQuestionType.TRUE_FALSE,
+          prompt: 'Văn kiện đọc vào năm 1946',
+          correctAnswer: false,
+        },
+        {
+          id: 'sub-4',
+          type: QuizQuestionType.TRUE_FALSE,
+          prompt: 'Nội dung khẳng định quyền độc lập dân tộc',
+          correctAnswer: true,
+        },
+      ],
+    };
+
+    it('đúng 3/4 câu con → đạt 75% điểm câu chùm, results=false vì chưa đúng trọn vẹn, subResults chi tiết', () => {
+      const result = gradeQuizAttempt([passageQuestion], {
+        'passage-1': {
+          'sub-1': 'o1',
+          'sub-2': true,
+          'sub-3': false,
+          'sub-4': false, // sai câu này
+        },
+      });
+
+      expect(result.scorePercent).toBe(75);
+      expect(result.results['passage-1']).toBe(false);
+      expect(result.subResults?.['passage-1']).toEqual({
+        'sub-1': true,
+        'sub-2': true,
+        'sub-3': true,
+        'sub-4': false,
+      });
+    });
+
+    it('đúng 4/4 câu con → 100%, results=true, correctCount=1', () => {
+      const result = gradeQuizAttempt([passageQuestion], {
+        'passage-1': {
+          'sub-1': 'o1',
+          'sub-2': true,
+          'sub-3': false,
+          'sub-4': true,
+        },
+      });
+
+      expect(result).toMatchObject({
+        correctCount: 1,
+        totalQuestions: 1,
+        scorePercent: 100,
+        results: { 'passage-1': true },
+      });
+    });
+
+    it('0/4 câu con đúng → 0%', () => {
+      const result = gradeQuizAttempt([passageQuestion], {});
+      expect(result.scorePercent).toBe(0);
+      expect(result.subResults?.['passage-1']).toEqual({
+        'sub-1': false,
+        'sub-2': false,
+        'sub-3': false,
+        'sub-4': false,
+      });
+    });
+  });
 });

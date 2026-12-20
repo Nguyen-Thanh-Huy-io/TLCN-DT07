@@ -13,6 +13,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../common/guards/auth.guard';
 import {
+  AddCardsBatchDto,
   CreateCardDto,
   CreateDeckBatchDto,
   CreateDeckDto,
@@ -67,6 +68,18 @@ export class FlashcardController {
   @ApiOperation({ summary: 'Lưu bộ thẻ kèm danh sách thẻ vừa được AI sinh' })
   createDeckBatch(@Req() req: AuthedRequest, @Body() dto: CreateDeckBatchDto) {
     return this.flashcardService.createDeckBatch(req.user.userId, dto);
+  }
+
+  @Post(FLASHCARD_ROUTES.DECK_CARDS_BATCH)
+  @ApiOperation({
+    summary: 'Gộp thêm danh sách thẻ mới vào bộ thẻ có sẵn (bỏ qua thẻ trùng)',
+  })
+  addCardsBatch(
+    @Req() req: AuthedRequest,
+    @Param('deckId', ParseUUIDPipe) deckId: string,
+    @Body() dto: AddCardsBatchDto,
+  ) {
+    return this.flashcardService.addCardsBatch(req.user.userId, deckId, dto);
   }
 
   @Patch(FLASHCARD_ROUTES.DECK)

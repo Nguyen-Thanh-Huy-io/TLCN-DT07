@@ -235,19 +235,21 @@ test.describe('P0 Flows: Blog, Community Interactions, Registration & Quiz Retur
     const username = `e2e_reg_${uniqueSuffix}`;
     const email = `${username}@example.com`;
 
+    const formAlert = page.locator('form [role="alert"]');
+
     // Case 1: Mật khẩu yếu
     await page.fill('#username', username);
     await page.fill('#email', email);
     await page.fill('#password', '123456');
     await page.fill('#confirm', '123456');
     await page.locator('button[type="submit"]').click();
-    await expect(page.getByRole('alert')).toContainText(/ít nhất 8 ký tự/i);
+    await expect(formAlert).toContainText(/ít nhất 8 ký tự/i);
 
     // Case 2: Nhập lại mật khẩu không khớp
     await page.fill('#password', 'HisgoE2e@2026!');
     await page.fill('#confirm', 'KhongKhop@2026!');
     await page.locator('button[type="submit"]').click();
-    await expect(page.getByRole('alert')).toContainText(/không khớp/i);
+    await expect(formAlert).toContainText(/không khớp/i);
 
     // Case 3: Đăng ký hợp lệ thành công -> chuyển sang bước 2: Xác minh email (OTP)
     await page.fill('#confirm', 'HisgoE2e@2026!');

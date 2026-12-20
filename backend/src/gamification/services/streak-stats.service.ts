@@ -27,26 +27,42 @@ export interface RankProgressSummary {
   current: ScholarRankSpec;
   next: ScholarRankSpec | null;
   progressPercent: number;
+  levelIndex: number;
+  totalLevels: number;
 }
 
-export function resolveScholarRank(totalXp: number): RankProgressSummary {
-  let current = SCHOLAR_RANKS[0];
-  let next: ScholarRankSpec | null = null;
-  for (let i = 0; i < SCHOLAR_RANKS.length; i++) {
-    if (totalXp >= SCHOLAR_RANKS[i].minXp) {
-      current = SCHOLAR_RANKS[i];
-      next = SCHOLAR_RANKS[i + 1] ?? null;
+export function resolveScholarRank(
+  totalXp: number,
+  ranks: ReadonlyArray<ScholarRankSpec> = SCHOLAR_RANKS,
+): RankProgressSummary {
+  const source = ranks.length > 0 ? ranks : SCHOLAR_RANKS;
+  const sorted = [...source].sort((a, b) => a.minXp - b.minXp);
+  let currentIdx = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    if (totalXp >= sorted[i].minXp) {
+      currentIdx = i;
     }
   }
+  const current = sorted[currentIdx];
+  const next = sorted[currentIdx + 1] ?? null;
+  const levelIndex = currentIdx + 1;
+  const totalLevels = sorted.length;
+
   if (!next) {
-    return { current, next: null, progressPercent: 100 };
+    return {
+      current,
+      next: null,
+      progressPercent: 100,
+      levelIndex,
+      totalLevels,
+    };
   }
   const span = Math.max(1, next.minXp - current.minXp);
   const progressPercent = Math.min(
     100,
-    Math.round(((totalXp - current.minXp) / span) * 100),
+    Math.max(0, Math.round(((totalXp - current.minXp) / span) * 100)),
   );
-  return { current, next, progressPercent };
+  return { current, next, progressPercent, levelIndex, totalLevels };
 }
 
 export function computeNextStreakCounters(

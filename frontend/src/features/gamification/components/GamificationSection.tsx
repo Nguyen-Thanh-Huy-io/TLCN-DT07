@@ -28,6 +28,7 @@ import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
 import { ConfirmDialog } from '@/components/common/CommonUi';
 import { AchievementBadgeAvatar, CircularProgressRing } from './GoalAimModal';
+import { ScholarRankLadderPanel } from './ScholarRankLadderPanel';
 
 enum AchievementFilterTab {
   ALL = 'ALL',
@@ -313,6 +314,13 @@ export function GamificationSection({
           <ActivityWeekRow label="Tuần này" days={currentWeekDays} />
         </div>
       </section>
+
+      <ScholarRankLadderPanel
+        rank={overview.rank}
+        ranks={overview.ranks ?? []}
+        xpRules={overview.xpRules ?? []}
+        totalXp={overview.stats.totalXp}
+      />
 
       {/* 2. Mục tiêu học tập */}
       <section className="rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] p-5 sm:p-6 shadow-xs">

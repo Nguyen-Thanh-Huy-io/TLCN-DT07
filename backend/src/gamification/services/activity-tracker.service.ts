@@ -3,6 +3,7 @@ import { GamificationActivityType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/services/prisma.service';
 import { ACTIVITY_XP_MAP } from '../gamification.constant';
 import { toVnDateKey, toVnWeekKey } from '../utils/vn-date.util';
+import { GamificationConfigService } from './gamification-config.service';
 
 export interface GamificationActivityInput {
   userId: string;
@@ -28,7 +29,10 @@ const PRISMA_UNIQUE_VIOLATION_CODE = 'P2002';
 
 @Injectable()
 export class ActivityTrackerService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configService?: GamificationConfigService,
+  ) {}
 
   async recordActivity(
     input: GamificationActivityInput,
@@ -37,7 +41,14 @@ export class ActivityTrackerService {
     const activityDate = toVnDateKey(now);
     const weekKey = toVnWeekKey(now);
     const xpEarned =
-      input.xpOverride ?? ACTIVITY_XP_MAP[input.activityType] ?? 0;
+      input.xpOverride !== undefined
+        ? input.xpOverride
+        : this.configService
+          ? await this.configService.resolveXpForActivity(
+              input.activityType,
+              input.isPassed,
+            )
+          : (ACTIVITY_XP_MAP[input.activityType] ?? 0);
 
     if (input.dedupKey) {
       const existing = await this.prisma.learningActivity.findUnique({

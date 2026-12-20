@@ -22,6 +22,7 @@ import {
 } from '../services/mindmap.service';
 import {
   LEARNING_ROUTES,
+  MINDMAP_OPEN_ID_PARAM,
   PRACTICE_WORKSPACE_TAB_PARAM,
   PracticeWorkspaceTab,
 } from '@/constants/routes';
@@ -29,7 +30,7 @@ import { BridgeQueryParam } from '@/services/navigation/ecosystem-bridge.facade'
 import { AiCreateMindmapModal } from './AiCreateMindmapModal';
 import { MindmapCanvas } from './MindmapCanvas';
 
-export const MINDMAP_OPEN_ID_PARAM = 'mindmapId';
+export { MINDMAP_OPEN_ID_PARAM };
 
 const DOT_GRID_STYLE: React.CSSProperties = {
   backgroundImage: 'radial-gradient(rgba(122, 31, 36, 0.14) 1px, transparent 1px)',

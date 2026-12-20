@@ -189,8 +189,9 @@ export function GamificationKpiBar({
     ? Math.min(100, Math.round((primaryGoal.currentValue / Math.max(1, primaryGoal.targetValue)) * 100))
     : 0;
   const goalDone = primaryGoal?.status === GoalStatus.COMPLETED || goalPercent >= 100;
-  const badgePercent =
-    achievements.length > 0 ? Math.round((unlockedCount / achievements.length) * 100) : 0;
+  const totalLevels = rank?.totalLevels ?? Math.max(1, overview?.ranks?.length ?? 6);
+  const currentLevel = rank?.levelIndex ?? 1;
+  const rankProgressPercent = rank?.progressPercent ?? 0;
 
   return (
     <div className="mt-4 rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] p-4 sm:p-5 shadow-sm">
@@ -241,25 +242,36 @@ export function GamificationKpiBar({
         <button
           type="button"
           onClick={onOpenGamificationTab}
+          title="Xem lộ trình cấp bậc và huy hiệu"
           className="flex items-center gap-3.5 md:pl-4 text-left transition hover:opacity-90 cursor-pointer"
         >
-          <CircularProgressRing percent={badgePercent} size={56} strokeColor="#7A1F24">
+          <CircularProgressRing percent={rankProgressPercent} size={56} strokeColor="#7A1F24">
             <div className="flex flex-col items-center leading-none">
               <Award size={14} className="text-[#7A1F24]" />
               <span className="mt-0.5 text-[10px] font-extrabold text-[#2D1A10]">
-                {unlockedCount}/{achievements.length}
+                {currentLevel}/{totalLevels}
               </span>
             </div>
           </CircularProgressRing>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-extrabold text-[#2D1A10]">
-              {rank?.current.label ?? 'Mầm sử học'}{' '}
-              <span className="font-bold text-[#B8893F]">· {totalXp} XP</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm font-extrabold text-[#2D1A10]">
+                {rank?.current.label ?? 'Mầm sử học'}{' '}
+                <span className="font-bold text-[#B8893F]">· {totalXp} XP</span>
+              </span>
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
+              <span className="rounded-full bg-[#EFE3C7] px-2 py-0.5 text-[#7A1F24]">
+                Cấp {currentLevel}/{totalLevels}
+              </span>
+              <span className="rounded-full bg-white px-2 py-0.5 text-[#7A6B57] border border-[#E2D5B8]">
+                {unlockedCount}/{achievements.length} huy hiệu
+              </span>
             </div>
             <p className="mt-0.5 text-xs text-[#7A6B57] line-clamp-1">
               {rank?.next
                 ? `Còn ${Math.max(0, rank.next.minXp - totalXp)} XP lên ${rank.next.label}`
-                : 'Đã mở khóa cấp bậc sử học cao nhất!'}
+                : 'Đã đạt cấp bậc sử học cao nhất!'}
             </p>
           </div>
         </button>

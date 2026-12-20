@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { AchievementMetricType, UserRole } from '@prisma/client';
+import {
+  AchievementMetricType,
+  GamificationActivityType,
+  UserRole,
+} from '@prisma/client';
 import request from 'supertest';
 import { RolesGuard } from '../common/access/roles.guard';
 import { AuthGuard } from '../common/guards/auth.guard';
@@ -23,6 +27,10 @@ describe('GamificationAdminController (HTTP + RolesGuard)', () => {
     createAchievement: jest.fn(),
     updateAchievement: jest.fn(),
     deleteAchievement: jest.fn(),
+    createRank: jest.fn(),
+    updateRank: jest.fn(),
+    deleteRank: jest.fn(),
+    updateXpRules: jest.fn(),
   };
 
   beforeAll(async () => {
@@ -141,5 +149,40 @@ describe('GamificationAdminController (HTTP + RolesGuard)', () => {
     await request(app.getHttpServer())
       .delete(`/gamification/admin/achievements/${id}`)
       .expect(400);
+  });
+
+  it('cho ADMIN quản lý cấp bậc & quy tắc XP và chặn USER (403)', async () => {
+    currentRole = UserRole.USER;
+    await request(app.getHttpServer())
+      .post('/gamification/admin/ranks')
+      .send({ label: 'Danh hiệu mới', minXp: 500 })
+      .expect(403);
+
+    currentRole = UserRole.ADMIN;
+    adminServiceMock.createRank.mockResolvedValue({
+      id: 'r-new',
+      code: 'DANH_HIEU_MOI',
+      label: 'Danh hiệu mới',
+      minXp: 500,
+    });
+    await request(app.getHttpServer())
+      .post('/gamification/admin/ranks')
+      .send({ label: 'Danh hiệu mới', minXp: 500, iconKey: 'Trophy' })
+      .expect(201);
+
+    adminServiceMock.updateXpRules.mockResolvedValue([]);
+    await request(app.getHttpServer())
+      .patch('/gamification/admin/xp-rules')
+      .send({
+        rules: [
+          {
+            activityType: GamificationActivityType.QUIZ_SUBMITTED,
+            xpAmount: 30,
+            failedXpAmount: 10,
+            isActive: true,
+          },
+        ],
+      })
+      .expect(200);
   });
 });

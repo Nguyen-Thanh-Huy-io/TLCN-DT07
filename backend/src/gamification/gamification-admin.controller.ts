@@ -14,8 +14,11 @@ import { ROLE_GROUPS } from '../common/access/access.constant';
 import { RequireRoles } from '../common/access/access.decorator';
 import {
   CreateAchievementDto,
+  CreateScholarRankDto,
   QueryAdminLearnersDto,
   UpdateAchievementDto,
+  UpdateScholarRankDto,
+  UpdateXpRulesBatchDto,
 } from './dto/gamification-admin.dto';
 import { GAMIFICATION_ROUTES } from './gamification.constant';
 import { GamificationAdminService } from './services/gamification-admin.service';
@@ -65,5 +68,34 @@ export class GamificationAdminController {
   })
   deleteAchievement(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.deleteAchievement(id);
+  }
+
+  @Post(GAMIFICATION_ROUTES.ADMIN_RANKS)
+  @ApiOperation({ summary: 'Tạo cấp bậc sử học mới' })
+  createRank(@Body() dto: CreateScholarRankDto) {
+    return this.adminService.createRank(dto);
+  }
+
+  @Patch(GAMIFICATION_ROUTES.ADMIN_RANK_BY_ID)
+  @ApiOperation({ summary: 'Cập nhật cấp bậc sử học' })
+  updateRank(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateScholarRankDto,
+  ) {
+    return this.adminService.updateRank(id, dto);
+  }
+
+  @Delete(GAMIFICATION_ROUTES.ADMIN_RANK_BY_ID)
+  @ApiOperation({
+    summary: 'Xoá cấp bậc sử học (không cho xoá cấp nền 0 XP)',
+  })
+  deleteRank(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.deleteRank(id);
+  }
+
+  @Patch(GAMIFICATION_ROUTES.ADMIN_XP_RULES)
+  @ApiOperation({ summary: 'Cập nhật hàng loạt quy tắc điểm thưởng XP' })
+  updateXpRules(@Body() dto: UpdateXpRulesBatchDto) {
+    return this.adminService.updateXpRules(dto.rules);
   }
 }

@@ -8,6 +8,7 @@ import { GamificationEventListener } from './listeners/gamification.listener';
 import { AchievementService } from './services/achievement.service';
 import { ActivityTrackerService } from './services/activity-tracker.service';
 import { GamificationAdminService } from './services/gamification-admin.service';
+import { GamificationConfigService } from './services/gamification-config.service';
 import { GamificationFacadeService } from './services/gamification-facade.service';
 import { GoalService } from './services/goal.service';
 import { StreakStatsService } from './services/streak-stats.service';
@@ -23,6 +24,7 @@ import { GoalTargetStrategyRegistry } from './strategies/goal-target.strategy';
     RedisService,
     GoalTargetStrategyRegistry,
     AchievementMetricStrategyRegistry,
+    GamificationConfigService,
     ActivityTrackerService,
     StreakStatsService,
     GoalService,

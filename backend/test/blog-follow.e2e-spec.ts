@@ -36,7 +36,9 @@ describe('Blog, Community & Author Follow E2E', () => {
   let app: INestApplication;
   let author: E2eUser;
   let follower: E2eUser;
+  let editor: E2eUser;
   let reviewer: E2eUser;
+  let superadmin: E2eUser;
   const createdPostIds: string[] = [];
 
   jest.setTimeout(60000);
@@ -47,14 +49,16 @@ describe('Blog, Community & Author Follow E2E', () => {
     app = await createE2eApp();
     author = await createE2eUser(app, UserRole.USER);
     follower = await createE2eUser(app, UserRole.USER);
+    editor = await createE2eUser(app, UserRole.MODERATOR);
     reviewer = await createE2eUser(app, UserRole.ADMIN);
+    superadmin = await createE2eUser(app, UserRole.SUPERADMIN);
   });
 
   afterAll(async () => {
     for (const postId of createdPostIds) {
       await http()
         .delete(`/posts/${postId}`)
-        .set('Authorization', reviewer.auth);
+        .set('Authorization', superadmin.auth);
     }
     await removeE2eUsers(app);
     await app.close();
@@ -250,6 +254,58 @@ describe('Blog, Community & Author Follow E2E', () => {
         following: false,
         followerCount: 0,
       });
+    });
+  });
+
+  describe('4. Phân quyền RBAC gỡ bài viết trên Cộng đồng (DELETE /posts/:id)', () => {
+    it('MODERATOR không được gỡ bài của USER (403); ADMIN gỡ được bài của USER & MODERATOR nhưng bị chặn với bài của SUPERADMIN (403)', async () => {
+      const userPostRes = await http()
+        .post('/posts')
+        .set('Authorization', author.auth)
+        .send({
+          title: `${E2E_MARK}rbac user post ${Date.now()}`,
+          postType: PostType.QUICK_POST,
+          status: ContentStatus.PUBLISHED,
+        });
+      expect(userPostRes.status).toBe(201);
+      const userPostId = userPostRes.body.data.id as string;
+      createdPostIds.push(userPostId);
+
+      // MODERATOR (Editor) cố gỡ bài của USER -> 403
+      const editorDeleteUserPost = await http()
+        .delete(`/posts/${userPostId}`)
+        .set('Authorization', editor.auth);
+      expect(editorDeleteUserPost.status).toBe(403);
+
+      // ADMIN (Reviewer) gỡ bài của USER -> 200
+      const reviewerDeleteUserPost = await http()
+        .delete(`/posts/${userPostId}`)
+        .set('Authorization', reviewer.auth);
+      expect(reviewerDeleteUserPost.status).toBe(200);
+
+      // Tạo bài của SUPERADMIN -> ADMIN (Reviewer) không được phép gỡ (403)
+      const superPostRes = await http()
+        .post('/posts')
+        .set('Authorization', superadmin.auth)
+        .send({
+          title: `${E2E_MARK}rbac superadmin post ${Date.now()}`,
+          postType: PostType.QUICK_POST,
+          status: ContentStatus.PUBLISHED,
+        });
+      expect(superPostRes.status).toBe(201);
+      const superPostId = superPostRes.body.data.id as string;
+      createdPostIds.push(superPostId);
+
+      const reviewerDeleteSuperPost = await http()
+        .delete(`/posts/${superPostId}`)
+        .set('Authorization', reviewer.auth);
+      expect(reviewerDeleteSuperPost.status).toBe(403);
+
+      // SUPERADMIN tự gỡ bài của mình -> 200
+      const superSelfDelete = await http()
+        .delete(`/posts/${superPostId}`)
+        .set('Authorization', superadmin.auth);
+      expect(superSelfDelete.status).toBe(200);
     });
   });
 });

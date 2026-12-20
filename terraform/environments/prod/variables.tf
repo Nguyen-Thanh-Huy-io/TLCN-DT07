@@ -49,6 +49,37 @@ variable "jwt_secret" {
   sensitive   = true
 }
 
+variable "r2_account_id" {
+  description = "Cloudflare R2 Account ID"
+  type        = string
+  default     = ""
+}
+
+variable "r2_access_key_id" {
+  description = "Cloudflare R2 Access Key ID"
+  type        = string
+  default     = ""
+}
+
+variable "r2_secret_access_key" {
+  description = "Cloudflare R2 Secret Access Key"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "r2_bucket_name" {
+  description = "Cloudflare R2 Bucket Name"
+  type        = string
+  default     = ""
+}
+
+variable "r2_public_url" {
+  description = "Cloudflare R2 Public URL (https://pub-xxx.r2.dev hoặc https://media.hisgo.io.vn)"
+  type        = string
+  default     = ""
+}
+
 variable "cloudinary_cloud_name" {
   description = "Cloudinary Cloud Name"
   type        = string

@@ -17,7 +17,14 @@ interface AppConfig {
   google_client_id: string;
   google_client_secret: string;
   google_redirect_uri: string;
-  // Cloudinary
+  // Cloudflare R2 (S3-compatible object storage — ưu tiên số 1)
+  r2_account_id: string;
+  r2_access_key_id: string;
+  r2_secret_access_key: string;
+  r2_bucket_name: string;
+  r2_public_url: string;
+  r2_endpoint: string;
+  // Cloudinary (tùy chọn fallback tương thích ngược)
   cloudinary_cloud_name: string;
   cloudinary_api_key: string;
   cloudinary_api_secret: string;
@@ -55,7 +62,14 @@ const config: AppConfig = {
   google_client_id: process.env.GOOGLE_CLIENT_ID || '',
   google_client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
   google_redirect_uri: process.env.GOOGLE_REDIRECT_URI || '',
-  // Cloudinary
+  // Cloudflare R2
+  r2_account_id: (process.env.R2_ACCOUNT_ID || '').trim(),
+  r2_access_key_id: (process.env.R2_ACCESS_KEY_ID || '').trim(),
+  r2_secret_access_key: (process.env.R2_SECRET_ACCESS_KEY || '').trim(),
+  r2_bucket_name: (process.env.R2_BUCKET_NAME || '').trim(),
+  r2_public_url: (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, ''),
+  r2_endpoint: (process.env.R2_ENDPOINT || '').trim().replace(/\/+$/, ''),
+  // Cloudinary (tùy chọn fallback)
   cloudinary_cloud_name: process.env.CLOUDINARY_CLOUD_NAME || '',
   cloudinary_api_key: process.env.CLOUDINARY_API_KEY || '',
   cloudinary_api_secret: process.env.CLOUDINARY_API_SECRET || '',

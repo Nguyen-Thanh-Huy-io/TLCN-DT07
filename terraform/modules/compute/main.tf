@@ -115,6 +115,51 @@ resource "google_cloud_run_v2_service" "backend" {
         }
       }
       env {
+        name = "R2_ACCOUNT_ID"
+        value_source {
+          secret_key_ref {
+            secret  = "hisgo-r2-account-id"
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "R2_ACCESS_KEY_ID"
+        value_source {
+          secret_key_ref {
+            secret  = "hisgo-r2-access-key-id"
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "R2_SECRET_ACCESS_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = "hisgo-r2-secret-access-key"
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "R2_BUCKET_NAME"
+        value_source {
+          secret_key_ref {
+            secret  = "hisgo-r2-bucket-name"
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "R2_PUBLIC_URL"
+        value_source {
+          secret_key_ref {
+            secret  = "hisgo-r2-public-url"
+            version = "latest"
+          }
+        }
+      }
+      env {
         name = "CLOUDINARY_CLOUD_NAME"
         value_source {
           secret_key_ref {

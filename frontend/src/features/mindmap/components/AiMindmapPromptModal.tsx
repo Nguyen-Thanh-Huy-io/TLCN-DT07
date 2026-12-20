@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
+import { AiGenerationLoadingOverlay } from '@/components/common/AiGenerationLoadingOverlay';
 import { AiProvenanceBar } from '@/features/ai-sources/components/AiProvenanceBar';
 import { AiSourcePickerPanel } from '@/features/ai-sources/components/AiSourcePickerPanel';
 import { AiSourceKind } from '@/features/ai-sources/constants/ai-source.constants';
@@ -47,6 +48,13 @@ const MINDMAP_ALLOWED_SOURCES: ReadonlyArray<AiSourceKind> = [
   AiSourceKind.ARTICLE,
   AiSourceKind.LESSON,
   AiSourceKind.NOTE,
+];
+
+const AI_COPILOT_MINDMAP_STEPS: readonly string[] = [
+  'Đọc ngữ cảnh sơ đồ hiện tại & yêu cầu của bạn',
+  'Đối chiếu tài liệu nguồn và kho tri thức HISGO',
+  'Sinh các nhánh kiến thức mới mạch lạc, không trùng lặp',
+  'Cập nhật & căn chỉnh bố cục trực tiếp lên Canvas',
 ];
 
 const DEFAULT_PLACEHOLDER_TITLES = new Set([
@@ -685,6 +693,18 @@ export function AiMindmapPromptModal({
         </div>
       </div>
     </div>
+
+      <AiGenerationLoadingOverlay
+        open={generating}
+        badgeLabel="AI SỬ GIA COPILOT"
+        title={
+          isBlankCanvas || applyMode === MindmapApplyMode.REPLACE_CANVAS
+            ? 'AI đang kiến tạo sơ đồ tư duy cho bạn'
+            : 'AI đang mở rộng nhánh sơ đồ tư duy'
+        }
+        subtitle="Hệ thống AI đang phân tích sử liệu và tạo các nút kiến thức mới để áp dụng ngay lên Canvas."
+        steps={AI_COPILOT_MINDMAP_STEPS}
+      />
     </>
   );
 }

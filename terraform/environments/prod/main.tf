@@ -108,6 +108,11 @@ module "secrets" {
   project_id                        = var.project_id
   database_url                      = module.database.database_url
   jwt_secret                        = var.jwt_secret
+  r2_account_id                     = var.r2_account_id
+  r2_access_key_id                  = var.r2_access_key_id
+  r2_secret_access_key              = var.r2_secret_access_key
+  r2_bucket_name                    = var.r2_bucket_name
+  r2_public_url                     = var.r2_public_url
   cloudinary_cloud_name             = var.cloudinary_cloud_name
   cloudinary_api_key                = var.cloudinary_api_key
   cloudinary_api_secret             = var.cloudinary_api_secret

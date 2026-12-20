@@ -11,10 +11,19 @@ backend_image  = "asia-southeast1-docker.pkg.dev/your-gcp-project-id/hisgo-docke
 frontend_image = "asia-southeast1-docker.pkg.dev/your-gcp-project-id/hisgo-docker/frontend:latest"
 
 # Bí mật Auth & Dịch vụ bên thứ ba
-jwt_secret            = "thay-doi-chuoi-jwt-secret-ngau-nhien-it-nhat-32-ky-tu"
-cloudinary_cloud_name = "hisgo-cloud"
-cloudinary_api_key    = "123456789012345"
-cloudinary_api_secret = "your-cloudinary-secret"
+jwt_secret = "thay-doi-chuoi-jwt-secret-ngau-nhien-it-nhat-32-ky-tu"
+
+# Cloudflare R2 (ưu tiên lưu ảnh & video media — miễn phí egress)
+r2_account_id        = "your-cloudflare-account-id"
+r2_access_key_id     = "your-r2-access-key-id"
+r2_secret_access_key = "your-r2-secret-access-key"
+r2_bucket_name       = "hisgo-media"
+r2_public_url        = "https://pub-xxxxxxxxxxxxxxxx.r2.dev"
+
+# Cloudinary (tùy chọn fallback tương thích ngược nếu chưa dùng R2)
+cloudinary_cloud_name = ""
+cloudinary_api_key    = ""
+cloudinary_api_secret = ""
 
 google_oauth_client_id     = "your-client-id.apps.googleusercontent.com"
 google_oauth_client_secret = "your-oauth-secret"

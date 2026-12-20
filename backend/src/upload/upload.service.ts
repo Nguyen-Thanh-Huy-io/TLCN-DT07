@@ -4,25 +4,36 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { Request } from 'express';
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'fs';
 import { extname, join } from 'path';
 import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
 import config from '../common/config/app.config';
 import {
   CLOUDINARY_UPLOAD_FOLDER,
+  R2_UPLOAD_FOLDER,
   UPLOAD_DIR,
   UPLOAD_PREFIX,
   UploadResult,
 } from './upload.constant';
 
-function extractCloudinaryErrorMessage(err: unknown): string {
+const DEFAULT_MIME_TYPE = 'application/octet-stream';
+const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
+function extractStorageErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) return err.message;
   if (err && typeof err === 'object' && 'message' in err) {
     const msg = (err as { message?: unknown }).message;
     if (typeof msg === 'string' && msg.trim()) return msg;
   }
-  return 'Lỗi kết nối hoặc xác thực Cloudinary';
+  return fallback;
 }
 
 function generateStoredFilename(prefix: string, originalName: string): string {
@@ -31,17 +42,77 @@ function generateStoredFilename(prefix: string, originalName: string): string {
   return `${prefix}-${uniqueSuffix}${ext}`;
 }
 
+function cleanupTempFile(filePath?: string): void {
+  if (!filePath) return;
+  try {
+    unlinkSync(filePath);
+  } catch {
+    // Bỏ qua lỗi dọn file tạm nếu tệp không còn
+  }
+}
+
+interface R2RuntimeConfig {
+  endpoint: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucketName: string;
+  publicUrl: string;
+}
+
+function resolveR2Config(): R2RuntimeConfig | null {
+  const accountId = config.r2_account_id.trim();
+  const endpoint =
+    config.r2_endpoint.trim().replace(/\/+$/, '') ||
+    (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '');
+  const accessKeyId = config.r2_access_key_id.trim();
+  const secretAccessKey = config.r2_secret_access_key.trim();
+  const bucketName = config.r2_bucket_name.trim();
+  const publicUrl = config.r2_public_url.trim().replace(/\/+$/, '');
+
+  if (
+    !endpoint ||
+    !accessKeyId ||
+    !secretAccessKey ||
+    !bucketName ||
+    !publicUrl
+  ) {
+    return null;
+  }
+
+  return { endpoint, accessKeyId, secretAccessKey, bucketName, publicUrl };
+}
+
 @Injectable()
 export class UploadService {
   private readonly logger = new Logger(UploadService.name);
+  private readonly r2Client: S3Client | null;
+  private readonly r2Config: R2RuntimeConfig | null;
   private readonly hasCloudinaryConfig: boolean;
 
   constructor() {
+    this.r2Config = resolveR2Config();
+    this.r2Client = this.r2Config
+      ? new S3Client({
+          region: 'auto',
+          endpoint: this.r2Config.endpoint,
+          credentials: {
+            accessKeyId: this.r2Config.accessKeyId,
+            secretAccessKey: this.r2Config.secretAccessKey,
+          },
+        })
+      : null;
+
     const cloudName = config.cloudinary_cloud_name.trim();
     const apiKey = config.cloudinary_api_key.trim();
     const apiSecret = config.cloudinary_api_secret.trim();
-
     this.hasCloudinaryConfig = Boolean(cloudName && apiKey && apiSecret);
+
+    if (this.r2Client) {
+      this.logger.log(
+        `UploadService initialized with Cloudflare R2 (bucket: ${this.r2Config?.bucketName})`,
+      );
+      return;
+    }
 
     if (this.hasCloudinaryConfig) {
       cloudinary.config({
@@ -65,6 +136,10 @@ export class UploadService {
       throw new BadRequestException(missingFileMessage);
     }
 
+    if (this.r2Client && this.r2Config) {
+      return this.uploadToR2(file, filenamePrefix);
+    }
+
     if (this.hasCloudinaryConfig) {
       return this.uploadToCloudinary(file, filenamePrefix);
     }
@@ -82,6 +157,50 @@ export class UploadService {
         : `http://localhost:${config.port}`);
 
     return `${host}/uploads/${filename}`;
+  }
+
+  private async uploadToR2(
+    file: Express.Multer.File,
+    filenamePrefix: string,
+  ): Promise<UploadResult> {
+    const r2 = this.r2Config!;
+    const storedFilename =
+      file.filename ||
+      generateStoredFilename(filenamePrefix, file.originalname);
+    const objectKey = `${R2_UPLOAD_FOLDER}/${filenamePrefix}/${storedFilename}`;
+
+    try {
+      const body = file.buffer?.length ? file.buffer : readFileSync(file.path);
+
+      await this.r2Client!.send(
+        new PutObjectCommand({
+          Bucket: r2.bucketName,
+          Key: objectKey,
+          Body: body,
+          ContentType: file.mimetype || DEFAULT_MIME_TYPE,
+          CacheControl: IMMUTABLE_CACHE_CONTROL,
+        }),
+      );
+
+      cleanupTempFile(file.path);
+
+      return {
+        success: true,
+        filename: objectKey,
+        originalName: file.originalname,
+        size: file.size,
+        url: `${r2.publicUrl}/${objectKey}`,
+      };
+    } catch (error) {
+      const detail = extractStorageErrorMessage(
+        error,
+        'Lỗi kết nối hoặc xác thực Cloudflare R2',
+      );
+      this.logger.error(`Cloudflare R2 upload failed: ${detail}`);
+      throw new BadGatewayException(
+        `Tải tệp lên Cloudflare R2 thất bại (${detail}). Kiểm tra lại R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME và R2_PUBLIC_URL.`,
+      );
+    }
   }
 
   private saveToLocalFallback(
@@ -119,7 +238,12 @@ export class UploadService {
             reject(
               error instanceof Error
                 ? error
-                : new Error(extractCloudinaryErrorMessage(error)),
+                : new Error(
+                    extractStorageErrorMessage(
+                      error,
+                      'Lỗi kết nối hoặc xác thực Cloudinary',
+                    ),
+                  ),
             );
             return;
           }
@@ -147,13 +271,7 @@ export class UploadService {
             resource_type: resourceType,
           });
 
-      if (file.path) {
-        try {
-          unlinkSync(file.path);
-        } catch {
-          // Bỏ qua lỗi dọn file tạm nếu tệp không còn
-        }
-      }
+      cleanupTempFile(file.path);
 
       return {
         success: true,
@@ -166,7 +284,10 @@ export class UploadService {
         url: result.secure_url || result.url,
       };
     } catch (error) {
-      const detail = extractCloudinaryErrorMessage(error);
+      const detail = extractStorageErrorMessage(
+        error,
+        'Lỗi kết nối hoặc xác thực Cloudinary',
+      );
       this.logger.error(`Cloudinary upload failed: ${detail}`);
       throw new BadGatewayException(
         `Tải tệp lên Cloudinary thất bại (${detail}). Kiểm tra lại CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY và CLOUDINARY_API_SECRET.`,

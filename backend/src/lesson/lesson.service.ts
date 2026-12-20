@@ -9,6 +9,11 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../common/services/prisma.service';
 import { loadAuthorNames } from '../common/utils/author-names';
 import { ACCESS_MESSAGES } from '../common/access/access.constant';
+import {
+  assertCanReadManagedContent,
+  buildManagedContentVisibilityWhere,
+  type ContentActor,
+} from '../common/access/content-ownership.policy';
 import { RedisService } from '../common/services/redis.service';
 import { TAG_CONFIG } from '../tag/tag.constant';
 import { CustomLoggerService } from '../common/services/custom-logger.service';
@@ -17,6 +22,12 @@ import {
   AuthorPublishedContentType,
   type AuthorPublishedPayload,
 } from '../common/constants/follow-events.constant';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewDecision,
+  ReviewedContentKind,
+  type ContentReviewedPayload,
+} from '../common/constants/content-review-events.constant';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { UpdateLessonDto } from './dto/update-lesson.dto';
 import { QueryLessonDto } from './dto/query-lesson.dto';
@@ -193,6 +204,7 @@ export class LessonService {
    */
   async findAll(
     query: QueryLessonDto,
+    actor?: ContentActor,
   ): Promise<IPaginatedResult<LessonResponseDto>> {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.max(1, Math.min(100, Number(query.limit) || 10));
@@ -222,6 +234,14 @@ export class LessonService {
         { slug: { contains: query.search, mode: 'insensitive' } },
         { description: { contains: query.search, mode: 'insensitive' } },
       ];
+    }
+
+    const visibility = buildManagedContentVisibilityWhere(
+      actor,
+      query.mineOnly,
+    );
+    if (visibility) {
+      where.AND = [visibility];
     }
 
     const cacheKey = `${this.CACHE_PREFIX}:${JSON.stringify({ where, page, limit })}`;
@@ -285,7 +305,7 @@ export class LessonService {
   /**
    * Lấy chi tiết bài học theo ID
    */
-  async findOne(id: string): Promise<LessonResponseDto> {
+  async findOne(id: string, actor?: ContentActor): Promise<LessonResponseDto> {
     const lesson = await this.prisma.lesson.findUnique({
       where: { id },
       include: {
@@ -301,13 +321,21 @@ export class LessonService {
       throw new NotFoundException(`Bài học với ID ${id} không tồn tại.`);
     }
 
+    assertCanReadManagedContent(
+      { status: lesson.status, createdBy: lesson.createdBy },
+      actor,
+    );
+
     return this.formatLessonResponse(lesson);
   }
 
   /**
    * Lấy chi tiết bài học theo Slug (dành cho SEO URL)
    */
-  async findBySlug(slug: string): Promise<LessonResponseDto> {
+  async findBySlug(
+    slug: string,
+    actor?: ContentActor,
+  ): Promise<LessonResponseDto> {
     const lesson = await this.prisma.lesson.findUnique({
       where: { slug },
       include: {
@@ -324,6 +352,11 @@ export class LessonService {
         `Bài học với đường dẫn "${slug}" không tồn tại.`,
       );
     }
+
+    assertCanReadManagedContent(
+      { status: lesson.status, createdBy: lesson.createdBy },
+      actor,
+    );
 
     return this.formatLessonResponse(lesson);
   }
@@ -392,6 +425,12 @@ export class LessonService {
     updateLessonDto: UpdateLessonDto,
   ): Promise<LessonResponseDto> {
     const existing = await this.findOne(id);
+    if (
+      updateLessonDto.status === ContentStatus.ARCHIVED &&
+      existing.status !== ContentStatus.ARCHIVED
+    ) {
+      await this.assertNotInPublishedLearningPath(id);
+    }
     const becomesPublished =
       updateLessonDto.status === ContentStatus.PUBLISHED &&
       existing.status !== ContentStatus.PUBLISHED;
@@ -424,6 +463,32 @@ export class LessonService {
       );
     }
     return this.formatLessonResponse(updated);
+  }
+
+  /** Chặn lưu trữ bài học đang nằm trong một lộ trình đã xuất bản (buộc gỡ khỏi chương trước). */
+  private async assertNotInPublishedLearningPath(
+    lessonId: string,
+  ): Promise<void> {
+    const links = await this.prisma.chapterLesson.findMany({
+      where: {
+        lessonId,
+        chapter: { learningPath: { status: ContentStatus.PUBLISHED } },
+      },
+      select: {
+        chapter: {
+          select: {
+            learningPath: { select: { title: true } },
+          },
+        },
+      },
+    });
+    if (links.length === 0) return;
+    const pathNames = Array.from(
+      new Set(links.map((item) => `"${item.chapter.learningPath.title}"`)),
+    ).join(', ');
+    throw new BadRequestException(
+      `Không thể lưu trữ bài học vì đang thuộc lộ trình đã xuất bản: ${pathNames}. Hãy gỡ bài học khỏi chương trước khi lưu trữ.`,
+    );
   }
 
   /**
@@ -488,6 +553,19 @@ export class LessonService {
     });
 
     await this.invalidateCache();
+    this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
+      kind: ReviewedContentKind.LESSON,
+      decision:
+        updated.status === ContentStatus.PUBLISHED
+          ? ReviewDecision.APPROVED
+          : ReviewDecision.REJECTED,
+      contentId: updated.id,
+      title: updated.title,
+      authorId: updated.createdBy,
+      reviewerId: resolvedApproverId,
+      reason: updated.rejectionReason,
+      linkUrl: `/lessons/${updated.id}`,
+    } satisfies ContentReviewedPayload);
     if (updated.status === ContentStatus.PUBLISHED) {
       this.emitAuthorContentPublished(
         updated.createdBy,

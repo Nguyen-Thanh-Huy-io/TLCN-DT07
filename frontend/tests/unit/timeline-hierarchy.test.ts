@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest';
+import { ContentStatus } from '@/constants/enums';
+import { paginateItems } from '@/components/common/TablePaginationBar';
+import type { TimelineItem } from '@/services/entities/topic.service';
+import type { TopicItem } from '@/types/models';
+import {
+  TimelineRowKind,
+  TimelineStatusFilter,
+  UNCATEGORIZED_TIMELINE_GROUP_ID,
+  buildTimelineTree,
+  collectCollapsibleNodeIds,
+  filterTimelines,
+  flattenTimelineTree,
+} from '@/features/timelines/utils/timeline-hierarchy.util';
+
+const MOCK_TREE: TopicItem[] = [
+  {
+    id: 'era-vn',
+    name: 'Lịch sử Việt Nam',
+    description: 'Tiến trình dựng nước và giữ nước',
+    displayOrder: 1,
+    children: [
+      {
+        id: 'era-vn-ancient',
+        parentId: 'era-vn',
+        name: 'Lịch sử Cổ đại & Trung đại',
+        displayOrder: 1,
+        children: [
+          {
+            id: 'topic-van-lang',
+            parentId: 'era-vn-ancient',
+            name: 'Văn Lang – Âu Lạc',
+            displayOrder: 1,
+          },
+          {
+            id: 'topic-primitive',
+            parentId: 'era-vn-ancient',
+            name: 'Thời kỳ Nguyên thủy',
+            displayOrder: 2,
+          },
+        ],
+      },
+      {
+        id: 'topic-modern',
+        parentId: 'era-vn',
+        name: 'Lịch sử Cận đại & Hiện đại',
+        displayOrder: 2,
+      },
+    ],
+  },
+  {
+    id: 'era-world',
+    name: 'Lịch sử Thế giới',
+    displayOrder: 2,
+    children: [],
+  },
+];
+
+function makeTimeline(overrides: Partial<TimelineItem>): TimelineItem {
+  return {
+    id: 'tl-default',
+    title: 'Dòng thời gian mẫu',
+    slug: 'dong-thoi-gian-mau',
+    description: null,
+    coverImageUrl: null,
+    displayOrder: 1,
+    status: ContentStatus.PUBLISHED,
+    createdAt: '2026-12-01T00:00:00Z',
+    updatedAt: '2026-12-10T00:00:00Z',
+    _count: { nodes: 5 },
+    ...overrides,
+  };
+}
+
+describe('timeline-hierarchy.util', () => {
+  it('dựng cây N tầng, gộp dòng trùng tên vào node cha và hỗ trợ thu/mở nhánh con độc lập', () => {
+    const items = [
+      makeTimeline({
+        id: 'tl-vn',
+        title: 'Lịch sử Việt Nam',
+        topicId: 'era-vn',
+        _count: { nodes: 2 },
+      }),
+      makeTimeline({
+        id: 'tl-ancient',
+        title: 'Lịch sử Cổ đại & Trung đại',
+        topicId: 'era-vn-ancient',
+        _count: { nodes: 3 },
+      }),
+      makeTimeline({
+        id: 'tl-hung',
+        title: 'Thời đại Hùng Vương',
+        topicId: 'topic-van-lang',
+        _count: { nodes: 4 },
+      }),
+      makeTimeline({
+        id: 'tl-primitive',
+        title: 'Thời kỳ Nguyên thủy',
+        topicId: 'topic-primitive',
+        _count: { nodes: 6 },
+      }),
+      makeTimeline({
+        id: 'tl-world',
+        title: 'Cách mạng Công nghiệp',
+        topicId: 'era-world',
+        _count: { nodes: 5 },
+      }),
+      makeTimeline({
+        id: 'tl-none',
+        title: 'Chưa gắn thời kỳ',
+        topicId: null,
+        _count: { nodes: 0 },
+      }),
+    ];
+
+    const tree = buildTimelineTree(items, MOCK_TREE);
+    expect(tree.map((n) => n.id)).toEqual([
+      'era-vn',
+      'era-world',
+      UNCATEGORIZED_TIMELINE_GROUP_ID,
+    ]);
+
+    // Nhánh gốc Việt Nam: gộp timeline trùng tên lên chính node và tính tổng đệ quy
+    const vnNode = tree[0];
+    expect(vnNode.primaryTimeline?.id).toBe('tl-vn');
+    expect(vnNode.hasCollapsibleChildren).toBe(true);
+    expect(vnNode.totalTimelines).toBe(4);
+    expect(vnNode.totalNodes).toBe(15);
+
+    // Nhánh con trung gian "Lịch sử Cổ đại & Trung đại" cũng thu/mở được độc lập
+    const ancientNode = vnNode.children[0];
+    expect(ancientNode.primaryTimeline?.id).toBe('tl-ancient');
+    expect(ancientNode.hasCollapsibleChildren).toBe(true);
+    expect(ancientNode.children.map((c) => c.id)).toEqual([
+      'topic-van-lang',
+      'topic-primitive',
+    ]);
+
+    expect(collectCollapsibleNodeIds(tree)).toEqual([
+      'era-vn',
+      'era-vn-ancient',
+      'era-world',
+      UNCATEGORIZED_TIMELINE_GROUP_ID,
+    ]);
+
+    // Khi mở hết
+    const expandedRows = flattenTimelineTree(tree, {});
+    expect(expandedRows.map((r) => r.title)).toEqual([
+      'Lịch sử Việt Nam',
+      'Lịch sử Cổ đại & Trung đại',
+      'Thời đại Hùng Vương',
+      'Thời kỳ Nguyên thủy',
+      'Lịch sử Thế giới',
+      'Cách mạng Công nghiệp',
+      'Chưa gắn chủ đề',
+      'Chưa gắn thời kỳ',
+    ]);
+
+    // Không lặp badge tên cha khi tiêu đề trùng tên topic
+    const vnRow = expandedRows.find((r) => r.nodeId === 'era-vn');
+    expect(vnRow?.showParentBadge).toBe(false);
+    // Khi tên khác (Thời đại Hùng Vương thuộc Văn Lang - Âu Lạc) thì hiện ngữ cảnh
+    const hungRow = expandedRows.find((r) => r.nodeId === 'topic-van-lang');
+    expect(hungRow?.showParentBadge).toBe(true);
+    expect(hungRow?.parentName).toBe('Văn Lang – Âu Lạc');
+    expect(hungRow?.depth).toBe(2);
+
+    // Thu gọn riêng nhánh con trung gian era-vn-ancient -> ẩn 2 con của nó nhưng giữ era-vn mở
+    const partialCollapsed = flattenTimelineTree(tree, {
+      'era-vn-ancient': true,
+    });
+    expect(partialCollapsed.map((r) => r.title)).toEqual([
+      'Lịch sử Việt Nam',
+      'Lịch sử Cổ đại & Trung đại',
+      'Lịch sử Thế giới',
+      'Cách mạng Công nghiệp',
+      'Chưa gắn chủ đề',
+      'Chưa gắn thời kỳ',
+    ]);
+
+    // Thu gọn nhánh gốc era-vn -> ẩn toàn bộ nhánh con bên dưới
+    const rootCollapsed = flattenTimelineTree(tree, { 'era-vn': true });
+    expect(rootCollapsed.map((r) => r.title)).toEqual([
+      'Lịch sử Việt Nam',
+      'Lịch sử Thế giới',
+      'Cách mạng Công nghiệp',
+      'Chưa gắn chủ đề',
+      'Chưa gắn thời kỳ',
+    ]);
+
+    const extraRow = expandedRows.find((r) => r.timeline?.id === 'tl-world');
+    expect(extraRow?.rowKind).toBe(TimelineRowKind.EXTRA_TIMELINE);
+  });
+
+  it('lọc đúng theo EMPTY_NODES, từ khóa tổ tiên và phân trang an toàn', () => {
+    const items = [
+      makeTimeline({
+        id: 'tl-a',
+        title: 'Mốc 1',
+        topicId: 'topic-van-lang',
+        _count: { nodes: 0 },
+      }),
+      makeTimeline({
+        id: 'tl-b',
+        title: 'Mốc 2',
+        topicId: 'topic-van-lang',
+        status: ContentStatus.DRAFT,
+        _count: { nodes: 3 },
+      }),
+    ];
+
+    expect(
+      filterTimelines(
+        items,
+        MOCK_TREE,
+        '',
+        TimelineStatusFilter.EMPTY_NODES,
+      ).map((x) => x.id),
+    ).toEqual(['tl-a']);
+
+    expect(
+      filterTimelines(
+        items,
+        MOCK_TREE,
+        'việt nam',
+        TimelineStatusFilter.DRAFT,
+      ).map((x) => x.id),
+    ).toEqual(['tl-b']);
+
+    const paged = paginateItems(['r1', 'r2', 'r3', 'r4', 'r5'], 99, 2);
+    expect(paged.currentPage).toBe(3);
+    expect(paged.totalPages).toBe(3);
+    expect(paged.pageItems).toEqual(['r5']);
+    expect(paged.startIndex).toBe(5);
+    expect(paged.endIndex).toBe(5);
+  });
+});

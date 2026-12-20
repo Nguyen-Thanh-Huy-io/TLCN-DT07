@@ -25,11 +25,9 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   GCP_REGION: asia-southeast1
   ARTIFACT_REPO: hisgo-docker
   BACKEND_SERVICE: hisgo-backend
-  WORKER_SERVICE: hisgo-worker
   FRONTEND_SERVICE: hisgo-frontend
   MIGRATION_JOB: hisgo-db-migrate
 
@@ -121,8 +119,10 @@ jobs:
 
       - name: Generate Backend Image Tags
         id: image_tags
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
         run: |
-          REGISTRY="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REPO }}"
+          REGISTRY="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}"
           SHA_TAG="${GITHUB_SHA::8}"
           echo "backend_tag=${REGISTRY}/backend:${SHA_TAG}" >> $GITHUB_OUTPUT
           echo "backend_latest=${REGISTRY}/backend:latest" >> $GITHUB_OUTPUT
@@ -190,6 +190,9 @@ jobs:
             NEXT_PUBLIC_API_URL=https://${{ secrets.HISGO_DOMAIN || 'hisgo.vn' }}
           cache-from: type=gha,scope=gcp-frontend
           cache-to: type=gha,mode=max,scope=gcp-frontend
+            NEXT_PUBLIC_API_URL=https://${{ secrets.HISGO_DOMAIN || 'hisgo.io.vn' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   # ─────────────────────────────────────────────────────────────
   # JOB 3: Thực thi Prisma Database Migration qua Cloud Run Job (chỉ cần đợi Backend)
@@ -199,6 +202,8 @@ jobs:
     needs: build-backend
     if: github.event_name != 'workflow_dispatch' || inputs.run_migration == true
     runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
     steps:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
@@ -213,12 +218,18 @@ jobs:
           gcloud run jobs update ${{ env.MIGRATION_JOB }} \
             --image=${{ needs.build-backend.outputs.backend_tag }} \
             --region=${{ env.GCP_REGION }}
+          BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
+          gcloud run jobs update "${MIGRATION_JOB}" \
+            --image="${BACKEND_IMAGE}" \
+            --command="./node_modules/.bin/prisma" \
+            --args="migrate,deploy,--config=/app/prisma.config.ts" \
+            --region="${GCP_REGION}"
 
       - name: Execute Prisma Migration Job in VPC
         run: |
-          echo "Đang thực thi lệnh npx prisma migrate deploy trong Cloud SQL thông qua Cloud Run Job..."
-          gcloud run jobs execute ${{ env.MIGRATION_JOB }} \
-            --region=${{ env.GCP_REGION }} \
+          echo "Đang thực thi lệnh prisma migrate deploy trong Cloud SQL thông qua Cloud Run Job..."
+          gcloud run jobs execute "${MIGRATION_JOB}" \
+            --region="${GCP_REGION}" \
             --wait
 
   # ─────────────────────────────────────────────────────────────
@@ -228,7 +239,14 @@ jobs:
     name: Deploy to Cloud Run Services
     needs: [build-backend, build-frontend, migrate]
     if: always() && needs.build-backend.result == 'success' && needs.build-frontend.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    needs: [build-and-push, migrate]
+    if: >-
+      always() &&
+      needs.build-and-push.result == 'success' &&
+      (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
     steps:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2
@@ -261,11 +279,32 @@ jobs:
           wait "$PID_BE"
           wait "$PID_WORKER"
           wait "$PID_FE"
+          BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
+          PUBLIC_DOMAIN="${{ secrets.HISGO_DOMAIN || 'hisgo.io.vn' }}"
+          echo "Triển khai phiên bản mới cho ${BACKEND_SERVICE}..."
+          gcloud run services update "${BACKEND_SERVICE}" \
+            --image="${BACKEND_IMAGE}" \
+            --update-env-vars="ENABLE_SWAGGER=false,GOOGLE_CLOUD_LOCATION=global,GOOGLE_REDIRECT_URI=https://${PUBLIC_DOMAIN}/auth/google/callback" \
+            --region="${GCP_REGION}"
+
+      - name: Deploy Frontend Next.js Web
+        run: |
+          FRONTEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/frontend:${GITHUB_SHA::8}"
+          echo "Triển khai phiên bản mới cho ${FRONTEND_SERVICE}..."
+          gcloud run services update "${FRONTEND_SERVICE}" \
+            --image="${FRONTEND_IMAGE}" \
+            --network="hisgo-prod-vpc" \
+            --subnet="hisgo-prod-vpc-subnet" \
+            --vpc-egress="all-traffic" \
+            --region="${GCP_REGION}"
 
       - name: Print Deployment Status
         run: |
+          SHA_TAG="${GITHUB_SHA::8}"
           echo "=========================================================="
           echo "Triển khai thành công hệ thống HISGO lên Google Cloud Run!"
           echo "Backend Image:  ${{ needs.build-backend.outputs.backend_tag }}"
           echo "Frontend Image: ${{ needs.build-frontend.outputs.frontend_tag }}"
+          echo "Backend Image Tag:  backend:${SHA_TAG}"
+          echo "Frontend Image Tag: frontend:${SHA_TAG}"
           echo "=========================================================="

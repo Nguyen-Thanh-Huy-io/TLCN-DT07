@@ -4,6 +4,7 @@ import {
   MAP_THEME_CONFIGS,
   type MapThemeConfig,
   MindmapBranchColor,
+  MindmapBranchSide,
   MindmapCanvasTheme,
   MindmapCollapsePreset,
   MindmapMapTheme,
@@ -266,23 +267,145 @@ export function deleteSubtreeFromGraph(
   };
 }
 
+export enum MindmapDropPosition {
+  BEFORE = 'BEFORE',
+  INSIDE = 'INSIDE',
+  AFTER = 'AFTER',
+}
+
+export interface MindmapNodeMoveTarget {
+  readonly targetNodeId: string;
+  readonly position: MindmapDropPosition;
+  readonly preferredSide?: MindmapBranchSide;
+  /** Snapshot hướng trái/phải của các nhánh cấp 1 hiện tại khi tắt balancedBranches. */
+  readonly existingRootChildSides?: ReadonlyMap<string, MindmapBranchSide>;
+}
+
+function findInsertionEdgeIndex(
+  edges: readonly MindmapEdge[],
+  newParentId: string,
+  targetNodeId: string,
+  position: MindmapDropPosition,
+): number {
+  if (position === MindmapDropPosition.INSIDE) {
+    let lastChildIdx = -1;
+    for (let i = 0; i < edges.length; i += 1) {
+      if (!edges[i].isCrossLink && edges[i].fromId === newParentId) {
+        lastChildIdx = i;
+      }
+    }
+    return lastChildIdx >= 0 ? lastChildIdx + 1 : edges.length;
+  }
+
+  const targetEdgeIdx = edges.findIndex(
+    (e) => !e.isCrossLink && e.fromId === newParentId && e.toId === targetNodeId,
+  );
+  if (targetEdgeIdx < 0) return edges.length;
+  return position === MindmapDropPosition.BEFORE ? targetEdgeIdx : targetEdgeIdx + 1;
+}
+
+/**
+ * Di chuyển một node tới vị trí tương đối (`BEFORE` / `INSIDE` / `AFTER`) so với node đích.
+ * Chống vòng lặp (không cho thả vào chính mình hoặc con cháu) và bảo toàn nhãn cạnh nếu có.
+ */
+export function moveNodeInGraph(
+  graph: MindmapGraph,
+  nodeId: string,
+  target: MindmapNodeMoveTarget,
+): MindmapGraph {
+  if (nodeId === target.targetNodeId) return graph;
+  const tree = buildMindmapTree(graph);
+  if (!tree.rootId || nodeId === tree.rootId) return graph;
+  if (!tree.nodeMap.has(nodeId) || !tree.nodeMap.has(target.targetNodeId)) return graph;
+
+  const descendants = collectDescendantIds(tree.childrenMap, nodeId);
+  if (descendants.has(target.targetNodeId)) return graph;
+
+  const effectivePosition =
+    target.targetNodeId === tree.rootId ? MindmapDropPosition.INSIDE : target.position;
+  const newParentId =
+    effectivePosition === MindmapDropPosition.INSIDE
+      ? target.targetNodeId
+      : (tree.parentMap.get(target.targetNodeId) ?? tree.rootId);
+
+  if (descendants.has(newParentId) || newParentId === nodeId) return graph;
+
+  const prevEdge = graph.edges.find((e) => !e.isCrossLink && e.toId === nodeId);
+  const cleanedEdges = graph.edges.filter((e) => !(e.toId === nodeId && !e.isCrossLink));
+  const insertAt = findInsertionEdgeIndex(
+    cleanedEdges,
+    newParentId,
+    target.targetNodeId,
+    effectivePosition,
+  );
+  const movedEdge: MindmapEdge = {
+    id: prevEdge?.id ?? nextMindmapId('e'),
+    fromId: newParentId,
+    toId: nodeId,
+    ...(prevEdge?.label ? { label: prevEdge.label } : {}),
+  };
+  const nextEdges = [
+    ...cleanedEdges.slice(0, insertAt),
+    movedEdge,
+    ...cleanedEdges.slice(insertAt),
+  ];
+
+  const switchingRootSide =
+    newParentId === tree.rootId &&
+    (target.preferredSide === MindmapBranchSide.LEFT ||
+      target.preferredSide === MindmapBranchSide.RIGHT);
+
+  const nextNodes = graph.nodes.map((node) => {
+    let nextNode = node;
+    if (node.id === newParentId && node.collapsed) {
+      nextNode = { ...nextNode, collapsed: false };
+    }
+    if (switchingRootSide && node.id === nodeId) {
+      nextNode = { ...nextNode, side: target.preferredSide };
+    } else if (switchingRootSide && target.existingRootChildSides?.has(node.id) && !node.side) {
+      const snapSide = target.existingRootChildSides.get(node.id);
+      if (snapSide === MindmapBranchSide.LEFT || snapSide === MindmapBranchSide.RIGHT) {
+        nextNode = { ...nextNode, side: snapSide };
+      }
+    }
+    return nextNode;
+  });
+
+  return {
+    ...graph,
+    ...(switchingRootSide ? { balancedBranches: false } : {}),
+    nodes: nextNodes,
+    edges: nextEdges,
+  };
+}
+
 export function reparentNodeInGraph(
   graph: MindmapGraph,
   nodeId: string,
   newParentId: string,
 ): MindmapGraph {
-  if (nodeId === newParentId) return graph;
-  const tree = buildMindmapTree(graph);
-  if (nodeId === tree.rootId) return graph;
-  const descendants = collectDescendantIds(tree.childrenMap, nodeId);
-  if (descendants.has(newParentId)) return graph;
+  return moveNodeInGraph(graph, nodeId, {
+    targetNodeId: newParentId,
+    position: MindmapDropPosition.INSIDE,
+  });
+}
 
-  const cleanedEdges = graph.edges.filter((e) => !(e.toId === nodeId && !e.isCrossLink));
-  return {
-    ...graph,
-    nodes: graph.nodes.map((n) => (n.id === newParentId ? { ...n, collapsed: false } : n)),
-    edges: [...cleanedEdges, { id: nextMindmapId('e'), fromId: newParentId, toId: nodeId }],
+/** Xuất dàn ý cây sơ đồ tư duy sang văn bản Markdown thụt lề (copy nhanh từ Outline). */
+export function serializeMindmapOutlineMarkdown(tree: MindmapTreeModel): string {
+  if (!tree.rootId) return '';
+  const lines: string[] = [];
+  const visit = (id: string, depth: number) => {
+    const node = tree.nodeMap.get(id);
+    if (!node) return;
+    const indent = '  '.repeat(depth);
+    const title = node.title?.trim() || 'Chưa đặt tên';
+    lines.push(`${indent}- ${title}`);
+    for (const childId of tree.childrenMap.get(id) ?? []) {
+      visit(childId, depth + 1);
+    }
   };
+  visit(tree.rootId, 0);
+  return lines.join('\n');
 }
 
 /**

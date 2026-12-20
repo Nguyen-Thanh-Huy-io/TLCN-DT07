@@ -1,9 +1,9 @@
 'use client';
 
 import React, { RefObject, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/icons/Icon';
 import { ConfirmDialog } from '@/components/common/CommonUi';
+import { useSmartBack } from '@/hooks/useSmartBack';
 import { DifficultyLevel, IconName, ContentStatus } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import { AutoSaveState, EditorViewMode, LessonEditorMainTab, LessonHeaderMetaFormProps } from '../types/editor.types';
@@ -13,6 +13,7 @@ interface LessonEditorHeaderProps {
   lessonId: string | null;
   status: ContentStatus;
   isReviewer: boolean;
+  canEdit?: boolean;
   saving: boolean;
   autoSaveState: AutoSaveState;
   lastSavedAt: Date | null;
@@ -27,6 +28,7 @@ interface LessonEditorHeaderProps {
   assigneeName: string;
   assigneeRoleLabel: string;
   onSaveLesson: (nextStatus: ContentStatus) => void;
+  onChangeArchiveStatus?: (nextStatus: ContentStatus) => void;
   onOpenSidePanel: () => void;
   onOpenCurriculumPreview: () => void;
   onRestoreDraft: () => void;
@@ -48,6 +50,7 @@ export function LessonEditorHeader({
   lessonId,
   status,
   isReviewer,
+  canEdit = true,
   saving,
   autoSaveState,
   lastSavedAt,
@@ -62,6 +65,7 @@ export function LessonEditorHeader({
   assigneeName,
   assigneeRoleLabel,
   onSaveLesson,
+  onChangeArchiveStatus,
   onOpenSidePanel,
   onOpenCurriculumPreview,
   onRestoreDraft,
@@ -72,24 +76,8 @@ export function LessonEditorHeader({
   moreMenuRef,
   hasUnsavedChanges = false,
 }: LessonEditorHeaderProps) {
-  const router = useRouter();
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
-
-  const navigateBack = () => {
-    let hasSameOriginReferrer = false;
-    try {
-      hasSameOriginReferrer = Boolean(
-        document.referrer && new URL(document.referrer).origin === window.location.origin,
-      );
-    } catch {
-      hasSameOriginReferrer = false;
-    }
-    if (hasSameOriginReferrer && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push(APP_ROUTES.CURRICULUM);
-    }
-  };
+  const navigateBack = useSmartBack(APP_ROUTES.CURRICULUM);
 
   const handleBack = () => {
     if (hasUnsavedChanges) {
@@ -160,6 +148,7 @@ export function LessonEditorHeader({
         lessonId={lessonId}
         status={status}
         isReviewer={isReviewer}
+        canEdit={canEdit}
         saving={saving}
         autoSaveState={autoSaveState}
         lastSavedAt={lastSavedAt}
@@ -170,6 +159,7 @@ export function LessonEditorHeader({
         assigneeName={assigneeName}
         assigneeRoleLabel={assigneeRoleLabel}
         onSaveLesson={onSaveLesson}
+        onChangeArchiveStatus={onChangeArchiveStatus}
         onOpenSidePanel={onOpenSidePanel}
         onOpenCurriculumPreview={onOpenCurriculumPreview}
         onRestoreDraft={onRestoreDraft}

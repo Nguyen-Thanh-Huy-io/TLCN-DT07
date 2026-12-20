@@ -7,6 +7,8 @@ export enum E2eRoutes {
   LOGIN = '/login',
   REGISTER = '/dang-ky',
   ACCOUNT = '/tai-khoan',
+  FLASHCARDS = '/the-ghi-nho',
+  MINDMAPS = '/so-do-tu-duy',
   ARTICLES = '/bai-viet',
   PRACTICE = '/luyen-tap',
   CURRICULUM = '/chuong-trinh-hoc',
@@ -35,6 +37,7 @@ export enum E2eRoutes {
 export enum AccountTabLabels {
   PROFILE = 'Hồ sơ sử học',
   LEARNING = 'Lộ trình của tôi',
+  HISTORY = 'Lịch sử học tập',
   GAMIFICATION = 'Mục tiêu & Thành tựu',
   BOOKMARKS = 'Tư liệu đã lưu',
   FLASHCARDS = 'Thẻ ghi nhớ',

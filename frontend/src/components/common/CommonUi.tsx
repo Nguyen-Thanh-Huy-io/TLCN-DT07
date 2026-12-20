@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, type ImgHTMLAttributes } from 'react';
-import { AlertTriangle, Archive, ArchiveRestore, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, Loader2, X } from 'lucide-react';
 import { Icon } from '@/components/icons/Icon';
 import { ContentStatus, IconName, KeyboardKey } from '@/constants/enums';
 import { BadgeTone } from '@/constants/ui-theme';
@@ -198,6 +198,7 @@ export interface ArchiveStatusButtonProps {
   status: string;
   isReviewer: boolean;
   disabled?: boolean;
+  loading?: boolean;
   onChangeStatus: (next: ContentStatus) => void;
   className?: string;
 }
@@ -206,6 +207,7 @@ export function ArchiveStatusButton({
   status,
   isReviewer,
   disabled,
+  loading = false,
   onChangeStatus,
   className = 'secondary-button !h-9 !text-sm',
 }: ArchiveStatusButtonProps) {
@@ -213,17 +215,20 @@ export function ArchiveStatusButton({
 
   if (!isReviewer) return null;
 
+  const isBusyOrDisabled = Boolean(disabled || loading);
+
   if (status === ContentStatus.PUBLISHED) {
     return (
       <>
         <button
           type="button"
-          disabled={disabled}
+          disabled={isBusyOrDisabled}
+          aria-busy={Boolean(loading)}
           className={className}
           title="Gỡ khỏi trang công khai nhưng vẫn giữ lại"
           onClick={() => setConfirmOpen(true)}
         >
-          <Archive size={15} /> Lưu trữ
+          {loading ? <Loader2 size={15} className="animate-spin" /> : <Archive size={15} />} Lưu trữ
         </button>
         <ConfirmDialog
           isOpen={confirmOpen}
@@ -243,11 +248,12 @@ export function ArchiveStatusButton({
     return (
       <button
         type="button"
-        disabled={disabled}
+        disabled={isBusyOrDisabled}
+        aria-busy={Boolean(loading)}
         className={className}
         onClick={() => onChangeStatus(ContentStatus.DRAFT)}
       >
-        <ArchiveRestore size={15} /> Khôi phục về nháp
+        {loading ? <Loader2 size={15} className="animate-spin" /> : <ArchiveRestore size={15} />} Khôi phục về nháp
       </button>
     );
   }
@@ -325,6 +331,8 @@ export interface ActionMenuProps {
 export function ActionMenu({ onEdit, onDelete, onView }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
 
+  if (!onView && !onEdit && !onDelete) return null;
+
   return (
     <div className="action-menu-wrapper" style={{ position: 'relative' }}>
       <button
@@ -342,39 +350,42 @@ export function ActionMenu({ onEdit, onDelete, onView }: ActionMenuProps) {
         <>
           <div className="action-menu-backdrop" onClick={() => setOpen(false)} />
           <div className="action-dropdown shadow-md border border-slate-200">
-            <button
-              type="button"
-              className="dropdown-item text-xs font-semibold text-slate-700 hover:text-slate-900"
-              onClick={() => {
-                setOpen(false);
-                if (onView) onView();
-                else alert('Xem thông tin chi tiết');
-              }}
-            >
-              <Icon name={IconName.EYE} size={15} className="text-slate-600" /> Xem chi tiết
-            </button>
-            <button
-              type="button"
-              className="dropdown-item text-xs font-semibold text-slate-700 hover:text-slate-900"
-              onClick={() => {
-                setOpen(false);
-                if (onEdit) onEdit();
-                else alert('Chỉnh sửa nội dung');
-              }}
-            >
-              <Icon name={IconName.EDIT} size={15} className="text-slate-600" /> Chỉnh sửa
-            </button>
-            <button
-              type="button"
-              className="dropdown-item danger text-xs font-semibold text-red-600 hover:text-red-700"
-              onClick={() => {
-                setOpen(false);
-                if (onDelete) onDelete();
-                else alert('Xóa mục này');
-              }}
-            >
-              <Icon name={IconName.TRASH} size={15} className="text-red-600" /> Xóa
-            </button>
+            {onView && (
+              <button
+                type="button"
+                className="dropdown-item text-xs font-semibold text-slate-700 hover:text-slate-900"
+                onClick={() => {
+                  setOpen(false);
+                  onView();
+                }}
+              >
+                <Icon name={IconName.EYE} size={15} className="text-slate-600" /> Xem chi tiết
+              </button>
+            )}
+            {onEdit && (
+              <button
+                type="button"
+                className="dropdown-item text-xs font-semibold text-slate-700 hover:text-slate-900"
+                onClick={() => {
+                  setOpen(false);
+                  onEdit();
+                }}
+              >
+                <Icon name={IconName.EDIT} size={15} className="text-slate-600" /> Chỉnh sửa
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                className="dropdown-item danger text-xs font-semibold text-red-600 hover:text-red-700"
+                onClick={() => {
+                  setOpen(false);
+                  onDelete();
+                }}
+              >
+                <Icon name={IconName.TRASH} size={15} className="text-red-600" /> Xóa
+              </button>
+            )}
           </div>
         </>
       )}

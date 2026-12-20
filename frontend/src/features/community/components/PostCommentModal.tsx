@@ -40,6 +40,8 @@ export function PostCommentModal({
     setSortOrder,
     composerText,
     setComposerText,
+    commentError,
+    isSubmitting,
     replyingTo,
     setReplyingTo,
     editingId,
@@ -176,6 +178,8 @@ export function PostCommentModal({
           currentUserTint={currentUserTint}
           composerText={composerText}
           onComposerTextChange={setComposerText}
+          commentError={commentError}
+          isSubmitting={isSubmitting}
           onSubmit={handleSubmitComment}
           inputRef={inputRef}
         />
@@ -203,40 +207,52 @@ export interface PostCommentModalProps {
   ) => void;
 }
 
+interface BackendRawCommentNode {
+  id: string;
+  parentId?: string | null;
+  authorId?: string;
+  author?: { id?: string; username?: string };
+  authorName?: string;
+  content: string;
+  createdAt?: string;
+  likeCount?: number;
+  likesCount?: number;
+  likes?: number;
+  likedByMe?: boolean;
+  replies?: BackendRawCommentNode[];
+}
+
+function toCommentItem(c: BackendRawCommentNode): CommunityCommentItem {
+  return {
+    id: c.id,
+    authorId: c.author?.id || c.authorId,
+    authorName: c.author?.username || c.authorName || DEFAULT_MEMBER_NAME,
+    content: c.content,
+    createdAt: c.createdAt || new Date().toISOString(),
+    likes: c.likeCount ?? c.likesCount ?? c.likes ?? 0,
+    likedByMe: Boolean(c.likedByMe),
+    replies: Array.isArray(c.replies) ? c.replies.map(toCommentItem) : [],
+  };
+}
+
 export function mapBackendCommentsToTree(
-  rawComments: Array<{
-    id: string;
-    parentId?: string | null;
-    authorId?: string;
-    author?: { id?: string; username?: string };
-    authorName?: string;
-    content: string;
-    createdAt?: string;
-    likesCount?: number;
-    likes?: number;
-  }>,
+  rawComments: BackendRawCommentNode[],
 ): CommunityCommentItem[] {
   const map = new Map<string, CommunityCommentItem>();
   const roots: CommunityCommentItem[] = [];
 
   rawComments.forEach((c) => {
-    map.set(c.id, {
-      id: c.id,
-      authorId: c.author?.id || c.authorId,
-      authorName: c.author?.username || c.authorName || DEFAULT_MEMBER_NAME,
-      content: c.content,
-      createdAt: c.createdAt || new Date().toISOString(),
-      likes: c.likesCount ?? c.likes ?? 0,
-      likedByMe: false,
-      replies: [],
-    });
+    map.set(c.id, toCommentItem(c));
   });
 
   rawComments.forEach((c) => {
     const node = map.get(c.id);
     if (!node) return;
     if (c.parentId && map.has(c.parentId)) {
-      map.get(c.parentId)!.replies.push(node);
+      const parent = map.get(c.parentId)!;
+      if (!parent.replies.some((r) => r.id === node.id)) {
+        parent.replies.push(node);
+      }
     } else {
       roots.push(node);
     }

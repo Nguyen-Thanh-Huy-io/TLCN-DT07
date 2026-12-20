@@ -62,6 +62,13 @@ export function mapBlogPost(post: any) {
           id: post.author.id,
           username: post.author.username,
           role: post.author.role ?? null,
+          displayName: formatUserDisplayName({
+            username: String(post.author.username ?? ''),
+            userProfile: post.author.userProfile as
+              | { firstName?: string | null; lastName?: string | null }
+              | null
+              | undefined,
+          }),
           bio: post.author.userProfile?.bio ?? null,
           avatarUrl: post.author.userProfile?.avatarUrl ?? null,
           followerCount: post.author._count?.followers ?? 0,

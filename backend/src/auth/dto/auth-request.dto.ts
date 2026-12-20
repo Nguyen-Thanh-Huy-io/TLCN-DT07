@@ -1,9 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
 
+const EXAMPLE_EMAIL = 'user@example.com';
+
 export class VerifyEmailDto {
   @ApiProperty({
-    example: 'user@example.com',
+    example: EXAMPLE_EMAIL,
     description: 'Registered user email',
   })
   @IsEmail()
@@ -21,7 +23,7 @@ export class VerifyEmailDto {
 
 export class ResendVerificationEmailDto {
   @ApiProperty({
-    example: 'user@example.com',
+    example: EXAMPLE_EMAIL,
     description: 'Registered user email',
   })
   @IsEmail()
@@ -29,8 +31,62 @@ export class ResendVerificationEmailDto {
   email: string;
 }
 
+export class ForgotPasswordDto {
+  @ApiProperty({
+    example: EXAMPLE_EMAIL,
+    description: 'Email đăng ký tài khoản cần đặt lại mật khẩu',
+  })
+  @IsEmail()
+  @IsNotEmpty()
+  email: string;
+}
+
+export class VerifyPasswordResetOtpDto {
+  @ApiProperty({
+    example: EXAMPLE_EMAIL,
+    description: 'Email yêu cầu đặt lại mật khẩu',
+  })
+  @IsEmail()
+  @IsNotEmpty()
+  email: string;
+
+  @ApiProperty({
+    example: 'A1B2C3',
+    description: 'Mã OTP 6 ký tự đã gửi tới email',
+  })
+  @IsString()
+  @IsNotEmpty()
+  code: string;
+}
+
+export class ResetPasswordDto {
+  @ApiProperty({
+    example: EXAMPLE_EMAIL,
+    description: 'Email yêu cầu đặt lại mật khẩu',
+  })
+  @IsEmail()
+  @IsNotEmpty()
+  email: string;
+
+  @ApiProperty({
+    example: 'A1B2C3',
+    description: 'Mã OTP 6 ký tự đã gửi tới email',
+  })
+  @IsString()
+  @IsNotEmpty()
+  code: string;
+
+  @ApiProperty({
+    example: 'NewPass@123',
+    description: 'Mật khẩu mới đáp ứng yêu cầu bảo mật',
+  })
+  @IsString()
+  @IsNotEmpty()
+  newPassword: string;
+}
+
 export class LoginDto {
-  @ApiProperty({ example: 'user@example.com', description: 'User email' })
+  @ApiProperty({ example: EXAMPLE_EMAIL, description: 'User email' })
   @IsEmail()
   @IsNotEmpty()
   email: string;

@@ -11,8 +11,8 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
-import { ROLE_GROUPS } from '../common/access/access.constant';
+import { ContentWrite, RequirePolicy } from '../common/access/access.decorator';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 import { currentUser } from '../common/access/roles.guard';
 import { ArticleService } from './article.service';
 import {
@@ -30,23 +30,23 @@ export class ArticleController {
   constructor(private readonly articleService: ArticleService) {}
 
   @Get()
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.ARTICLE, CmsAction.READ)
   @ApiOperation({
     summary:
       'Danh sách bài viết (lọc chuyên mục / tag / trạng thái, phân trang)',
   })
-  findAll(@Query() query: QueryArticleDto) {
-    return this.articleService.findAll(query);
+  findAll(@Query() query: QueryArticleDto, @Req() req: Request) {
+    return this.articleService.findAll(query, currentUser(req));
   }
 
   @Get(':id')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.ARTICLE, CmsAction.READ)
   @ApiOperation({
     summary:
       'Chi tiết bài viết (kèm nội dung khối, tag, dòng thời gian chứa bài)',
   })
-  findOne(@Param('id') id: string) {
-    return this.articleService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: Request) {
+    return this.articleService.findOne(id, currentUser(req));
   }
 
   @Post()
@@ -73,7 +73,7 @@ export class ArticleController {
   }
 
   @Patch(':id/featured')
-  @RequireRoles(...ROLE_GROUPS.SUPERADMIN)
+  @RequirePolicy(CmsResource.ARTICLE, CmsAction.FEATURE)
   @ApiOperation({
     summary:
       'Bật/tắt hiển thị bài viết nổi bật trên Trang chủ (chỉ SuperAdmin)',
@@ -83,7 +83,7 @@ export class ArticleController {
   }
 
   @Patch(':id/review')
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequirePolicy(CmsResource.ARTICLE, CmsAction.REVIEW)
   @ApiOperation({
     summary: 'Duyệt hoặc Từ chối bài viết mới (Admin / Reviewer)',
     description:

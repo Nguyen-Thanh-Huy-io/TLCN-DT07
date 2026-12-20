@@ -14,11 +14,19 @@ export enum MindmapTemplateType {
 
 export enum MindmapStructure {
   MIND_MAP = 'MIND_MAP',
+  TREE_CHART = 'TREE_CHART',
   ORG_CHART = 'ORG_CHART',
   LOGIC_CHART = 'LOGIC_CHART',
   FISHBONE = 'FISHBONE',
+  BUBBLE_MAP = 'BUBBLE_MAP',
   FREEFORM = 'FREEFORM',
   TIMELINE = 'TIMELINE',
+}
+
+export enum MindmapBranchSide {
+  AUTO = 'AUTO',
+  LEFT = 'LEFT',
+  RIGHT = 'RIGHT',
 }
 
 export enum MindmapMapTheme {
@@ -43,6 +51,11 @@ export enum MindmapAiEngine {
   HEURISTIC = 'HEURISTIC',
 }
 
+export enum MindmapApplyMode {
+  EXPAND_NODE = 'EXPAND_NODE',
+  REPLACE_CANVAS = 'REPLACE_CANVAS',
+}
+
 export const MINDMAP_LIMITS = {
   MAX_TITLE_LENGTH: 150,
   MAX_PERIOD_LENGTH: 80,
@@ -50,6 +63,7 @@ export const MINDMAP_LIMITS = {
   MAX_GRAPH_BYTES: 262_144,
   MAX_AI_NOTES: 25,
   MAX_AI_ARTICLES: 10,
+  MAX_AI_LESSONS: 5,
   MAX_PROMPT_LENGTH: 4000,
   AI_TIMEOUT_MS: 28_000,
 } as const;
@@ -59,5 +73,10 @@ export const MINDMAP_MESSAGES = {
   TOO_MANY_MINDMAPS: 'Bạn đã đạt giới hạn số sơ đồ tối đa.',
   GRAPH_TOO_LARGE: 'Kích thước sơ đồ vượt quá giới hạn cho phép.',
   NO_AI_SOURCES:
-    'Vui lòng nhập nội dung / chủ đề bạn muốn xây dựng hoặc chọn ghi chú & bài viết đã lưu.',
+    'Vui lòng nhập nội dung / chủ đề bạn muốn xây dựng hoặc chọn tài liệu, ghi chú.',
 } as const;
+
+export const MINDMAP_STRICT_SOURCE_DIRECTIVE = `
+CHẾ ĐỘ BÁM SÁT TÀI LIỆU ĐÃ CHỌN (STRICT GROUNDING):
+- Chỉ xây dựng các nhánh và ghi chú từ thông tin CÓ TRONG [BÀI VIẾT / BÀI HỌC / GHI CHÚ NGƯỜI HỌC ĐÃ CHỌN] bên dưới.
+- TUYỆT ĐỐI KHÔNG tự suy diễn thêm sự kiện hay nhân vật ngoài phạm vi tài liệu đã cung cấp.`;

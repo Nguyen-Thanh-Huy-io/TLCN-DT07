@@ -63,7 +63,9 @@ export interface UseLessonEditorFacadeReturn {
   setSelectedTags: (tags: TagItem[]) => void;
 
   // Actions
+  authorId: string | null;
   submitLesson: (nextStatus: ContentStatus, overrideContent?: unknown) => Promise<void>;
+  changeArchiveStatus: (nextStatus: ContentStatus) => Promise<void>;
   /** Lỗi validation / lưu bài học hiển thị inline (thay cho window.alert). */
   formError: string | null;
   clearFormError: () => void;
@@ -185,6 +187,8 @@ export {
   type MatchingPair,
   type MatchingQuestion,
   type FillInBlankQuestion,
+  type PassageSubQuestion,
+  type PassageGroupQuestion,
   type QuizQuestion,
   type QuizItem,
   type UserQuizAnswer,

@@ -15,6 +15,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { QUIZ_WORKSPACE_TAB_PARAM, QuizWorkspaceTab, quizWorkspaceRoute } from '@/constants/routes';
+import { ConfirmDialog } from '@/components/common/CommonUi';
 import { StandaloneQuizItem } from '@/services/entities/quiz.service';
 import {
   QuizQuestion,
@@ -38,6 +39,7 @@ const TYPE_ICONS: Record<string, React.ComponentType<{ className?: string; size?
   [QuizQuestionType.TRUE_FALSE]: HelpCircle,
   [QuizQuestionType.ORDERING]: Clock,
   [QuizQuestionType.MATCHING]: ArrowLeftRight,
+  [QuizQuestionType.PASSAGE_GROUP]: FileText,
 };
 
 export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProps) {
@@ -218,6 +220,44 @@ export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProp
                         </div>
                       </div>
                     )}
+
+                    {question.type === QuizQuestionType.PASSAGE_GROUP && (
+                      <div className="space-y-2.5">
+                        {question.passageSource && (
+                          <div className="rounded-lg border-l-4 border-amber-400 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-900">
+                            Nguồn: <strong>{question.passageSource}</strong>
+                          </div>
+                        )}
+                        {(question.subQuestions || []).map((sub, sIdx) => (
+                          <div key={sub.id} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-1.5">
+                            <div className="text-xs font-semibold text-slate-800">
+                              <span className="mr-1.5 font-bold text-amber-800">{String.fromCharCode(97 + sIdx)})</span>
+                              {sub.prompt}
+                            </div>
+                            {sub.type === QuizQuestionType.SINGLE_CHOICE ? (
+                              <div className="space-y-1 pl-4">
+                                {sub.options.map((opt) => (
+                                  <div
+                                    key={opt.id}
+                                    className={`text-xs px-2.5 py-1 rounded border ${
+                                      opt.isCorrect
+                                        ? 'border-emerald-400 bg-emerald-50 font-semibold text-emerald-900'
+                                        : 'border-slate-200 bg-white text-slate-600'
+                                    }`}
+                                  >
+                                    {opt.text} {opt.isCorrect && '✓'}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="pl-4 text-xs font-bold text-emerald-700">
+                                Đáp án: {sub.correctAnswer ? 'Đúng' : 'Sai'}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Explanation */}
@@ -251,7 +291,19 @@ export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProp
 // === Merged from QuestionBankView.tsx & QuizWorkspaceView.tsx ===
 export function QuestionBankView() {
   const facade = useQuestionBankView();
-  const { isModalOpen, setIsModalOpen, editingQuestion, fetchQuestions } = facade;
+  const {
+    isModalOpen,
+    setIsModalOpen,
+    editingQuestion,
+    fetchQuestions,
+    selectedIds,
+    pendingDeleteQuestionId,
+    confirmDeleteQuestion,
+    cancelDeleteQuestion,
+    pendingBulkDeleteOpen,
+    confirmBulkDelete,
+    cancelBulkDelete,
+  } = facade;
 
   return (
     <div className="space-y-5">
@@ -263,6 +315,24 @@ export function QuestionBankView() {
         onClose={() => setIsModalOpen(false)}
         onSuccess={fetchQuestions}
         initialQuestion={editingQuestion}
+      />
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteQuestionId)}
+        onClose={cancelDeleteQuestion}
+        onConfirm={() => void confirmDeleteQuestion()}
+        title="Xóa câu hỏi"
+        message="Bạn có chắc chắn muốn xóa câu hỏi này khỏi Ngân hàng câu hỏi không? Thao tác này không thể hoàn tác."
+        confirmLabel="Xóa câu hỏi"
+        tone="danger"
+      />
+      <ConfirmDialog
+        isOpen={pendingBulkDeleteOpen}
+        onClose={cancelBulkDelete}
+        onConfirm={() => void confirmBulkDelete()}
+        title="Xóa hàng loạt câu hỏi"
+        message={`Bạn có chắc chắn muốn xóa ${selectedIds.length} câu hỏi đã chọn khỏi Ngân hàng câu hỏi không? Thao tác này không thể hoàn tác.`}
+        confirmLabel={`Xóa ${selectedIds.length} câu hỏi`}
+        tone="danger"
       />
     </div>
   );

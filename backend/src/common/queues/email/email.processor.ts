@@ -34,6 +34,12 @@ export class EmailProcessor extends WorkerHost {
         case 'welcome':
           await this.handleWelcomeEmail(job);
           break;
+        case 'content_review':
+          await this.handleContentReviewEmail(job);
+          break;
+        case 'password_reset':
+          await this.handlePasswordResetEmail(job);
+          break;
         default:
           this.logger.warn(
             `Unknown email job type: ${String((job.data as { type?: string }).type || 'undefined')}`,
@@ -124,6 +130,81 @@ export class EmailProcessor extends WorkerHost {
       });
       // Don't throw for welcome emails - they're non-critical
       // Just log the error and mark job as complete
+    }
+  }
+
+  private async handleContentReviewEmail(job: Job<EmailJob>): Promise<void> {
+    const data = job.data as Extract<EmailJob, { type: 'content_review' }>;
+    const { email, subject, message, linkUrl } = data;
+    const text = linkUrl ? `${message}\n\nXem chi tiết: ${linkUrl}` : message;
+
+    try {
+      await this.emailService.sendEmail({
+        to: email,
+        subject,
+        text,
+      });
+      this.logger.info(`Content review email sent successfully to ${email}`, {
+        context: 'EmailProcessor',
+        jobId: job.id,
+        email,
+      });
+    } catch (error) {
+      this.logger.error(`Failed to send content review email to ${email}`, {
+        context: 'EmailProcessor',
+        email,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  private async handlePasswordResetEmail(job: Job<EmailJob>): Promise<void> {
+    const data = job.data as Extract<EmailJob, { type: 'password_reset' }>;
+    const { email, username, resetCode, authId } = data;
+
+    try {
+      await this.emailService.sendPasswordResetEmail(
+        email,
+        username,
+        resetCode,
+      );
+
+      await this.prismaService.emailHistory.updateMany({
+        where: {
+          authId,
+          emailType: EmailType.password_reset,
+          emailStatus: EmailStatus.pending,
+        },
+        data: { emailStatus: EmailStatus.sent },
+      });
+
+      this.logger.info(`Password reset email sent successfully to ${email}`, {
+        context: 'EmailProcessor',
+        jobId: job.id,
+        email,
+      });
+    } catch (error) {
+      this.logger.error(`Failed to send password reset email to ${email}`, {
+        context: 'EmailProcessor',
+        email,
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+
+      await this.prismaService.emailHistory.updateMany({
+        where: {
+          authId,
+          emailType: EmailType.password_reset,
+          emailStatus: EmailStatus.pending,
+        },
+        data: {
+          emailStatus: EmailStatus.failed,
+          errorMessage:
+            error instanceof Error ? error.message : 'Failed to send email',
+        },
+      });
+
+      throw error;
     }
   }
 }

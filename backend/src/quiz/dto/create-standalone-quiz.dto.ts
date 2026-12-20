@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { QuizScope } from '@prisma/client';
 import {
   IsArray,
+  IsEnum,
   IsInt,
   IsNumber,
   IsOptional,
@@ -102,6 +104,16 @@ export class CreateStandaloneQuizDto {
   @Min(0)
   @Max(100)
   passingScorePercent?: number;
+
+  @ApiPropertyOptional({
+    enum: QuizScope,
+    default: QuizScope.PRACTICE,
+    description:
+      'Phạm vi sử dụng: PRACTICE (Luyện tập công khai) hoặc CURRICULUM (Kiểm tra lộ trình Chương/Chặng)',
+  })
+  @IsOptional()
+  @IsEnum(QuizScope)
+  scope?: QuizScope;
 }
 
 export class UpdateStandaloneQuizDto {
@@ -161,4 +173,13 @@ export class UpdateStandaloneQuizDto {
   @Min(0)
   @Max(100)
   passingScorePercent?: number;
+
+  @ApiPropertyOptional({
+    enum: QuizScope,
+    description:
+      'Phạm vi sử dụng: PRACTICE (Luyện tập công khai) hoặc CURRICULUM (Kiểm tra lộ trình Chương/Chặng)',
+  })
+  @IsOptional()
+  @IsEnum(QuizScope)
+  scope?: QuizScope;
 }

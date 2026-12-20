@@ -11,6 +11,7 @@ import {
 
 describe('Tag E2E — tạo, gắn vào bài học, xoá', () => {
   let app: INestApplication;
+  let manager: E2eUser;
   let editor: E2eUser;
   let learner: E2eUser;
   let topicId = '';
@@ -23,12 +24,13 @@ describe('Tag E2E — tạo, gắn vào bài học, xoá', () => {
 
   beforeAll(async () => {
     app = await createE2eApp();
+    manager = await createE2eUser(app, UserRole.ADMIN);
     editor = await createE2eUser(app, UserRole.MODERATOR);
     learner = await createE2eUser(app, UserRole.USER);
 
     const topic = await http()
       .post('/topics')
-      .set('Authorization', editor.auth)
+      .set('Authorization', manager.auth)
       .send({ name: `${E2E_MARK}chu_de_tag_${Date.now()}` });
     topicId = topic.body.data.id;
 
@@ -44,35 +46,41 @@ describe('Tag E2E — tạo, gắn vào bài học, xoá', () => {
   });
 
   afterAll(async () => {
-    const remove = (path: string) =>
-      http().delete(path).set('Authorization', editor.auth);
-    if (tagId) await remove(`/tags/${tagId}`);
-    if (lessonId) await remove(`/lessons/${lessonId}`);
-    if (topicId) await remove(`/topics/${topicId}`);
+    const removeBy = (auth: string, path: string) =>
+      http().delete(path).set('Authorization', auth);
+    if (tagId) await removeBy(manager.auth, `/tags/${tagId}`);
+    if (lessonId) await removeBy(editor.auth, `/lessons/${lessonId}`);
+    if (topicId) await removeBy(manager.auth, `/topics/${topicId}`);
     await removeE2eUsers(app);
     await app.close();
   });
 
-  it('người học không tạo được tag → 403', async () => {
+  it('người học và biên tập viên không tạo được tag → 403', async () => {
     await http()
       .post('/tags')
       .set('Authorization', learner.auth)
       .send({ name: `${E2E_MARK}khong_duoc` })
       .expect(403);
+
+    await http()
+      .post('/tags')
+      .set('Authorization', editor.auth)
+      .send({ name: `${E2E_MARK}khong_duoc_editor` })
+      .expect(403);
   });
 
-  it('biên tập viên tạo tag; tên trùng → 409', async () => {
+  it('quản lý nội dung (ADMIN) tạo tag; tên trùng → 409', async () => {
     const name = `${E2E_MARK}Kháng chiến chống Pháp ${Date.now()}`;
     const res = await http()
       .post('/tags')
-      .set('Authorization', editor.auth)
+      .set('Authorization', manager.auth)
       .send({ name, colorHex: '#FF5733' })
       .expect(201);
     tagId = res.body.data.id;
 
     await http()
       .post('/tags')
-      .set('Authorization', editor.auth)
+      .set('Authorization', manager.auth)
       .send({ name })
       .expect(409);
   });
@@ -101,10 +109,10 @@ describe('Tag E2E — tạo, gắn vào bài học, xoá', () => {
     expect(listed.body.data.map((t: { id: string }) => t.id)).toEqual([tagId]);
   });
 
-  it('xoá tag', async () => {
+  it('quản lý nội dung xoá tag', async () => {
     await http()
       .delete(`/tags/${tagId}`)
-      .set('Authorization', editor.auth)
+      .set('Authorization', manager.auth)
       .expect(200);
     tagId = '';
   });

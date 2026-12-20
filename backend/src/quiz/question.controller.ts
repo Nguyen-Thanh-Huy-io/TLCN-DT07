@@ -23,8 +23,8 @@ import {
   UpdateQuestionDto,
 } from './dto/create-question.dto';
 import { QueryQuestionDto } from './dto/query-question.dto';
-import { RequireRoles } from '../common/access/access.decorator';
-import { ROLE_GROUPS } from '../common/access/access.constant';
+import { RequirePolicy } from '../common/access/access.decorator';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 
 @ApiTags('Questions - Ngân hàng câu hỏi tập trung')
 @Controller('questions')
@@ -32,7 +32,7 @@ export class QuestionController {
   constructor(private readonly questionService: QuestionService) {}
 
   @Get()
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUESTION, CmsAction.READ)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Lấy danh sách câu hỏi trong Ngân hàng câu hỏi',
@@ -44,7 +44,7 @@ export class QuestionController {
   }
 
   @Get(':id')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUESTION, CmsAction.READ)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Lấy chi tiết một câu hỏi theo ID' })
   @ApiParam({ name: 'id', description: 'UUID câu hỏi', type: String })
@@ -53,7 +53,7 @@ export class QuestionController {
   }
 
   @Post()
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUESTION, CmsAction.CREATE)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Thêm mới câu hỏi vào Ngân hàng câu hỏi',
@@ -73,7 +73,7 @@ export class QuestionController {
   }
 
   @Put(':id')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUESTION, CmsAction.UPDATE)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật câu hỏi trong Ngân hàng câu hỏi' })
   @ApiParam({ name: 'id', description: 'UUID câu hỏi', type: String })
@@ -82,7 +82,7 @@ export class QuestionController {
   }
 
   @Delete(':id')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.QUESTION, CmsAction.DELETE)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Xóa câu hỏi khỏi Ngân hàng câu hỏi' })

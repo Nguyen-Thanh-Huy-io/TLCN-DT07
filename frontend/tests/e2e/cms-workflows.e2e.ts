@@ -31,6 +31,7 @@ test.describe('CMS Content Management, Review & Taxonomy E2E (10 scenarios)', ()
     );
 
     await page.goto(E2eRoutes.CMS_ARTICLES, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Tất cả hiển thị' }).click();
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.articleTitle,
     );

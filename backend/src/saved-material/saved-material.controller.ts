@@ -20,7 +20,7 @@ interface AuthedRequest {
   user: { userId: string };
 }
 
-@ApiTags('Tư liệu đã lưu (bài viết / bài học / mốc dấu mộc lịch sử)')
+@ApiTags('Tư liệu đã lưu (bài viết / bài học / dấu mốc lịch sử)')
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard)
 @Controller(SAVED_MATERIAL_ROUTES.ROOT)

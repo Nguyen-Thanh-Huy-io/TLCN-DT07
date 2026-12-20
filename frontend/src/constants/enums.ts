@@ -58,6 +58,7 @@ export enum KeyboardKey {
   HOME = 'Home',
   END = 'End',
   COMMA = ',',
+  BACKSPACE = 'Backspace',
 }
 
 /**
@@ -73,6 +74,7 @@ export enum CurriculumViewMode {
  */
 export enum StudioTab {
   CURRICULUM = 'CURRICULUM',
+  TOPIC_TREE = 'TOPIC_TREE',
   LESSON_LIBRARY = 'LESSON_LIBRARY',
 }
 
@@ -159,6 +161,8 @@ export enum NotificationType {
   POST_LIKED = 'POST_LIKED',
   NEW_FOLLOWER = 'NEW_FOLLOWER',
   CONTENT_VIOLATION = 'CONTENT_VIOLATION',
+  ACHIEVEMENT_UNLOCKED = 'ACHIEVEMENT_UNLOCKED',
+  GOAL_COMPLETED = 'GOAL_COMPLETED',
 }
 
 /**
@@ -250,6 +254,16 @@ export const KEYBOARD_KEYS = KeyboardKey;
 export enum StoryBlockTypeEnum {
   PARAGRAPH = 'paragraph',
   IMAGE = 'image',
+  QUOTE = 'quote',
+  CALLOUT = 'callout',
+  KEY_POINTS = 'key_points',
+  DIVIDER = 'divider',
+}
+
+export enum BlogCalloutTone {
+  NOTE = 'note',
+  HIGHLIGHT = 'highlight',
+  INSIGHT = 'insight',
 }
 
 export const BLOG_URL_PLACEHOLDER = 'https://...';
@@ -264,6 +278,29 @@ export enum QuizStatusEnum {
   ACTIVE = 'ACTIVE',
   DRAFT = 'DRAFT',
 }
+
+export enum QuizScope {
+  PRACTICE = 'PRACTICE',
+  CURRICULUM = 'CURRICULUM',
+}
+
+export const QUIZ_SCOPE_META: Record<
+  QuizScope,
+  { label: string; shortLabel: string; description: string; badgeClass: string }
+> = {
+  [QuizScope.PRACTICE]: {
+    label: 'Đề luyện tập công khai',
+    shortLabel: 'Luyện tập',
+    description: 'Hiển thị trong danh sách trang /luyen-tap để học viên ôn luyện tự do.',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+  },
+  [QuizScope.CURRICULUM]: {
+    label: 'Kiểm tra lộ trình (Chương / Chặng)',
+    shortLabel: 'Lộ trình',
+    description: 'Chỉ mở từ /chuong-trinh-hoc (kiểm tra chương hoặc thi vượt cấp chặng), ẩn khỏi danh sách /luyen-tap.',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+};
 
 export enum QuestionDifficultyEnum {
   ALL = 'all',
@@ -322,6 +359,8 @@ export enum NavLinkId {
   BLOG = 'blog',
   COMMUNITY = 'community',
   QUIZ = 'quiz',
+  FLASHCARDS = 'flashcards',
+  MINDMAPS = 'mindmaps',
 }
 
 export enum NavigationPillarId {

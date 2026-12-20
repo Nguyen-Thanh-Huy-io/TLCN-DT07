@@ -7,6 +7,8 @@ import { LessonApiService } from '@/services/entities/learner.service';
 import { TopicApiService, TagApiService } from '@/services/entities/topic.service';
 import { LearningPathApiService } from '@/services/entities/learner.service';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { RETURN_TO_QUERY_PARAM, buildUrlWithReturnTo, readCurrentSearchParams } from '@/utils/navigation-state.util';
 import { UseLessonEditorFacadeReturn, LessonMediaItem, AutoSaveState } from '../types/editor.types';
 import { LessonItem } from '@/types/models';
 import { TagItem } from '@/types/models';
@@ -139,7 +141,8 @@ async function attachLessonRelations(savedId: string, tags: TagItem[], targetCha
     try {
       await LearningPathApiService.addLessonsToChapter(targetChapterId, [savedId]);
     } catch (chapterErr) {
-      alert(
+      appToast.warning(
+        'Chưa gắn được vào chương',
         extractErrorMessage(
           chapterErr,
           'Đã lưu bài học nhưng chưa gắn được vào chương — hãy thêm từ thư viện trong Studio.',
@@ -172,6 +175,7 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
 
   const [selectedTopicId, setSelectedTopicId] = useState(queryTopicId);
   const [status, setStatus] = useState<ContentStatus>(ContentStatus.DRAFT);
+  const [authorId, setAuthorId] = useState<string | null>(null);
   const [pendingRevision, setPendingRevision] = useState<ContentRevisionItem | null>(null);
   const [revisionNotice, setRevisionNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -324,6 +328,7 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
       setThumbnailUrl(lesson.thumbnailUrl || '');
       setDisplayOrder(lesson.displayOrder ?? 0);
       setStatus(lesson.status || ContentStatus.DRAFT);
+      setAuthorId(lesson.createdBy ?? null);
       setSelectedTags(extractTagsFromLesson(lesson));
       setMediaList(extractMediaFromLesson(lesson));
     },
@@ -343,8 +348,10 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
             handleLessonDetailLoaded(lesson as ExtendedLessonDetail, pending);
           }
         })
-        .catch(() => {
-          alert('Không thể tải bài học cần sửa.');
+        .catch((err: unknown) => {
+          if (active) {
+            setFormError(extractErrorMessage(err, 'Không thể tải bài học cần sửa.'));
+          }
         })
         .finally(() => {
           if (active) setLoadingLesson(false);
@@ -394,9 +401,31 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
         });
 
         setAutoSaveState(AutoSaveState.SYNCING);
-        const saved = lessonId
-          ? await LessonApiService.updateLesson(lessonId, payload)
-          : await LessonApiService.createLesson(payload);
+        const savePromise = lessonId
+          ? LessonApiService.updateLesson(lessonId, payload)
+          : LessonApiService.createLesson(payload);
+        const saved = await appToast.promise(savePromise, {
+          loading: {
+            title:
+              nextStatus === ContentStatus.PENDING_REVIEW
+                ? 'Đang gửi duyệt bài học...'
+                : 'Đang lưu bài học...',
+          },
+          success: (result) =>
+            isRevisionPending(result)
+              ? { title: 'Đã gửi bản sửa chờ duyệt', message: result.message }
+              : {
+                  title:
+                    nextStatus === ContentStatus.PENDING_REVIEW
+                      ? 'Đã gửi bài học vào hàng chờ duyệt'
+                      : 'Đã lưu bài học',
+                  message: title.trim(),
+                },
+          error: (err) => ({
+            title: 'Lưu bài học thất bại',
+            message: extractErrorMessage(err, 'Không thể lưu bài học. Vui lòng kiểm tra lại dữ liệu.'),
+          }),
+        });
 
         if (isRevisionPending(saved)) {
           setPendingRevision(saved.revision);
@@ -416,7 +445,8 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
         setAutoSaveState(AutoSaveState.SAVED);
 
         if (!lessonId && savedId) {
-          router.replace(APP_ROUTES.LESSONS.DETAIL(savedId));
+          const returnTo = readCurrentSearchParams().get(RETURN_TO_QUERY_PARAM);
+          router.replace(buildUrlWithReturnTo(APP_ROUTES.LESSONS.DETAIL(savedId), returnTo));
         }
       } catch (err: unknown) {
         setAutoSaveState(AutoSaveState.ERROR);
@@ -442,7 +472,50 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
     ],
   );
 
+  const changeArchiveStatus = useCallback(
+    async (nextStatus: ContentStatus) => {
+      if (!lessonId) return;
+      setFormError(null);
+      try {
+        setSaving(true);
+        const saved = await appToast.promise(
+          LessonApiService.updateLesson(lessonId, { status: nextStatus }),
+          {
+            loading: {
+              title:
+                nextStatus === ContentStatus.ARCHIVED
+                  ? 'Đang chuyển bài học vào lưu trữ...'
+                  : 'Đang khôi phục bài học về nháp...',
+            },
+            success: (result) =>
+              !isRevisionPending(result) && result.status === ContentStatus.ARCHIVED
+                ? { title: 'Đã lưu trữ bài học' }
+                : { title: 'Đã khôi phục bài học về bản nháp' },
+            error: (err) => ({
+              title: 'Đổi trạng thái thất bại',
+              message: extractErrorMessage(err, 'Không thể đổi trạng thái lưu trữ bài học.'),
+            }),
+          },
+        );
+        if (!isRevisionPending(saved)) {
+          setStatus(saved.status);
+          setRevisionNotice(
+            saved.status === ContentStatus.ARCHIVED
+              ? 'Đã chuyển bài học vào lưu trữ.'
+              : 'Đã khôi phục bài học về bản nháp.',
+          );
+        }
+      } catch (err: unknown) {
+        setFormError(extractErrorMessage(err, 'Không thể đổi trạng thái lưu trữ bài học.'));
+      } finally {
+        setSaving(false);
+      }
+    },
+    [lessonId],
+  );
+
   return {
+    authorId,
     title,
     setTitle,
     slug,
@@ -483,6 +556,7 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
     selectedTags,
     setSelectedTags,
     submitLesson,
+    changeArchiveStatus,
     formError,
     clearFormError,
     pendingRevision,

@@ -11,7 +11,6 @@ import {
   AlertCircle,
   UserSquare2,
   GitCommitHorizontal,
-  Sparkles,
   MapPin,
   Table2,
   Columns3,
@@ -181,6 +180,8 @@ interface LessonLeftToolSidebarProps {
   onChangeMode: (mode: LeftSidebarMode) => void;
   tocItems: TocItem[];
   onInsertBlock: (type: LessonBlockType) => void;
+  allowedBlockTypes?: LessonBlockType[];
+  tourAnchor?: string;
 }
 
 /** Cột trái "Thêm khối" / "Mục lục" của LessonEditor — có thể thu gọn thành thanh công
@@ -193,10 +194,13 @@ export function LessonLeftToolSidebar({
   onChangeMode,
   tocItems,
   onInsertBlock,
+  allowedBlockTypes,
+  tourAnchor,
 }: LessonLeftToolSidebarProps) {
   if (isCollapsed) {
     return (
       <aside
+        data-tour={tourAnchor}
         data-testid="left-sidebar-collapsed-toolstrip"
         className="w-14 shrink-0 flex flex-col items-center gap-1.5 max-h-[calc(100vh-80px)] overflow-y-auto lg:sticky lg:top-[68px] self-start py-2.5 px-1 bg-white border border-slate-200 rounded-xl shadow-2xs z-20 transition-all duration-150 select-none"
       >
@@ -212,23 +216,39 @@ export function LessonLeftToolSidebar({
 
         <div className="w-8 h-px bg-slate-200 my-0.5" />
 
-        {COLLAPSED_QUICK_BLOCKS.map((item) => (
-          <button
-            key={item.type}
-            type="button"
-            onClick={() => onInsertBlock(item.type)}
-            className={`w-10 h-10 rounded-lg flex items-center justify-center text-slate-600 transition cursor-pointer ${item.hoverClass}`}
-            title={`Thêm ${getBlockLabel(item.type)}`}
-          >
-            <Icon name={item.icon} size={16} />
-          </button>
-        ))}
+        {allowedBlockTypes
+          ? allowedBlockTypes.map((type) => {
+              const QuickIcon = BLOCK_TYPE_ICONS[type] || FileText;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => onInsertBlock(type)}
+                  className="w-10 h-10 rounded-lg flex items-center justify-center text-slate-600 transition cursor-pointer hover:text-stone-900 hover:bg-stone-100"
+                  title={`Thêm ${getBlockLabel(type)}`}
+                >
+                  <QuickIcon className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+              );
+            })
+          : COLLAPSED_QUICK_BLOCKS.map((item) => (
+              <button
+                key={item.type}
+                type="button"
+                onClick={() => onInsertBlock(item.type)}
+                className={`w-10 h-10 rounded-lg flex items-center justify-center text-slate-600 transition cursor-pointer ${item.hoverClass}`}
+                title={`Thêm ${getBlockLabel(item.type)}`}
+              >
+                <Icon name={item.icon} size={16} />
+              </button>
+            ))}
       </aside>
     );
   }
 
   return (
     <aside
+      data-tour={tourAnchor}
       data-testid="left-sidebar-expanded-panel"
       className="w-full lg:w-56 xl:w-60 shrink-0 flex flex-col gap-2 max-h-[calc(100vh-80px)] overflow-y-auto lg:sticky lg:top-[68px] self-start animate-in slide-in-from-left duration-150 z-20 custom-editor-scrollbar pr-0.5"
     >
@@ -268,7 +288,12 @@ export function LessonLeftToolSidebar({
       </div>
 
       {mode === LeftSidebarMode.BLOCKS ? (
-        <BlockLibraryPalette onAddBlock={onInsertBlock} includeLessonOnly className="!w-full border-slate-200 !p-2.5 !shadow-2xs" />
+        <BlockLibraryPalette
+          onAddBlock={onInsertBlock}
+          allowedBlockTypes={allowedBlockTypes}
+          includeLessonOnly={!allowedBlockTypes}
+          className="!w-full border-slate-200 !p-2.5 !shadow-2xs"
+        />
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs flex flex-col gap-2">
           <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 px-0.5">

@@ -1,4 +1,5 @@
 import type { TextStyleValue } from '@/components/common/TextStyleControls';
+import type { AiProvenanceSummary } from '@/features/ai-sources/services/ai-source.service';
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import api from '@/services/api';
 import type {
@@ -8,10 +9,12 @@ import type {
 import {
   MINDMAP_API,
   MindmapAiEngine,
+  MindmapApplyMode,
   MindmapBorderStyle,
   MindmapBranchColor,
   MindmapBranchSide,
   MindmapCanvasTheme,
+  MindmapDirection,
   MindmapEdgeStyle,
   MindmapImageHeight,
   MindmapMapTheme,
@@ -81,6 +84,7 @@ export interface MindmapGraph {
   nodes: MindmapNode[];
   edges: MindmapEdge[];
   structure?: MindmapStructure;
+  direction?: MindmapDirection;
   mapTheme?: MindmapMapTheme;
   balancedBranches?: boolean;
   customBgColor?: string;
@@ -124,7 +128,9 @@ export interface GeneratedMindmapPreview {
   engine: MindmapAiEngine;
   noteCount: number;
   articleCount: number;
+  lessonCount?: number;
   usedGoogleSearch?: boolean;
+  provenance?: AiProvenanceSummary;
 }
 
 export const MindmapApiService = {
@@ -142,6 +148,10 @@ export const MindmapApiService = {
     detailLevel?: MindmapDetailLevel;
     includeNotes?: boolean;
     articleIds?: string[];
+    lessonIds?: string[];
+    noteIds?: string[];
+    useRagExpansion?: boolean;
+    applyMode?: MindmapApplyMode;
     existingGraph?: MindmapGraph;
     selectedNodeId?: string | null;
   }): Promise<GeneratedMindmapPreview> {

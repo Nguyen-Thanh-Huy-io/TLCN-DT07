@@ -7,10 +7,11 @@ import { Icon } from '@/components/icons/Icon';
 import { IconName } from '@/constants/enums';
 import { useCurriculumTree, childTopicsOf, type CurriculumTreeFacade, type CurriculumTreeProps } from './useCurriculumTree';
 import { CurriculumSidePanel } from './CurriculumSidePanel';
+import { countRecursiveTopicStats } from '../utils/curriculum-metrics.util';
 
-export const SELECTED_NODE_STYLE = 'bg-slate-100 text-slate-900 font-semibold ring-1 ring-slate-300';
+export const SELECTED_NODE_STYLE = 'bg-slate-900/6 text-slate-900 font-semibold ring-1 ring-slate-300';
 
-export const IDLE_NODE_STYLE = 'hover:bg-slate-50 text-slate-600';
+export const IDLE_NODE_STYLE = 'hover:bg-slate-100/70 text-slate-700';
 
 export const SELECTED_ICON_CLASS = 'text-slate-900';
 
@@ -18,7 +19,7 @@ export const MUTED_ICON_CLASS = 'text-slate-400';
 
 export const FILTER_BTN_ACTIVE = 'bg-slate-900 text-white';
 
-export const FILTER_BTN_INACTIVE = 'bg-slate-100 text-slate-600 hover:bg-slate-200';
+export const FILTER_BTN_INACTIVE = 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50';
 
 export const CHEVRON_BTN_BASE = 'p-0.5 rounded hover:bg-slate-200 text-slate-500 transition-transform';
 
@@ -26,23 +27,29 @@ export const ACTION_BTN_CLASS = 'tree-node-action p-1 rounded hover:bg-slate-200
 
 export const LESSON_COUNT_LABEL = ' bài';
 
-export function CurriculumTreeHeader({ facade }: { facade: CurriculumTreeFacade }) {
+export function CurriculumTreeHeader({
+  facade,
+  onAddTopic,
+}: {
+  facade: CurriculumTreeFacade;
+  onAddTopic?: () => void;
+}) {
   const { searchTerm, setSearchTerm, activeFilter, setActiveFilter, expandAll, collapseAll, totalRootTopics, totalSubTopics, totalLessons, missingQuizLessons } = facade;
   return (
-    <div className="tree-header mb-2.5 pb-2.5 border-b border-slate-100">
-      <div className="flex items-start justify-between gap-2 mb-2">
+    <div className="tree-header mb-2.5 border-b border-slate-200/80 pb-2.5">
+      <div className="mb-2.5 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-xs font-semibold text-slate-900 tracking-tight whitespace-nowrap">
+          <div className="text-xs font-bold tracking-tight text-slate-900 whitespace-nowrap">
             Sơ đồ cây học tập
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            {totalRootTopics} chủ đề chính • {totalSubTopics} chủ đề con • {totalLessons}{LESSON_COUNT_LABEL}
+          <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+            {totalRootTopics} gốc · {totalSubTopics} nhánh · {totalLessons}{LESSON_COUNT_LABEL}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            className="shrink-0 whitespace-nowrap text-[11px] text-slate-600 hover:text-slate-900 px-1.5 py-0.5 rounded border border-slate-200 bg-white transition-colors"
+            className="whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
             onClick={expandAll}
             title="Mở rộng tất cả"
           >
@@ -50,12 +57,23 @@ export function CurriculumTreeHeader({ facade }: { facade: CurriculumTreeFacade 
           </button>
           <button
             type="button"
-            className="shrink-0 whitespace-nowrap text-[11px] text-slate-600 hover:text-slate-900 px-1.5 py-0.5 rounded border border-slate-200 bg-white transition-colors"
+            className="whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
             onClick={collapseAll}
             title="Thu gọn tất cả"
           >
             Thu gọn
           </button>
+          {onAddTopic && (
+            <button
+              type="button"
+              onClick={onAddTopic}
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800 cursor-pointer"
+              title="Tạo chủ đề mới"
+            >
+              <Icon name={IconName.PLUS} size={11} />
+              <span>Chủ đề</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -66,16 +84,16 @@ export function CurriculumTreeHeader({ facade }: { facade: CurriculumTreeFacade 
           placeholder="Tìm theo chủ đề, bài học..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full text-xs py-1.5 pl-7 pr-6 border border-slate-200 rounded-md focus:outline-none focus:border-slate-800 bg-slate-50/70 text-slate-900 placeholder:text-slate-400"
+          className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-7 pr-6 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
         />
-        <div className="absolute left-2.5 top-2 text-slate-400 pointer-events-none">
+        <div className="pointer-events-none absolute left-2.5 top-2 text-slate-400">
           <Icon name={IconName.SEARCH} size={12} />
         </div>
         {searchTerm ? (
           <button
             type="button"
             onClick={() => setSearchTerm('')}
-            className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-700 text-xs"
+            className="absolute right-2 top-1.5 text-xs text-slate-400 hover:text-slate-700 cursor-pointer"
           >
             ✕
           </button>
@@ -86,7 +104,7 @@ export function CurriculumTreeHeader({ facade }: { facade: CurriculumTreeFacade 
       <div className="flex items-center gap-1 overflow-x-auto text-[11px]">
         <button
           type="button"
-          className={`px-2 py-0.5 rounded transition-colors font-medium ${
+          className={`rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer ${
             activeFilter === CurriculumTreeFilter.ALL
               ? FILTER_BTN_ACTIVE
               : FILTER_BTN_INACTIVE
@@ -97,7 +115,7 @@ export function CurriculumTreeHeader({ facade }: { facade: CurriculumTreeFacade 
         </button>
         <button
           type="button"
-          className={`px-2 py-0.5 rounded transition-colors font-medium ${
+          className={`rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer ${
             activeFilter === CurriculumTreeFilter.ROOT_ONLY
               ? FILTER_BTN_ACTIVE
               : FILTER_BTN_INACTIVE
@@ -111,7 +129,7 @@ export function CurriculumTreeHeader({ facade }: { facade: CurriculumTreeFacade 
         </button>
         <button
           type="button"
-          className={`px-2 py-0.5 rounded transition-colors font-medium ${
+          className={`rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer ${
             activeFilter === CurriculumTreeFilter.HAS_LESSONS
               ? FILTER_BTN_ACTIVE
               : FILTER_BTN_INACTIVE
@@ -126,10 +144,10 @@ export function CurriculumTreeHeader({ facade }: { facade: CurriculumTreeFacade 
         {missingQuizLessons > 0 && (
           <button
             type="button"
-            className={`px-2 py-0.5 rounded transition-colors font-medium flex items-center gap-1 ${
+            className={`flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer ${
               activeFilter === CurriculumTreeFilter.NO_QUIZ
-                ? 'bg-amber-700 text-white'
-                : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                ? FILTER_BTN_ACTIVE
+                : FILTER_BTN_INACTIVE
             }`}
             onClick={() => {
               setActiveFilter(CurriculumTreeFilter.NO_QUIZ);
@@ -138,7 +156,7 @@ export function CurriculumTreeHeader({ facade }: { facade: CurriculumTreeFacade 
             title="Lọc các bài học chưa có câu hỏi trắc nghiệm kiểm tra"
           >
             <span>Thiếu Quiz</span>
-            <span className="bg-amber-200 text-amber-900 text-[9px] px-1 rounded-full font-bold">
+            <span className="rounded bg-slate-200/80 px-1 text-[10px] font-semibold tabular-nums text-slate-700">
               {missingQuizLessons}
             </span>
           </button>
@@ -161,14 +179,14 @@ function LessonTreeRow({ lesson, selectedNode, onSelectNode }: { lesson: Curricu
   const label = lesson.name || lesson.title;
   return (
     <div
-      className={`tree-node group flex items-center justify-between p-1 px-1.5 rounded-md cursor-pointer transition-colors ${selected ? SELECTED_NODE_STYLE : IDLE_NODE_STYLE}`}
+      className={`tree-node group flex cursor-pointer items-center justify-between rounded-md p-1 px-1.5 transition-colors ${selected ? SELECTED_NODE_STYLE : IDLE_NODE_STYLE}`}
       onClick={() => onSelectNode(lesson)}
     >
-      <div className="flex items-center gap-1.5 min-w-0 flex-1 pl-1">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-1">
         <Icon name={IconName.BOOK} size={11} className={selected ? SELECTED_ICON_CLASS : MUTED_ICON_CLASS} />
-        <span className="text-[11px] truncate" title={label}>{label}</span>
+        <span className="truncate text-[11px]" title={label}>{label}</span>
       </div>
-      {lesson.hasQuiz ? <span className="text-[9px] text-slate-400 font-mono ml-1">Quiz</span> : null}
+      {lesson.hasQuiz ? <span className="ml-1 font-mono text-[9px] text-slate-400">Quiz</span> : null}
     </div>
   );
 }
@@ -182,29 +200,30 @@ function TopicTreeBranch({ topic, depth, facade, ...selection }: { topic: Curric
   const selected = isNodeSelected(selectedNode, CurriculumNodeType.TOPIC, topic.id);
   const isRoot = depth === 0;
   const addsLesson = depth >= ADD_LESSON_FROM_DEPTH;
+  const stats = countRecursiveTopicStats(topic);
   const countLabel = children.length > 0
-    ? `${children.length} ${isRoot ? 'nhánh' : 'chuyên đề'}`
-    : `${lessons.length}${LESSON_COUNT_LABEL}`;
+    ? `${children.length} nhánh · ${stats.totalLessons}${LESSON_COUNT_LABEL}`
+    : `${stats.totalLessons}${LESSON_COUNT_LABEL}`;
 
   return (
     <div className="topic-branch">
       <div
-        className={`tree-node group flex items-center justify-between p-1.5 px-2 rounded-md cursor-pointer transition-colors ${selected ? SELECTED_NODE_STYLE : IDLE_NODE_STYLE}`}
+        className={`tree-node group flex cursor-pointer items-center justify-between rounded-md p-1.5 px-2 transition-colors ${selected ? SELECTED_NODE_STYLE : IDLE_NODE_STYLE}`}
         onClick={() => onSelectNode(topic)}
       >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {hasChildren ? (
             <button type="button" className={`${CHEVRON_BTN_BASE} ${isExpanded ? 'rotate-90' : ''}`} onClick={(e) => facade.toggleNode(topic.id, e)}>
               <Icon name={IconName.CHEVRON} size={11} />
             </button>
           ) : (
-            <span className="w-3.5 inline-block" />
+            <span className="inline-block w-3.5" />
           )}
           <Icon name={IconName.FOLDER} size={isRoot ? 14 : 12} className={selected ? SELECTED_ICON_CLASS : MUTED_ICON_CLASS} />
           <span className={`${isRoot ? 'text-xs' : 'text-[11.5px]'} truncate font-medium`} title={topic.name}>{topic.name}</span>
         </div>
-        <div className="flex items-center gap-1.5 ml-2">
-          <span className="text-[10px] text-slate-400 font-mono">{countLabel}</span>
+        <div className="ml-2 flex items-center gap-1.5 shrink-0">
+          <span className="font-mono text-[10px] tabular-nums text-slate-400">{countLabel}</span>
           <button
             type="button"
             title={addsLesson ? 'Thêm bài học vào chủ đề này' : 'Thêm chủ đề trực thuộc chủ đề này'}
@@ -221,7 +240,7 @@ function TopicTreeBranch({ topic, depth, facade, ...selection }: { topic: Curric
       </div>
 
       {isExpanded && hasChildren ? (
-        <div className="ml-3 pl-2.5 border-l border-slate-200 my-0.5 space-y-0.5">
+        <div className="my-0.5 ml-3 space-y-0.5 border-l border-slate-200 pl-2.5">
           {children.map((child) => (
             <TopicTreeBranch key={child.id} topic={child} depth={depth + 1} facade={facade} {...selection} />
           ))}
@@ -236,7 +255,7 @@ function TopicTreeBranch({ topic, depth, facade, ...selection }: { topic: Curric
 
 export function CurriculumTreeContent({ facade, ...selection }: { facade: CurriculumTreeFacade } & TreeSelectionProps) {
   return (
-    <div className="tree-content flex-1 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+    <div className="tree-content custom-scrollbar flex-1 space-y-1 overflow-y-auto pr-1">
       {facade.filteredData.length === 0 ? (
         <div className="p-4 text-center text-xs text-slate-500">Không tìm thấy chủ đề nào phù hợp.</div>
       ) : (
@@ -255,23 +274,23 @@ export function CurriculumTree({
   onSelectNode,
   onAddTopic,
   onAddLesson,
-}: CurriculumTreeProps) {
+  framed = true,
+}: CurriculumTreeProps & { framed?: boolean }) {
   const facade = useCurriculumTree({ data });
+  const containerClass = framed
+    ? 'curriculum-tree-card flex h-full flex-col rounded-lg border border-slate-200 bg-white p-3'
+    : 'curriculum-tree-card flex h-full flex-col p-3.5';
 
   return (
-    <div className="curriculum-tree-card bg-white border border-slate-200 rounded-lg p-3 flex flex-col h-full">
-      <CurriculumTreeHeader facade={facade} />
-      <CurriculumTreeContent facade={facade} selectedNode={selectedNode} onSelectNode={onSelectNode} onAddTopic={onAddTopic} onAddLesson={onAddLesson} />
-      <div className="tree-footer pt-2 mt-2 border-t border-slate-100">
-        <button
-          type="button"
-          className="w-full py-1.5 px-2 text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 rounded border border-dashed border-slate-200 flex items-center justify-center gap-1.5 transition-colors"
-          onClick={() => onAddTopic()}
-        >
-          <Icon name={IconName.PLUS} size={12} />
-          <span>Thêm Chủ đề mới</span>
-        </button>
-      </div>
+    <div className={containerClass}>
+      <CurriculumTreeHeader facade={facade} onAddTopic={() => onAddTopic()} />
+      <CurriculumTreeContent
+        facade={facade}
+        selectedNode={selectedNode}
+        onSelectNode={onSelectNode}
+        onAddTopic={onAddTopic}
+        onAddLesson={onAddLesson}
+      />
     </div>
   );
 }

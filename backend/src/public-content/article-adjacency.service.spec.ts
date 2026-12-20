@@ -24,8 +24,7 @@ const node = (
   main: ReturnType<typeof article> | null,
   extra: ReturnType<typeof article>[] = [],
 ) => ({
-  article: main,
-  articles: extra.map((a) => ({ article: a })),
+  articles: [...(main ? [main] : []), ...extra].map((a) => ({ article: a })),
 });
 
 describe('ArticleAdjacencyService — bài trước / sau', () => {

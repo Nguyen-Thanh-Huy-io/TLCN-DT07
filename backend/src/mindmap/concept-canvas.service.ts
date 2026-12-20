@@ -17,6 +17,7 @@ import {
   CONCEPT_CANVAS_GOOGLE_GROUNDED_PROMPT,
   CONCEPT_CANVAS_LIMITS,
   CONCEPT_CANVAS_MESSAGES,
+  CONCEPT_CANVAS_SEM_LIMITS,
   CONCEPT_CANVAS_STRICT_RAG_PROMPT,
   ConceptCanvasEngine,
 } from './concept-canvas.constant';
@@ -57,6 +58,9 @@ export interface SpatialRagCitation {
 export interface SpatialExploreResponse {
   prompt: string;
   periodLabel: string;
+  entityLabel: string | null;
+  relationLabel: string | null;
+  relationNote: string | null;
   text: string;
   prompts: string[];
   imageUrl: string | null;
@@ -84,6 +88,9 @@ interface AiConceptWirePayload {
   groundedInCorpus?: unknown;
   isHistoricalScope?: unknown;
   periodLabel?: unknown;
+  entityLabel?: unknown;
+  relationLabel?: unknown;
+  relationNote?: unknown;
   text?: unknown;
   prompts?: unknown;
 }
@@ -92,6 +99,9 @@ interface NormalizedAiConcept {
   groundedInCorpus: boolean;
   isHistoricalScope: boolean;
   periodLabel: string;
+  entityLabel: string | null;
+  relationLabel: string | null;
+  relationNote: string | null;
   text: string;
   prompts: string[];
 }
@@ -120,6 +130,15 @@ function toMatchedArticle(item: RawArticleRecord): SpatialMatchedArticle {
   };
 }
 
+function normalizeShortLabel(raw: unknown, maxLength: number): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return null;
+  return cleaned.length > maxLength
+    ? cleaned.slice(0, maxLength).trim()
+    : cleaned;
+}
+
 function normalizeAiConceptPayload(
   raw: AiConceptWirePayload | null | undefined,
 ): NormalizedAiConcept | null {
@@ -131,6 +150,18 @@ function normalizeAiConceptPayload(
     typeof raw.periodLabel === 'string' && raw.periodLabel.trim()
       ? raw.periodLabel.trim()
       : '';
+  const entityLabel = normalizeShortLabel(
+    raw.entityLabel,
+    CONCEPT_CANVAS_SEM_LIMITS.MAX_ENTITY_LABEL_LENGTH,
+  );
+  const relationLabel = normalizeShortLabel(
+    raw.relationLabel,
+    CONCEPT_CANVAS_SEM_LIMITS.MAX_RELATION_LABEL_LENGTH,
+  );
+  const relationNote = normalizeShortLabel(
+    raw.relationNote,
+    CONCEPT_CANVAS_SEM_LIMITS.MAX_RELATION_NOTE_LENGTH,
+  );
   const prompts = Array.isArray(raw.prompts)
     ? raw.prompts
         .filter((p): p is string => typeof p === 'string')
@@ -142,6 +173,9 @@ function normalizeAiConceptPayload(
     groundedInCorpus,
     isHistoricalScope,
     periodLabel,
+    entityLabel,
+    relationLabel,
+    relationNote,
     text,
     prompts,
   };
@@ -247,6 +281,9 @@ function buildEmptyCorpusResponse(
   return {
     prompt,
     periodLabel,
+    entityLabel: null,
+    relationLabel: null,
+    relationNote: null,
     text: message,
     prompts: [],
     imageUrl: null,
@@ -359,9 +396,17 @@ class StrictVertexRagCanvasStrategy implements ConceptGroundingStrategy {
       ? `${firstRow.dateText}${firstRow.topic?.name ? ` · ${firstRow.topic.name}` : ''}`
       : firstRow?.topic?.name || CONCEPT_CANVAS_MESSAGES.DEFAULT_PERIOD_LABEL;
 
+    const fallbackEntityLabel = normalizeShortLabel(
+      firstRow?.category?.name,
+      CONCEPT_CANVAS_SEM_LIMITS.MAX_ENTITY_LABEL_LENGTH,
+    );
+
     return {
       prompt: dto.prompt,
       periodLabel: normalized.periodLabel || fallbackPeriod,
+      entityLabel: normalized.entityLabel ?? fallbackEntityLabel,
+      relationLabel: dto.parentTitle ? normalized.relationLabel : null,
+      relationNote: dto.parentTitle ? normalized.relationNote : null,
       text: normalized.text,
       prompts: filterFollowUpPrompts(
         normalized.prompts,
@@ -438,10 +483,18 @@ class GoogleGroundedCanvasStrategy implements ConceptGroundingStrategy {
       : [];
     const webSources = extractCanvasWebSources(aiResult.groundingChunks);
 
+    const fallbackEntityLabel = normalizeShortLabel(
+      pinnedArticle?.category?.name,
+      CONCEPT_CANVAS_SEM_LIMITS.MAX_ENTITY_LABEL_LENGTH,
+    );
+
     return {
       prompt: dto.prompt,
       periodLabel:
         normalized.periodLabel || CONCEPT_CANVAS_MESSAGES.DEFAULT_PERIOD_LABEL,
+      entityLabel: normalized.entityLabel ?? fallbackEntityLabel,
+      relationLabel: dto.parentTitle ? normalized.relationLabel : null,
+      relationNote: dto.parentTitle ? normalized.relationNote : null,
       text: normalized.text,
       prompts: filterFollowUpPrompts(
         normalized.prompts,

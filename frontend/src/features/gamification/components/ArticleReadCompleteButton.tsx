@@ -4,8 +4,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Award, CheckCircle2, Flame, Loader2, Pencil, Plus, Sparkles, Sprout, Target } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
+import { AccountTabKey, accountTabRoute } from '@/constants/routes';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import { GOAL_TARGET_UNIT, GoalStatus } from '../constants/gamification.constants';
+import {
+  GOAL_TARGET_UNIT,
+  GoalPeriod,
+  GoalStatus,
+  formatGoalRemainingText,
+} from '../constants/gamification.constants';
 import { GamificationApiService, useGamificationOverview, type GamificationOverview } from '../services/gamification.service';
 import { CircularProgressRing } from './GoalAimModal';
 
@@ -104,6 +110,63 @@ export interface GamificationKpiBarProps {
   onOpenGamificationTab: () => void;
 }
 
+function GoalKpiColumn({
+  primaryGoal,
+  firstDailyGoal,
+  goalPercent,
+  goalDone,
+  onOpenGoalModal,
+}: {
+  primaryGoal: NonNullable<GamificationOverview['primaryGoal']> | null;
+  firstDailyGoal?: NonNullable<GamificationOverview['primaryGoal']> | null;
+  goalPercent: number;
+  goalDone: boolean;
+  onOpenGoalModal: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpenGoalModal}
+      className="group flex items-center gap-3.5 text-left md:pl-4 transition hover:opacity-95 cursor-pointer"
+    >
+      <CircularProgressRing
+        percent={goalPercent}
+        size={56}
+        strokeColor={primaryGoal ? '#16A34A' : '#CBD5E1'}
+      >
+        <span className="text-xs font-extrabold text-[#2D1A10]">
+          {primaryGoal ? `${goalPercent}%` : <Target size={16} className="text-[#7A6B57]" />}
+        </span>
+      </CircularProgressRing>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-sm font-extrabold text-[#2D1A10]">Mục tiêu tuần</span>
+          {goalDone ? (
+            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+              Đạt!
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EFE3C7] px-2 py-0.5 text-[10px] font-bold text-[#7A1F24] transition-colors group-hover:bg-[#7A1F24] group-hover:text-white">
+              {primaryGoal ? <Pencil size={9} /> : <Plus size={10} />}
+              {primaryGoal ? 'Đổi' : 'Đặt ngay'}
+            </span>
+          )}
+        </div>
+        <p className="mt-0.5 text-xs text-[#7A6B57] line-clamp-1">
+          {primaryGoal
+            ? `${primaryGoal.currentValue}/${primaryGoal.targetValue} ${GOAL_TARGET_UNIT[primaryGoal.targetType]} · ${formatGoalRemainingText(primaryGoal)}`
+            : 'Chọn 1x, 3x, 5x ngày học/tuần'}
+        </p>
+        {firstDailyGoal && (
+          <p className="mt-0.5 text-[11px] font-bold text-[#7A1F24] line-clamp-1">
+            {formatGoalRemainingText(firstDailyGoal)}
+          </p>
+        )}
+      </div>
+    </button>
+  );
+}
+
 export function GamificationKpiBar({
   overview,
   onOpenGoalModal,
@@ -111,10 +174,12 @@ export function GamificationKpiBar({
 }: GamificationKpiBarProps) {
   const streak = overview?.streak;
   const primaryGoal = overview?.primaryGoal ?? null;
+  const firstDailyGoal =
+    (overview?.secondaryGoals ?? []).find((g) => g.period === GoalPeriod.DAILY) ?? null;
   const achievements = overview?.achievements ?? [];
   const unlockedCount = achievements.filter((a) => Boolean(a.unlockedAt)).length;
   const rank = overview?.rank;
-  const totalXp = overview?.stats.totalXp ?? 0;
+  const totalXp = overview?.stats?.totalXp ?? 0;
 
   const dayStreak = streak?.currentDayStreak ?? 0;
   const weekStreak = streak?.currentWeekStreak ?? 0;
@@ -165,42 +230,13 @@ export function GamificationKpiBar({
           </div>
         </button>
 
-        <div className="flex items-center gap-3.5 md:pl-4">
-          <CircularProgressRing
-            percent={goalPercent}
-            size={56}
-            strokeColor={primaryGoal ? '#16A34A' : '#CBD5E1'}
-          >
-            <span className="text-xs font-extrabold text-[#2D1A10]">
-              {primaryGoal ? `${goalPercent}%` : <Target size={16} className="text-[#7A6B57]" />}
-            </span>
-          </CircularProgressRing>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#2D1A10]">
-                <span>Mục tiêu tuần</span>
-                {goalDone && (
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                    Đạt!
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={onOpenGoalModal}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#D4AE67] bg-white px-2.5 py-1 text-[11px] font-bold text-[#7A1F24] hover:bg-[#F5EEDC] transition cursor-pointer"
-              >
-                {primaryGoal ? <Pencil size={11} /> : <Plus size={11} />}
-                {primaryGoal ? 'Đổi' : 'Đặt mục tiêu'}
-              </button>
-            </div>
-            <p className="mt-1 text-xs text-[#7A6B57] line-clamp-1">
-              {primaryGoal
-                ? `${primaryGoal.currentValue}/${primaryGoal.targetValue} ${GOAL_TARGET_UNIT[primaryGoal.targetType]} · ${primaryGoal.title}`
-                : 'Chọn 1x, 3x, 5x ngày học/tuần'}
-            </p>
-          </div>
-        </div>
+        <GoalKpiColumn
+          primaryGoal={primaryGoal}
+          firstDailyGoal={firstDailyGoal}
+          goalPercent={goalPercent}
+          goalDone={goalDone}
+          onOpenGoalModal={onOpenGoalModal}
+        />
 
         <button
           type="button"
@@ -256,10 +292,14 @@ export function HeaderStreakPopover({ enabled }: { enabled: boolean }) {
 
   if (!enabled) return null;
 
-  const dayStreak = overview?.streak.currentDayStreak ?? 0;
-  const weekStreak = overview?.streak.currentWeekStreak ?? 0;
-  const studiedToday = overview?.streak.studiedToday ?? false;
+  const dayStreak = overview?.streak?.currentDayStreak ?? 0;
+  const weekStreak = overview?.streak?.currentWeekStreak ?? 0;
+  const studiedToday = overview?.streak?.studiedToday ?? false;
   const goal = overview?.primaryGoal ?? null;
+  const popoverGoals = [
+    ...(goal ? [goal] : []),
+    ...(overview?.secondaryGoals ?? []).filter((g) => g.period === GoalPeriod.DAILY),
+  ].slice(0, 3);
   const headline = dayStreak === 0 ? 'Chưa có chuỗi ngày học' : `${dayStreak} ngày liên tiếp`;
   const subMessage =
     dayStreak === 0
@@ -299,23 +339,41 @@ export function HeaderStreakPopover({ enabled }: { enabled: boolean }) {
             </div>
             <div className="mt-3 text-base font-extrabold text-[#2D1A10]">{headline}</div>
             <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-[#D4AE67]/60 bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-[#7A1F24]">
-              {weekStreak} tuần năng nổ · {overview?.rank.current.label ?? 'Mầm sử học'}
+              {weekStreak} tuần năng nổ · {overview?.rank?.current?.label ?? 'Mầm sử học'}
             </span>
           </div>
 
           <div className="p-4 text-center">
             <p className="text-xs leading-relaxed text-[#7A6B57]">{subMessage}</p>
-            {goal && (
-              <div className="mt-3 rounded-xl border border-[#E2D5B8] bg-white px-3 py-2 text-left text-xs">
-                <div className="flex items-center justify-between font-bold text-[#2D1A10]">
-                  <span className="inline-flex items-center gap-1 truncate">
-                    <Target size={12} className="text-emerald-600 shrink-0" />
-                    <span className="truncate">{goal.title}</span>
-                  </span>
-                  <span className="shrink-0 text-emerald-700">
-                    {goal.currentValue}/{goal.targetValue}
-                  </span>
-                </div>
+            {popoverGoals.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                {popoverGoals.map((item) => {
+                  const itemDone =
+                    item.status === GoalStatus.COMPLETED || item.currentValue >= item.targetValue;
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-[#E2D5B8] bg-white px-3 py-2 text-left text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold text-[#2D1A10]">
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Target size={12} className="text-emerald-600 shrink-0" />
+                          <span className="truncate">{item.title}</span>
+                        </span>
+                        <span className="shrink-0 text-emerald-700">
+                          {item.currentValue}/{item.targetValue}
+                        </span>
+                      </div>
+                      <p
+                        className={`mt-0.5 text-[11px] font-semibold ${
+                          itemDone ? 'text-emerald-700' : 'text-[#7A1F24]'
+                        }`}
+                      >
+                        {formatGoalRemainingText(item)}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             )}
             <div className="mt-3.5 flex items-center gap-2">
@@ -327,7 +385,7 @@ export function HeaderStreakPopover({ enabled }: { enabled: boolean }) {
                 Học ngay hôm nay
               </Link>
               <Link
-                href="/tai-khoan?tab=muc-tieu"
+                href={accountTabRoute(AccountTabKey.GAMIFICATION)}
                 onClick={() => setOpen(false)}
                 className="rounded-xl border border-[#E2D5B8] bg-white px-3 py-2 text-xs font-bold text-[#2D1A10] hover:border-[#C99C48] transition"
               >

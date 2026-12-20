@@ -17,6 +17,7 @@ export enum RevisionStatus {
 export type RevisionContentType =
   | 'LESSON'
   | 'ARTICLE'
+  | 'TIMELINE'
   | 'TOPIC'
   | 'LEARNING_PATH'
   | 'CHAPTER';
@@ -24,6 +25,7 @@ export type RevisionContentType =
 export const REVISION_TYPE_LABELS: Record<RevisionContentType, string> = {
   LESSON: 'Bài học',
   ARTICLE: 'Bài viết',
+  TIMELINE: 'Dòng thời gian',
   TOPIC: 'Chủ đề',
   LEARNING_PATH: 'Lộ trình học',
   CHAPTER: 'Chương',

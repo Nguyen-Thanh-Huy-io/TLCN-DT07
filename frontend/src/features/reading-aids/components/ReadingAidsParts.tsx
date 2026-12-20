@@ -3,22 +3,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  CalendarDays,
+  BookOpen,
   Eye,
   Info,
   ListChecks,
   ListTree,
-  MapPin,
   Moon,
   Printer,
   StickyNote,
   Sun,
   Sunset,
-  User,
   X,
 } from 'lucide-react';
 import type { LessonTocEntry } from '@/features/lessons/utils/lesson-toc.util';
-import { SYSTEM_CATEGORY_ROOT_SLUGS } from '@/services/public/public-content.service';
 
 export enum ReadingTextSize {
   SM = 'sm',
@@ -94,13 +91,15 @@ export interface ReadingDisplayControls {
   onPrint?: () => void;
 }
 
-/** Bài viết / nhân vật / địa danh được nhắc tới trong bài. */
+/** Bài viết liên quan được nhắc tới trong bài. */
 export interface ReadingEntity {
   id: string;
   name: string;
   href: string;
-  /** Slug chuyên mục gốc (`nhan-vat`, `di-tich`, `su-kien`...). */
+  /** Slug chuyên mục gốc (từ DB) dùng để gom tab động. */
   kind: string;
+  /** Tên hiển thị của chuyên mục gốc (từ DB) dùng làm nhãn tab. */
+  kindLabel?: string;
   note?: string | null;
   summary?: string | null;
 }
@@ -308,23 +307,14 @@ export function ReadingDisplayPopover({
 enum ExploreTabKey {
   TOC = 'TOC',
   FOOTNOTES = 'FOOTNOTES',
-  PEOPLE = 'PEOPLE',
-  PLACES = 'PLACES',
-  EVENTS = 'EVENTS',
 }
 
-const ENTITY_TABS: ReadonlyArray<{
-  tab: ExploreTabKey;
-  kind: string;
-  label: string;
-  icon: React.ReactNode;
-}> = [
-  { tab: ExploreTabKey.PEOPLE, kind: SYSTEM_CATEGORY_ROOT_SLUGS.PERSON, label: 'Nhân vật', icon: <User size={14} /> },
-  { tab: ExploreTabKey.PLACES, kind: SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION, label: 'Địa danh', icon: <MapPin size={14} /> },
-  { tab: ExploreTabKey.EVENTS, kind: SYSTEM_CATEGORY_ROOT_SLUGS.EVENT, label: 'Sự kiện', icon: <CalendarDays size={14} /> },
-];
+type ExploreTabId = ExploreTabKey | `cat:${string}`;
 
-/** Hộp thoại thống nhất "Trong bài": gộp Mục lục & Chú giải / Thực thể liên quan. */
+const DEFAULT_RELATED_KIND = 'bai-viet-lien-quan';
+const DEFAULT_RELATED_LABEL = 'Bài liên quan';
+
+/** Hộp thoại thống nhất "Trong bài": gộp Mục lục, Chú giải và các tab bài viết liên quan gom động theo chuyên mục DB. */
 export function ReadingExploreModal({
   toc,
   readProgress,
@@ -344,21 +334,35 @@ export function ReadingExploreModal({
   onJumpToFootnote: (index: string) => void;
   onClose: () => void;
 }) {
-  const entityTabs = ENTITY_TABS.map((t) => ({
-    ...t,
-    items: entities.filter((e) => e.kind === t.kind),
-  })).filter((t) => t.items.length > 0);
+  const entityTabs = useMemo(() => {
+    const groups = new Map<string, { tab: ExploreTabId; label: string; icon: React.ReactNode; items: ReadingEntity[] }>();
+    for (const entity of entities) {
+      const key = entity.kind.trim() || DEFAULT_RELATED_KIND;
+      const existing = groups.get(key);
+      if (existing) {
+        existing.items.push(entity);
+      } else {
+        groups.set(key, {
+          tab: `cat:${key}`,
+          label: entity.kindLabel?.trim() || entity.kind.trim() || DEFAULT_RELATED_LABEL,
+          icon: <BookOpen size={14} />,
+          items: [entity],
+        });
+      }
+    }
+    return [...groups.values()];
+  }, [entities]);
 
-  const tabs = [
+  const tabs: Array<{ tab: ExploreTabId; label: string; icon: React.ReactNode }> = [
     { tab: ExploreTabKey.TOC, label: `Mục lục (${toc.length})`, icon: <ListTree size={14} /> },
     ...(footnotes.length > 0
       ? [{ tab: ExploreTabKey.FOOTNOTES, label: `Chú giải (${footnotes.length})`, icon: <Info size={14} /> }]
       : []),
-    ...entityTabs.map((t) => ({ ...t, label: `${t.label} (${t.items.length})` })),
+    ...entityTabs.map((t) => ({ tab: t.tab, icon: t.icon, label: `${t.label} (${t.items.length})` })),
   ];
 
-  const [chosenTab, setChosenTab] = useState<ExploreTabKey>(ExploreTabKey.TOC);
-  const activeTab = tabs.some((t) => t.tab === chosenTab) ? chosenTab : ExploreTabKey.TOC;
+  const [chosenTab, setChosenTab] = useState<ExploreTabId>(ExploreTabKey.TOC);
+  const activeTab: ExploreTabId = tabs.some((t) => t.tab === chosenTab) ? chosenTab : ExploreTabKey.TOC;
 
   const renderContent = () => {
     if (activeTab === ExploreTabKey.TOC) {

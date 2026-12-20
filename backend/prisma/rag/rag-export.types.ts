@@ -39,7 +39,6 @@ export interface ExportableLesson {
   slug: string;
   description: string | null;
   content: unknown;
-  contentRichText: string | null;
   difficulty: string;
   sourceReferenceNote: string | null;
   status: ContentStatus;
@@ -89,7 +88,6 @@ export interface ExportableTimelineNode {
     status: ContentStatus;
     topic: { name: string; slug: string } | null;
   };
-  article: TimelineNodeArticleRef | null;
   articles: Array<{
     article: TimelineNodeArticleRef;
   }>;

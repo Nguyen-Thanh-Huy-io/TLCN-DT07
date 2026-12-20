@@ -6,8 +6,10 @@ import { Handle, Position } from '@xyflow/react';
 import {
   BookMarked,
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Compass,
   ExternalLink,
   GitBranchPlus,
@@ -16,6 +18,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Tag,
   X,
 } from 'lucide-react';
 import { RemoteImage } from '@/components/common/CommonUi';
@@ -28,6 +31,11 @@ import {
   type SpatialMatchedArticle,
   type SpatialNodeVersion,
 } from '../services/concept-canvas.service';
+import { resolveSemTone, type SemToneStyle } from '../utils/concept-sem.strategy';
+
+export const SPATIAL_DRAG_HANDLE_CLASS = 'spatial-drag-handle';
+const COMPACT_TEXT_CHAR_THRESHOLD = 460;
+const AUTO_COLLAPSE_HISGO_COUNT = 2;
 
 enum TokenKind {
   TEXT = 'TEXT',
@@ -185,6 +193,12 @@ function useTypewriterChars(fullText: string, animate: boolean): string {
   return animate ? fullText.slice(0, charCount) : fullText;
 }
 
+interface ActiveConceptAction {
+  readonly key: string;
+  readonly label: string;
+  readonly query: string;
+}
+
 function ConceptParagraphs({
   text,
   animate,
@@ -202,7 +216,8 @@ function ConceptParagraphs({
     () => cleanStreamingTail(rawVisibleText, isStreaming),
     [isStreaming, rawVisibleText],
   );
-  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [activeConcept, setActiveConcept] = useState<ActiveConceptAction | null>(null);
+  const [textExpanded, setTextExpanded] = useState<boolean>(false);
 
   const paragraphs = useMemo(
     () =>
@@ -213,94 +228,165 @@ function ConceptParagraphs({
     [visibleText],
   );
 
+  const isLongText = text.length > COMPACT_TEXT_CHAR_THRESHOLD;
+  const useScrollBox = isLongText && !textExpanded;
+
   return (
-    <div
-      onClick={() => setOpenMenuKey(null)}
-      className="space-y-3 text-[14.5px] leading-[1.72] text-[#1E1610]"
-    >
-      {paragraphs.map((para, pIdx) => (
-        <p key={`p-${pIdx}`}>
-          {tokenizeParagraph(para).map((tok, tIdx) => {
-            const tokenKey = `${pIdx}-${tIdx}`;
-            if (tok.kind === TokenKind.CONCEPT) {
-              const conceptQuery = tok.query ?? tok.label;
-              const isMenuOpen = openMenuKey === tokenKey;
-              return (
-                <span key={tokenKey} className="relative inline">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setOpenMenuKey(isMenuOpen ? null : tokenKey);
-                    }}
-                    className="inline cursor-pointer rounded-xs px-0.5 font-bold text-[#1A120B] underline decoration-[#1A120B] decoration-2 underline-offset-4 transition-colors hover:bg-[#FDE68A]"
-                  >
-                    {tok.label}
-                  </button>
-                  {tok.trailingPunct ?? null}
-                  {isMenuOpen && (
-                    <span
-                      onClick={(e) => e.stopPropagation()}
-                      className="absolute bottom-full left-0 z-40 mb-1.5 flex items-center gap-1 rounded-md border-2 border-[#1A120B] bg-[#FFFDF8] p-1 whitespace-nowrap shadow-[3px_3px_0px_#1A120B]"
+    <div onClick={() => setActiveConcept(null)} className="space-y-2">
+      <div
+        className={`space-y-3 text-[14.5px] leading-[1.72] text-[#1E1610] ${
+          useScrollBox ? 'nowheel nodrag max-h-[240px] overflow-y-auto pr-1.5' : ''
+        }`}
+      >
+        {paragraphs.map((para, pIdx) => (
+          <p key={`p-${pIdx}`}>
+            {tokenizeParagraph(para).map((tok, tIdx) => {
+              const tokenKey = `${pIdx}-${tIdx}`;
+              if (tok.kind === TokenKind.CONCEPT) {
+                const conceptQuery = tok.query ?? tok.label;
+                const isSelected = activeConcept?.key === tokenKey;
+                return (
+                  <span key={tokenKey} className="inline">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveConcept(
+                          isSelected
+                            ? null
+                            : { key: tokenKey, label: tok.label, query: conceptQuery },
+                        );
+                      }}
+                      className={`inline cursor-pointer rounded-xs px-0.5 font-bold text-[#1A120B] underline decoration-[#1A120B] decoration-2 underline-offset-4 transition-colors hover:bg-[#FDE68A] ${
+                        isSelected ? 'bg-[#FDE68A]' : ''
+                      }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuKey(null);
-                          onBranchConcept(conceptQuery);
-                        }}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-bold text-[#1A120B] transition hover:bg-[#FDE68A]"
-                      >
-                        <GitBranchPlus size={12} /> Mở Node mới
-                      </button>
-                      <span className="h-3.5 w-px bg-[#D6C5A9]" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuKey(null);
-                          onReadConceptInDrawer(conceptQuery);
-                        }}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-bold text-[#7A1F24] transition hover:bg-[#F5E6D3]"
-                      >
-                        <BookOpen size={12} /> Đọc góc bên
-                      </button>
-                    </span>
-                  )}
-                </span>
-              );
-            }
-            if (tok.kind === TokenKind.BOLD) {
-              return (
-                <strong key={tokenKey} className="font-bold text-[#1A120B]">
-                  {tok.label}
-                </strong>
-              );
-            }
-            return <React.Fragment key={tokenKey}>{tok.label}</React.Fragment>;
-          })}
-        </p>
-      ))}
+                      {tok.label}
+                    </button>
+                    {tok.trailingPunct ?? null}
+                  </span>
+                );
+              }
+              if (tok.kind === TokenKind.BOLD) {
+                return (
+                  <strong key={tokenKey} className="font-bold text-[#1A120B]">
+                    {tok.label}
+                  </strong>
+                );
+              }
+              return <React.Fragment key={tokenKey}>{tok.label}</React.Fragment>;
+            })}
+          </p>
+        ))}
+      </div>
+
+      {activeConcept && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="flex flex-wrap items-center justify-between gap-1.5 rounded-md border-2 border-[#1A120B] bg-[#FFFDF8] px-2 py-1.5 shadow-[3px_3px_0px_#1A120B]"
+        >
+          <span className="max-w-[140px] truncate font-mono text-[10.5px] font-bold text-[#5C4430]">
+            {activeConcept.label}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                const q = activeConcept.query;
+                setActiveConcept(null);
+                onBranchConcept(q);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-bold text-[#1A120B] transition hover:bg-[#FDE68A]"
+            >
+              <GitBranchPlus size={12} /> Mở Node mới
+            </button>
+            <span className="h-3.5 w-px bg-[#D6C5A9]" />
+            <button
+              type="button"
+              onClick={() => {
+                const q = activeConcept.query;
+                setActiveConcept(null);
+                onReadConceptInDrawer(q);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-bold text-[#7A1F24] transition hover:bg-[#F5E6D3]"
+            >
+              <BookOpen size={12} /> Đọc góc bên
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isLongText && !isStreaming && (
+        <div className="flex justify-end pt-0.5">
+          <button
+            type="button"
+            data-testid="spatial-text-expand-toggle"
+            onClick={(e) => {
+              e.stopPropagation();
+              setTextExpanded((v) => !v);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#D5C4A6] bg-[#FAF3E0]/80 px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#5C4430] transition hover:border-[#1A120B] hover:bg-[#FEF3C7] hover:text-[#1A120B]"
+          >
+            {textExpanded ? (
+              <>
+                <ChevronUp size={12} /> Thu gọn khung đọc
+              </>
+            ) : (
+              <>
+                <ChevronDown size={12} /> Mở rộng toàn văn
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </div>
+  );
+}
+
+function SemEntityBadge({
+  entityLabel,
+  semTone,
+}: {
+  entityLabel: string;
+  semTone: SemToneStyle;
+}) {
+  return (
+    <span
+      data-testid="spatial-sem-entity-badge"
+      style={{
+        backgroundColor: semTone.badgeBg,
+        borderColor: semTone.badgeBorder,
+        color: semTone.badgeText,
+      }}
+      className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide uppercase"
+    >
+      <Tag size={10} className="shrink-0" />
+      <span className="truncate">{entityLabel}</span>
+    </span>
   );
 }
 
 function NodeMediaHeader({
   prompt,
   version,
+  collapsed,
 }: {
   prompt: string;
   version: SpatialNodeVersion | undefined;
+  collapsed: boolean;
 }) {
-  const resolvedImg = resolveBackendAssetUrl(version?.imageUrl);
+  const resolvedImg = collapsed ? null : resolveBackendAssetUrl(version?.imageUrl);
   const engineBadge = version ? ENGINE_LABELS[version.engine] : 'ĐANG TRA CỨU';
 
   if (resolvedImg) {
     return (
-      <div className="relative h-44 w-full overflow-hidden border-b-2 border-[#1A120B] bg-[#24160E]">
+      <div
+        className={`${SPATIAL_DRAG_HANDLE_CLASS} relative h-44 w-full cursor-grab touch-none overflow-hidden border-b-2 border-[#1A120B] bg-[#24160E] select-none active:cursor-grabbing`}
+      >
         <RemoteImage
           src={resolvedImg}
           alt={prompt}
-          className="h-full w-full object-cover"
+          className="pointer-events-none h-full w-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
         <div className="absolute right-3 bottom-2.5 left-3 flex items-center justify-between gap-2 font-mono text-[11px] text-white">
@@ -316,10 +402,12 @@ function NodeMediaHeader({
   }
 
   return (
-    <div className="flex items-center justify-between gap-2 border-b-2 border-[#1A120B] bg-[#1A120B] px-3.5 py-2 font-mono text-[11px] text-[#FAF5E6]">
-      <span className="inline-flex items-center gap-1.5 truncate font-semibold text-[#FDE68A]">
-        <Compass size={13} />
-        {version?.periodLabel || 'Lịch sử'}
+    <div
+      className={`${SPATIAL_DRAG_HANDLE_CLASS} flex cursor-grab touch-none items-center justify-between gap-2 border-b-2 border-[#1A120B] bg-[#1A120B] px-3.5 py-2 font-mono text-[11px] text-[#FAF5E6] select-none active:cursor-grabbing`}
+    >
+      <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-semibold text-[#FDE68A]">
+        <Compass size={13} className="shrink-0" />
+        <span className="truncate">{version?.periodLabel || 'Lịch sử'}</span>
       </span>
       <span className="shrink-0 rounded border border-[#FDE68A]/50 bg-[#7A1F24] px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase">
         {engineBadge}
@@ -337,150 +425,196 @@ function MatchedSourcesFooter({
   onOpenArticleInDrawer: (art: SpatialMatchedArticle) => void;
   onSearchTimelineInDrawer: (title: string) => void;
 }) {
-  const hasHisgo =
-    version.matchedArticles.length > 0 ||
-    version.matchedTimelineNodes.length > 0 ||
-    (version.ragCitations?.length ?? 0) > 0;
-  const hasWeb =
-    version.webSources.length > 0 ||
-    (version.webSearchQueries?.length ?? 0) > 0;
+  const hisgoCount =
+    version.matchedArticles.length +
+    version.matchedTimelineNodes.length +
+    (version.ragCitations?.length ?? 0);
+  const webCount = version.webSources.length;
+  const queryCount = version.webSearchQueries?.length ?? 0;
+  const hasHisgo = hisgoCount > 0;
+  const hasWeb = webCount > 0 || queryCount > 0;
+
+  const shouldStartExpanded = !hasWeb && hisgoCount <= AUTO_COLLAPSE_HISGO_COUNT;
+  const [expanded, setExpanded] = useState<boolean>(shouldStartExpanded);
+
   if (!hasHisgo && !hasWeb) return null;
 
   return (
-    <div className="mt-4 space-y-3 border-t-2 border-dashed border-[#D5C4A6] pt-3">
-      {hasHisgo && (
-        <div className="space-y-1.5">
-          <span className="block font-mono text-[10.5px] font-bold tracking-wider text-[#6E5337] uppercase">
-            Bài viết &amp; Tư liệu kho HISGO
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {version.matchedArticles.map((art) => (
-              <div
-                key={art.id}
-                className="inline-flex max-w-full items-center overflow-hidden rounded border border-[#1A120B] bg-[#FAF3E0] shadow-[2px_2px_0px_#1A120B]"
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenArticleInDrawer(art);
-                  }}
-                  title="Đọc nhanh trong ngăn bên cạnh"
-                  className="inline-flex max-w-[290px] cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-[#1A120B] transition hover:bg-[#FDE68A]"
-                >
-                  <BookOpen size={12} className="shrink-0 text-[#7A1F24]" />
-                  <span className="truncate">{art.title}</span>
-                </button>
-                <Link
-                  href={PUBLIC_ROUTES.ARTICLE(art.slug)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  title={`Mở bài viết: ${art.title}`}
-                  aria-label={`Mở trang bài viết ${art.title}`}
-                  className="inline-flex items-center border-l border-[#1A120B]/30 px-2 py-1 text-[#7A1F24] transition hover:bg-[#FDE68A]"
-                >
-                  <ExternalLink size={11} />
-                </Link>
-              </div>
-            ))}
-
-            {version.matchedTimelineNodes.map((tl) => (
-              <button
-                key={tl.id}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSearchTimelineInDrawer(tl.title);
-                }}
-                className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded border border-[#8a6828] bg-[#FFFDF8] px-2 py-1 text-xs font-semibold text-[#4A3520] transition hover:bg-[#FAF3E0]"
-              >
-                <Milestone size={12} className="shrink-0 text-[#8a6828]" />
-                <span className="truncate">{tl.title}</span>
-              </button>
-            ))}
-
-            {(version.ragCitations ?? []).map((cit, idx) =>
-              cit.href ? (
-                <a
-                  key={`rag-cit-${idx}`}
-                  href={cit.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex max-w-full items-center gap-1 rounded border border-sky-700/40 bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900 transition hover:bg-sky-100"
-                >
-                  <Globe size={11} className="shrink-0 text-sky-700" />
-                  <span className="truncate">{cit.title}</span>
-                  <ExternalLink size={10} className="shrink-0 opacity-75" />
-                </a>
-              ) : (
-                <span
-                  key={`rag-cit-${idx}`}
-                  title={cit.subtitle || cit.title}
-                  className="inline-flex max-w-full items-center gap-1 rounded border border-amber-700/35 bg-amber-50 px-2 py-1 text-xs font-semibold text-stone-800"
-                >
-                  <BookMarked size={11} className="shrink-0 text-amber-800" />
-                  <span className="truncate">{cit.title}</span>
-                </span>
-              ),
-            )}
-          </div>
+    <div className="mt-3.5 space-y-2.5 border-t-2 border-dashed border-[#D5C4A6] pt-3">
+      <button
+        type="button"
+        data-testid="spatial-sources-toggle"
+        aria-expanded={expanded}
+        onClick={(e) => {
+          e.stopPropagation();
+          setExpanded((v) => !v);
+        }}
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#D5C4A6] bg-[#FAF3E0]/75 px-2.5 py-1.5 text-left transition hover:border-[#1A120B] hover:bg-[#FEF3C7]"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {hasHisgo && (
+            <span className="inline-flex items-center gap-1 rounded bg-[#FFFDF8] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#7A1F24] ring-1 ring-[#D5C4A6]">
+              <BookOpen size={11} className="shrink-0" />
+              {hisgoCount} tư liệu HISGO
+            </span>
+          )}
+          {hasWeb && (
+            <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-sky-900 ring-1 ring-sky-200">
+              <Globe size={11} className="shrink-0 text-blue-700" />
+              {webCount > 0 ? `${webCount} nguồn Google` : `${queryCount} truy vấn Google`}
+            </span>
+          )}
         </div>
-      )}
+        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] font-bold text-[#5C4430]">
+          {expanded ? (
+            <>
+              Ẩn nguồn <ChevronUp size={13} />
+            </>
+          ) : (
+            <>
+              Xem nguồn <ChevronDown size={13} />
+            </>
+          )}
+        </span>
+      </button>
 
-      {hasWeb && (
-        <div className="space-y-1.5">
-          <span className="block font-mono text-[10.5px] font-bold tracking-wider text-sky-900 uppercase">
-            Tài liệu &amp; Bài viết từ Google Search
-          </span>
+      {expanded && (
+        <div className="nowheel nodrag max-h-[220px] space-y-3 overflow-y-auto pr-1">
+          {hasHisgo && (
+            <div className="space-y-1.5">
+              <span className="block font-mono text-[10.5px] font-bold tracking-wider text-[#6E5337] uppercase">
+                Bài viết &amp; Tư liệu kho HISGO
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {version.matchedArticles.map((art) => (
+                  <div
+                    key={art.id}
+                    className="inline-flex max-w-full items-center overflow-hidden rounded border border-[#1A120B] bg-[#FAF3E0] shadow-[2px_2px_0px_#1A120B]"
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenArticleInDrawer(art);
+                      }}
+                      title="Đọc nhanh trong ngăn bên cạnh"
+                      className="inline-flex max-w-[290px] cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-[#1A120B] transition hover:bg-[#FDE68A]"
+                    >
+                      <BookOpen size={12} className="shrink-0 text-[#7A1F24]" />
+                      <span className="truncate">{art.title}</span>
+                    </button>
+                    <Link
+                      href={PUBLIC_ROUTES.ARTICLE(art.slug)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      title={`Mở bài viết: ${art.title}`}
+                      aria-label={`Mở trang bài viết ${art.title}`}
+                      className="inline-flex items-center border-l border-[#1A120B]/30 px-2 py-1 text-[#7A1F24] transition hover:bg-[#FDE68A]"
+                    >
+                      <ExternalLink size={11} />
+                    </Link>
+                  </div>
+                ))}
 
-          {(version.webSearchQueries?.length ?? 0) > 0 && (
-            <div className="flex flex-wrap items-center gap-1">
-              {(version.webSearchQueries ?? []).slice(0, 3).map((q, qIdx) => (
-                <span
-                  key={`wq-${qIdx}`}
-                  className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-stone-100 px-2 py-0.5 text-[10.5px] font-medium text-stone-600"
-                >
-                  <Search size={10} className="shrink-0 text-stone-500" />
-                  <span className="max-w-[260px] truncate">{q}</span>
-                </span>
-              ))}
+                {version.matchedTimelineNodes.map((tl) => (
+                  <button
+                    key={tl.id}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSearchTimelineInDrawer(tl.title);
+                    }}
+                    className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded border border-[#8a6828] bg-[#FFFDF8] px-2 py-1 text-xs font-semibold text-[#4A3520] transition hover:bg-[#FAF3E0]"
+                  >
+                    <Milestone size={12} className="shrink-0 text-[#8a6828]" />
+                    <span className="truncate">{tl.title}</span>
+                  </button>
+                ))}
+
+                {(version.ragCitations ?? []).map((cit, idx) =>
+                  cit.href ? (
+                    <a
+                      key={`rag-cit-${idx}`}
+                      href={cit.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex max-w-full items-center gap-1 rounded border border-sky-700/40 bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900 transition hover:bg-sky-100"
+                    >
+                      <Globe size={11} className="shrink-0 text-sky-700" />
+                      <span className="truncate">{cit.title}</span>
+                      <ExternalLink size={10} className="shrink-0 opacity-75" />
+                    </a>
+                  ) : (
+                    <span
+                      key={`rag-cit-${idx}`}
+                      title={cit.subtitle || cit.title}
+                      className="inline-flex max-w-full items-center gap-1 rounded border border-amber-700/35 bg-amber-50 px-2 py-1 text-xs font-semibold text-stone-800"
+                    >
+                      <BookMarked size={11} className="shrink-0 text-amber-800" />
+                      <span className="truncate">{cit.title}</span>
+                    </span>
+                  ),
+                )}
+              </div>
             </div>
           )}
 
-          {version.webSources.length > 0 && (
+          {hasWeb && (
             <div className="space-y-1.5">
-              {version.webSources.map((src, idx) => (
-                <a
-                  key={`${src.uri}-${idx}`}
-                  href={src.uri}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="flex flex-col gap-0.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-left transition hover:border-blue-600 hover:bg-sky-50/50"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <Globe size={12} className="shrink-0 text-blue-700" />
-                      <span className="truncate text-xs font-bold text-slate-900">
-                        {src.title}
-                      </span>
-                      {src.domain && src.domain !== src.title && (
-                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {src.domain}
-                        </span>
+              <span className="block font-mono text-[10.5px] font-bold tracking-wider text-sky-900 uppercase">
+                Tài liệu &amp; Bài viết từ Google Search
+              </span>
+
+              {(version.webSearchQueries?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {(version.webSearchQueries ?? []).slice(0, 3).map((q, qIdx) => (
+                    <span
+                      key={`wq-${qIdx}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-stone-100 px-2 py-0.5 text-[10.5px] font-medium text-stone-600"
+                    >
+                      <Search size={10} className="shrink-0 text-stone-500" />
+                      <span className="max-w-[260px] truncate">{q}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {version.webSources.length > 0 && (
+                <div className="space-y-1.5">
+                  {version.webSources.map((src, idx) => (
+                    <a
+                      key={`${src.uri}-${idx}`}
+                      href={src.uri}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex flex-col gap-0.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-left transition hover:border-blue-600 hover:bg-sky-50/50"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Globe size={12} className="shrink-0 text-blue-700" />
+                          <span className="truncate text-xs font-bold text-slate-900">
+                            {src.title}
+                          </span>
+                          {src.domain && src.domain !== src.title && (
+                            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {src.domain}
+                            </span>
+                          )}
+                        </div>
+                        <ExternalLink size={11} className="shrink-0 text-blue-700" />
+                      </div>
+                      {src.snippet && (
+                        <p className="line-clamp-2 pl-4 text-[11px] leading-snug text-slate-600">
+                          {src.snippet}
+                        </p>
                       )}
-                    </div>
-                    <ExternalLink size={11} className="shrink-0 text-blue-700" />
-                  </div>
-                  {src.snippet && (
-                    <p className="line-clamp-2 pl-4 text-[11px] leading-snug text-slate-600">
-                      {src.snippet}
-                    </p>
-                  )}
-                </a>
-              ))}
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -489,12 +623,12 @@ function MatchedSourcesFooter({
   );
 }
 
-export const SPATIAL_DRAG_HANDLE_CLASS = 'spatial-drag-handle';
-
 export interface SpatialNodeCardProps {
   index: number;
   node: SpatialCanvasNode;
   canDelete: boolean;
+  showSemLayer: boolean;
+  onToggleCollapse: (nodeId: string) => void;
   onBranchPrompt: (parentId: string, prompt: string, slotIndex: number) => void;
   onRegenerate: (nodeId: string) => void;
   onSwitchVersion: (nodeId: string, nextIndex: number) => void;
@@ -507,6 +641,8 @@ export function SpatialNodeCard({
   index,
   node,
   canDelete,
+  showSemLayer,
+  onToggleCollapse,
   onBranchPrompt,
   onRegenerate,
   onSwitchVersion,
@@ -517,6 +653,10 @@ export function SpatialNodeCard({
   const activeVersion = node.versions[node.versionIndex];
   const totalVersions = node.versions.length;
   const charCount = activeVersion?.text.length ?? 0;
+  const collapsed = Boolean(node.collapsed);
+  const entityLabel = showSemLayer ? activeVersion?.entityLabel?.trim() || null : null;
+  const semTone = showSemLayer ? resolveSemTone(entityLabel) : null;
+  const matchedCount = activeVersion?.matchedArticles.length ?? 0;
 
   return (
     <div
@@ -575,6 +715,17 @@ export function SpatialNodeCard({
         <span className="h-3 w-px bg-[#CBB692]" />
         <button
           type="button"
+          data-testid={`spatial-collapse-${node.id}`}
+          title={collapsed ? 'Mở rộng nội dung thẻ' : 'Thu gọn thẻ'}
+          aria-label={collapsed ? 'Mở rộng nội dung thẻ' : 'Thu gọn thẻ'}
+          aria-expanded={!collapsed}
+          onClick={() => onToggleCollapse(node.id)}
+          className="cursor-pointer p-0.5 hover:text-[#7A1F24]"
+        >
+          {collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+        </button>
+        <button
+          type="button"
           title="Phân tích lại góc nhìn khác"
           aria-label="Tạo lại nội dung khái niệm"
           disabled={node.loading}
@@ -605,17 +756,51 @@ export function SpatialNodeCard({
           </>
         )}
 
-        <article className="overflow-visible rounded-lg border-2 border-[#1A120B] bg-[#FFFDF8] shadow-[5px_5px_0px_#1A120B]">
-          <NodeMediaHeader prompt={node.prompt} version={activeVersion} />
+        <article
+          style={
+            semTone
+              ? { borderLeftWidth: 5, borderLeftColor: semTone.accent }
+              : undefined
+          }
+          className="overflow-visible rounded-lg border-2 border-[#1A120B] bg-[#FFFDF8] shadow-[5px_5px_0px_#1A120B]"
+        >
+          <NodeMediaHeader
+            prompt={node.prompt}
+            version={activeVersion}
+            collapsed={collapsed}
+          />
 
-          <div className="p-4">
+          <div className={collapsed ? 'px-4 py-3' : 'p-4'}>
+            {entityLabel && semTone && (
+              <div className="mb-2">
+                <SemEntityBadge entityLabel={entityLabel} semTone={semTone} />
+              </div>
+            )}
+
             <h3
-              className={`${SPATIAL_DRAG_HANDLE_CLASS} mb-3 cursor-grab touch-none font-serif text-lg leading-snug font-bold text-[#1A120B] select-none active:cursor-grabbing`}
+              className={`${SPATIAL_DRAG_HANDLE_CLASS} ${collapsed ? 'mb-1.5' : 'mb-3'} cursor-grab touch-none font-serif text-lg leading-snug font-bold text-[#1A120B] select-none active:cursor-grabbing`}
             >
               {node.prompt}
             </h3>
 
-            {node.loading && (
+            {collapsed && !node.loading && (
+              <div className="flex items-center justify-between gap-2 text-xs text-[#5C4632]">
+                <span className="truncate font-mono text-[11px]">
+                  {matchedCount > 0
+                    ? `${matchedCount} tư liệu HISGO khớp`
+                    : `${charCount} ký tự phân tích`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onToggleCollapse(node.id)}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-[#1A120B] bg-[#FAF3E0] px-2 py-0.5 font-mono text-[11px] font-bold text-[#1A120B] transition hover:bg-[#FEF3C7]"
+                >
+                  <ChevronDown size={12} /> Mở rộng
+                </button>
+              </div>
+            )}
+
+            {!collapsed && node.loading && (
               <div className="space-y-3 py-5" role="status" aria-live="polite">
                 <div className="flex items-center gap-2 font-mono text-xs font-bold tracking-wider text-[#7A1F24] uppercase">
                   <Sparkles size={14} className="animate-spin" />
@@ -627,7 +812,7 @@ export function SpatialNodeCard({
               </div>
             )}
 
-            {!node.loading && node.error && (
+            {!collapsed && !node.loading && node.error && (
               <div className="rounded border-2 border-[#7A1F24] bg-[#FDF1F2] p-3 text-xs text-[#7A1F24]">
                 <p className="font-semibold">{node.error}</p>
                 <button
@@ -640,7 +825,7 @@ export function SpatialNodeCard({
               </div>
             )}
 
-            {!node.loading && activeVersion && (
+            {!collapsed && !node.loading && activeVersion && (
               <>
                 <ConceptParagraphs
                   key={`${node.id}-v-${node.versionIndex}`}
@@ -652,40 +837,43 @@ export function SpatialNodeCard({
                   }
                 />
                 <MatchedSourcesFooter
+                  key={`${node.id}-src-${node.versionIndex}`}
                   version={activeVersion}
                   onOpenArticleInDrawer={(art) => onOpenArticleInDrawer(node.id, art)}
                   onSearchTimelineInDrawer={(title) =>
                     onSearchConceptInDrawer(node.id, title)
                   }
                 />
+
+                {activeVersion.prompts.length > 0 && (
+                  <div className="mt-4 space-y-2 border-t-2 border-dashed border-[#D5C4A6] pt-3">
+                    <span className="block font-mono text-[10.5px] font-bold tracking-wider text-[#6E5337] uppercase">
+                      Hướng đào sâu tiếp
+                    </span>
+                    <div className="flex flex-col gap-1.5">
+                      {activeVersion.prompts.map((followUp, idx) => (
+                        <button
+                          key={`${node.id}-p-${idx}`}
+                          type="button"
+                          data-testid={`spatial-followup-${node.id}-${idx}`}
+                          onClick={() => onBranchPrompt(node.id, followUp, idx)}
+                          className="group flex w-full cursor-pointer items-start gap-2 rounded-lg border border-[#1A120B] bg-[#FAF3E0] px-2.5 py-2 text-left text-xs font-bold text-[#1A120B] shadow-[2px_2px_0px_#1A120B] transition hover:-translate-y-0.5 hover:bg-[#FEF3C7]"
+                        >
+                          <Sparkles
+                            size={12}
+                            className="mt-0.5 shrink-0 text-[#7A1F24] transition group-hover:scale-110"
+                          />
+                          <span className="leading-snug">{followUp}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
         </article>
       </div>
-
-      {!node.loading && activeVersion && activeVersion.prompts.length > 0 && (
-        <div
-          style={{ width: `${SPATIAL_LAYOUT.PROMPT_CLUSTER_WIDTH}px` }}
-          className="mt-2.5 flex flex-col gap-2.5 md:absolute md:top-10 md:left-[466px] md:mt-0"
-        >
-          {activeVersion.prompts.map((followUp, idx) => (
-            <button
-              key={`${node.id}-p-${idx}`}
-              type="button"
-              data-testid={`spatial-followup-${node.id}-${idx}`}
-              onClick={() => onBranchPrompt(node.id, followUp, idx)}
-              className="group flex cursor-pointer items-start gap-2 rounded-lg border-2 border-[#1A120B] bg-[#FFFDF8] px-3 py-2.5 text-left text-xs font-bold text-[#1A120B] shadow-[3px_3px_0px_#1A120B] transition hover:-translate-y-0.5 hover:bg-[#FEF3C7]"
-            >
-              <Sparkles
-                size={13}
-                className="mt-0.5 shrink-0 text-[#7A1F24] transition group-hover:scale-110"
-              />
-              <span className="leading-snug">{followUp}</span>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

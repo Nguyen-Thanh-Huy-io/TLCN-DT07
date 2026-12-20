@@ -8,9 +8,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { NavLinkId, NavigationPillarId } from '@/constants/enums';
-import { COMMUNITY_ROUTES } from '@/constants/routes';
+import { COMMUNITY_ROUTES, LEARNING_ROUTES, LEGACY_LEARNING_PATHS } from '@/constants/routes';
 
-export const PRACTICE_ROUTE = '/luyen-tap';
+export const PRACTICE_ROUTE = LEARNING_ROUTES.PRACTICE;
 
 export interface NavigationSubItem {
   id: string;
@@ -38,17 +38,17 @@ export const NAVIGATION_PILLARS: NavigationPillar[] = [
       {
         id: NavLinkId.CURRICULUM,
         label: 'Chương trình học',
-        href: '/chuong-trinh-hoc',
+        href: LEARNING_ROUTES.CURRICULUM,
         description: 'Lộ trình bài học theo khối lớp & chuyên đề',
         icon: GraduationCap,
       },
       {
         id: NavLinkId.QUIZ,
-        label: 'Luyện tập trắc nghiệm',
-        href: PRACTICE_ROUTE,
-        description: 'Ngân hàng đề thi & câu hỏi ôn tập',
+        label: 'Không gian Ôn luyện',
+        href: LEARNING_ROUTES.PRACTICE,
+        description: 'Đề thi trắc nghiệm, Thẻ ghi nhớ SM-2 & Sơ đồ tư duy AI',
         icon: Target,
-        badge: 'Ôn luyện',
+        badge: '3 công cụ',
       },
     ],
   },
@@ -94,9 +94,11 @@ export const DESKTOP_NAV_IDLE_CLS =
 export function isLearningActive(pathname: string | null): boolean {
   if (!pathname) return false;
   return (
-    pathname.startsWith('/chuong-trinh-hoc') ||
+    pathname.startsWith(LEARNING_ROUTES.CURRICULUM) ||
     pathname.startsWith('/bai-hoc') ||
-    pathname.startsWith(PRACTICE_ROUTE) ||
+    pathname.startsWith(LEARNING_ROUTES.PRACTICE) ||
+    pathname.startsWith(LEGACY_LEARNING_PATHS.FLASHCARDS) ||
+    pathname.startsWith(LEGACY_LEARNING_PATHS.MINDMAPS) ||
     pathname.startsWith('/trac-nghiem')
   );
 }
@@ -115,11 +117,6 @@ export function isExploreActive(pathname: string | null): boolean {
   if (!pathname) return false;
   return (
     pathname.startsWith('/bai-viet') ||
-    pathname.startsWith('/kham-pha-khai-niem') ||
-    pathname.startsWith('/chuyen-muc') ||
-    pathname.startsWith('/nhan-vat') ||
-    pathname.startsWith('/su-kien') ||
-    pathname.startsWith('/di-tich') ||
-    pathname.startsWith('/thuc-the')
+    pathname.startsWith('/kham-pha-khai-niem')
   );
 }

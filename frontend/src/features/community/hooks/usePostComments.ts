@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { API_BASE_URL } from '@/constants/api-url';
-import { CommunityApi, CommunityPost } from '../api';
+import { CommunityApi, CommunityPost, extractErrorMessage } from '../api';
 import {
   CommentSortOrder,
   CommentSocketAction,
@@ -56,6 +56,8 @@ export function usePostComments({
   const [sortOrder, setSortOrder] = useState<SortOrder>(CommentSortOrder.OLDEST);
 
   const [composerText, setComposerText] = useState('');
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [replyingTo, setReplyingTo] = useState<{
     commentId: string;
     authorName: string;
@@ -243,11 +245,17 @@ export function usePostComments({
 
   const handleSubmitComment = async () => {
     const trimmed = composerText.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSubmitting) return;
+
+    if (!user?.id) {
+      setCommentError('Vui lòng đăng nhập để bình luận hoặc phản hồi.');
+      return;
+    }
 
     const parentCommentId = replyingTo?.commentId || null;
-    setComposerText('');
-    setReplyingTo(null);
+    const prevReplyTarget = replyingTo;
+    setCommentError(null);
+    setIsSubmitting(true);
 
     try {
       const saved = await CommunityApi.addComment(
@@ -257,6 +265,9 @@ export function usePostComments({
       );
 
       if (saved?.id) {
+        setComposerText('');
+        setReplyingTo(null);
+
         const mapped: CommunityCommentItem = {
           id: saved.id,
           authorId: saved.author?.id || saved.authorId || currentUserId,
@@ -297,8 +308,11 @@ export function usePostComments({
           }, 60);
         }
       }
-    } catch {
-      // Báo lỗi gửi bình luận nếu cần
+    } catch (err) {
+      setReplyingTo(prevReplyTarget);
+      setCommentError(extractErrorMessage(err, 'Không thể gửi bình luận. Vui lòng thử lại.'));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -359,6 +373,8 @@ export function usePostComments({
     setSortOrder,
     composerText,
     setComposerText,
+    commentError,
+    isSubmitting,
     replyingTo,
     setReplyingTo,
     editingId,

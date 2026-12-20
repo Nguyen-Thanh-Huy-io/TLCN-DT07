@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, PostType } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { loadAuthorProfiles } from '../common/utils/author-names';
 import { ArticleAdjacencyService } from './article-adjacency.service';
@@ -179,16 +179,6 @@ export class PublicContentService {
         createdBy: true,
         publishedAt: true,
         updatedAt: true,
-        timelineNodes: {
-          where: { timeline: { status: PUBLISHED } },
-          orderBy: { timeline: { displayOrder: 'asc' } },
-          select: {
-            id: true,
-            title: true,
-            timelineId: true,
-            timeline: { select: { slug: true, title: true } },
-          },
-        },
         timelineNodeLinks: {
           where: { node: { timeline: { status: PUBLISHED } } },
           orderBy: { node: { timeline: { displayOrder: 'asc' } } },
@@ -209,10 +199,7 @@ export class PublicContentService {
       throw new NotFoundException(PUBLIC_MESSAGES.ARTICLE_NOT_FOUND(slug));
 
     const tagIds = article.articleTags.map((at) => at.tag.id);
-    const timelineId =
-      article.timelineNodes[0]?.timelineId ??
-      article.timelineNodeLinks[0]?.node.timelineId ??
-      null;
+    const timelineId = article.timelineNodeLinks[0]?.node.timelineId ?? null;
     const [related, adjacency, authorOf] = await Promise.all([
       tagIds.length
         ? this.prisma.article.findMany({
@@ -235,22 +222,11 @@ export class PublicContentService {
       loadAuthorProfiles(this.prisma, [article.createdBy]),
     ]);
 
-    const {
-      timelineNodes = [],
-      timelineNodeLinks = [],
-      createdBy,
-      ...rest
-    } = article;
+    const { timelineNodeLinks = [], createdBy, ...rest } = article;
     const allNodesMap = new Map<
       string,
       { slug: string; title: string; nodeTitle: string }
     >();
-    for (const n of timelineNodes) {
-      allNodesMap.set(n.id ?? n.timeline.slug, {
-        ...n.timeline,
-        nodeTitle: n.title,
-      });
-    }
     for (const link of timelineNodeLinks) {
       const key = link.node.id ?? link.node.timeline.slug;
       if (!allNodesMap.has(key)) {
@@ -278,7 +254,7 @@ export class PublicContentService {
 
   async getBlogPosts() {
     const rows = await this.prisma.blogPost.findMany({
-      where: { status: PUBLISHED },
+      where: { status: PUBLISHED, postType: PostType.LONG_FORM },
       orderBy: [
         { isFeatured: 'desc' },
         { publishedAt: 'desc' },
@@ -384,6 +360,10 @@ export class PublicContentService {
 
   listPracticeQuizzes(query: PublicQuizQueryDto) {
     return this.publicQuiz.listPracticeQuizzes(query);
+  }
+
+  getPublicQuizById(quizId: string) {
+    return this.publicQuiz.getPublicQuizById(quizId);
   }
 
   submitQuizAttempt(

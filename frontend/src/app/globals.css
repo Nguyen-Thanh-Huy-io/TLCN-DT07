@@ -69,7 +69,7 @@
 }
 
 .lh-app {
-  min-height: 100vh;
+  min-height: 100dvh;
   background: var(--lh-canvas);
   color: var(--lh-ink);
   font-family: var(--font-body);
@@ -89,7 +89,7 @@
   --gold-light: #d9c49b;
   --red: #7d1718;
   --white: #fffdf6;
-  min-height: 100vh;
+  min-height: 100dvh;
   padding: 20px 14px 36px;
   background: radial-gradient(circle at 12% 8%, rgba(255,255,255,0.7), transparent 18%), linear-gradient(135deg, #f7f2e6 0%, #efe4d1 100%);
 }
@@ -2062,6 +2062,44 @@ button {
 .danger-button:hover {
   background: #b91c1c;
   border-color: #b91c1c;
+}
+
+.form-input {
+  display: block;
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: #0f172a;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+textarea.form-input {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.form-input::placeholder {
+  color: #94a3b8;
+}
+
+.form-input:hover:not(:disabled) {
+  border-color: #94a3b8;
+}
+
+.form-input:focus {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
+}
+
+.form-input:disabled {
+  background-color: #f8fafc;
+  color: #64748b;
+  cursor: not-allowed;
 }
 
 /* ========================================================

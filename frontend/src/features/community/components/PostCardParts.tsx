@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { type CommunityReferenceItem, type SharedBlogEmbed } from '../api';
 import { MessageSquare, Check, Clock, MapPin, Share2, UserPlus, BookOpen, ExternalLink } from 'lucide-react';
 import { getAuthorTint, getInitials } from '../community-content.util';
+import { COMMUNITY_ROUTES } from '@/constants/routes';
+import { buildUrlWithReturnTo } from '@/utils/navigation-state.util';
 
 // --- PostAuthorHeader.tsx ---
 export function formatVietnameseDate(iso?: string | null) {
@@ -234,7 +236,11 @@ export function PostPreviewCommentBox({
           className="inline-flex items-center gap-1.5 font-semibold text-[#7A1F24] transition-colors hover:text-[#14233F] hover:underline"
         >
           <MessageSquare size={13} />
-          <span>Xem tất cả {commentCount} bình luận trước đó...</span>
+          <span>
+            {commentCount > 1
+              ? `Xem tất cả ${commentCount} bình luận`
+              : 'Xem chi tiết & phản hồi'}
+          </span>
         </button>
         <button
           type="button"
@@ -400,7 +406,7 @@ export function PostSharedBlogCard({
 
   return (
     <Link
-      href={`/blog/${sharedBlog.slug}`}
+      href={buildUrlWithReturnTo(`/blog/${sharedBlog.slug}`, COMMUNITY_ROUTES.FEED)}
       onClick={onTrackView}
       className="group mt-4 block overflow-hidden rounded-[10px] border border-[#D8C8AA] bg-[#F4ECDA] transition-colors hover:border-[#8A5A19]"
     >

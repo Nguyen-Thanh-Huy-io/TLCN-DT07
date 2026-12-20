@@ -2,10 +2,11 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Compass, Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Heading, shortTitle } from './TimelineChrome';
 import { NodeContent } from './TimelineNodes';
 import { formatTimelinePeriod } from './timeline-date-formatter';
+import { useHorizontalDragTrack } from './useHorizontalDragTrack';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { KeyboardKey } from '@/constants/enums';
 import { SK_SELECTED_CLASS, type SubEra, type TimeNode, type TimelineEvent } from './sk-adapter';
@@ -51,10 +52,8 @@ export function HorizontalTimelineRuler({
   onSave,
   saved,
 }: HorizontalTimelineRulerProps) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragStartX, setDragStartX] = useState(0);
-  const [dragStartScrollLeft, setDragStartScrollLeft] = useState(0);
+  const { trackRef, isDragging, handleMouseDown, handleMouseMove, stopDragging } =
+    useHorizontalDragTrack({ dragMultiplier: 1.5, preventDefaultOnMove: true });
   const [scrollLeft, setScrollLeft] = useState(0);
 
   // Gom các mốc theo giai đoạn để tạo nhịp phân chia thời gian
@@ -90,7 +89,7 @@ export function HorizontalTimelineRuler({
       }
       onSelectNode(next.id);
     },
-    [index, ordered, onSelectNode],
+    [index, ordered, onSelectNode, trackRef],
   );
 
   // Tự động căn giữa mốc đang chọn trên thước đo (hỗ trợ cả chế độ cửa sổ ảo hóa > 40 mốc)
@@ -114,27 +113,7 @@ export function HorizontalTimelineRuler({
     if (typeof target?.scrollIntoView === 'function') {
       target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
-  }, [index, isDragging, ordered.length, selectedNode]);
-
-  // Hỗ trợ kéo chuột tự do trên thước đo (Drag to scroll)
-  const handleMouseDown = (e: MouseEvent<HTMLDivElement>) => {
-    if (!trackRef.current) return;
-    setIsDragging(true);
-    setDragStartX(e.pageX - trackRef.current.offsetLeft);
-    setDragStartScrollLeft(trackRef.current.scrollLeft);
-  };
-
-  const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (!isDragging || !trackRef.current) return;
-    e.preventDefault();
-    const x = e.pageX - trackRef.current.offsetLeft;
-    const walk = (x - dragStartX) * 1.5;
-    trackRef.current.scrollLeft = dragStartScrollLeft - walk;
-  };
-
-  const handleMouseUpOrLeave = () => {
-    setIsDragging(false);
-  };
+  }, [index, isDragging, ordered.length, selectedNode, trackRef]);
 
   return (
     <section className="sk-museum-ruler-container" aria-label="Thước đo dòng thời gian lịch sử">
@@ -186,8 +165,8 @@ export function HorizontalTimelineRuler({
         onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUpOrLeave}
-        onMouseLeave={handleMouseUpOrLeave}
+        onMouseUp={stopDragging}
+        onMouseLeave={stopDragging}
         onKeyDown={(e) => {
           if (e.key === KeyboardKey.ARROW_RIGHT) {
             e.preventDefault();

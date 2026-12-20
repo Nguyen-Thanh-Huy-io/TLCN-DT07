@@ -1,7 +1,7 @@
 'use client';
 import React, { useMemo, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { APP_ROUTES } from '@/constants/routes';
+import { APP_ROUTES, NavigationPageKey } from '@/constants/routes';
 import { Icon } from '@/components/icons/Icon';
 import { Logo } from '@/components/common/CommonUi';
 import { Avatar } from '@/components/common/CommonUi';
@@ -78,7 +78,18 @@ export function Sidebar({
         }`}
       >
         <div className="sidebar-head">
-          <Logo collapsed={collapsed} />
+          <button
+            type="button"
+            className="cursor-pointer text-left focus:outline-none"
+            onClick={() => {
+              setPage(NavigationPageKey.CMS);
+              close();
+            }}
+            title="Về trang Tổng quan CMS"
+            aria-label="Về trang Tổng quan CMS"
+          >
+            <Logo collapsed={collapsed} />
+          </button>
           <div className="sidebar-head-actions">
             {toggleCollapse && (
               <button
@@ -233,7 +244,7 @@ const STATIC_PAGE_HEADERS: Record<string, PageHeaderInfo> = {
   [APP_ROUTES.TAGS.LIST]: { title: 'Tag', subtitle: 'Từ khoá gắn bài viết và bài học để tìm kiếm, gợi ý bài liên quan' },
   [APP_ROUTES.REVIEW]: { title: 'Hàng chờ duyệt', subtitle: 'Mọi việc cần duyệt ở một nơi: bản sửa, bài viết, bài học, blog, báo cáo cộng đồng' },
   [APP_ROUTES.USERS]: { title: 'Người dùng & Quyền', subtitle: 'Quản lý tài khoản biên tập viên và phân quyền hệ thống' },
-  [APP_ROUTES.GAMIFICATION]: { title: 'Gamification & Huy hiệu', subtitle: 'Quản lý danh mục huy hiệu thành tựu và theo dõi nhịp học viên' },
+  [APP_ROUTES.GAMIFICATION]: { title: 'Thành tựu & Huy hiệu', subtitle: 'Quản lý danh mục huy hiệu thành tựu và theo dõi nhịp học viên' },
   [APP_ROUTES.QUIZZES]: { title: 'Đề thi & Ngân hàng câu hỏi', subtitle: 'Soạn câu hỏi theo chủ đề và ghép thành đề thi có chấm điểm' },
 };
 
@@ -263,6 +274,10 @@ export function PageHeader({ pathname }: { pathname: string }) {
 
   if (
     cleanPath === APP_ROUTES.CURRICULUM ||
+    cleanPath === APP_ROUTES.CATEGORIES ||
+    cleanPath === APP_ROUTES.TIMELINES.LIST ||
+    cleanPath === APP_ROUTES.TIMELINES.CREATE ||
+    cleanPath.startsWith(`${APP_ROUTES.TIMELINES.LIST}/`) ||
     cleanPath === APP_ROUTES.LESSONS.CREATE ||
     cleanPath.startsWith('/lessons/') ||
     cleanPath === APP_ROUTES.TOPICS.CREATE ||

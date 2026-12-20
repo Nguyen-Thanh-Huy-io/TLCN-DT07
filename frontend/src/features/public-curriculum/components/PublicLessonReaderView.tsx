@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import { LearningPathType } from '@/constants/enums';
+import { CURRICULUM_TAB_KEYS } from './CurriculumNavigationTabs';
 import {
   PUBLIC_CURRICULUM_ROUTES,
   LessonAccessState,
@@ -185,9 +187,13 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
 
   const { prevLesson, nextLesson, flatLessons, currentIndex, currentChapter } = navigationContext;
   const lessonHref = (s: string) => PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(s, learningPath?.id);
+  const isThematicPath = learningPath?.pathType === LearningPathType.THEMATIC;
   const backHref = learningPath
-    ? `${PUBLIC_CURRICULUM_ROUTES.CURRICULUM}?pathId=${learningPath.id}`
+    ? `${PUBLIC_CURRICULUM_ROUTES.CURRICULUM}?tab=${
+        isThematicPath ? CURRICULUM_TAB_KEYS.THEMATIC : CURRICULUM_TAB_KEYS.CORE_TRACKS
+      }&pathId=${learningPath.id}`
     : PUBLIC_CURRICULUM_ROUTES.CURRICULUM;
+  const backLabel = isThematicPath ? 'Quay lại chuyên đề' : 'Quay lại lộ trình';
 
   const completeAndContinue = async () => {
     if (!lesson) return;
@@ -295,7 +301,7 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
         ) : (
           <div className="mb-6 flex items-center justify-between gap-3 border-b border-lh-line pb-5">
             <Link href={backHref} className={`${HUB_BUTTON_BASE} ${HUB_BUTTON_VARIANTS.ghost} -ml-3`}>
-              <ArrowLeft className="size-4" /> Quay lại lộ trình
+              <ArrowLeft className="size-4" /> {backLabel}
             </Link>
             {learningPath && (
               <HubButton variant="outline" className="lg:hidden" onClick={() => setMobileSyllabus(true)}>
@@ -358,27 +364,30 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
   );
 }
 
-/** Bài được nhắc trong bài học → Nhân vật / Địa danh / Sự kiện; loại bài suy từ chuyên mục (kế thừa chuyên mục cha). */
+/** Bài được nhắc trong bài học → gom động theo chuyên mục gốc từ DB. */
 function useLessonReadingEntities(related: RelatedEntities): ReadingEntity[] {
   const [categories, setCategories] = useState<PublicCategory[]>([]);
   useEffect(() => {
     fetchCategories()
       .then(setCategories)
-      // Không tải được chuyên mục thì các bài không phân được loại, bảng chỉ còn mục lục / chú thích.
       .catch(() => setCategories([]));
   }, []);
   return useMemo(
     () =>
       (related?.groups ?? [])
         .flatMap((group) => group.items)
-        .map((article) => ({
-          id: article.id,
-          name: article.title,
-          href: PUBLIC_ROUTES.ARTICLE(article.slug),
-          kind: findRootCategory(categories, article.category?.id)?.slug ?? article.category?.slug ?? '',
-          note: article.dateLabel,
-          summary: article.summary,
-        })),
+        .map((article) => {
+          const rootCat = findRootCategory(categories, article.category?.id);
+          return {
+            id: article.id,
+            name: article.title,
+            href: PUBLIC_ROUTES.ARTICLE(article.slug),
+            kind: rootCat?.slug ?? article.category?.slug ?? '',
+            kindLabel: rootCat?.name ?? article.category?.name ?? undefined,
+            note: article.dateLabel,
+            summary: article.summary,
+          };
+        }),
     [related, categories],
   );
 }

@@ -12,6 +12,7 @@ import {
   E2eUser,
   createE2eApp,
   createE2eUser,
+  createPublishedArticle,
   itemsOf,
   removeE2eUsers,
 } from './e2e-app';
@@ -56,14 +57,13 @@ describe('Discussion & Note E2E — hỏi đáp bài học, ghi chú cá nhân',
       .set('Authorization', editor.auth)
       .send({ title: `${E2E_MARK}bai hoi dap ${Date.now()}`, topicId });
     lessonId = lesson.body.data.id;
-    const article = await http()
-      .post('/articles')
-      .set('Authorization', reviewer.auth)
-      .send({
-        title: `${E2E_MARK}bai viet ghi chu ${Date.now()}`,
-        status: ContentStatus.PUBLISHED,
-      });
-    articleId = article.body.data.id;
+    const article = await createPublishedArticle(
+      app,
+      editor,
+      reviewer,
+      `${E2E_MARK}bai viet ghi chu ${Date.now()}`,
+    );
+    articleId = article.id;
   });
 
   afterAll(async () => {

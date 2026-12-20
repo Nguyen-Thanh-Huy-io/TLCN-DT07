@@ -1,9 +1,12 @@
+import { MediaType } from '@/constants/enums';
 import { LessonBlockType } from './editor.types';
 import type { QuizQuestion } from './editor.types';
 
+export type TimelineMediaKind = MediaType.IMAGE | MediaType.VIDEO | 'IMAGE' | 'VIDEO';
+
 export interface TimelineNodeMedia {
   id?: string;
-  type: 'IMAGE' | 'VIDEO';
+  type: TimelineMediaKind;
   url: string;
   caption?: string;
 }

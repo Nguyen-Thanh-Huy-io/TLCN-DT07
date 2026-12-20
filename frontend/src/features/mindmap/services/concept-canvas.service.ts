@@ -32,11 +32,11 @@ export enum ConceptCanvasEngine {
 export const SPATIAL_LAYOUT = {
   ROOT_X: 120,
   ROOT_Y: 140,
-  CHILD_OFFSET_X: 740,
-  CHILD_SPREAD_Y: 320,
+  CHILD_OFFSET_X: 640,
+  CHILD_SPREAD_Y: 420,
   OVERLAP_X_THRESHOLD: 220,
-  OVERLAP_Y_THRESHOLD: 520,
-  SHIFT_STEP_Y: 540,
+  OVERLAP_Y_THRESHOLD: 820,
+  SHIFT_STEP_Y: 860,
   CARD_WIDTH: 440,
   CARD_CENTER_Y_OFFSET: 180,
   PROMPT_CLUSTER_WIDTH: 250,
@@ -82,6 +82,9 @@ export interface SpatialRagCitation {
 export interface SpatialExploreResponse {
   prompt: string;
   periodLabel: string;
+  entityLabel?: string | null;
+  relationLabel?: string | null;
+  relationNote?: string | null;
   text: string;
   prompts: string[];
   imageUrl: string | null;
@@ -95,6 +98,9 @@ export interface SpatialExploreResponse {
 
 export interface SpatialNodeVersion {
   periodLabel: string;
+  entityLabel?: string | null;
+  relationLabel?: string | null;
+  relationNote?: string | null;
   text: string;
   prompts: string[];
   imageUrl: string | null;
@@ -115,6 +121,7 @@ export interface SpatialCanvasNode {
   y: number;
   loading: boolean;
   error: string | null;
+  collapsed?: boolean;
   versions: SpatialNodeVersion[];
   versionIndex: number;
 }

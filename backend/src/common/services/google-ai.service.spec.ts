@@ -240,98 +240,128 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
     expect(res).toBeNull();
   });
 
-  it('gửi tool vertexRagStore khi gọi generateGroundedJson và trích xuất groundingChunks', async () => {
-    config.google_cloud_location = 'global';
-    config.google_cloud_service_account_json = JSON.stringify({
-      project_id: 'hisgo-rag-test',
-      client_email: 'sa@hisgo-rag-test.iam.gserviceaccount.com',
-      private_key: privateKey,
-    });
-
-    const corpusName =
-      'projects/hisgo-rag-test/locations/us-central1/ragCorpora/123456';
-    const fetchMock = jest
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          access_token: 'ya29.rag-token',
-          expires_in: 3600,
-        }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          candidates: [
-            {
-              content: {
-                parts: [{ text: '{"reply":"Ngô Quyền thắng năm 938."}' }],
-              },
-              groundingMetadata: {
-                groundingChunks: [
-                  {
-                    retrievedContext: {
-                      uri: 'gs://hisgo-rag/hisgo/articles/su-kien--bach-dang.md',
-                      title: 'su-kien--bach-dang.md',
-                      text: 'Ngô Quyền đánh tan quân Nam Hán năm 938.',
-                    },
-                  },
-                ],
-              },
-            },
-          ],
-        }),
+  it.each([
+    {
+      model: 'gemini-3-flash-preview',
+      useLowRagThinking: undefined,
+      expectedThinkingConfig: { thinkingLevel: 'LOW' },
+    },
+    {
+      model: 'gemini-3-flash-preview',
+      useLowRagThinking: false,
+      expectedThinkingConfig: undefined,
+    },
+    {
+      model: 'gemini-2.0-flash',
+      useLowRagThinking: undefined,
+      expectedThinkingConfig: undefined,
+    },
+  ])(
+    'giữ Vertex RAG với $model (useLowRagThinking: $useLowRagThinking)',
+    async ({ model, useLowRagThinking, expectedThinkingConfig }) => {
+      config.gemini_model = model;
+      config.google_cloud_location = 'global';
+      config.google_cloud_service_account_json = JSON.stringify({
+        project_id: 'hisgo-rag-test',
+        client_email: 'sa@hisgo-rag-test.iam.gserviceaccount.com',
+        private_key: privateKey,
       });
-    global.fetch = fetchMock as typeof fetch;
 
-    const service = new GoogleAiService();
-    const grounded = await service.generateGroundedJson<{ reply: string }>({
-      systemPrompt: 'sys',
-      userPrompt: 'Trận Bạch Đằng',
-      ragCorpus: corpusName,
-      topK: 5,
-      vectorDistanceThreshold: 0.6,
-    });
+      const corpusName =
+        'projects/hisgo-rag-test/locations/us-central1/ragCorpora/123456';
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'ya29.rag-token',
+            expires_in: 3600,
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [{ text: '{"reply":"Ngô Quyền thắng năm 938."}' }],
+                },
+                groundingMetadata: {
+                  groundingChunks: [
+                    {
+                      retrievedContext: {
+                        uri: 'gs://hisgo-rag/hisgo/articles/su-kien--bach-dang.md',
+                        title: 'su-kien--bach-dang.md',
+                        text: 'Ngô Quyền đánh tan quân Nam Hán năm 938.',
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        });
+      global.fetch = fetchMock as typeof fetch;
 
-    expect(grounded).not.toBeNull();
-    expect(grounded?.usedRag).toBe(true);
-    expect(grounded?.data).toEqual({ reply: 'Ngô Quyền thắng năm 938.' });
-    expect(grounded?.groundingChunks).toEqual([
-      {
-        uri: 'gs://hisgo-rag/hisgo/articles/su-kien--bach-dang.md',
-        title: 'su-kien--bach-dang.md',
-        text: 'Ngô Quyền đánh tan quân Nam Hán năm 938.',
-      },
-    ]);
+      const service = new GoogleAiService();
+      const grounded = await service.generateGroundedJson<{ reply: string }>({
+        systemPrompt: 'sys',
+        userPrompt: 'Trận Bạch Đằng',
+        ragCorpus: corpusName,
+        topK: 5,
+        vectorDistanceThreshold: 0.6,
+        useLowRagThinking,
+      });
 
-    const [ragUrl, ragInit] = fetchMock.mock.calls[1] as [string, RequestInit];
-    expect(new URL(ragUrl).pathname).toContain(
-      '/v1beta1/projects/hisgo-rag-test/',
-    );
-    const sentBody = JSON.parse(String(ragInit.body)) as {
-      tools?: Array<{
-        retrieval?: {
-          vertexRagStore?: {
-            ragResources?: Array<{ ragCorpus?: string }>;
-            ragRetrievalConfig?: {
-              topK?: number;
-              filter?: { vectorDistanceThreshold?: number };
+      expect(grounded).not.toBeNull();
+      expect(grounded?.usedRag).toBe(true);
+      expect(grounded?.data).toEqual({ reply: 'Ngô Quyền thắng năm 938.' });
+      expect(grounded?.groundingChunks).toEqual([
+        {
+          uri: 'gs://hisgo-rag/hisgo/articles/su-kien--bach-dang.md',
+          title: 'su-kien--bach-dang.md',
+          text: 'Ngô Quyền đánh tan quân Nam Hán năm 938.',
+        },
+      ]);
+
+      const [ragUrl, ragInit] = fetchMock.mock.calls[1] as [
+        string,
+        RequestInit,
+      ];
+      expect(new URL(ragUrl).pathname).toContain(
+        '/v1beta1/projects/hisgo-rag-test/',
+      );
+      const sentBody = JSON.parse(String(ragInit.body)) as {
+        generationConfig?: { thinkingConfig?: { thinkingLevel: string } };
+        tools?: Array<{
+          retrieval?: {
+            vertexRagStore?: {
+              ragResources?: Array<{ ragCorpus?: string }>;
+              ragRetrievalConfig?: {
+                topK?: number;
+                filter?: { vectorDistanceThreshold?: number };
+              };
             };
           };
-        };
-      }>;
-    };
-    expect(
-      sentBody.tools?.[0]?.retrieval?.vertexRagStore?.ragResources?.[0]
-        ?.ragCorpus,
-    ).toBe(corpusName);
-    expect(
-      sentBody.tools?.[0]?.retrieval?.vertexRagStore?.ragRetrievalConfig?.topK,
-    ).toBe(5);
-  });
+        }>;
+      };
+      expect(sentBody.generationConfig?.thinkingConfig).toEqual(
+        expectedThinkingConfig,
+      );
+      expect(
+        sentBody.tools?.[0]?.retrieval?.vertexRagStore?.ragResources?.[0]
+          ?.ragCorpus,
+      ).toBe(corpusName);
+      expect(
+        sentBody.tools?.[0]?.retrieval?.vertexRagStore?.ragRetrievalConfig
+          ?.topK,
+      ).toBe(5);
+    },
+  );
 
   it('fallback sang gọi Vertex AI trực tiếp (usedRag=false) nếu RAG endpoint trả lỗi', async () => {
     config.google_cloud_location = 'global';
+    config.gemini_model = 'gemini-3-flash-preview';
     config.google_cloud_service_account_json = JSON.stringify({
       project_id: 'hisgo-rag-fallback',
       client_email: 'sa@hisgo-rag-fallback.iam.gserviceaccount.com',
@@ -370,5 +400,99 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
     expect(grounded?.usedRag).toBe(false);
     expect(grounded?.groundingChunks).toEqual([]);
     expect(grounded?.data).toEqual({ reply: 'Trả lời trực tiếp' });
+    const [, directInit] = fetchMock.mock.calls[2] as [string, RequestInit];
+    const directBody: unknown = JSON.parse(String(directInit.body));
+    expect(directBody).not.toHaveProperty('generationConfig.thinkingConfig');
+  });
+
+  it('tự động lấy access token qua GCP Metadata Server khi chạy trên Cloud Run (K_SERVICE) và cache token', async () => {
+    const prevKService = process.env.K_SERVICE;
+    process.env.K_SERVICE = 'hisgo-backend';
+    config.google_cloud_project_id = 'convo-f768e';
+    config.google_cloud_location = 'global';
+    config.gemini_model = 'gemini-3-flash-preview';
+
+    try {
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'ya29.cloudrun-metadata-token',
+            expires_in: 1800,
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: { parts: [{ text: '{"reply":"Từ Cloud Run ADC"}' }] },
+              },
+            ],
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: { parts: [{ text: '{"reply":"Lượt 2 dùng cache"}' }] },
+              },
+            ],
+          }),
+        });
+      global.fetch = fetchMock as typeof fetch;
+
+      const service = new GoogleAiService();
+      expect(service.getProviderMode()).toBe(
+        GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+      );
+
+      const first = await service.generateGroundedJson<{ reply: string }>({
+        systemPrompt: 'sys',
+        userPrompt: 'usr',
+        enableGoogleSearch: true,
+        ragCorpus: 'projects/demo/locations/us-central1/ragCorpora/999',
+      });
+      const second = await service.generateJson<{ reply: string }>({
+        systemPrompt: 'sys',
+        userPrompt: 'usr 2',
+      });
+
+      expect(first?.data).toEqual({ reply: 'Từ Cloud Run ADC' });
+      expect(first?.usedGoogleSearch).toBe(true);
+      expect(first?.usedRag).toBe(false);
+      expect(second).toEqual({ reply: 'Lượt 2 dùng cache' });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+
+      const [metadataUrl, metadataInit] = fetchMock.mock.calls[0] as [
+        string,
+        RequestInit,
+      ];
+      expect(metadataUrl).toBe(GOOGLE_AI_ENDPOINTS.METADATA_TOKEN_URL);
+      expect(
+        (metadataInit.headers as Record<string, string>)['Metadata-Flavor'],
+      ).toBe('Google');
+
+      const [vertexUrl, vertexInit] = fetchMock.mock.calls[1] as [
+        string,
+        RequestInit,
+      ];
+      expect(new URL(vertexUrl).pathname).toBe(
+        '/v1beta1/projects/convo-f768e/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent',
+      );
+      const searchBody: unknown = JSON.parse(String(vertexInit.body));
+      expect(searchBody).not.toHaveProperty('generationConfig.thinkingConfig');
+      expect((vertexInit.headers as Record<string, string>).Authorization).toBe(
+        'Bearer ya29.cloudrun-metadata-token',
+      );
+    } finally {
+      if (prevKService === undefined) {
+        delete process.env.K_SERVICE;
+      } else {
+        process.env.K_SERVICE = prevKService;
+      }
+    }
   });
 });

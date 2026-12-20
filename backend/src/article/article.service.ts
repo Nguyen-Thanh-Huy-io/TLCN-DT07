@@ -13,7 +13,18 @@ import {
   AuthorPublishedContentType,
   type AuthorPublishedPayload,
 } from '../common/constants/follow-events.constant';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewDecision,
+  ReviewedContentKind,
+  type ContentReviewedPayload,
+} from '../common/constants/content-review-events.constant';
 import { ROLE_GROUPS } from '../common/access/access.constant';
+import {
+  assertCanReadManagedContent,
+  buildManagedContentVisibilityWhere,
+  type ContentActor,
+} from '../common/access/content-ownership.policy';
 import { PrismaService } from '../common/services/prisma.service';
 import { loadAuthorNames } from '../common/utils/author-names';
 import { SlugService } from '../common/services/slug.service';
@@ -129,7 +140,7 @@ export class ArticleService {
     return [...collected];
   }
 
-  async findAll(query: QueryArticleDto) {
+  async findAll(query: QueryArticleDto, actor?: ContentActor) {
     const {
       page = 1,
       limit = 20,
@@ -140,10 +151,12 @@ export class ArticleService {
       status,
       featured,
       sort,
+      mineOnly,
     } = query;
     const topicIds = topicId
       ? await this.collectTopicSubtreeIds(topicId)
       : null;
+    const visibility = buildManagedContentVisibilityWhere(actor, mineOnly);
     const where: Prisma.ArticleWhereInput = {
       ...(categoryId ? { categoryId } : {}),
       ...(topicIds ? { topicId: { in: topicIds } } : {}),
@@ -158,6 +171,7 @@ export class ArticleService {
             ],
           }
         : {}),
+      ...(visibility ? { AND: [visibility] } : {}),
     };
     const orderBy: Prisma.ArticleOrderByWithRelationInput[] =
       sort === 'year'
@@ -193,19 +207,29 @@ export class ArticleService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor?: ContentActor) {
     const row = await this.prisma.article.findUnique({
       where: { id },
       include: {
         ...ARTICLE_INCLUDE,
-        timelineNodes: {
-          select: NODE_REF_SELECT,
+        timelineNodeLinks: {
           orderBy: { displayOrder: 'asc' },
+          include: {
+            node: { select: NODE_REF_SELECT },
+          },
         },
       },
     });
     if (!row) throw new NotFoundException(ARTICLE_MESSAGES.NOT_FOUND(id));
-    return present(row);
+    assertCanReadManagedContent(
+      { status: row.status, createdBy: row.createdBy },
+      actor,
+    );
+    const { timelineNodeLinks, ...rest } = row;
+    return present({
+      ...rest,
+      timelineNodes: (timelineNodeLinks ?? []).map((link) => link.node),
+    });
   }
 
   private isSuperAdmin(role?: string): boolean {
@@ -373,6 +397,19 @@ export class ArticleService {
       },
     });
 
+    this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
+      kind: ReviewedContentKind.ARTICLE,
+      decision:
+        updated.status === ContentStatus.PUBLISHED
+          ? ReviewDecision.APPROVED
+          : ReviewDecision.REJECTED,
+      contentId: updated.id,
+      title: updated.title,
+      authorId: updated.createdBy,
+      reviewerId: reviewerUserId ?? null,
+      reason: updated.rejectionReason,
+      linkUrl: `/articles/${updated.id}`,
+    } satisfies ContentReviewedPayload);
     if (updated.status === ContentStatus.PUBLISHED) {
       this.emitAuthorContentPublished(
         updated.createdBy,

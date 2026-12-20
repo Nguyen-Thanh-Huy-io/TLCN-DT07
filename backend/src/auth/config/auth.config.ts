@@ -21,11 +21,12 @@ export const AUTH_CONFIG = {
     PASSWORD_RESET: '1h',
   },
 
-  // Rate Limiting (removed user-agent to prevent Redis key explosion)
+  // Rate Limiting (tách ngưỡng Email và IP để nhiều người cùng Wi-Fi không bị khóa chéo)
   RATE_LIMIT: {
-    LOGIN_MAX_ATTEMPTS: 5,
-    LOGIN_WINDOW_MS: 15 * 60 * 1000, // 15 minutes
-    PASSWORD_RESET_MAX_ATTEMPTS: 3,
+    LOGIN_MAX_ATTEMPTS: 10,
+    LOGIN_IP_MAX_ATTEMPTS: 30,
+    LOGIN_WINDOW_MS: 5 * 60 * 1000, // 5 minutes
+    PASSWORD_RESET_MAX_ATTEMPTS: 5,
     PASSWORD_RESET_WINDOW_MS: 60 * 60 * 1000, // 1 hour
   },
 

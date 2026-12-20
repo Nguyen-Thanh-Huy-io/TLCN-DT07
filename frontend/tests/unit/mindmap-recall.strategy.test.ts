@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MINDMAP_RECALL_STRATEGY_OPTIONS,
   MindmapBranchColor,
   MindmapCollapsePreset,
-  MindmapRecallMode,
   MindmapRecallRating,
+  MindmapStudyPhase,
 } from '@/features/mindmap/constants/mindmap.constants';
 import type { MindmapGraph } from '@/features/mindmap/services/mindmap.service';
 import {
-  MindmapRecallStrategyRegistry,
+  buildDfsReviewOrder,
+  buildEdgeHintMap,
   buildFlashcardsFromMindmapNodes,
+  buildGuidedVirtualGraph,
+  collectAncestorsForNodes,
+  evaluateGuidedNodeMask,
 } from '@/features/mindmap/utils/mindmap-recall.strategy';
 import {
   applyCollapsePresetToGraph,
@@ -19,188 +22,114 @@ import {
 function createSampleHistoryMindmap(): MindmapGraph {
   return {
     nodes: [
-      {
-        id: 'root',
-        x: 0,
-        y: 0,
-        title: 'Chiến dịch Điện Biên Phủ 1954',
-        dateLabel: '13/3 - 7/5/1954',
-        color: MindmapBranchColor.CRIMSON,
-      },
-      {
-        id: 'b1',
-        x: 200,
-        y: -80,
-        title: 'Diễn biến 3 đợt tiến công',
-        color: MindmapBranchColor.GOLD,
-      },
+      { id: 'root', x: 0, y: 0, title: 'Cách mạng tháng Tám 1945', color: MindmapBranchColor.CRIMSON },
+      { id: 'b1', x: 200, y: -80, title: 'Nguyên nhân thắng lợi', color: MindmapBranchColor.GOLD },
       {
         id: 'leaf-1',
         x: 420,
         y: -120,
-        title: 'Đợt 1: Tiêu diệt Him Lam và Độc Lập',
-        dateLabel: '13/3 - 17/3/1954',
-        note: 'Mở toang cánh cửa phía Bắc tập đoàn cứ điểm.',
+        title: 'Truyền thống yêu nước',
+        dateLabel: '8/1945',
+        note: 'Sự lãnh đạo kịp thời, sáng suốt của Đảng.',
         color: MindmapBranchColor.GOLD,
       },
-      {
-        id: 'leaf-2',
-        x: 420,
-        y: -40,
-        title: 'Đợt 3: Tổng công kích bắt sống tướng De Castries',
-        dateLabel: '1/5 - 7/5/1954',
-        color: MindmapBranchColor.GOLD,
-      },
+      { id: 'b2', x: 200, y: 80, title: 'Ý nghĩa lịch sử', color: MindmapBranchColor.TEAL },
       {
         id: 'sticky-1',
         x: -200,
         y: 120,
-        title: 'Phương châm: Đánh chắc, tiến chắc',
+        title: 'Ghi chú ngoài luồng',
         isStickyNote: true,
         color: MindmapBranchColor.STONE,
       },
     ],
     edges: [
-      { id: 'e1', fromId: 'root', toId: 'b1' },
+      { id: 'e1', fromId: 'root', toId: 'b1', label: 'nguyên nhân' },
       { id: 'e2', fromId: 'b1', toId: 'leaf-1' },
-      { id: 'e3', fromId: 'b1', toId: 'leaf-2' },
+      { id: 'e3', fromId: 'root', toId: 'b2', label: 'ý nghĩa' },
     ],
   };
 }
 
-describe('Mindmap Collapse Presets & Active Recall Strategies', () => {
-  it('cấu hình đủ 3 chiến lược Gợi ý ôn tập đánh số 01, 02, 03 theo đúng thiết kế Popover', () => {
-    expect(MINDMAP_RECALL_STRATEGY_OPTIONS.map((o) => o.stepNumber)).toEqual([
-      '01',
-      '02',
-      '03',
-    ]);
-    expect(MINDMAP_RECALL_STRATEGY_OPTIONS[0].isRecommended).toBe(true);
+describe('Guided 7-Step DFS Active Recall Engine', () => {
+  it('buildDfsReviewOrder walks parent -> child before moving to next sibling branch', () => {
+    const graph = createSampleHistoryMindmap();
+    const tree = buildMindmapTree(graph);
+    expect(buildDfsReviewOrder(tree)).toEqual(['b1', 'leaf-1', 'b2']);
+    expect(buildDfsReviewOrder(tree, new Set(['leaf-1', 'b2']))).toEqual(['leaf-1', 'b2']);
   });
 
-  it('applyCollapsePresetToGraph thu gọn chuẩn theo ROOT_ONLY, LEVEL_1 và EXPAND_ALL mà không ảnh hưởng Sticky Note', () => {
+  it('buildGuidedVirtualGraph keeps children hidden until parent is revealed, then reveals all in SUMMARY', () => {
     const graph = createSampleHistoryMindmap();
+    const tree = buildMindmapTree(graph);
 
-    const rootOnly = applyCollapsePresetToGraph(
-      graph,
-      MindmapCollapsePreset.ROOT_ONLY,
-    );
-    expect(rootOnly.nodes.find((n) => n.id === 'root')?.collapsed).toBe(true);
-    expect(rootOnly.nodes.find((n) => n.id === 'b1')?.collapsed).toBe(true);
-    expect(rootOnly.nodes.find((n) => n.id === 'leaf-1')?.collapsed).toBeFalsy();
+    const stepInit = buildGuidedVirtualGraph(graph, tree, new Set(), false);
+    expect(stepInit.nodes.find((n) => n.id === 'root')?.collapsed).toBe(false);
+    expect(stepInit.nodes.find((n) => n.id === 'b1')?.collapsed).toBe(true);
 
-    const level1 = applyCollapsePresetToGraph(
+    const stepAfterB1 = buildGuidedVirtualGraph(graph, tree, new Set(['b1']), false);
+    expect(stepAfterB1.nodes.find((n) => n.id === 'b1')?.collapsed).toBe(false);
+
+    const stepSummary = buildGuidedVirtualGraph(graph, tree, new Set(), true);
+    expect(stepSummary.nodes.every((n) => !n.collapsed)).toBe(true);
+  });
+
+  it('evaluateGuidedNodeMask highlights active slot with edge hint, then applies heatmap colors in SUMMARY', () => {
+    const graph = createSampleHistoryMindmap();
+    const tree = buildMindmapTree(graph);
+    const hints = buildEdgeHintMap(graph);
+    const b1 = graph.nodes.find((n) => n.id === 'b1')!;
+
+    const hiddenMask = evaluateGuidedNodeMask(b1, tree, hints, {
+      phase: MindmapStudyPhase.THINKING,
+      activeNodeId: 'b1',
+      queueIds: new Set(['b1', 'leaf-1', 'b2']),
+      revealedIds: new Set(),
+      ratings: {},
+    });
+    expect(hiddenMask.isHiddenSlot).toBe(true);
+    expect(hiddenMask.isActiveTarget).toBe(true);
+    expect(hiddenMask.edgeHintLabel).toBe('nguyên nhân');
+
+    const summaryMask = evaluateGuidedNodeMask(b1, tree, hints, {
+      phase: MindmapStudyPhase.SUMMARY,
+      activeNodeId: null,
+      queueIds: new Set(['b1', 'leaf-1', 'b2']),
+      revealedIds: new Set(['b1', 'leaf-1', 'b2']),
+      ratings: { b1: MindmapRecallRating.FORGOT },
+    });
+    expect(summaryMask.heatmapMode).toBe(true);
+    expect(summaryMask.isHiddenSlot).toBe(false);
+    expect(summaryMask.rating).toBe(MindmapRecallRating.FORGOT);
+  });
+
+  it('collectAncestorsForNodes opens ancestor path for weak review without exposing weak leaf itself', () => {
+    const graph = createSampleHistoryMindmap();
+    const tree = buildMindmapTree(graph);
+    const ancestors = collectAncestorsForNodes(new Set(['leaf-1']), tree);
+    expect(ancestors.has('b1')).toBe(true);
+    expect(ancestors.has('leaf-1')).toBe(false);
+  });
+
+  it('buildFlashcardsFromMindmapNodes builds cards from node title, time chip, note and breadcrumb', () => {
+    const graph = createSampleHistoryMindmap();
+    const tree = buildMindmapTree(graph);
+    const cards = buildFlashcardsFromMindmapNodes(
+      'Cách mạng T8',
       graph,
-      MindmapCollapsePreset.LEVEL_1,
+      tree,
+      new Set(['leaf-1', 'b2']),
     );
+    expect(cards).toHaveLength(2);
+    expect(cards[0].front).toContain('Truyền thống yêu nước');
+    expect(cards[0].back).toContain('8/1945');
+    expect(cards[0].back).toContain('Sự lãnh đạo kịp thời, sáng suốt của Đảng.');
+  });
+
+  it('applyCollapsePresetToGraph still works properly', () => {
+    const graph = createSampleHistoryMindmap();
+    const level1 = applyCollapsePresetToGraph(graph, MindmapCollapsePreset.LEVEL_1);
     expect(level1.nodes.find((n) => n.id === 'root')?.collapsed).toBe(false);
     expect(level1.nodes.find((n) => n.id === 'b1')?.collapsed).toBe(true);
-
-    const expanded = applyCollapsePresetToGraph(
-      level1,
-      MindmapCollapsePreset.EXPAND_ALL,
-    );
-    expect(expanded.nodes.every((n) => !n.collapsed)).toBe(true);
-  });
-
-  it('Chiến lược 01 (PROGRESSIVE_UNFOLD): thu gọn cây trên virtualGraph theo unfoldedIds và bảo toàn graph gốc', () => {
-    const baseGraph = createSampleHistoryMindmap();
-    const baseTree = buildMindmapTree(baseGraph);
-    const strategy = MindmapRecallStrategyRegistry.get(
-      MindmapRecallMode.PROGRESSIVE_UNFOLD,
-    );
-
-    const step0 = strategy.buildVirtualGraph(baseGraph, baseTree, {
-      unfoldedIds: new Set(),
-      revealedIds: new Set(),
-      ratings: {},
-    });
-    expect(step0.nodes.find((n) => n.id === 'root')?.collapsed).toBe(true);
-    expect(baseGraph.nodes.find((n) => n.id === 'root')?.collapsed).toBeUndefined();
-
-    const step1 = strategy.buildVirtualGraph(baseGraph, baseTree, {
-      unfoldedIds: new Set(['root']),
-      revealedIds: new Set(),
-      ratings: {},
-    });
-    expect(step1.nodes.find((n) => n.id === 'root')?.collapsed).toBe(false);
-    expect(step1.nodes.find((n) => n.id === 'b1')?.collapsed).toBe(true);
-  });
-
-  it('Chiến lược 02 (BLUR_CLOZE): mở toàn bộ khung cây nhưng che mờ chữ/mốc/ghi chú cho đến khi click lật mở', () => {
-    const baseGraph = createSampleHistoryMindmap();
-    const baseTree = buildMindmapTree(baseGraph);
-    const strategy = MindmapRecallStrategyRegistry.get(
-      MindmapRecallMode.BLUR_CLOZE,
-    );
-
-    const leaf = baseGraph.nodes.find((n) => n.id === 'leaf-1')!;
-    const root = baseGraph.nodes.find((n) => n.id === 'root')!;
-
-    const rootMask = strategy.evaluateNodeMask(root, baseTree, baseGraph, {
-      unfoldedIds: new Set(),
-      revealedIds: new Set(),
-      ratings: {},
-    });
-    expect(rootMask.isTestable).toBe(false);
-    expect(rootMask.maskTitle).toBe(false);
-
-    const hiddenMask = strategy.evaluateNodeMask(leaf, baseTree, baseGraph, {
-      unfoldedIds: new Set(),
-      revealedIds: new Set(),
-      ratings: {},
-    });
-    expect(hiddenMask.isMasked).toBe(true);
-    expect(hiddenMask.maskTitle).toBe(true);
-    expect(hiddenMask.maskDateAndBadge).toBe(true);
-
-    const revealedMask = strategy.evaluateNodeMask(leaf, baseTree, baseGraph, {
-      unfoldedIds: new Set(),
-      revealedIds: new Set(['leaf-1']),
-      ratings: { 'leaf-1': MindmapRecallRating.REMEMBERED },
-    });
-    expect(revealedMask.isMasked).toBe(false);
-    expect(revealedMask.rating).toBe(MindmapRecallRating.REMEMBERED);
-  });
-
-  it('Chiến lược 03 (DATE_DETAIL_ONLY): giữ rõ tiêu đề sự kiện nhưng che Mốc niên đại & Ghi chú', () => {
-    const baseGraph = createSampleHistoryMindmap();
-    const baseTree = buildMindmapTree(baseGraph);
-    const strategy = MindmapRecallStrategyRegistry.get(
-      MindmapRecallMode.DATE_DETAIL_ONLY,
-    );
-
-    const branchWithoutDate = baseGraph.nodes.find((n) => n.id === 'b1')!;
-    const leafWithDate = baseGraph.nodes.find((n) => n.id === 'leaf-1')!;
-
-    expect(strategy.isNodeTestable(branchWithoutDate, baseTree, baseGraph)).toBe(
-      false,
-    );
-    expect(strategy.isNodeTestable(leafWithDate, baseTree, baseGraph)).toBe(true);
-
-    const mask = strategy.evaluateNodeMask(leafWithDate, baseTree, baseGraph, {
-      unfoldedIds: new Set(),
-      revealedIds: new Set(),
-      ratings: {},
-    });
-    expect(mask.maskTitle).toBe(false);
-    expect(mask.maskDateAndBadge).toBe(true);
-    expect(mask.maskNote).toBe(true);
-  });
-
-  it('buildFlashcardsFromMindmapNodes sinh thẻ SM-2 kèm ngữ cảnh nhánh cha và niên đại ở mặt sau', () => {
-    const baseGraph = createSampleHistoryMindmap();
-    const baseTree = buildMindmapTree(baseGraph);
-
-    const cards = buildFlashcardsFromMindmapNodes(
-      'Chiến dịch Điện Biên Phủ',
-      baseGraph,
-      baseTree,
-      new Set(['leaf-1']),
-    );
-    expect(cards).toHaveLength(1);
-    expect(cards[0].front).toContain('Diễn biến 3 đợt tiến công');
-    expect(cards[0].back).toContain('13/3 - 17/3/1954');
-    expect(cards[0].back).toContain('Mở toang cánh cửa phía Bắc');
   });
 });

@@ -16,11 +16,86 @@ import {
   type RevisionHistoryItem,
   type RevisionLabels,
 } from '@/services/entities/content-revision.service';
+import { ContentReviewWorkspaceModal } from './ContentReviewWorkspaceModal';
 import { RevisionDiff } from './RevisionDiff';
+import { resolveReviewPreviewModel } from './review-preview.registry';
 
 const formatTime = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN') : '');
 
-/** Hộp xem một phiên bản: các trường thay đổi + Duyệt / Từ chối (bản sửa) hoặc Khôi phục (lịch sử). */
+function buildRevisionMeta(rev: ContentRevisionItem | undefined) {
+  if (!rev) {
+    return {
+      eyebrow: 'Phiên bản',
+      subtitle: undefined as string | undefined,
+      diffNotice: null as string | null,
+      rejectionReason: null as string | null,
+    };
+  }
+  const isProposal = rev.kind === RevisionKind.PROPOSAL;
+  const authorName = rev.author?.username ?? 'không rõ';
+  return {
+    eyebrow: `${REVISION_TYPE_LABELS[rev.contentType]} · ${isProposal ? `Bản sửa v${rev.version}` : `Phiên bản v${rev.version}`}`,
+    subtitle: isProposal
+      ? `Đề xuất bởi ${authorName} · cập nhật ${formatTime(rev.updatedAt)}`
+      : `Bị thay thế lúc ${formatTime(rev.createdAt)} bởi ${authorName}`,
+    diffNotice: isProposal
+      ? null
+      : `"Trước" là bản đang xuất bản, "Sau" là phiên bản v${rev.version} — khôi phục sẽ đưa nội dung về bản này.`,
+    rejectionReason: rev.status === RevisionStatus.REJECTED ? rev.reviewNote : null,
+  };
+}
+
+function resolveRevisionPermissions(
+  rev: ContentRevisionItem | undefined,
+  userId: string | undefined,
+  isReviewer: boolean,
+) {
+  const isProposal = rev?.kind === RevisionKind.PROPOSAL;
+  const isOwn = Boolean(rev && userId && rev.authorId === userId);
+  const canActOnProposal = Boolean(rev && isReviewer && isProposal && rev.status === RevisionStatus.PENDING);
+  const canRestoreSnapshot = Boolean(rev && isReviewer && !isProposal);
+  return { isProposal, isOwn, canActOnProposal, canRestoreSnapshot };
+}
+
+function buildRestoreLabel(
+  canRestoreSnapshot: boolean,
+  rev: ContentRevisionItem | undefined,
+  busy: boolean,
+): string | undefined {
+  if (!canRestoreSnapshot || !rev) return undefined;
+  return busy ? 'Đang khôi phục...' : `Khôi phục phiên bản v${rev.version}`;
+}
+
+function buildRevisionActionHandlers(
+  rev: ContentRevisionItem | undefined,
+  canActOnProposal: boolean,
+  canRestoreSnapshot: boolean,
+  run: (action: () => Promise<unknown>, message: string) => Promise<void>,
+) {
+  if (!rev) return {};
+  return {
+    onApprove: canActOnProposal
+      ? (note?: string) =>
+          run(
+            () => ContentRevisionApiService.approve(rev.id, note ?? ''),
+            'Đã duyệt — nội dung công khai đã cập nhật.',
+          )
+      : undefined,
+    onReject: canActOnProposal
+      ? (reason: string) =>
+          run(() => ContentRevisionApiService.reject(rev.id, reason), 'Đã từ chối bản sửa.')
+      : undefined,
+    onRestore: canRestoreSnapshot
+      ? () =>
+          run(
+            () => ContentRevisionApiService.restore(rev.id),
+            `Đã khôi phục phiên bản v${rev.version} (bản hiện tại được lưu vào lịch sử).`,
+          )
+      : undefined,
+  };
+}
+
+/** Hộp xem một phiên bản: Bản cuối cùng + thanh Chia đôi/Đã sửa gì + Duyệt / Từ chối hoặc Khôi phục. */
 export function RevisionDetailModal({
   revisionId,
   onClose,
@@ -38,7 +113,6 @@ export function RevisionDetailModal({
     changes: RevisionChange[];
     labels: RevisionLabels;
   } | null>(null);
-  const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,8 +127,12 @@ export function RevisionDetailModal({
   }, [revisionId]);
 
   const rev = data?.revision;
-  const isProposal = rev?.kind === RevisionKind.PROPOSAL;
-  const isOwn = Boolean(rev && user && rev.authorId === user.id);
+  const { isOwn, canActOnProposal, canRestoreSnapshot } = resolveRevisionPermissions(
+    rev,
+    user?.id,
+    isReviewer,
+  );
+  const meta = buildRevisionMeta(rev);
 
   const run = async (action: () => Promise<unknown>, message: string) => {
     setBusy(true);
@@ -69,95 +147,37 @@ export function RevisionDetailModal({
     }
   };
 
+  const previewModel = rev
+    ? resolveReviewPreviewModel(rev.contentType, rev.payload ?? {}, data?.labels)
+    : null;
+  const actions = buildRevisionActionHandlers(rev, canActOnProposal, canRestoreSnapshot, run);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:p-8" onClick={onClose}>
-      <div className="w-full max-w-4xl rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
-              {rev ? `${REVISION_TYPE_LABELS[rev.contentType]} · ${isProposal ? `Bản sửa v${rev.version}` : `Phiên bản v${rev.version}`}` : 'Phiên bản'}
-            </div>
-            <h3 className="text-base font-bold text-slate-900">{rev?.title ?? 'Đang tải...'}</h3>
-            {rev && (
-              <p className="text-xs text-slate-500">
-                {isProposal
-                  ? `Đề xuất bởi ${rev.author?.username ?? 'không rõ'} · cập nhật ${formatTime(rev.updatedAt)}`
-                  : `Bị thay thế lúc ${formatTime(rev.createdAt)} bởi ${rev.author?.username ?? 'không rõ'}`}
-              </p>
-            )}
-          </div>
-          <button type="button" onClick={onClose} className="text-sm font-semibold text-slate-400 hover:text-slate-700">
-            Đóng
-          </button>
-        </div>
-
-        <div className="max-h-[65vh] overflow-y-auto px-5 py-4">
-          {error && <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</div>}
-          {!isProposal && rev && (
-            <p className="mb-3 text-xs text-slate-500">
-              &quot;Trước&quot; là bản đang xuất bản, &quot;Sau&quot; là phiên bản v{rev.version} — khôi phục sẽ đưa các trường dưới đây về
-              như phiên bản đó.
-            </p>
-          )}
-          {data ? (
-            <RevisionDiff changes={data.changes} labels={data.labels} />
-          ) : (
-            !error && <div className="h-32 animate-pulse rounded-xl bg-slate-100" />
-          )}
-          {rev?.status === RevisionStatus.REJECTED && rev.reviewNote && (
-            <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">Lý do từ chối: {rev.reviewNote}</p>
-          )}
-        </div>
-
-        {rev && isReviewer && (isProposal ? rev.status === RevisionStatus.PENDING : true) && (
-          <div className="space-y-2 border-t border-slate-100 px-5 py-4">
-            {isProposal ? (
-              <>
-                {isOwn && <p className="text-xs font-semibold text-amber-700">Đây là bản sửa của bạn — cần người duyệt khác.</p>}
-                <textarea
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  rows={2}
-                  placeholder="Ghi chú cho người sửa (bắt buộc khi từ chối)"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-amber-500"
-                />
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={busy || !note.trim()}
-                    onClick={() => run(() => ContentRevisionApiService.reject(rev.id, note), 'Đã từ chối bản sửa.')}
-                    className="secondary-button !h-9 !px-4 !text-xs disabled:opacity-50"
-                  >
-                    Từ chối
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || isOwn}
-                    onClick={() => run(() => ContentRevisionApiService.approve(rev.id, note), 'Đã duyệt — nội dung công khai đã cập nhật.')}
-                    className="primary-button !h-9 !px-4 !text-xs disabled:opacity-50"
-                  >
-                    {busy ? 'Đang xử lý...' : 'Duyệt & áp dụng'}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  disabled={busy || data?.changes.length === 0}
-                  onClick={() =>
-                    run(() => ContentRevisionApiService.restore(rev.id), `Đã khôi phục phiên bản v${rev.version} (bản hiện tại được lưu vào lịch sử).`)
-                  }
-                  className="primary-button !h-9 !px-4 !text-xs disabled:opacity-50"
-                >
-                  {busy ? 'Đang khôi phục...' : `Khôi phục phiên bản v${rev.version}`}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+    <ContentReviewWorkspaceModal
+      key={revisionId}
+      isOpen
+      eyebrow={meta.eyebrow}
+      title={rev?.title ?? 'Đang tải phiên bản...'}
+      subtitle={meta.subtitle}
+      loading={!data && !error}
+      error={error}
+      previewModel={previewModel}
+      diffSlot={data ? <RevisionDiff changes={data.changes} labels={data.labels} /> : null}
+      diffCount={data?.changes.length ?? 0}
+      diffNotice={meta.diffNotice}
+      isPublished={!canActOnProposal}
+      isOwn={isOwn}
+      rejectionReason={meta.rejectionReason}
+      busy={busy}
+      approveLabel={busy ? 'Đang xử lý...' : 'Duyệt & áp dụng'}
+      showApprovalNote={canActOnProposal}
+      restoreLabel={buildRestoreLabel(canRestoreSnapshot, rev, busy)}
+      restoreDisabled={data?.changes.length === 0}
+      onClose={onClose}
+      onApprove={actions.onApprove}
+      onReject={actions.onReject}
+      onRestore={actions.onRestore}
+    />
   );
 }
 

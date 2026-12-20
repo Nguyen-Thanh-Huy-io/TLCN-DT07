@@ -1,19 +1,13 @@
 import type { PublicEventSummaryDto } from '@/services/entities/landing.service';
 import {
-  SYSTEM_CATEGORY_ROOT_SLUGS,
   categoryKeyLabel,
   eventCategoryKey,
   findRootCategory,
   type EventCategoryItem,
 } from '@/services/public/public-content.service';
 
-const ROOT_SHORT_LABELS: Record<string, string> = {
-  [SYSTEM_CATEGORY_ROOT_SLUGS.EVENT]: 'Sự kiện',
-  [SYSTEM_CATEGORY_ROOT_SLUGS.PERSON]: 'Nhân vật',
-  [SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION]: 'Di tích',
-  [SYSTEM_CATEGORY_ROOT_SLUGS.DYNASTY]: 'Triều đại',
-  [SYSTEM_CATEGORY_ROOT_SLUGS.DOCUMENT]: 'Tác phẩm & Tư liệu',
-};
+const DEFAULT_ROOT_SLUG = 'bai-viet';
+const DEFAULT_ROOT_LABEL = 'Bài viết';
 
 export interface ResolvedEventCategory {
   rootId: string;
@@ -53,8 +47,8 @@ export function resolvePeriodEventCategory(
   const matched = findMatchedCategory(categories, event);
   if (matched) {
     const root = findRootCategory(categories, matched.id) ?? matched;
-    const rootSlug = root.slug || SYSTEM_CATEGORY_ROOT_SLUGS.EVENT;
-    const rootLabel = ROOT_SHORT_LABELS[rootSlug] ?? root.name;
+    const rootSlug = root.slug || DEFAULT_ROOT_SLUG;
+    const rootLabel = root.name || DEFAULT_ROOT_LABEL;
     const isDirectRoot = matched.id === root.id;
     return {
       rootId: `root:${rootSlug}`,
@@ -66,17 +60,10 @@ export function resolvePeriodEventCategory(
     };
   }
 
-  const fallbackSlug =
-    event.category && ROOT_SHORT_LABELS[event.category]
-      ? event.category
-      : SYSTEM_CATEGORY_ROOT_SLUGS.EVENT;
-  const fallbackRootLabel = ROOT_SHORT_LABELS[fallbackSlug] ?? 'Sự kiện';
+  const fallbackSlug = event.category?.trim() || DEFAULT_ROOT_SLUG;
   const rawLabel = categoryKeyLabel(categories, eventCategoryKey(event));
-  const isGenericEvent =
-    !rawLabel ||
-    rawLabel === 'Sự kiện' ||
-    rawLabel === 'Sự kiện lịch sử' ||
-    rawLabel === fallbackRootLabel;
+  const fallbackRootLabel = rawLabel || DEFAULT_ROOT_LABEL;
+  const isGenericEvent = !rawLabel || rawLabel === fallbackRootLabel;
 
   return {
     rootId: `root:${fallbackSlug}`,

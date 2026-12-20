@@ -1,11 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ContentStatus } from '@/constants/enums';
+import { useSearchParams } from 'next/navigation';
+import { ContentStatus, KeyboardKey } from '@/constants/enums';
 import { BlogApiService, type BlogPostItem } from '@/services/entities/dashboard.service';
 import { extractErrorMessage } from '@/services/api';
+import { appToast } from '@/components/common/AppToastHost';
+import { replaceCurrentUrlParams } from '@/utils/navigation-state.util';
 import {
   NoticeTone,
+  parseReviewSubTab,
   REVIEW_TAB_STATUS,
   ReviewTabState,
   STATUS_LABELS,
@@ -42,10 +46,20 @@ const normalizePost = (item: BlogPostItem): ReviewPost => {
 
 /** Gọi sau mỗi lần duyệt / từ chối thành công (Hàng chờ duyệt dùng để cập nhật số trên tab). */
 export function BlogReviewList({ onChanged }: { onChanged?: () => void }) {
-  const [tab, setTab] = useState<ReviewTabState>(ReviewTabState.PENDING);
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<ReviewTabState>(() =>
+    parseReviewSubTab(searchParams.get('subTab')),
+  );
   const [posts, setPosts] = useState<BlogPostItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+
+  useEffect(() => {
+    replaceCurrentUrlParams(
+      { subTab: tab, q: search.trim() },
+      { subTab: ReviewTabState.PENDING },
+    );
+  }, [tab, search]);
   const [notice, setNotice] = useState<{ tone: NoticeTone; text: string } | null>(null);
   const [selectedItem, setSelectedItem] = useState<ReviewPost | null>(null);
   const [previewArticle, setPreviewArticle] = useState<BlogPostItem | null>(null);
@@ -103,10 +117,26 @@ export function BlogReviewList({ onChanged }: { onChanged?: () => void }) {
     reason?: string,
   ) => {
     try {
-      await BlogApiService.review(item.id, {
-        status,
-        rejectionReason: status === ContentStatus.REJECTED ? reason?.trim() || undefined : undefined,
-      });
+      await appToast.promise(
+        BlogApiService.review(item.id, {
+          status,
+          rejectionReason: status === ContentStatus.REJECTED ? reason?.trim() || undefined : undefined,
+        }),
+        {
+          loading: {
+            title: status === ContentStatus.PUBLISHED ? 'Đang duyệt bài blog...' : 'Đang từ chối bài blog...',
+            message: item.title,
+          },
+          success: {
+            title: status === ContentStatus.PUBLISHED ? 'Đã duyệt bài blog' : 'Đã từ chối bài blog',
+            message: item.title,
+          },
+          error: (error) => ({
+            title: 'Cập nhật thất bại',
+            message: extractErrorMessage(error, 'Không thể cập nhật trạng thái bài.'),
+          }),
+        },
+      );
 
       // Bài đã chuyển trạng thái nên rời tab đang xem; tab đích tự tải lại khi được mở.
       setPosts((current) => current.filter((post) => post.id !== item.id));
@@ -209,15 +239,22 @@ export function ReviewModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setIsRejecting(false);
-    setRejectReason('');
-    setRejectError(null);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setIsRejecting(false);
+      setRejectReason('');
+      setRejectError(null);
+    });
+    return () => {
+      active = false;
+    };
   }, [isOpen, lessonTitle]);
 
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === KeyboardKey.ESCAPE) onClose();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);

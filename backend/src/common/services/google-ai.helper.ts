@@ -1,5 +1,6 @@
 import {
   ExtractedGroundingMetadata,
+  GenerateGroundedJsonOptions,
   GoogleServiceAccountCredentials,
   RagGroundingChunk,
 } from './google-ai.types';
@@ -9,11 +10,35 @@ const GOOGLE_APIS_HOST = 'www.googleapis.com';
 const VERTEX_API_DOMAIN = 'aiplatform.googleapis.com';
 const GEMINI_API_HOST = 'generativelanguage.googleapis.com';
 const VERTEX_GLOBAL_LOCATION = 'global';
+const GCP_METADATA_HOST = 'metadata.google.internal';
+const GCP_METADATA_TOKEN_PATH =
+  '/computeMetadata/v1/instance/service-accounts/default/token';
+const METADATA_ENABLE_FLAG = 'true';
+
+export const GCP_METADATA_HEADERS = {
+  FLAVOR_KEY: 'Metadata-Flavor',
+  FLAVOR_VALUE: 'Google',
+} as const;
 
 export const GOOGLE_AI_ENDPOINTS = {
   OAUTH2_TOKEN_URL: `https://${GOOGLE_OAUTH2_HOST}/token`,
   CLOUD_PLATFORM_SCOPE: `https://${GOOGLE_APIS_HOST}/auth/cloud-platform`,
+  METADATA_TOKEN_URL:
+    process.env.GCP_METADATA_TOKEN_URL ||
+    `http://${GCP_METADATA_HOST}${GCP_METADATA_TOKEN_PATH}`,
 } as const;
+
+/**
+ * Phát hiện môi trường Cloud Run / GCE có attached Service Account qua GCP Metadata Server.
+ * Cloud Run tự động nạp biến môi trường `K_SERVICE`; có thể bật chủ động bằng `GOOGLE_CLOUD_USE_METADATA_SERVER=true`.
+ */
+export function isCloudRunMetadataRuntime(): boolean {
+  return Boolean(
+    process.env.K_SERVICE?.trim() ||
+    process.env.GOOGLE_CLOUD_USE_METADATA_SERVER?.trim().toLowerCase() ===
+      METADATA_ENABLE_FLAG,
+  );
+}
 
 export function stripMarkdownJsonFence(raw: string): string {
   return raw
@@ -105,6 +130,18 @@ export function buildGeminiApiGenerateEndpoint(
   return `https://${GEMINI_API_HOST}/v1beta/models/${encodeURIComponent(
     model,
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+}
+
+export function shouldUseLowRagThinking(
+  options: GenerateGroundedJsonOptions,
+  model: string,
+): boolean {
+  return (
+    options.useLowRagThinking !== false &&
+    Boolean(options.ragCorpus?.trim()) &&
+    !options.enableGoogleSearch &&
+    /^gemini-3(?:\.\d+)?-flash(?:-|$)/i.test(model)
+  );
 }
 
 export function extractCandidateText(payload: unknown): string | null {
@@ -206,7 +243,7 @@ export function cleanGroundedSegmentSnippet(rawSegment: string): string {
 }
 
 function attachSupportMetadata(
-  chunks: RagGroundingChunk[],
+  chunks: (RagGroundingChunk | null)[],
   rawSupports: unknown,
 ): void {
   if (!Array.isArray(rawSupports) || chunks.length === 0) return;
@@ -217,15 +254,18 @@ function attachSupportMetadata(
     const indices = Array.isArray(sup?.groundingChunkIndices)
       ? sup.groundingChunkIndices
       : [];
-    for (const idx of indices) {
-      if (typeof idx !== 'number') continue;
+    indices.forEach((idx: unknown) => {
+      if (typeof idx !== 'number') return;
       const target = chunks[idx];
-      if (!target) continue;
+      if (!target) return;
       target.cited = true;
       if (target.isWeb && !target.text && cleanSeg) {
         target.text = cleanSeg;
       }
-    }
+      if (!target.isWeb && cleanSeg) {
+        (target.supportedSegments ??= []).push(cleanSeg);
+      }
+    });
   }
 }
 
@@ -252,11 +292,12 @@ export function extractGroundingMetadata(
   const rawChunks = Array.isArray(meta?.groundingChunks)
     ? meta.groundingChunks
     : [];
-  const groundingChunks = rawChunks
-    .map(toGroundingChunk)
-    .filter((chunk): chunk is RagGroundingChunk => chunk !== null);
+  const indexedChunks = rawChunks.map(toGroundingChunk);
+  attachSupportMetadata(indexedChunks, meta?.groundingSupports);
 
-  attachSupportMetadata(groundingChunks, meta?.groundingSupports);
+  const groundingChunks = indexedChunks.filter(
+    (chunk): chunk is RagGroundingChunk => chunk !== null,
+  );
 
   const webSearchQueries = Array.isArray(meta?.webSearchQueries)
     ? meta.webSearchQueries

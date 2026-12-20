@@ -49,11 +49,13 @@ function AttemptReviewSummaryBar({
   wrongCount,
   showWrongOnly,
   onToggleWrongOnly,
+  hideRetryLink = false,
 }: {
   detail: LearnerQuizAttemptDetail;
   wrongCount: number;
   showWrongOnly: boolean;
   onToggleWrongOnly: () => void;
+  hideRetryLink?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2D5B8] bg-white p-4">
@@ -134,12 +136,14 @@ function AttemptReviewSummaryBar({
           </>
         )}
 
-        <Link
-          href={`/luyen-tap?quizId=${encodeURIComponent(detail.quizId)}`}
-          className="inline-flex items-center gap-1 rounded-xl bg-[#7A1F24] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#5E161A]"
-        >
-          Làm lại đề này <ArrowRight size={13} />
-        </Link>
+        {!hideRetryLink && (
+          <Link
+            href={`/luyen-tap?quizId=${encodeURIComponent(detail.quizId)}`}
+            className="inline-flex items-center gap-1 rounded-xl bg-[#7A1F24] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#5E161A]"
+          >
+            Làm lại đề này <ArrowRight size={13} />
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -152,6 +156,7 @@ function AttemptReviewBody({
   showWrongOnly,
   onToggleWrongOnly,
   onRetry,
+  hideRetryLink,
 }: {
   loading: boolean;
   error: string | null;
@@ -159,6 +164,7 @@ function AttemptReviewBody({
   showWrongOnly: boolean;
   onToggleWrongOnly: () => void;
   onRetry: () => void;
+  hideRetryLink?: boolean;
 }) {
   const wrongQuestions = useMemo(
     () => (detail ? detail.questions.filter((q) => !detail.results[q.id]) : []),
@@ -203,6 +209,7 @@ function AttemptReviewBody({
         wrongCount={wrongQuestions.length}
         showWrongOnly={showWrongOnly}
         onToggleWrongOnly={onToggleWrongOnly}
+        hideRetryLink={hideRetryLink}
       />
 
       {visibleQuestions.length === 0 ? (
@@ -238,9 +245,11 @@ function AttemptReviewBody({
 export function QuizAttemptReviewModal({
   attemptId,
   onClose,
+  hideRetryLink = false,
 }: {
   attemptId: string | null;
   onClose: () => void;
+  hideRetryLink?: boolean;
 }) {
   const [detail, setDetail] = useState<LearnerQuizAttemptDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -336,6 +345,7 @@ export function QuizAttemptReviewModal({
             showWrongOnly={showWrongOnly}
             onToggleWrongOnly={() => setShowWrongOnly((v) => !v)}
             onRetry={() => setReloadTick((n) => n + 1)}
+            hideRetryLink={hideRetryLink}
           />
         </div>
       </div>

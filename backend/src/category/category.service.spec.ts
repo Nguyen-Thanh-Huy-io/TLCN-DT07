@@ -108,13 +108,14 @@ describe('CategoryService', () => {
       ).resolves.toBeUndefined();
     });
 
-    it('không cho phép đổi slug hoặc gắn parentId cho chuyên mục gốc hệ thống', async () => {
+    it('cho phép đổi slug chuyên mục gốc động khi không trùng slug', async () => {
       await expect(
         service.update('le', { slug: 'nhan-vat-moi' }),
-      ).rejects.toThrow(BadRequestException);
-      await expect(service.update('le', { parentId: 'goc' })).rejects.toThrow(
-        BadRequestException,
-      );
+      ).resolves.toBeUndefined();
+      expect(prisma.category.update).toHaveBeenCalledWith({
+        where: { id: 'le' },
+        data: { slug: 'nhan-vat-moi' },
+      });
     });
 
     it('chuyên mục không tồn tại → 404', async () => {
@@ -125,14 +126,15 @@ describe('CategoryService', () => {
   });
 
   describe('remove', () => {
-    it('chặn xoá chuyên mục gốc hệ thống', async () => {
-      rows.set('le', {
-        id: 'le',
-        slug: 'nhan-vat',
+    it('chặn xoá chuyên mục còn chuyên mục con', async () => {
+      prisma.category.findUnique.mockResolvedValueOnce({
+        id: 'goc',
+        slug: 'goc',
         parentId: null,
-        articles: 0,
-      });
-      await expect(service.remove('le')).rejects.toThrow(BadRequestException);
+        children: [{ id: 'con', slug: 'con' }],
+        _count: { articles: 0 },
+      } as never);
+      await expect(service.remove('goc')).rejects.toThrow(BadRequestException);
       expect(prisma.category.delete).not.toHaveBeenCalled();
     });
 

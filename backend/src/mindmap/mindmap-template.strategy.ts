@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   MindmapBranchColor,
+  MindmapBranchSide,
   MindmapMapTheme,
   MindmapStructure,
   MindmapTemplateType,
@@ -24,6 +25,7 @@ export interface MindmapNodeData {
   imageUrl?: string;
   externalUrl?: string;
   markers?: string[];
+  side?: MindmapBranchSide;
   color: MindmapBranchColor;
   articleRef?: MindmapArticleRef;
 }
@@ -33,6 +35,7 @@ export interface MindmapEdgeData {
   fromId: string;
   toId: string;
   label?: string;
+  isCrossLink?: boolean;
 }
 
 export interface MindmapGraphData {

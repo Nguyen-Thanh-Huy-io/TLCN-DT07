@@ -149,6 +149,27 @@ export function revealAnswers(shown: QuizQuestion[], answered: QuizQuestion[]): 
     if (full.type === QuizQuestionType.MATCHING && 'rightItems' in question) {
       return { ...full, rightItems: question.rightItems };
     }
+    if (full.type === QuizQuestionType.PASSAGE_GROUP && 'subQuestions' in question) {
+      const fullSubMap = new Map(full.subQuestions.map((s) => [s.id, s]));
+      return {
+        ...full,
+        subQuestions: question.subQuestions.map((shownSub) => {
+          const fullSub = fullSubMap.get(shownSub.id);
+          if (!fullSub) return shownSub;
+          if (
+            fullSub.type === QuizQuestionType.SINGLE_CHOICE &&
+            shownSub.type === QuizQuestionType.SINGLE_CHOICE
+          ) {
+            const fullOptMap = new Map(fullSub.options.map((o) => [o.id, o]));
+            return {
+              ...fullSub,
+              options: shownSub.options.map((o) => fullOptMap.get(o.id) ?? o),
+            };
+          }
+          return fullSub;
+        }),
+      };
+    }
     return full;
   });
 }
@@ -166,7 +187,9 @@ export function isQuestionAnswered(
   const answer = answers[questionId];
   if (typeof answer === 'string') return answer.trim() !== '';
   if (Array.isArray(answer)) return answer.length > 0;
-  if (answer && typeof answer === 'object') return Object.keys(answer).length > 0;
+  if (answer && typeof answer === 'object') {
+    return Object.values(answer).some((v) => v !== undefined && v !== '');
+  }
   return typeof answer === 'boolean';
 }
 

@@ -4,7 +4,7 @@ import { PrismaService } from '../common/services/prisma.service';
 import { RedisService } from '../common/services/redis.service';
 import { CustomLoggerService } from '../common/services/custom-logger.service';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { ContentStatus, DifficultyLevel } from '@prisma/client';
+import { ContentStatus, DifficultyLevel, UserRole } from '@prisma/client';
 
 describe('LessonService', () => {
   let service: LessonService;
@@ -109,6 +109,42 @@ describe('LessonService', () => {
       expect(result.items).toHaveLength(1);
       expect(result.items[0].creatorName).toBe('bien_tap_vien');
       expect(mockPrismaService.lesson.findMany).toHaveBeenCalled();
+    });
+
+    it('cách ly danh sách bài học theo vai trò và bộ lọc mineOnly', async () => {
+      mockPrismaService.lesson.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.lesson.count.mockResolvedValueOnce(0);
+
+      await service.findAll(
+        { page: 1, limit: 10 },
+        { userId: 'editor-2', role: UserRole.MODERATOR },
+      );
+
+      expect(mockPrismaService.lesson.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            AND: [
+              {
+                OR: [
+                  { createdBy: 'editor-2' },
+                  { status: ContentStatus.PUBLISHED },
+                ],
+              },
+            ],
+          }),
+        }),
+      );
+    });
+
+    it('chặn người khác đọc chi tiết bản nháp DRAFT qua findOne', async () => {
+      mockPrismaService.lesson.findUnique.mockResolvedValueOnce(mockLesson);
+
+      await expect(
+        service.findOne('lesson-uuid-1', {
+          userId: 'other-user',
+          role: UserRole.ADMIN,
+        }),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

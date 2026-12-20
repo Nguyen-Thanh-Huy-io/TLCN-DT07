@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { RequireRoles } from '../common/access/access.decorator';
-import { ROLE_GROUPS } from '../common/access/access.constant';
+import { RequirePolicy } from '../common/access/access.decorator';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 import { currentUser } from '../common/access/roles.guard';
 import { REVISION_ROUTES } from './content-revision.constant';
 import { ReviewRevisionDto } from './dto/content-revision.dto';
@@ -16,14 +16,14 @@ export class ContentRevisionController {
   constructor(private readonly revisions: ContentRevisionService) {}
 
   @Get(REVISION_ROUTES.PENDING)
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.REVISION, CmsAction.READ)
   @ApiOperation({ summary: 'Bản sửa của nội dung đã xuất bản đang chờ duyệt' })
   pending() {
     return this.revisions.pending();
   }
 
   @Get(REVISION_ROUTES.CONTENT)
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.REVISION, CmsAction.READ)
   @ApiOperation({
     summary:
       'Lịch sử phiên bản của một nội dung (LESSON | ARTICLE | TOPIC | LEARNING_PATH | CHAPTER)',
@@ -33,7 +33,7 @@ export class ContentRevisionController {
   }
 
   @Get(REVISION_ROUTES.OPEN_DRAFT)
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.REVISION, CmsAction.READ)
   @ApiOperation({
     summary: 'Bản sửa đang chờ, phủ lên chi tiết để form CMS mở tiếp',
   })
@@ -42,7 +42,7 @@ export class ContentRevisionController {
   }
 
   @Get(REVISION_ROUTES.ONE)
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.REVISION, CmsAction.READ)
   @ApiOperation({
     summary: 'Chi tiết phiên bản + các trường khác với nội dung hiện tại',
   })
@@ -51,7 +51,7 @@ export class ContentRevisionController {
   }
 
   @Post(REVISION_ROUTES.APPROVE)
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequirePolicy(CmsResource.REVISION, CmsAction.REVIEW)
   @ApiOperation({
     summary: 'Duyệt bản sửa: áp dụng lên nội dung, bản cũ vào lịch sử',
   })
@@ -64,7 +64,7 @@ export class ContentRevisionController {
   }
 
   @Post(REVISION_ROUTES.REJECT)
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequirePolicy(CmsResource.REVISION, CmsAction.REVIEW)
   @ApiOperation({ summary: 'Từ chối bản sửa (bắt buộc ghi lý do)' })
   reject(
     @Param('revisionId') id: string,
@@ -75,7 +75,7 @@ export class ContentRevisionController {
   }
 
   @Post(REVISION_ROUTES.RESTORE)
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequirePolicy(CmsResource.REVISION, CmsAction.REVIEW)
   @ApiOperation({ summary: 'Khôi phục một phiên bản trong lịch sử' })
   restore(@Param('revisionId') id: string, @Req() req: Request) {
     return this.revisions.restore(id, userIdOf(req));

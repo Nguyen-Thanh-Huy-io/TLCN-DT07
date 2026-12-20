@@ -4,6 +4,11 @@ export enum GoogleAiProviderMode {
   NONE = 'NONE',
 }
 
+export enum VertexAuthSource {
+  SERVICE_ACCOUNT_KEY = 'SERVICE_ACCOUNT_KEY',
+  METADATA_SERVER = 'METADATA_SERVER',
+}
+
 export interface GenerateAiJsonOptions {
   systemPrompt: string;
   userPrompt: string;
@@ -18,6 +23,8 @@ export interface GenerateGroundedJsonOptions extends GenerateAiJsonOptions {
   topK?: number;
   vectorDistanceThreshold?: number;
   enableGoogleSearch?: boolean;
+  /** Đặt false để dùng suy luận mặc định của model khi gọi Vertex RAG trên Gemini 3 Flash. */
+  useLowRagThinking?: boolean;
   /** Chặn tuyệt đối việc tự fallback về gọi LLM không gắn công cụ Grounding khi RAG/Google Search đang bật. */
   disableUngroundedFallback?: boolean;
 }
@@ -30,6 +37,7 @@ export interface RagGroundingChunk {
   isWeb?: boolean;
   /** Đánh dấu chunk thực sự được Gemini trích dẫn trong groundingSupports (nếu API có trả groundingSupports). */
   cited?: boolean;
+  supportedSegments?: string[];
 }
 
 export interface ExtractedGroundingMetadata {
@@ -53,6 +61,19 @@ export interface GoogleServiceAccountCredentials {
   project_id?: string;
   token_uri?: string;
 }
+
+export type VertexResolvedConfig =
+  | {
+      readonly authSource: VertexAuthSource.SERVICE_ACCOUNT_KEY;
+      readonly projectId: string;
+      readonly location: string;
+      readonly credentials: GoogleServiceAccountCredentials;
+    }
+  | {
+      readonly authSource: VertexAuthSource.METADATA_SERVER;
+      readonly projectId: string;
+      readonly location: string;
+    };
 
 export interface CachedAccessToken {
   cacheKey: string;

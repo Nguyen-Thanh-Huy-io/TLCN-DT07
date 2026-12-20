@@ -117,7 +117,6 @@ describe('RAG Exporter Formatter', () => {
       status: ContentStatus.PUBLISHED,
       topic: { name: 'Nhà Trần', slug: 'nha-tran' },
       lessonTags: [{ tag: { name: 'Hào khí Đông A' } }],
-      contentRichText: null,
       content: [
         {
           type: 'SECTION_ROW',
@@ -211,7 +210,6 @@ describe('RAG Exporter Formatter', () => {
         status: ContentStatus.PUBLISHED,
         topic: { name: 'Kỷ nguyên độc lập', slug: 'ky-nguyen-doc-lap' },
       },
-      article: null,
       articles: [
         {
           article: {

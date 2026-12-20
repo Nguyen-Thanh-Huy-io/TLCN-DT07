@@ -209,3 +209,7 @@ export const GAMIFICATION_MESSAGES = {
   ACHIEVEMENT_LOCKED_FOR_DELETE: (count: number) =>
     `Đã có ${count} học viên đạt huy hiệu này nên không thể xoá. Hãy chuyển sang Tắt hiển thị để bảo toàn lịch sử.`,
 } as const;
+
+export const GAMIFICATION_NOTIFICATION_ROUTES = {
+  GOALS_TAB: '/tai-khoan?tab=muc-tieu',
+} as const;

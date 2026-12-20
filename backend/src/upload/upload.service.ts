@@ -135,7 +135,10 @@ export class UploadService {
     filenamePrefix: string,
   ): Promise<UploadResult> {
     const resourceType =
-      filenamePrefix === UPLOAD_PREFIX.VIDEO ? 'video' : 'auto';
+      filenamePrefix === UPLOAD_PREFIX.VIDEO ||
+      filenamePrefix === UPLOAD_PREFIX.AUDIO
+        ? 'video'
+        : 'auto';
     try {
       const result: UploadApiResponse = file.buffer?.length
         ? await this.uploadBufferToCloudinary(file.buffer, resourceType)

@@ -19,7 +19,7 @@ describe('Header Navigation Config (Phương án A - 4 Trụ cột)', () => {
     expect(pillarIds).toContain(NavigationPillarId.COMMUNITY);
   });
 
-  it('nhóm Học tập chứa cả Chương trình học và Luyện tập trắc nghiệm', () => {
+  it('nhóm Học tập gom gọn gồm Chương trình học và Không gian Ôn luyện', () => {
     const learningPillar = NAVIGATION_PILLARS.find((p) => p.id === NavigationPillarId.LEARNING);
     expect(learningPillar).toBeDefined();
     expect(learningPillar?.subItems).toHaveLength(2);
@@ -49,6 +49,8 @@ describe('Header Navigation Config (Phương án A - 4 Trụ cột)', () => {
       expect(isLearningActive('/chuong-trinh-hoc')).toBe(true);
       expect(isLearningActive('/bai-hoc/123')).toBe(true);
       expect(isLearningActive(PRACTICE_ROUTE)).toBe(true);
+      expect(isLearningActive('/the-ghi-nho')).toBe(true);
+      expect(isLearningActive('/so-do-tu-duy')).toBe(true);
       expect(isLearningActive('/dong-thoi-gian')).toBe(false);
       expect(isLearningActive(null)).toBe(false);
     });
@@ -70,7 +72,8 @@ describe('Header Navigation Config (Phương án A - 4 Trụ cột)', () => {
     it('nhận diện chính xác các route thuộc Khám phá', () => {
       expect(isExploreActive('/kham-pha-khai-niem')).toBe(true);
       expect(isExploreActive('/bai-viet')).toBe(true);
-      expect(isExploreActive('/chuyen-muc/su-kien')).toBe(true);
+      expect(isExploreActive('/bai-viet/chien-thang-bach-dang')).toBe(true);
+      expect(isExploreActive('/chuyen-muc/su-kien')).toBe(false);
       expect(isExploreActive('/cong-dong')).toBe(false);
       expect(isExploreActive(null)).toBe(false);
     });

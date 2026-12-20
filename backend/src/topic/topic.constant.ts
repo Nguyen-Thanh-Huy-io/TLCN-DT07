@@ -25,7 +25,7 @@ export const TOPIC_HIERARCHY_CONFIG = {
 export const TOPIC_ERROR_MESSAGES = {
   NOT_FOUND: 'Chủ đề lịch sử không tồn tại',
   PARENT_NOT_FOUND: 'Chủ đề cha được chỉ định không tồn tại',
-  PERIOD_NOT_FOUND: 'Giai đoạn lịch sử không tồn tại',
+  SELF_PARENT: 'Một chủ đề không thể làm chủ đề cha của chính nó',
   MAX_DEPTH_EXCEEDED: 'Vượt quá giới hạn phân cấp an toàn tối đa (20 cấp)',
   CYCLE_DETECTED:
     'Phát hiện chu trình lặp: Chủ đề cha được chọn là chủ đề con/cháu của chủ đề hiện tại',

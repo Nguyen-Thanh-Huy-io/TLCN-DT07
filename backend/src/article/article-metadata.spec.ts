@@ -4,94 +4,45 @@ import { normalizeArticleMetadata } from './article-metadata';
 describe('normalizeArticleMetadata', () => {
   it('trả null khi không có dữ liệu hoặc toàn giá trị rỗng', () => {
     expect(normalizeArticleMetadata(undefined)).toBeNull();
+    expect(normalizeArticleMetadata(null)).toBeNull();
     expect(normalizeArticleMetadata({})).toBeNull();
     expect(
       normalizeArticleMetadata({
         aliases: ['  '],
-        person: { hometown: '' },
-        site: {},
+        sources: [''],
       }),
     ).toBeNull();
   });
 
-  it('cắt khoảng trắng, bỏ trùng, bỏ giá trị rỗng ở mọi nhánh', () => {
+  it('cắt khoảng trắng, bỏ trùng, bỏ giá trị rỗng cho aliases và sources', () => {
     expect(
       normalizeArticleMetadata({
         aliases: [' Trần Quốc Tuấn ', 'Trần Quốc Tuấn', ''],
+        sources: [' Đại Việt sử ký toàn thư ', 'Đại Việt sử ký toàn thư', ' '],
         unknownField: ' bị bỏ qua ',
-        person: {
-          roles: [' Tướng lĩnh ', 'Tướng lĩnh'],
-          famousQuote: '  Bệ hạ chém đầu thần trước rồi hãy hàng ',
-          titles: [],
-        },
-        site: {
-          rank: 'UNESCO',
-          siteType: 'BATTLEFIELD',
-        },
       }),
     ).toEqual({
       aliases: ['Trần Quốc Tuấn'],
-      person: {
-        roles: ['Tướng lĩnh'],
-        famousQuote: 'Bệ hạ chém đầu thần trước rồi hãy hàng',
-      },
-      site: { siteType: 'BATTLEFIELD' },
+      sources: ['Đại Việt sử ký toàn thư'],
     });
   });
 
-  it('bỏ các trường đã gỡ khỏi hồ sơ (niên đại phụ, toạ độ, hồ sơ sự kiện, kỷ nguyên, phạm vi)', () => {
+  it('bỏ các nhánh cũ đã gỡ khỏi hồ sơ (person, site, event, era, region)', () => {
     expect(
       normalizeArticleMetadata({
         era: 'MEDIEVAL',
         region: 'VIETNAM',
-        person: {
-          occupation: 'Tướng',
-          birthDateLabel: '1228?',
-          deathDateLabel: '1300',
-        },
-        site: { latitude: 20.94, longitude: 106.8, openingHours: '8h–17h' },
-        event: { dateNote: 'x', cause: 'y', outcome: 'z', belligerents: ['a'] },
+        person: { roles: ['Tướng lĩnh'], hometown: 'Nam Định' },
+        site: { siteType: 'BATTLEFIELD', preservation: 'ARCHAEOLOGICAL_RUIN' },
+        event: { dateNote: 'x', cause: 'y' },
       }),
     ).toBeNull();
   });
 
-  it('mốc đời riêng: sắp theo thời gian, bắt buộc năm khác 0 và tiêu đề', () => {
-    expect(
-      normalizeArticleMetadata({
-        person: {
-          milestones: [
-            { year: 1300, title: ' Mất ', month: 13 },
-            { year: '1285', title: 'Đánh tan quân Nguyên', note: '' },
-          ],
-        },
-      }),
-    ).toEqual({
-      person: {
-        milestones: [
-          { year: 1285, title: 'Đánh tan quân Nguyên' },
-          { year: 1300, title: 'Mất' },
-        ],
-      },
-    });
-    expect(() =>
-      normalizeArticleMetadata({
-        person: { milestones: [{ year: 0, title: 'x' }] },
-      }),
-    ).toThrow(BadRequestException);
-    expect(() =>
-      normalizeArticleMetadata({ person: { milestones: [{ year: 938 }] } }),
-    ).toThrow(BadRequestException);
-  });
-
-  it('vai trò là chữ tự do; vẫn từ chối mã cố định không hợp lệ', () => {
-    expect(normalizeArticleMetadata({ person: { roles: ['Vua'] } })).toEqual({
-      person: { roles: ['Vua'] },
-    });
-    expect(() =>
-      normalizeArticleMetadata({ site: { siteType: 'CASTLE' } }),
-    ).toThrow(BadRequestException);
-    expect(() => normalizeArticleMetadata({ person: 'x' })).toThrow(
+  it('từ chối khi metadata không phải object', () => {
+    expect(() => normalizeArticleMetadata('invalid')).toThrow(
       BadRequestException,
     );
+    expect(() => normalizeArticleMetadata(['a'])).toThrow(BadRequestException);
   });
 });

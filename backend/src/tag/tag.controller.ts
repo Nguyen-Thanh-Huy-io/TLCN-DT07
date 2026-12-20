@@ -19,8 +19,8 @@ import { CreateTagDto } from './dto/create-tag.dto';
 import { UpdateTagDto } from './dto/update-tag.dto';
 import { QueryTagDto } from './dto/query-tag.dto';
 import { AttachLessonTagsDto } from './dto/attach-lesson-tags.dto';
-import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
-import { ROLE_GROUPS } from '../common/access/access.constant';
+import { ContentWrite, RequirePolicy } from '../common/access/access.decorator';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 
 @ApiTags('Tags (Nhãn phân loại)')
 @Controller()
@@ -28,7 +28,7 @@ export class TagController {
   constructor(private readonly tagService: TagService) {}
 
   @Post('tags')
-  @ContentWrite()
+  @RequirePolicy(CmsResource.TAG, CmsAction.CREATE)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Tạo nhãn phân loại mới' })
   @ApiResponse({ status: 201, description: 'Tạo nhãn thành công' })
@@ -54,7 +54,7 @@ export class TagController {
   }
 
   @Patch('tags/:id')
-  @ContentWrite()
+  @RequirePolicy(CmsResource.TAG, CmsAction.UPDATE)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật nhãn phân loại' })
   @ApiResponse({ status: 200, description: 'Cập nhật thành công' })
@@ -63,7 +63,7 @@ export class TagController {
   }
 
   @Delete('tags/:id')
-  @ContentWrite()
+  @RequirePolicy(CmsResource.TAG, CmsAction.DELETE)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Xóa nhãn phân loại' })
   @ApiResponse({ status: 200, description: 'Xóa nhãn thành công' })
@@ -84,7 +84,7 @@ export class TagController {
   }
 
   @Get('lessons/:id/tags')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.LESSON, CmsAction.READ)
   @ApiOperation({ summary: 'Lấy danh sách nhãn của Bài học' })
   @ApiResponse({
     status: 200,

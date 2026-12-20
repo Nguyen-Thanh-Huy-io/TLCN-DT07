@@ -1,5 +1,8 @@
 import { FLASHCARD_LIMITS, FLASHCARD_TOPIC_ANGLES } from './flashcard.constant';
+import { extractPlainTextFromBlocks } from '../ai-sources/ai-source-text.util';
 import { QuizQuestionType } from '../quiz/types/quiz-question.types';
+
+export { extractPlainTextFromBlocks };
 
 export interface GeneratedCardDraft {
   front: string;
@@ -17,10 +20,19 @@ export interface SourceNoteItem {
 
 export interface SourceArticleItem {
   id: string;
+  slug?: string;
   title: string;
   summary: string | null;
   dateText: string | null;
   contentBlocks: unknown;
+}
+
+export interface SourceLessonItem {
+  id: string;
+  slug?: string;
+  title: string;
+  description: string | null;
+  content: unknown;
 }
 
 export interface SourceWrongQuestion {
@@ -39,13 +51,6 @@ interface FormattedQuizQa {
 const OPTION_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const ANSWER_PREFIX = 'Đáp án đúng: ';
 const EXPLANATION_PREFIX = 'Giải thích: ';
-const BLOCK_TEXT_KEYS = [
-  'content',
-  'text',
-  'title',
-  'quote',
-  'caption',
-] as const;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -131,37 +136,6 @@ export function formatWrongQuestionToQa(
   return { front: q.prompt.trim(), back: q.explanation.trim() };
 }
 
-function extractTextFromSingleBlock(block: unknown): string[] {
-  if (!isPlainRecord(block)) return [];
-  const collected: string[] = [];
-  for (const key of BLOCK_TEXT_KEYS) {
-    const val = block[key];
-    if (typeof val === 'string' && val.trim()) {
-      collected.push(
-        val
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim(),
-      );
-    }
-  }
-  return collected;
-}
-
-/** Rút văn bản thuần từ contentBlocks JSONB của Article để đưa vào ngữ cảnh AI. */
-export function extractPlainTextFromBlocks(
-  blocks: unknown,
-  maxChars: number = FLASHCARD_LIMITS.AI_ARTICLE_EXCERPT_CHARS,
-): string {
-  if (!Array.isArray(blocks)) return '';
-  const parts: string[] = [];
-  for (const block of blocks) {
-    parts.push(...extractTextFromSingleBlock(block));
-    if (parts.join(' ').length >= maxChars) break;
-  }
-  return parts.join(' ').slice(0, maxChars);
-}
-
 export function pushUniqueCard(
   cards: GeneratedCardDraft[],
   card: GeneratedCardDraft | null,
@@ -174,9 +148,9 @@ export function pushUniqueCard(
 }
 
 /** Gom các câu liên tiếp thành đoạn đủ đầy đặn (~260–900 ký tự) thay vì cắt cụt một câu lẻ. */
-function buildArticleParagraphs(article: SourceArticleItem): string[] {
+function buildParagraphsFromBlocks(blocks: unknown): string[] {
   const text = extractPlainTextFromBlocks(
-    article.contentBlocks,
+    blocks,
     FLASHCARD_LIMITS.HEURISTIC_ARTICLE_EXTRACT_CHARS,
   );
   const sentences = text
@@ -248,9 +222,35 @@ function toCardsFromArticle(article: SourceArticleItem): GeneratedCardDraft[] {
         .join('\n'),
     });
   }
-  buildArticleParagraphs(article).forEach((paragraph, idx) => {
+  buildParagraphsFromBlocks(article.contentBlocks).forEach((paragraph, idx) => {
     result.push({
       front: `Luận điểm trọng tâm #${idx + 1} trong "${article.title}" là gì?`,
+      back: paragraph,
+    });
+  });
+  return result;
+}
+
+function toCardsFromLesson(lesson: SourceLessonItem): GeneratedCardDraft[] {
+  const result: GeneratedCardDraft[] = [];
+  const bodyExcerpt = extractPlainTextFromBlocks(
+    lesson.content,
+    FLASHCARD_LIMITS.HEURISTIC_ARTICLE_CARD_CHARS,
+  );
+  const intro = [lesson.description?.trim() || '', bodyExcerpt]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, FLASHCARD_LIMITS.HEURISTIC_ARTICLE_CARD_CHARS);
+
+  if (intro) {
+    result.push({
+      front: `Mục tiêu và nội dung cốt lõi của bài học "${lesson.title}" là gì?`,
+      back: intro,
+    });
+  }
+  buildParagraphsFromBlocks(lesson.content).forEach((paragraph, idx) => {
+    result.push({
+      front: `Ý trọng tâm #${idx + 1} trong bài học "${lesson.title}" là gì?`,
       back: paragraph,
     });
   });
@@ -271,6 +271,8 @@ export function buildPromptContext(
   articles: SourceArticleItem[],
   wrongQuestions: SourceWrongQuestion[],
   maxCards: number,
+  lessons: SourceLessonItem[] = [],
+  strictSourceMode = false,
 ): string {
   const noteLines = notes.map((n, i) =>
     [
@@ -298,6 +300,20 @@ export function buildPromptContext(
       .join(' | ');
   });
 
+  const lessonLines = lessons.map((l, i) => {
+    const excerpt = extractPlainTextFromBlocks(
+      l.content,
+      FLASHCARD_LIMITS.AI_ARTICLE_EXCERPT_CHARS,
+    );
+    return [
+      `[Bài học #${i + 1}] ${l.title}`,
+      l.description ? `Mô tả: ${l.description}` : '',
+      excerpt ? `Nội dung bài giảng: ${excerpt}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
+  });
+
   const quizLines = wrongQuestions
     .map((q, i) => {
       const qa = formatWrongQuestionToQa(q);
@@ -307,16 +323,26 @@ export function buildPromptContext(
     })
     .filter(Boolean);
 
+  const hasAttachedMaterials =
+    noteLines.length > 0 ||
+    articleLines.length > 0 ||
+    lessonLines.length > 0 ||
+    quizLines.length > 0;
+
   return [
     `Hãy tạo ĐÚNG ${maxCards} thẻ flashcard Lịch sử Việt Nam chuyên sâu (không ít hơn, không nhiều hơn). Yêu cầu mỗi thẻ có mặt sau (back) giải thích ĐẦY ĐỦ 3–5 câu hoặc gạch đầu dòng chi tiết (nêu rõ mốc thời gian, nhân vật, diễn biến/nguyên nhân, kết quả và ý nghĩa lịch sử), TUYỆT ĐỐI không viết cụt ngủn 1 dòng.`,
     topicHint
-      ? `\n--- CHỦ ĐỀ LỊCH SỬ TRỌNG TÂM ---\n"${topicHint}" (Hãy vận dụng tri thức chuẩn SGK Lịch sử Việt Nam về chủ đề này kết hợp với tư liệu bên dưới nếu có).`
+      ? `\n--- CHỦ ĐỀ / YÊU CẦU TRỌNG TÂM ---\n"${topicHint}" (${strictSourceMode ? 'Ưu tiên lọc và tổng hợp đúng theo góc nhìn này từ tài liệu đã chọn bên dưới' : 'Hãy vận dụng tri thức chuẩn SGK Lịch sử Việt Nam kết hợp với tư liệu bên dưới nếu có'}).`
+      : '',
+    hasAttachedMaterials ? `\n--- TƯ LIỆU NGƯỜI HỌC ĐÃ CHỌN ---` : '',
+    articleLines.length
+      ? `\n--- BÀI VIẾT THAM KHẢO ---\n${articleLines.join('\n')}`
+      : '',
+    lessonLines.length
+      ? `\n--- BÀI HỌC CHƯƠNG TRÌNH ---\n${lessonLines.join('\n')}`
       : '',
     noteLines.length
       ? `\n--- GHI CHÚ CỦA NGƯỜI HỌC ---\n${noteLines.join('\n')}`
-      : '',
-    articleLines.length
-      ? `\n--- BÀI VIẾT THAM KHẢO ---\n${articleLines.join('\n')}`
       : '',
     quizLines.length
       ? `\n--- CÂU QUIZ TỪNG LÀM SAI ---\n${quizLines.join('\n')}`
@@ -333,6 +359,7 @@ export function parseGeminiCardsResponse(
   },
   maxCards: number,
   topicHint?: string,
+  fallbackSourceTitle?: string,
 ): { deckTitle: string; cards: GeneratedCardDraft[] } | null {
   const cards = (Array.isArray(parsed.cards) ? parsed.cards : [])
     .map((c) => ({
@@ -345,7 +372,9 @@ export function parseGeminiCardsResponse(
   if (cards.length === 0) return null;
   const fallbackTitle = topicHint
     ? `Ôn tập: ${topicHint}`
-    : 'Bộ thẻ AI tổng hợp';
+    : fallbackSourceTitle
+      ? `Ôn tập: ${fallbackSourceTitle}`
+      : 'Bộ thẻ AI tổng hợp';
   const deckTitle =
     typeof parsed.deckTitle === 'string' && parsed.deckTitle.trim()
       ? parsed.deckTitle.trim().slice(0, FLASHCARD_LIMITS.MAX_DECK_TITLE_LENGTH)
@@ -401,6 +430,21 @@ function appendCardsFromArticles(
   }
 }
 
+function appendCardsFromLessons(
+  cards: GeneratedCardDraft[],
+  lessons: SourceLessonItem[],
+  maxCards: number,
+): void {
+  const perLesson = lessons.map(toCardsFromLesson);
+  const longest = Math.max(0, ...perLesson.map((list) => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of perLesson) {
+      if (cards.length >= maxCards) return;
+      pushUniqueCard(cards, list[i] ?? null, maxCards);
+    }
+  }
+}
+
 function appendCardsFromTopicHint(
   cards: GeneratedCardDraft[],
   topicHint: string | undefined,
@@ -428,6 +472,7 @@ function resolveHeuristicDeckTitle(
   notes: SourceNoteItem[],
   articles: SourceArticleItem[],
   wrongQuestions: SourceWrongQuestion[],
+  lessons: SourceLessonItem[] = [],
 ): string {
   if (topicHint?.trim()) {
     return `Ôn tập: ${topicHint.trim()}`.slice(
@@ -437,6 +482,7 @@ function resolveHeuristicDeckTitle(
   }
   if (
     articles.length === 1 &&
+    lessons.length === 0 &&
     notes.length === 0 &&
     wrongQuestions.length === 0
   ) {
@@ -446,9 +492,21 @@ function resolveHeuristicDeckTitle(
     );
   }
   if (
+    lessons.length === 1 &&
+    articles.length === 0 &&
+    notes.length === 0 &&
+    wrongQuestions.length === 0
+  ) {
+    return `Ôn tập: ${lessons[0].title}`.slice(
+      0,
+      FLASHCARD_LIMITS.MAX_DECK_TITLE_LENGTH,
+    );
+  }
+  if (
     wrongQuestions.length > 0 &&
     notes.length === 0 &&
-    articles.length === 0
+    articles.length === 0 &&
+    lessons.length === 0
   ) {
     return 'Ôn lại câu Quiz từng làm sai';
   }
@@ -462,12 +520,14 @@ export function buildHeuristicFlashcardPreview(
   articles: SourceArticleItem[],
   wrongQuestions: SourceWrongQuestion[],
   maxCards: number,
+  lessons: SourceLessonItem[] = [],
 ): { deckTitle: string; cards: GeneratedCardDraft[] } {
   const cards: GeneratedCardDraft[] = [];
 
   appendCardsFromWrongQuestions(cards, wrongQuestions, maxCards);
   appendCardsFromNotes(cards, notes, maxCards);
   appendCardsFromArticles(cards, articles, maxCards);
+  appendCardsFromLessons(cards, lessons, maxCards);
   appendCardsFromTopicHint(cards, topicHint, maxCards);
 
   const deckTitle = resolveHeuristicDeckTitle(
@@ -475,6 +535,7 @@ export function buildHeuristicFlashcardPreview(
     notes,
     articles,
     wrongQuestions,
+    lessons,
   );
   return { deckTitle, cards };
 }

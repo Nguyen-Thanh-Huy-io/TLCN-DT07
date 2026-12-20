@@ -1,6 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
-import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 import { DifficultyLevel, ContentStatus } from '@prisma/client';
 
 export class QueryLessonDto {
@@ -65,4 +73,12 @@ export class QueryLessonDto {
   @IsEnum(DifficultyLevel)
   @IsOptional()
   difficulty?: DifficultyLevel;
+
+  @ApiPropertyOptional({
+    description: 'Chỉ lấy các bài học do chính tài khoản hiện tại tạo',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  mineOnly?: boolean;
 }

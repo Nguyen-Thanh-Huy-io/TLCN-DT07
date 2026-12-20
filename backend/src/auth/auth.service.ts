@@ -118,7 +118,6 @@ export class AuthService {
           data: {
             authId: user.id,
             failedAttempts: 0,
-            mfaEnabled: false,
             lastPasswordChange: new Date(),
           },
         });
@@ -201,6 +200,34 @@ export class AuthService {
     return this.authVerificationService.resendVerificationEmail(email, meta);
   }
 
+  requestPasswordReset(
+    email: string,
+    meta: { ip: string; userAgent: string },
+  ): Promise<{ message: string }> {
+    return this.authVerificationService.requestPasswordReset(email, meta);
+  }
+
+  verifyPasswordResetOtp(
+    email: string,
+    code: string,
+  ): Promise<{ valid: boolean; message: string }> {
+    return this.authVerificationService.verifyPasswordResetOtp(email, code);
+  }
+
+  resetPassword(
+    email: string,
+    code: string,
+    newPassword: string,
+    meta: { ip: string; userAgent: string },
+  ): Promise<{ message: string }> {
+    return this.authVerificationService.resetPassword(
+      email,
+      code,
+      newPassword,
+      meta,
+    );
+  }
+
   async login(
     payload: { email: string; password: string },
     meta: { ip: string; userAgent: string; device?: string },
@@ -208,7 +235,8 @@ export class AuthService {
     const { email, password } = payload;
     const { ip, userAgent, device } = meta;
 
-    const { LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS } = AUTH_CONFIG.RATE_LIMIT;
+    const { LOGIN_MAX_ATTEMPTS, LOGIN_IP_MAX_ATTEMPTS, LOGIN_WINDOW_MS } =
+      AUTH_CONFIG.RATE_LIMIT;
     const { MAX_FAILED_ATTEMPTS, LOCKOUT_DURATION_MS } =
       AUTH_CONFIG.ACCOUNT_LOCKOUT;
 
@@ -220,7 +248,7 @@ export class AuthService {
       ),
       this.authUtilsService.checkRateLimit(
         `login:ip:${ip}`,
-        LOGIN_MAX_ATTEMPTS,
+        LOGIN_IP_MAX_ATTEMPTS,
         LOGIN_WINDOW_MS,
       ),
     ]);

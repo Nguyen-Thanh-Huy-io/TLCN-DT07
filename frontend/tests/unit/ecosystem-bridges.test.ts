@@ -31,13 +31,13 @@ describe('EcosystemBridgeFacade & Security Helpers', () => {
     const parsedLoginUrl = new URL(guestMindmap, 'http://localhost');
     expect(parsedLoginUrl.pathname).toBe('/login');
     const redirectTarget = parsedLoginUrl.searchParams.get('redirect') ?? '';
-    expect(redirectTarget.startsWith('/tai-khoan?')).toBe(true);
+    expect(redirectTarget.startsWith('/luyen-tap?')).toBe(true);
     const parsedTarget = new URL(redirectTarget, 'http://localhost');
     expect(parsedTarget.searchParams.get('tab')).toBe('so-do-tu-duy');
     expect(parsedTarget.searchParams.get('aiPrompt')).toBe('Khởi nghĩa Lam Sơn');
 
     const authMindmap = EcosystemBridgeFacade.mindmapAiCreate('Khởi nghĩa Lam Sơn', true);
-    expect(authMindmap.startsWith('/tai-khoan?')).toBe(true);
+    expect(authMindmap.startsWith('/luyen-tap?tab=so-do-tu-duy&')).toBe(true);
     expect(withAuthRedirect(false, '//evil.com')).toBe(
       '/login?redirect=%2Ftai-khoan',
     );
@@ -55,7 +55,7 @@ describe('EcosystemBridgeFacade & Security Helpers', () => {
       { topic: 'Chiến dịch Điện Biên Phủ', fromWrongQuiz: true },
       true,
     );
-    expect(fcWrongQuiz).toContain('tab=the-ghi-nho');
+    expect(fcWrongQuiz.startsWith('/luyen-tap?tab=the-ghi-nho&')).toBe(true);
     expect(fcWrongQuiz).toContain('fromWrongQuiz=1');
 
     const askUrl = EcosystemBridgeFacade.communityAsk(

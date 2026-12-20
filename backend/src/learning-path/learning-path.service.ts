@@ -3,7 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { ContentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { PathPrerequisitePolicy } from './policies/path-prerequisite.policy';
@@ -289,10 +289,9 @@ export class LearningPathService {
   }
 
   async createPath(dto: CreateLearningPathDto) {
-    if (dto.prerequisitePathId) {
-      await this.prerequisitePolicy.assertNoCircularDependency(
-        'new-path',
-        dto.prerequisitePathId,
+    if (dto.status === ContentStatus.PUBLISHED) {
+      throw new BadRequestException(
+        'Lộ trình mới tạo chưa có bài học đã xuất bản — hãy lưu bản nháp, gắn đầy đủ bài học đã duyệt rồi mới xuất bản.',
       );
     }
 
@@ -303,123 +302,179 @@ export class LearningPathService {
         0,
     );
 
-    return this.prisma.learningPath.create({
-      data: {
-        title: dto.title.trim(),
-        slug,
-        description: dto.description?.trim(),
-        coverImageUrl: dto.coverImageUrl,
-        pathType: dto.pathType,
-        isSequential: dto.isSequential ?? false,
-        displayOrder: dto.displayOrder ?? 0,
-        status: dto.status,
-        trackId: dto.trackId ?? null,
-        stageOrder: dto.stageOrder ?? 0,
-        prerequisitePathId: dto.prerequisitePathId ?? null,
-        stageExamQuizId: dto.stageExamQuizId ?? null,
-        stageExamPassScore: dto.stageExamPassScore ?? null,
+    const data = {
+      title: dto.title.trim(),
+      slug,
+      description: dto.description?.trim(),
+      coverImageUrl: dto.coverImageUrl,
+      pathType: dto.pathType,
+      isSequential: dto.isSequential ?? false,
+      displayOrder: dto.displayOrder ?? 0,
+      status: dto.status,
+      trackId: dto.trackId ?? null,
+      stageOrder: dto.stageOrder ?? 0,
+      prerequisitePathId: dto.prerequisitePathId ?? null,
+      stageExamQuizId: dto.stageExamQuizId ?? null,
+      stageExamPassScore: dto.stageExamPassScore ?? null,
+    };
+
+    const include = {
+      track: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          description: true,
+          displayOrder: true,
+          status: true,
+        },
       },
-      include: {
-        track: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            description: true,
-            displayOrder: true,
-            status: true,
-          },
+      stageExamQuiz: {
+        select: {
+          id: true,
+          title: true,
+          passingScorePercent: true,
+          timeLimitMinutes: true,
         },
-        stageExamQuiz: {
-          select: {
-            id: true,
-            title: true,
-            passingScorePercent: true,
-            timeLimitMinutes: true,
-          },
-        },
-        prerequisitePath: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        successorPaths: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        chapters: true,
       },
+      prerequisitePath: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      successorPaths: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      chapters: true,
+    };
+
+    if (!dto.prerequisitePathId) {
+      return this.prisma.learningPath.create({ data, include });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.prerequisitePolicy.acquirePrerequisiteDagLock(tx);
+      await this.prerequisitePolicy.assertNoCircularDependency(
+        'new-path',
+        dto.prerequisitePathId,
+        tx,
+      );
+      return tx.learningPath.create({ data, include });
     });
   }
 
   async updatePath(id: string, dto: UpdateLearningPathDto) {
-    await this.findPathById(id);
+    const existing = await this.findPathById(id);
 
-    if (dto.prerequisitePathId !== undefined) {
+    if (
+      dto.status === ContentStatus.PUBLISHED &&
+      existing.status !== ContentStatus.PUBLISHED
+    ) {
+      this.assertPathReadyToPublish(existing);
+    }
+
+    const data = {
+      title: dto.title ? dto.title.trim() : undefined,
+      description:
+        dto.description !== undefined ? dto.description?.trim() : undefined,
+      coverImageUrl: dto.coverImageUrl,
+      pathType: dto.pathType,
+      isSequential: dto.isSequential,
+      displayOrder: dto.displayOrder,
+      status: dto.status,
+      trackId: dto.trackId,
+      stageOrder: dto.stageOrder,
+      prerequisitePathId: dto.prerequisitePathId,
+      stageExamQuizId: dto.stageExamQuizId,
+      stageExamPassScore: dto.stageExamPassScore,
+    };
+
+    const include = {
+      track: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          description: true,
+          displayOrder: true,
+          status: true,
+        },
+      },
+      stageExamQuiz: {
+        select: {
+          id: true,
+          title: true,
+          passingScorePercent: true,
+          timeLimitMinutes: true,
+        },
+      },
+      prerequisitePath: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      successorPaths: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+        },
+      },
+      chapters: true,
+    };
+
+    if (dto.prerequisitePathId === undefined) {
+      return this.prisma.learningPath.update({ where: { id }, data, include });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.prerequisitePolicy.acquirePrerequisiteDagLock(tx);
       await this.prerequisitePolicy.assertNoCircularDependency(
         id,
         dto.prerequisitePathId,
+        tx,
+      );
+      return tx.learningPath.update({ where: { id }, data, include });
+    });
+  }
+
+  /**
+   * Bulk Publish Gate: chỉ cho xuất bản lộ trình khi có ít nhất 1 bài học
+   * và 100% bài học trong mọi chương đều đã ở trạng thái PUBLISHED.
+   */
+  private assertPathReadyToPublish(
+    path: Awaited<ReturnType<LearningPathService['findPathById']>>,
+  ): void {
+    const allLessons = path.chapters.flatMap((ch) =>
+      ch.chapterLessons.map((cl) => cl.lesson),
+    );
+    if (allLessons.length === 0) {
+      throw new BadRequestException(
+        'Không thể xuất bản lộ trình chưa có bài học nào.',
       );
     }
-
-    return this.prisma.learningPath.update({
-      where: { id },
-      data: {
-        title: dto.title ? dto.title.trim() : undefined,
-        description:
-          dto.description !== undefined ? dto.description?.trim() : undefined,
-        coverImageUrl: dto.coverImageUrl,
-        pathType: dto.pathType,
-        isSequential: dto.isSequential,
-        displayOrder: dto.displayOrder,
-        status: dto.status,
-        trackId: dto.trackId,
-        stageOrder: dto.stageOrder,
-        prerequisitePathId: dto.prerequisitePathId,
-        stageExamQuizId: dto.stageExamQuizId,
-        stageExamPassScore: dto.stageExamPassScore,
-      },
-      include: {
-        track: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            description: true,
-            displayOrder: true,
-            status: true,
-          },
-        },
-        stageExamQuiz: {
-          select: {
-            id: true,
-            title: true,
-            passingScorePercent: true,
-            timeLimitMinutes: true,
-          },
-        },
-        prerequisitePath: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        successorPaths: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        chapters: true,
-      },
-    });
+    const unpublished = allLessons.filter(
+      (lesson) => lesson.status !== ContentStatus.PUBLISHED,
+    );
+    if (unpublished.length > 0) {
+      const titles = unpublished
+        .slice(0, 5)
+        .map((l) => `"${l.title}" (${l.status})`)
+        .join(', ');
+      const suffix =
+        unpublished.length > 5 ? ` và ${unpublished.length - 5} bài khác` : '';
+      throw new BadRequestException(
+        `Không thể xuất bản lộ trình vì còn ${unpublished.length} bài học chưa được duyệt xuất bản: ${titles}${suffix}.`,
+      );
+    }
   }
 
   async deletePath(id: string) {

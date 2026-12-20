@@ -7,6 +7,7 @@ import {
   Expand,
   Hand,
   Keyboard,
+  ListTree,
   Maximize2,
   Minimize2,
   MousePointer2,
@@ -29,8 +30,10 @@ const SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; desc: string }> = [
 export function MindmapLeftToolbar({
   toolMode,
   isFullscreen,
+  outlineOpen = false,
   zoom,
   onChangeToolMode,
+  onToggleOutline,
   onFitView,
   onCenterRoot,
   onZoomIn,
@@ -40,8 +43,10 @@ export function MindmapLeftToolbar({
 }: {
   toolMode: MindmapToolMode;
   isFullscreen: boolean;
+  outlineOpen?: boolean;
   zoom: number;
   onChangeToolMode: (mode: MindmapToolMode) => void;
+  onToggleOutline?: () => void;
   onFitView: () => void;
   onCenterRoot: () => void;
   onZoomIn: () => void;
@@ -60,74 +65,86 @@ export function MindmapLeftToolbar({
     return () => window.removeEventListener('keydown', onKey);
   }, [showShortcuts]);
 
-  const btnCls =
-    'grid size-8 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 cursor-pointer';
+  const inactiveToolCls = 'text-slate-600 hover:bg-slate-100 hover:text-slate-900';
+  const btnCls = `grid size-7 sm:size-8 place-items-center rounded-xl transition cursor-pointer ${inactiveToolCls}`;
+  const desktopOnlyBtnCls = `hidden md:grid size-8 place-items-center rounded-xl transition cursor-pointer ${inactiveToolCls}`;
   const activeToolCls = 'bg-[#F6E9EA] text-[#7A1F24]';
 
   return (
-    <div className="pointer-events-auto absolute left-3.5 top-4 z-30 flex items-start gap-2">
-      <div className="flex flex-col items-center gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur-xs">
+    <div className="pointer-events-auto absolute left-2 top-2.5 z-30 flex items-start gap-2 sm:left-3.5 sm:top-4">
+      <div className="flex flex-col items-center gap-0.5 rounded-2xl border border-slate-200/90 bg-white/95 p-1 shadow-md backdrop-blur-xs sm:gap-1 sm:p-1.5">
         <button type="button" onClick={onFitView} title="Căn vừa toàn sơ đồ" className={btnCls}>
-          <Expand size={15} />
+          <Expand size={14} />
         </button>
         <button type="button" onClick={onCenterRoot} title="Đưa về chủ đề trung tâm" className={btnCls}>
-          <Crosshair size={15} />
+          <Crosshair size={14} />
         </button>
 
-        <div className="my-0.5 h-px w-5 bg-slate-200" />
+        <div className="my-0.5 h-px w-4 sm:w-5 bg-slate-200" />
 
         <button type="button" onClick={onZoomIn} title="Phóng to" className={btnCls}>
-          <ZoomIn size={15} />
+          <ZoomIn size={14} />
         </button>
         <button
           type="button"
           onClick={onResetZoom}
           title="Đặt lại tỉ lệ 100%"
-          className="rounded-lg px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+          className="hidden md:inline-flex rounded-lg px-1 py-0.5 font-mono text-[10px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
         >
           {Math.round(zoom * 100)}%
         </button>
         <button type="button" onClick={onZoomOut} title="Thu nhỏ" className={btnCls}>
-          <ZoomOut size={15} />
+          <ZoomOut size={14} />
         </button>
-        <button type="button" onClick={onResetZoom} title="Zoom 100%" className={btnCls}>
+        <button type="button" onClick={onResetZoom} title="Zoom 100%" className={desktopOnlyBtnCls}>
           <RotateCcw size={14} />
         </button>
 
-        <div className="my-0.5 h-px w-5 bg-slate-200" />
+        <div className="my-0.5 h-px w-4 sm:w-5 bg-slate-200" />
 
         <button
           type="button"
           onClick={() => onChangeToolMode(MindmapToolMode.HAND)}
           title="Chế độ kéo bảng (Bàn tay)"
-          className={`grid size-8 place-items-center rounded-xl transition cursor-pointer ${
-            toolMode === MindmapToolMode.HAND
-              ? activeToolCls
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          className={`grid size-7 sm:size-8 place-items-center rounded-xl transition cursor-pointer ${
+            toolMode === MindmapToolMode.HAND ? activeToolCls : inactiveToolCls
           }`}
         >
-          <Hand size={15} />
+          <Hand size={14} />
         </button>
         <button
           type="button"
           onClick={() => onChangeToolMode(MindmapToolMode.POINTER)}
           title="Chế độ chọn & kéo thả node"
-          className={`grid size-8 place-items-center rounded-xl transition cursor-pointer ${
-            toolMode === MindmapToolMode.POINTER
-              ? activeToolCls
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          className={`grid size-7 sm:size-8 place-items-center rounded-xl transition cursor-pointer ${
+            toolMode === MindmapToolMode.POINTER ? activeToolCls : inactiveToolCls
           }`}
         >
-          <MousePointer2 size={15} />
+          <MousePointer2 size={14} />
         </button>
 
-        <div className="my-0.5 h-px w-5 bg-slate-200" />
+        {onToggleOutline && (
+          <>
+            <div className="my-0.5 h-px w-4 sm:w-5 bg-slate-200" />
+            <button
+              type="button"
+              data-testid="mindmap-toggle-outline"
+              onClick={onToggleOutline}
+              title="Mở/đóng Cấu trúc cây (Outline)"
+              className={`grid size-7 sm:size-8 place-items-center rounded-xl transition cursor-pointer ${
+                outlineOpen ? activeToolCls : inactiveToolCls
+              }`}
+            >
+              <ListTree size={14} />
+            </button>
+          </>
+        )}
 
         <button
           type="button"
           onClick={onToggleFullscreen}
           title={isFullscreen ? 'Thu gọn khỏi toàn màn hình' : 'Mở rộng toàn màn hình'}
-          className={btnCls}
+          className={desktopOnlyBtnCls}
         >
           {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
@@ -135,7 +152,7 @@ export function MindmapLeftToolbar({
           type="button"
           onClick={() => setShowShortcuts((v) => !v)}
           title="Phím tắt Mindmap"
-          className={`grid size-8 place-items-center rounded-xl transition cursor-pointer ${
+          className={`hidden md:grid size-8 place-items-center rounded-xl transition cursor-pointer ${
             showShortcuts ? activeToolCls : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -144,7 +161,7 @@ export function MindmapLeftToolbar({
       </div>
 
       {showShortcuts && (
-        <div className="w-64 rounded-2xl border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-lg">
+        <div className="hidden md:block w-64 rounded-2xl border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-lg">
           <div className="mb-2 font-bold text-slate-900">Phím tắt thao tác nhanh</div>
           <ul className="space-y-1.5">
             {SHORTCUT_ITEMS.map((item) => (

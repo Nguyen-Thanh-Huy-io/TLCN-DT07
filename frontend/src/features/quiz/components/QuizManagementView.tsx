@@ -16,17 +16,27 @@ import {
   BarChart3,
   Tag,
 } from 'lucide-react';
-import { Badge } from '@/components/common/CommonUi';
+import { Badge, ConfirmDialog } from '@/components/common/CommonUi';
 import {
   ALL_FILTER_VALUE,
+  QUIZ_SCOPE_META,
+  QuizScope,
   QuizStatusEnum,
 } from '@/constants/enums';
+import {
+  CmsAction,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 import { useQuizManagementFacade } from '../facades/useQuizManagementFacade';
 import { QuizPreviewModal } from './QuizPreviewModal';
 import { StandaloneQuizEditorModal } from './StandaloneQuizEditorModal';
 import { QuizStatisticsModal } from './QuizStatisticsModal';
+import { TopicTreeFilterButton } from './TopicTreeFilterButton';
 
 export function QuizManagementView() {
+  const access = useCmsAccess();
+  const canAuthorQuiz = access.can(CmsAction.CREATE, CmsResource.QUIZ);
   const [statsQuiz, setStatsQuiz] = React.useState<{ id: string; title: string } | null>(null);
   const {
     quizzes,
@@ -39,6 +49,8 @@ export function QuizManagementView() {
     setSearch,
     filterStatus,
     setFilterStatus,
+    filterScope,
+    setFilterScope,
     stats,
     // Preview modals
     previewQuiz,
@@ -50,7 +62,10 @@ export function QuizManagementView() {
     handleOpenCreate,
     handleOpenEdit,
     handleCloseEditor,
-    handleDeleteQuiz,
+    pendingDeleteQuizId,
+    requestDeleteQuiz,
+    confirmDeleteQuiz,
+    cancelDeleteQuiz,
     handleSaveQuiz,
   } = useQuizManagementFacade();
 
@@ -117,18 +132,11 @@ export function QuizManagementView() {
           </div>
 
           {/* Topic filter */}
-          <select
-            value={selectedTopicId}
-            onChange={(e) => setSelectedTopicId(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-red-700 max-w-[200px]"
-          >
-            <option value={ALL_FILTER_VALUE}>Tất cả chủ đề</option>
-            {topics.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          <TopicTreeFilterButton
+            topics={topics}
+            selectedTopicId={selectedTopicId}
+            onSelectTopic={setSelectedTopicId}
+          />
 
           {/* Status filter */}
           <select
@@ -140,19 +148,33 @@ export function QuizManagementView() {
             <option value={QuizStatusEnum.ACTIVE}>Đang phát hành</option>
             <option value={QuizStatusEnum.DRAFT}>Bản nháp</option>
           </select>
+
+          {/* Scope filter */}
+          <select
+            value={filterScope}
+            onChange={(e) => setFilterScope(e.target.value)}
+            aria-label="Lọc theo phạm vi đề"
+            className="px-3 py-2 border border-slate-300 rounded-xl text-xs font-medium text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-red-700"
+          >
+            <option value={ALL_FILTER_VALUE}>Tất cả phạm vi</option>
+            <option value={QuizScope.PRACTICE}>{QUIZ_SCOPE_META[QuizScope.PRACTICE].shortLabel}</option>
+            <option value={QuizScope.CURRICULUM}>{QUIZ_SCOPE_META[QuizScope.CURRICULUM].shortLabel}</option>
+          </select>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors"
-          >
-            <Plus size={15} />
-            <span>Tạo đề thi mới</span>
-          </button>
-        </div>
+        {canAuthorQuiz && (
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors"
+            >
+              <Plus size={15} />
+              <span>Tạo đề thi mới</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 3. DataTable or Empty/Loading States */}
@@ -166,7 +188,7 @@ export function QuizManagementView() {
           <div className="inline-flex p-4 rounded-2xl bg-red-50 text-red-700 mb-1">
             <HelpCircle size={32} />
           </div>
-          {search.trim() || selectedTopicId !== ALL_FILTER_VALUE || filterStatus !== ALL_FILTER_VALUE ? (
+          {search.trim() || selectedTopicId !== ALL_FILTER_VALUE || filterStatus !== ALL_FILTER_VALUE || filterScope !== ALL_FILTER_VALUE ? (
             <>
               <h3 className="text-base font-bold text-slate-800">Không tìm thấy đề thi phù hợp</h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
@@ -181,16 +203,18 @@ export function QuizManagementView() {
               </p>
             </>
           )}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleOpenCreate}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
-            >
-              <Plus size={14} />
-              <span>Tạo đề thi mới</span>
-            </button>
-          </div>
+          {canAuthorQuiz && (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={handleOpenCreate}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors"
+              >
+                <Plus size={14} />
+                <span>Tạo đề thi mới</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -210,6 +234,7 @@ export function QuizManagementView() {
                 {quizzes.map((quiz) => {
                   const hasQuestions = quiz.questionCount > 0;
                   const quizCode = `QZ-${quiz.id.slice(0, 4).toUpperCase()}`;
+                  const scopeMeta = QUIZ_SCOPE_META[quiz.scope ?? QuizScope.PRACTICE];
 
                   return (
                     <tr key={quiz.id} className="hover:bg-slate-50/60 transition-colors">
@@ -220,12 +245,18 @@ export function QuizManagementView() {
                             <FileText size={16} />
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-slate-900 hover:text-red-700 transition-colors line-clamp-1">
                                 {quiz.title}
                               </span>
                               <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
                                 {quizCode}
+                              </span>
+                              <span
+                                title={scopeMeta.description}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${scopeMeta.badgeClass}`}
+                              >
+                                {scopeMeta.shortLabel}
                               </span>
                             </div>
                             {quiz.description && (
@@ -318,20 +349,22 @@ export function QuizManagementView() {
                             <Eye size={15} />
                           </button>
 
-                          {/* Nút Sửa đề */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(quiz)}
-                            className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Chỉnh sửa đề thi"
-                          >
-                            <Edit3 size={15} />
-                          </button>
+                          {/* Nút Sửa đề (chỉ Biên tập viên & Quản lý nội dung) */}
+                          {canAuthorQuiz && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(quiz)}
+                              className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                              title="Chỉnh sửa đề thi"
+                            >
+                              <Edit3 size={15} />
+                            </button>
+                          )}
 
                           {/* Nút Xóa đề */}
                           <button
                             type="button"
-                            onClick={() => handleDeleteQuiz(quiz.id)}
+                            onClick={() => requestDeleteQuiz(quiz.id)}
                             disabled={actionLoading}
                             className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                             title="Xóa đề thi"
@@ -373,6 +406,16 @@ export function QuizManagementView() {
         quizTitle={statsQuiz?.title}
         isOpen={Boolean(statsQuiz)}
         onClose={() => setStatsQuiz(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteQuizId)}
+        onClose={cancelDeleteQuiz}
+        onConfirm={() => void confirmDeleteQuiz()}
+        title="Xóa đề thi"
+        message="Bạn có chắc chắn muốn xóa đề thi này không? Hành động này không thể hoàn tác."
+        confirmLabel="Xóa đề thi"
+        tone="danger"
       />
     </div>
   );

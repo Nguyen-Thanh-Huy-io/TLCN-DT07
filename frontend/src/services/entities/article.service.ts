@@ -115,6 +115,7 @@ export interface ArticleQuery {
   status?: ContentStatusValue;
   featured?: boolean;
   sort?: 'updated' | 'year' | 'title';
+  mineOnly?: boolean;
 }
 
 const unwrap = <T,>(res: { data: { data?: T } & T }): T => (res.data?.data ?? res.data) as T;

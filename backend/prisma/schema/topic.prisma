@@ -19,7 +19,6 @@ model Topic {
   isFeatured    Boolean          @default(false) @map("is_featured")
   description   String?          @db.Text
   coverImageUrl String?          @map("cover_image_url") @db.VarChar(500)
-  isSequential  Boolean          @default(false) @map("is_sequential")
   displayOrder  Int              @default(0) @map("display_order")
   status        ContentStatus    @default(DRAFT)
   createdAt     DateTime         @default(now()) @map("created_at")

@@ -11,10 +11,11 @@ import {
   Loader2,
   Users,
 } from 'lucide-react';
-import { ContentStatus, IconName } from '@/constants/enums';
+import { ContentStatus, IconName, KeyboardKey } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import { STATUS_LABEL_MAP } from '@/constants/ui-theme';
 import { ArchiveStatusButton, ConfirmDialog } from '@/components/common/CommonUi';
+import { LoadingButton, LoadingButtonVariant } from '@/components/common/LoadingButton';
 import { Icon } from '@/components/icons/Icon';
 import { AutoSaveState } from '../types/editor.types';
 
@@ -23,6 +24,11 @@ enum HeaderPopoverKind {
   HELP = 'HELP',
   TEAM = 'TEAM',
   STATUS = 'STATUS',
+}
+
+enum DraftConfirmAction {
+  RESTORE = 'restore',
+  DISMISS = 'dismiss',
 }
 
 const STATUS_DOT_MAP: Record<ContentStatus, string> = {
@@ -40,6 +46,7 @@ export interface LessonHeaderActionsProps {
   lessonId: string | null;
   status: ContentStatus;
   isReviewer: boolean;
+  canEdit?: boolean;
   saving: boolean;
   autoSaveState: AutoSaveState;
   lastSavedAt: Date | null;
@@ -50,6 +57,7 @@ export interface LessonHeaderActionsProps {
   assigneeName: string;
   assigneeRoleLabel: string;
   onSaveLesson: (nextStatus: ContentStatus) => void;
+  onChangeArchiveStatus?: (nextStatus: ContentStatus) => void;
   onOpenSidePanel: () => void;
   onOpenCurriculumPreview: () => void;
   onRestoreDraft: () => void;
@@ -121,6 +129,7 @@ export function LessonHeaderActions({
   lessonId,
   status,
   isReviewer,
+  canEdit = true,
   saving,
   autoSaveState,
   lastSavedAt,
@@ -131,6 +140,7 @@ export function LessonHeaderActions({
   assigneeName,
   assigneeRoleLabel,
   onSaveLesson,
+  onChangeArchiveStatus,
   onOpenSidePanel,
   onOpenCurriculumPreview,
   onRestoreDraft,
@@ -141,7 +151,7 @@ export function LessonHeaderActions({
   moreMenuRef,
 }: LessonHeaderActionsProps) {
   const [openPopover, setOpenPopover] = useState<HeaderPopoverKind | null>(null);
-  const [draftConfirmAction, setDraftConfirmAction] = useState<'restore' | 'dismiss' | null>(null);
+  const [draftConfirmAction, setDraftConfirmAction] = useState<DraftConfirmAction | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -151,7 +161,7 @@ export function LessonHeaderActions({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === KeyboardKey.ESCAPE) {
         setOpenPopover(null);
         onCloseMoreMenu();
       }
@@ -239,23 +249,25 @@ export function LessonHeaderActions({
           status={status}
           isReviewer={isReviewer}
           disabled={saving}
-          onChangeStatus={onSaveLesson}
+          onChangeStatus={onChangeArchiveStatus ?? onSaveLesson}
           className="secondary-button !h-8 !text-xs !px-2.5"
         />
       )}
 
-      {status !== ContentStatus.ARCHIVED && (
-        <button
-          type="button"
+      {canEdit && status !== ContentStatus.ARCHIVED && (
+        <LoadingButton
           id="btn-header-submit"
+          variant={LoadingButtonVariant.PRIMARY}
+          loading={saving}
+          loadingText="Đang lưu..."
+          spinnerSize={14}
           title={submitHint}
-          className="primary-button !h-8 !text-xs !px-3.5 cursor-pointer font-bold flex items-center gap-1.5"
+          icon={!canSubmit ? <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" /> : undefined}
+          className="!h-8 !text-xs !px-3.5 cursor-pointer font-bold flex items-center gap-1.5"
           onClick={() => onSaveLesson(ContentStatus.PENDING_REVIEW)}
-          disabled={saving}
         >
-          {!canSubmit && <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" />}
-          <span>{saving ? 'Đang lưu...' : lessonId ? 'Cập nhật' : 'Gửi duyệt'}</span>
-        </button>
+          {lessonId ? 'Cập nhật' : 'Gửi duyệt'}
+        </LoadingButton>
       )}
 
       {/* 7. Menu thao tác mở rộng */}
@@ -319,14 +331,14 @@ export function LessonHeaderActions({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setDraftConfirmAction('restore')}
+                  onClick={() => setDraftConfirmAction(DraftConfirmAction.RESTORE)}
                   className="px-2.5 py-1 bg-amber-700 hover:bg-amber-800 text-white rounded-md font-semibold transition cursor-pointer"
                 >
                   Khôi phục
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDraftConfirmAction('dismiss')}
+                  onClick={() => setDraftConfirmAction(DraftConfirmAction.DISMISS)}
                   className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-md font-medium transition cursor-pointer"
                 >
                   Bỏ qua
@@ -389,31 +401,35 @@ export function LessonHeaderActions({
           <div className="px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Trạng thái nội dung
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setOpenPopover(null);
-              onSaveLesson(ContentStatus.DRAFT);
-            }}
-            disabled={saving}
-            className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
-          >
-            <span>Lưu thành Bản nháp</span>
-            {status === ContentStatus.DRAFT && <Check size={13} className="text-emerald-600" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOpenPopover(null);
-              onSaveLesson(ContentStatus.PENDING_REVIEW);
-            }}
-            disabled={saving}
-            className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
-          >
-            <span>Gửi vào hàng đợi duyệt</span>
-            {status === ContentStatus.PENDING_REVIEW && <Check size={13} className="text-amber-600" />}
-          </button>
-          <div className="my-1 border-t border-slate-100" />
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenPopover(null);
+                  onSaveLesson(ContentStatus.DRAFT);
+                }}
+                disabled={saving}
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
+              >
+                <span>Lưu thành Bản nháp</span>
+                {status === ContentStatus.DRAFT && <Check size={13} className="text-emerald-600" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenPopover(null);
+                  onSaveLesson(ContentStatus.PENDING_REVIEW);
+                }}
+                disabled={saving}
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
+              >
+                <span>Gửi vào hàng đợi duyệt</span>
+                {status === ContentStatus.PENDING_REVIEW && <Check size={13} className="text-amber-600" />}
+              </button>
+              <div className="my-1 border-t border-slate-100" />
+            </>
+          )}
           <Link
             href={APP_ROUTES.REVIEW}
             onClick={() => setOpenPopover(null)}
@@ -434,25 +450,25 @@ export function LessonHeaderActions({
       <ConfirmDialog
         isOpen={draftConfirmAction !== null}
         title={
-          draftConfirmAction === 'restore'
+          draftConfirmAction === DraftConfirmAction.RESTORE
             ? 'Khôi phục bản nháp tự động lưu?'
             : 'Bỏ qua và xóa bản nháp cục bộ?'
         }
         message={
-          draftConfirmAction === 'restore'
+          draftConfirmAction === DraftConfirmAction.RESTORE
             ? 'Nội dung đang hiển thị trên màn hình sẽ được thay bằng bản nháp đã lưu trên máy.'
             : 'Bản nháp tự động lưu trên máy sẽ bị xóa vĩnh viễn và không thể hoàn tác.'
         }
-        confirmLabel={draftConfirmAction === 'restore' ? 'Khôi phục' : 'Xóa nháp'}
+        confirmLabel={draftConfirmAction === DraftConfirmAction.RESTORE ? 'Khôi phục' : 'Xóa nháp'}
         cancelLabel="Hủy"
-        tone={draftConfirmAction === 'dismiss' ? 'danger' : 'warning'}
+        tone={draftConfirmAction === DraftConfirmAction.DISMISS ? 'danger' : 'warning'}
         onClose={() => setDraftConfirmAction(null)}
         onConfirm={() => {
           const action = draftConfirmAction;
           setDraftConfirmAction(null);
           setOpenPopover(null);
-          if (action === 'restore') onRestoreDraft();
-          if (action === 'dismiss') onDismissDraft();
+          if (action === DraftConfirmAction.RESTORE) onRestoreDraft();
+          if (action === DraftConfirmAction.DISMISS) onDismissDraft();
         }}
       />
     </div>

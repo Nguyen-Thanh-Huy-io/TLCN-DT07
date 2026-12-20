@@ -9,8 +9,7 @@ import { APP_ROUTES, REVIEW_HUB_ALL_TAB, reviewHubRoute } from '@/constants/rout
 import { STATUS_LABEL_MAP, STATUS_TONE_MAP } from '@/constants/ui-theme';
 import { REVIEW_TYPE_LABELS } from '@/features/review/components/ReviewHubView';
 import { extractErrorMessage } from '@/services/api';
-import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isReviewerRole } from '@/services/auth/public-auth.service';
+import { CmsAction, CmsResource, useCmsAccess } from '@/services/auth/use-cms-access';
 import {
   DashboardActivityType,
   DashboardApiService,
@@ -211,18 +210,21 @@ export function RecentActivityTable({ items }: { items: RecentActivityItem[] }) 
 
 // --- Merged from DashboardView.tsx ---
 const QUICK_ACTIONS = [
-  { label: 'Viết bài', href: APP_ROUTES.ARTICLES.CREATE, icon: PenLine },
-  { label: 'Soạn bài học', href: APP_ROUTES.LESSONS.CREATE, icon: BookOpen },
-  { label: 'Tạo đề thi', href: APP_ROUTES.QUIZZES, icon: ClipboardList },
-  { label: 'Tạo dòng thời gian', href: APP_ROUTES.TIMELINES.CREATE, icon: GitCommitVertical },
+  { label: 'Viết bài', href: APP_ROUTES.ARTICLES.CREATE, icon: PenLine, resource: CmsResource.ARTICLE },
+  { label: 'Soạn bài học', href: APP_ROUTES.LESSONS.CREATE, icon: BookOpen, resource: CmsResource.LESSON },
+  { label: 'Tạo đề thi', href: APP_ROUTES.QUIZZES, icon: ClipboardList, resource: CmsResource.QUIZ },
+  { label: 'Tạo dòng thời gian', href: APP_ROUTES.TIMELINES.CREATE, icon: GitCommitVertical, resource: CmsResource.TOPIC },
 ];
 
 export function DashboardView() {
   const [data, setData] = useState<DashboardOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const user = useAuthSession();
-  const isReviewer = Boolean(user && isReviewerRole(user.role));
+  const access = useCmsAccess();
+  const canReview = access.can(CmsAction.READ, CmsResource.REVIEW_QUEUE);
+  const visibleQuickActions = QUICK_ACTIONS.filter(({ resource }) =>
+    access.can(CmsAction.CREATE, resource),
+  );
 
   const load = useCallback(() => {
     setLoading(true);
@@ -264,7 +266,7 @@ export function DashboardView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          {QUICK_ACTIONS.map(({ label, href, icon: Icon }) => (
+          {visibleQuickActions.map(({ label, href, icon: Icon }) => (
             <Link key={label} href={href} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50">
               <Icon size={15} className="text-[#8B261E]" /> {label}
             </Link>
@@ -275,8 +277,8 @@ export function DashboardView() {
         </button>
       </div>
 
-      <section className={`grid gap-4 ${isReviewer ? 'lg:grid-cols-2' : ''}`}>
-        {isReviewer && <ReviewQueueCard counts={data.reviewCounts} />}
+      <section className={`grid gap-4 ${canReview ? 'lg:grid-cols-2' : ''}`}>
+        {canReview && <ReviewQueueCard counts={data.reviewCounts} />}
         <MyWorkCard work={data.myWork} />
       </section>
 

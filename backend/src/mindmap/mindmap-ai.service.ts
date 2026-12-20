@@ -6,6 +6,18 @@ import {
 } from '@nestjs/common';
 import { ContentStatus } from '@prisma/client';
 import { extractRagCandidateArticleSlugs } from '../ai-assistant/ai-assistant.rag';
+import {
+  type AiProvenanceSummary,
+  AiSourceKind,
+  type ResolvedSourceArticle,
+  type ResolvedSourceLesson,
+  type ResolvedSourceNote,
+} from '../ai-sources/ai-source.constant';
+import { AiSourceResolverService } from '../ai-sources/ai-source-resolver.service';
+import {
+  extractHeadingsFromBlocks,
+  extractPlainTextFromBlocks,
+} from '../ai-sources/ai-source-text.util';
 import appConfig from '../common/config/app.config';
 import {
   GoogleAiService,
@@ -16,8 +28,11 @@ import { GenerateMindmapDto, MindmapDetailLevel } from './dto/mindmap.dto';
 import {
   MINDMAP_LIMITS,
   MINDMAP_MESSAGES,
+  MINDMAP_STRICT_SOURCE_DIRECTIVE,
   MindmapAiEngine,
+  MindmapApplyMode,
   MindmapBranchColor,
+  MindmapBranchSide,
   MindmapMapTheme,
   MindmapStructure,
   MindmapTemplateType,
@@ -38,25 +53,14 @@ export interface GeneratedMindmapPreview {
   engine: MindmapAiEngine;
   noteCount: number;
   articleCount: number;
+  lessonCount: number;
   usedGoogleSearch?: boolean;
+  provenance?: AiProvenanceSummary;
 }
 
-interface SourceNoteItem {
-  id: string;
-  title: string | null;
-  content: string;
-  highlightText: string | null;
-}
-
-interface SourceArticleItem {
-  id: string;
-  slug: string;
-  title: string;
-  summary: string | null;
-  dateText: string | null;
-  coverImageUrl: string | null;
-  contentBlocks: unknown;
-}
+type SourceNoteItem = Omit<ResolvedSourceNote, 'kind'> & { kind?: string };
+type SourceArticleItem = ResolvedSourceArticle;
+type SourceLessonItem = ResolvedSourceLesson;
 
 interface RawGeminiNode {
   id?: unknown;
@@ -66,6 +70,7 @@ interface RawGeminiNode {
   badge?: unknown;
   dateLabel?: unknown;
   note?: unknown;
+  side?: unknown;
   color?: unknown;
   imageUrl?: unknown;
   externalUrl?: unknown;
@@ -102,103 +107,121 @@ const BRANCH_COLORS: readonly MindmapBranchColor[] = [
   MindmapBranchColor.STONE,
 ];
 
+const STRUCTURE_DETECTION_RULES: ReadonlyArray<{
+  structure: MindmapStructure;
+  keywords: readonly string[];
+}> = [
+  {
+    structure: MindmapStructure.BUBBLE_MAP,
+    keywords: ['bong bóng', 'bubble', 'đặc điểm nổi bật', 'đặc trưng'],
+  },
+  {
+    structure: MindmapStructure.TREE_CHART,
+    keywords: ['sơ đồ cây', 'tree chart', 'phân loại'],
+  },
+  {
+    structure: MindmapStructure.FISHBONE,
+    keywords: [
+      'nguyên nhân',
+      'hậu quả',
+      'thất bại',
+      'thành công',
+      'thắng lợi',
+      'tại sao',
+      'bài học',
+      'xương cá',
+    ],
+  },
+  {
+    structure: MindmapStructure.ORG_CHART,
+    keywords: [
+      'bộ máy',
+      'tổ chức',
+      'chính quyền',
+      'triều đình',
+      'cơ cấu',
+      'lục bộ',
+      'phân cấp',
+    ],
+  },
+  {
+    structure: MindmapStructure.TIMELINE,
+    keywords: [
+      'giai đoạn',
+      'tiến trình',
+      'thời gian',
+      'niên đại',
+      'các mốc',
+      'năm 1',
+      'thế kỷ',
+      'dòng thời gian',
+    ],
+  },
+  {
+    structure: MindmapStructure.LOGIC_CHART,
+    keywords: ['diễn biến', 'đợt 1', 'chiến dịch', 'bước'],
+  },
+];
+
 export function detectHeuristicStructure(prompt?: string): MindmapStructure {
   if (!prompt) return MindmapStructure.MIND_MAP;
   const p = prompt.toLowerCase();
-  if (
-    p.includes('nguyên nhân') ||
-    p.includes('hậu quả') ||
-    p.includes('thất bại') ||
-    p.includes('thành công') ||
-    p.includes('thắng lợi') ||
-    p.includes('tại sao') ||
-    p.includes('bài học') ||
-    p.includes('xương cá')
-  ) {
-    return MindmapStructure.FISHBONE;
-  }
-  if (
-    p.includes('bộ máy') ||
-    p.includes('tổ chức') ||
-    p.includes('chính quyền') ||
-    p.includes('triều đình') ||
-    p.includes('cơ cấu') ||
-    p.includes('lục bộ') ||
-    p.includes('phân cấp')
-  ) {
-    return MindmapStructure.ORG_CHART;
-  }
-  if (
-    p.includes('giai đoạn') ||
-    p.includes('tiến trình') ||
-    p.includes('thời gian') ||
-    p.includes('niên đại') ||
-    p.includes('các mốc') ||
-    p.includes('năm 1') ||
-    p.includes('thế kỷ') ||
-    p.includes('dòng thời gian')
-  ) {
-    return MindmapStructure.TIMELINE;
-  }
-  if (
-    p.includes('diễn biến') ||
-    p.includes('đợt 1') ||
-    p.includes('chiến dịch') ||
-    p.includes('bước')
-  ) {
-    return MindmapStructure.LOGIC_CHART;
-  }
-  return MindmapStructure.MIND_MAP;
+  const matched = STRUCTURE_DETECTION_RULES.find((rule) =>
+    rule.keywords.some((kw) => p.includes(kw)),
+  );
+  return matched ? matched.structure : MindmapStructure.MIND_MAP;
 }
+
+const STRUCTURE_PROMPT_INSTRUCTIONS: Partial<Record<MindmapStructure, string>> =
+  {
+    [MindmapStructure.TIMELINE]: `CẤU TRÚC BẮT BUỘC [TIMELINE - DÒNG THỜI GIAN]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Chủ đề tổng thể hoặc tên cuộc kháng chiến/triều đại/giai đoạn.
+- CÁC NHÁNH CON TRỰC TIẾP TỪ n-root: Bắt buộc là các mốc thời gian hoặc giai đoạn lịch sử được SẮP XẾP THEO THỨ TỰ TĂNG DẦN (VD: 1954-1960, 1961-1965, 1965-1968, 1969-1973, 1973-1975).
+- Mỗi mốc thời gian BẮT BUỘC phải có "dateLabel" chuẩn xác (năm hoặc ngày/tháng/năm).
+- "title" của mỗi nhánh con là tên sự kiện then chốt của mốc đó, "note" tóm tắt diễn biến và kết quả.`,
+    [MindmapStructure.TREE_CHART]: `CẤU TRÚC BẮT BUỘC [TREE_CHART - SƠ ĐỒ CÂY PHÂN LOẠI]:
+- Node trung tâm (id: "n-root", color: "CRIMSON") đặt ở đỉnh trên cùng.
+- CÁC NHÁNH CHÍNH xếp dọc theo trục nhánh cây phân loại rõ ràng từng mảng nội dung (Chính trị, Quân sự, Kinh tế, Văn hoá hoặc các nhóm phân loại chính).
+- Mỗi nhánh chính có 2-3 nhánh con thụt lề chi tiết kèm mốc năm và ghi chú ngắn gọn.`,
+    [MindmapStructure.FISHBONE]: `CẤU TRÚC BẮT BUỘC [FISHBONE - SƠ ĐỒ XƯƠNG CÁ (NGUYÊN NHÂN - KẾT QUẢ)]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Đại diện cho ĐẦU CÁ (Kết quả/Sự kiện lớn cần phân tích nguyên nhân, VD: "Thắng lợi Khởi nghĩa Lam Sơn").
+- CÁC NHÁNH CHÍNH (Xương lớn): Phân loại các nhóm nguyên nhân cốt lõi (VD: Đường lối quân sự, Nghệ thuật tác chiến, Lòng dân hậu phương, Tinh thần chỉ huy).
+- Các nhánh con (Xương nhỏ): Đi sâu vào các minh chứng, sự kiện cụ thể của nhóm nguyên nhân đó.`,
+    [MindmapStructure.BUBBLE_MAP]: `CẤU TRÚC BẮT BUỘC [BUBBLE_MAP - SƠ ĐỒ TƯ DUY BONG BÓNG]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Hình tròn lớn ở trung tâm thể hiện chủ đề chính / nhân vật / triều đại.
+- CÁC BONG BÓNG XUNG QUANH (4-6 nhánh trực tiếp từ n-root): Các đặc điểm nổi bật, khía cạnh, tính chất cốt lõi bao quanh chủ đề chính.
+- Tiêu đề mỗi bong bóng nên súc tích (3-7 từ) để hiển thị đẹp trong hình tròn, chi tiết ghi trong "note".`,
+    [MindmapStructure.ORG_CHART]: `CẤU TRÚC BẮT BUỘC [ORG_CHART - SƠ ĐỒ TỔ CHỨC / PHÂN CẤP]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Cơ quan lãnh đạo tối cao hoặc người đứng đầu (VD: Hoàng đế / Trung ương).
+- CÁC NHÁNH CHÍNH: Các cấp cơ quan thừa hành, giám sát trực thuộc (VD: Lục Bộ, Lục Khoa, Đạo Thừa Tuyên).
+- Các nhánh con: Các đơn vị hành chính cấp dưới hoặc chức vụ chuyên trách.`,
+    [MindmapStructure.LOGIC_CHART]: `CẤU TRÚC BẮT BUỘC [LOGIC_CHART - CÂY LOGIC NGANG / TIẾN TRÌNH CHIẾN DỊCH]:
+- Node trung tâm (id: "n-root", color: "CRIMSON"): Mục tiêu chiến lược / Tên chiến dịch lớn (VD: Chiến dịch Điện Biên Phủ 1954).
+- CÁC NHÁNH CHÍNH: Các bước tiến triển logic hoặc các đợt tiến công theo thứ tự đợt 1 -> đợt 2 -> đợt 3 -> kết cục thắng lợi.`,
+  };
+
+const DEFAULT_MINDMAP_PROMPT_INSTRUCTION = `CẤU TRÚC BẮT BUỘC [MIND_MAP - SƠ ĐỒ TƯ DUY TỎA ĐỀU]:
+- Node trung tâm (id: "n-root", color: "CRIMSON") ở giữa.
+- 4-5 nhánh chính bao quát các mặt: Bối cảnh chính trị, Quân sự - Kháng chiến, Kinh tế - Xã hội, Văn hóa - Tư tưởng.
+- Mỗi nhánh chính tỏa ra 2-3 nhánh con chi tiết kèm dateLabel và note tóm lược.`;
 
 export function buildAiSystemPrompt(
   structure: MindmapStructure,
   autoDetect = false,
   detailLevel: MindmapDetailLevel = MindmapDetailLevel.DETAILED,
 ): string {
-  let structureInstruction = '';
-  if (autoDetect) {
-    structureInstruction = `CẤU TRÚC LINH HOẠT - TỰ ĐỘNG LỰA CHỌN (AUTO-DETECT):
+  const structureInstruction = autoDetect
+    ? `CẤU TRÚC LINH HOẠT - TỰ ĐỘNG LỰA CHỌN (AUTO-DETECT):
 Dựa vào bản chất và mục tiêu của yêu cầu từ người học, BẮT BUỘC chọn ra 1 trong các cấu trúc sau và trả về trường "structure" trong JSON:
-- "FISHBONE": Khi chủ đề phân tích nguyên nhân - kết quả, bài học kinh nghiệm, nguyên nhân thắng lợi/thất bại (Đầu cá là kết quả/sự kiện, các xương lớn là nhóm nguyên nhân cốt lõi, xương nhỏ là chứng cứ/diễn biến).
+- "BUBBLE_MAP": Khi chủ đề mô tả các đặc điểm nổi bật, tính chất, khía cạnh xoay quanh 1 nhân vật/sự kiện trung tâm (tiêu đề gọn đẹp cho bong bóng tròn).
+- "TREE_CHART": Khi chủ đề phân loại hệ thống kiến thức theo danh mục cây dọc rõ ràng.
+- "FISHBONE": Khi chủ đề tập trung đào sâu phân tích nguyên nhân thắng lợi/thất bại, bài học kinh nghiệm.
 - "TIMELINE": Khi chủ đề là tiến trình lịch sử, các giai đoạn, niên đại nối tiếp theo năm tháng tăng dần (VD: 1954-1960, 1961-1965, 1965-1968, 1969-1973, 1973-1975).
 - "ORG_CHART": Khi chủ đề là bộ máy nhà nước, cơ cấu chính quyền, quân đội, giai cấp, tôn giáo (Phân cấp từ trên xuống).
 - "LOGIC_CHART": Khi chủ đề là diễn biến chiến dịch, các bước tác chiến logic từ trái sang phải.
-- "MIND_MAP": Khi chủ đề là tổng quan đa diện (chính trị, kinh tế, xã hội, văn hóa) hoặc chủ đề khái quát chung.`;
-  } else {
-    switch (structure) {
-      case MindmapStructure.TIMELINE:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [TIMELINE - DÒNG THỜI GIAN]:
-- Node trung tâm (id: "n-root", color: "CRIMSON"): Chủ đề tổng thể hoặc tên cuộc kháng chiến/triều đại/giai đoạn.
-- CÁC NHÁNH CON TRỰC TIẾP TỪ n-root: Bắt buộc là các mốc thời gian hoặc giai đoạn lịch sử được SẮP XẾP THEO THỨ TỰ TĂNG DẦN (VD: 1954-1960, 1961-1965, 1965-1968, 1969-1973, 1973-1975).
-- Mỗi mốc thời gian BẮT BUỘC phải có "dateLabel" chuẩn xác (năm hoặc ngày/tháng/năm).
-- "title" của mỗi nhánh con là tên sự kiện then chốt của mốc đó, "note" tóm tắt diễn biến và kết quả.`;
-        break;
-      case MindmapStructure.FISHBONE:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [FISHBONE - SƠ ĐỒ XƯƠNG CÁ (NGUYÊN NHÂN - KẾT QUẢ)]:
-- Node trung tâm (id: "n-root", color: "CRIMSON"): Đại diện cho ĐẦU CÁ (Kết quả/Sự kiện lớn cần phân tích nguyên nhân, VD: "Thắng lợi Khởi nghĩa Lam Sơn").
-- CÁC NHÁNH CHÍNH (Xương lớn): Phân loại các nhóm nguyên nhân cốt lõi (VD: Đường lối quân sự, Nghệ thuật tác chiến, Lòng dân hậu phương, Tinh thần chỉ huy).
-- Các nhánh con (Xương nhỏ): Đi sâu vào các minh chứng, sự kiện cụ thể của nhóm nguyên nhân đó.`;
-        break;
-      case MindmapStructure.ORG_CHART:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [ORG_CHART - SƠ ĐỒ TỔ CHỨC / PHÂN CẤP]:
-- Node trung tâm (id: "n-root", color: "CRIMSON"): Cơ quan lãnh đạo tối cao hoặc người đứng đầu (VD: Hoàng đế / Trung ương).
-- CÁC NHÁNH CHÍNH: Các cấp cơ quan thừa hành, giám sát trực thuộc (VD: Lục Bộ, Lục Khoa, Đạo Thừa Tuyên).
-- Các nhánh con: Các đơn vị hành chính cấp dưới hoặc chức vụ chuyên trách.`;
-        break;
-      case MindmapStructure.LOGIC_CHART:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [LOGIC_CHART - CÂY LOGIC NGANG / TIẾN TRÌNH CHIẾN DỊCH]:
-- Node trung tâm (id: "n-root", color: "CRIMSON"): Mục tiêu chiến lược / Tên chiến dịch lớn (VD: Chiến dịch Điện Biên Phủ 1954).
-- CÁC NHÁNH CHÍNH: Các bước tiến triển logic hoặc các đợt tiến công theo thứ tự đợt 1 -> đợt 2 -> đợt 3 -> kết cục thắng lợi.`;
-        break;
-      default:
-        structureInstruction = `CẤU TRÚC BẮT BUỘC [MIND_MAP - SƠ ĐỒ TƯ DUY TỎA ĐỀU]:
-- Node trung tâm (id: "n-root", color: "CRIMSON") ở giữa.
-- 4-5 nhánh chính bao quát các mặt: Bối cảnh chính trị, Quân sự - Kháng chiến, Kinh tế - Xã hội, Văn hóa - Tư tưởng.
-- Mỗi nhánh chính tỏa ra 2-3 nhánh con chi tiết kèm dateLabel và note tóm lược.`;
-        break;
-    }
-  }
+- "MIND_MAP": Khi chủ đề là tổng quan đa diện (chính trị, kinh tế, xã hội, văn hóa) hoặc chủ đề khái quát chung.`
+    : (STRUCTURE_PROMPT_INSTRUCTIONS[structure] ??
+      DEFAULT_MINDMAP_PROMPT_INSTRUCTION);
 
   const detailInstruction =
     detailLevel === MindmapDetailLevel.CONCISE
@@ -228,7 +251,7 @@ QUY TẮC QUAN TRỌNG VỀ NGỮ CẢNH CANVAS HIỆN TẠI:
 {
   "title": "Tên sơ đồ tư duy ngắn gọn (tối đa 70 ký tự)",
   "periodLabel": "Niên đại lịch sử (VD: 1954 – 1975 hoặc 1225 – 1400)",
-  "structure": "MIND_MAP|ORG_CHART|LOGIC_CHART|FISHBONE|TIMELINE",
+  "structure": "MIND_MAP|TREE_CHART|ORG_CHART|LOGIC_CHART|FISHBONE|TIMELINE|BUBBLE_MAP",
   "nodes": [
     {
       "id": "n-root",
@@ -238,6 +261,7 @@ QUY TẮC QUAN TRỌNG VỀ NGỮ CẢNH CANVAS HIỆN TẠI:
       "badge": "...",
       "dateLabel": "...",
       "note": "...",
+      "side": "LEFT|RIGHT (tùy chọn cho nhánh chính)",
       "color": "CRIMSON|GOLD|TEAL|INDIGO|STONE"
     }
   ],
@@ -329,32 +353,162 @@ function shouldKeepExistingNode(
   return ctx.edges.some((e) => e.fromId === node.id);
 }
 
+function resolveAiEdgeFromId(
+  rawFromId: string,
+  toId: string,
+  existingNodeIds: Set<string>,
+  branchTargetParentId?: string,
+): string {
+  if (
+    branchTargetParentId &&
+    !existingNodeIds.has(toId) &&
+    existingNodeIds.has(rawFromId) &&
+    rawFromId !== branchTargetParentId
+  ) {
+    return branchTargetParentId;
+  }
+  return rawFromId;
+}
+
 function appendAiEdgesToMerged(
   mergedEdges: MindmapEdgeData[],
   aiEdges: MindmapEdgeData[],
   idRemap: Map<string, string>,
   validNodeIds: Set<string>,
+  existingNodeIds: Set<string>,
   seedSeq: number,
+  branchTargetParentId?: string,
 ): void {
   const edgeKeys = new Set(mergedEdges.map((e) => `${e.fromId}->${e.toId}`));
+  const incomingTreeTargets = new Set(
+    mergedEdges.filter((e) => !e.isCrossLink).map((e) => e.toId),
+  );
   let seq = seedSeq;
 
   for (const aiEdge of aiEdges) {
-    const fromId = idRemap.get(aiEdge.fromId) ?? aiEdge.fromId;
+    const mappedFrom = idRemap.get(aiEdge.fromId) ?? aiEdge.fromId;
     const toId = idRemap.get(aiEdge.toId) ?? aiEdge.toId;
+    const fromId = resolveAiEdgeFromId(
+      mappedFrom,
+      toId,
+      existingNodeIds,
+      branchTargetParentId,
+    );
     const key = `${fromId}->${toId}`;
-    if (
+    const isInvalid =
       fromId === toId ||
       !validNodeIds.has(fromId) ||
       !validNodeIds.has(toId) ||
-      edgeKeys.has(key)
-    ) {
+      (existingNodeIds.has(fromId) && existingNodeIds.has(toId)) ||
+      (!aiEdge.isCrossLink && incomingTreeTargets.has(toId)) ||
+      edgeKeys.has(key);
+    if (isInvalid) {
       continue;
     }
+
     seq += 1;
     edgeKeys.add(key);
+    if (!aiEdge.isCrossLink) {
+      incomingTreeTargets.add(toId);
+    }
     mergedEdges.push({ ...aiEdge, id: `e-ai-${seq}`, fromId, toId });
   }
+}
+
+function computeExpandedNodePlacement(
+  aiNode: MindmapNodeData,
+  idx: number,
+  isBranchExpansion: boolean,
+  targetParentNode: MindmapNodeData | undefined,
+  totalChildren: number,
+): { x: number; y: number; color: MindmapBranchColor } {
+  if (!isBranchExpansion || !targetParentNode) {
+    return { x: aiNode.x, y: aiNode.y, color: aiNode.color };
+  }
+  const parentX = targetParentNode.x ?? 420;
+  const parentY = targetParentNode.y ?? 240;
+  const childIdx = Math.max(0, idx - 1);
+  const xOffset = parentX >= 420 ? 220 : -220;
+  return {
+    x: parentX + xOffset,
+    y: parentY + Math.round((childIdx - (totalChildren - 1) / 2) * 75),
+    color: targetParentNode.color ?? aiNode.color,
+  };
+}
+
+function collectPreservedCanvasNodes(ctx: ExistingCanvasContext) {
+  const mergedNodes = new Map<string, MindmapNodeData>();
+  const existingTitles = new Map<string, string>();
+
+  for (const existing of ctx.nodes) {
+    if (!shouldKeepExistingNode(existing, ctx)) continue;
+    mergedNodes.set(existing.id, existing);
+    const cleanTitle = (existing.title || '').trim().toLowerCase();
+    if (cleanTitle) existingTitles.set(cleanTitle, existing.id);
+  }
+  return { mergedNodes, existingTitles };
+}
+
+function resolveAiRootMapping(
+  aiRoot: MindmapNodeData | undefined,
+  mergedNodes: Map<string, MindmapNodeData>,
+  existingTitles: Map<string, string>,
+  isBranchExpansion: boolean,
+  targetParentId: string,
+): Map<string, string> {
+  const idRemap = new Map<string, string>();
+  if (!aiRoot) return idRemap;
+  const cleanTitle = (aiRoot.title || '').trim().toLowerCase();
+  const matchedId =
+    (mergedNodes.has(aiRoot.id) ? aiRoot.id : undefined) ??
+    (cleanTitle ? existingTitles.get(cleanTitle) : undefined);
+
+  const shouldPreserveRoot =
+    isBranchExpansion && matchedId && matchedId !== targetParentId;
+  idRemap.set(aiRoot.id, shouldPreserveRoot ? matchedId : targetParentId);
+  return idRemap;
+}
+
+function mergeAiNodesIntoCanvas(
+  aiNodes: MindmapNodeData[],
+  aiRoot: MindmapNodeData | undefined,
+  mergedNodes: Map<string, MindmapNodeData>,
+  existingTitles: Map<string, string>,
+  idRemap: Map<string, string>,
+  isBranchExpansion: boolean,
+  targetParentNode: MindmapNodeData | undefined,
+  seedSeq: number,
+): number {
+  let newSeq = seedSeq;
+  const totalChildren = isBranchExpansion ? Math.max(0, aiNodes.length - 1) : 0;
+
+  for (let idx = 0; idx < aiNodes.length; idx++) {
+    const aiNode = aiNodes[idx];
+    if (isBranchExpansion && aiNode.id === aiRoot?.id) continue;
+
+    const cleanAiTitle = (aiNode.title || '').trim().toLowerCase();
+    const existingId =
+      (mergedNodes.has(aiNode.id) ? aiNode.id : undefined) ??
+      (cleanAiTitle ? existingTitles.get(cleanAiTitle) : undefined);
+    if (existingId) {
+      idRemap.set(aiNode.id, existingId);
+      continue;
+    }
+
+    newSeq += 1;
+    const safeId = `n-ai-${newSeq}`;
+    idRemap.set(aiNode.id, safeId);
+    const placement = computeExpandedNodePlacement(
+      aiNode,
+      idx,
+      isBranchExpansion,
+      targetParentNode,
+      totalChildren,
+    );
+    mergedNodes.set(safeId, { ...aiNode, id: safeId, ...placement });
+    if (cleanAiTitle) existingTitles.set(cleanAiTitle, safeId);
+  }
+  return newSeq;
 }
 
 function mergePreservingExistingGraph(
@@ -366,138 +520,53 @@ function mergePreservingExistingGraph(
     return { nodes: aiNodes, edges: aiEdges };
   }
 
-  const mergedNodes = new Map<string, MindmapNodeData>();
-  const existingTitles = new Map<string, string>();
-
-  for (const existing of ctx.nodes) {
-    if (!shouldKeepExistingNode(existing, ctx)) continue;
-    mergedNodes.set(existing.id, existing);
-    const cleanTitle = (existing.title || '').trim().toLowerCase();
-    if (cleanTitle) {
-      existingTitles.set(cleanTitle, existing.id);
-    }
-  }
-
+  const { mergedNodes, existingTitles } = collectPreservedCanvasNodes(ctx);
   const rootExisting = mergedNodes.get(ctx.rootId);
   const aiRoot = aiNodes[0];
   if (rootExisting && isPlaceholderTitle(rootExisting.title) && aiRoot) {
     mergedNodes.set(ctx.rootId, { ...rootExisting, title: aiRoot.title });
   }
 
-  // Xác định node cha mục tiêu: nếu người dùng đang chọn 1 nhánh con/nhánh chính khác root,
-  // thì mọi nhánh con mới do AI sinh ra phải được nối trực tiếp vào node đang chọn đó!
   const isBranchExpansion =
     Boolean(ctx.focusNodeId) &&
     ctx.focusNodeId !== ctx.rootId &&
     mergedNodes.has(ctx.focusNodeId);
   const targetParentId = isBranchExpansion ? ctx.focusNodeId : ctx.rootId;
-  const targetParentNode = mergedNodes.get(targetParentId);
+  const existingNodeIds = new Set(mergedNodes.keys());
+  const idRemap = resolveAiRootMapping(
+    aiRoot,
+    mergedNodes,
+    existingTitles,
+    isBranchExpansion,
+    targetParentId,
+  );
 
-  const idRemap = new Map<string, string>();
-  if (aiRoot) {
-    idRemap.set(aiRoot.id, targetParentId);
-  }
-
-  let newSeq = Date.now() % 100000;
-  const parentX = targetParentNode?.x ?? 420;
-  const parentY = targetParentNode?.y ?? 240;
-  const isRightSide = parentX >= 420;
-  const inheritColor = targetParentNode?.color;
-  const childAiNodes = isBranchExpansion ? aiNodes.slice(1) : aiNodes;
-  const totalChildren = isBranchExpansion ? childAiNodes.length : 0;
-
-  for (let idx = 0; idx < aiNodes.length; idx++) {
-    const aiNode = aiNodes[idx];
-    if (isBranchExpansion && aiNode.id === aiRoot?.id) {
-      // Đã remap aiRoot sang targetParentId, không add aiRoot thành node mới
-      continue;
-    }
-
-    const cleanAiTitle = (aiNode.title || '').trim().toLowerCase();
-    const existingId =
-      (mergedNodes.has(aiNode.id) ? aiNode.id : undefined) ??
-      (cleanAiTitle ? existingTitles.get(cleanAiTitle) : undefined);
-
-    if (existingId) {
-      idRemap.set(aiNode.id, existingId);
-      continue;
-    }
-
-    newSeq += 1;
-    const safeId = `n-ai-${newSeq}`;
-    idRemap.set(aiNode.id, safeId);
-
-    // Tính toán toạ độ vị trí và màu sắc tự nhiên theo nhánh cha đang chọn
-    let nodeX = aiNode.x;
-    let nodeY = aiNode.y;
-    let nodeColor = aiNode.color;
-
-    if (isBranchExpansion && targetParentNode) {
-      const childIdx = Math.max(0, idx - 1);
-      const xOffset = isRightSide ? 220 : -220;
-      nodeX = parentX + xOffset;
-      nodeY = parentY + Math.round((childIdx - (totalChildren - 1) / 2) * 75);
-      if (inheritColor) {
-        nodeColor = inheritColor;
-      }
-    }
-
-    mergedNodes.set(safeId, {
-      ...aiNode,
-      id: safeId,
-      x: nodeX,
-      y: nodeY,
-      color: nodeColor,
-    });
-    if (cleanAiTitle) {
-      existingTitles.set(cleanAiTitle, safeId);
-    }
-  }
+  const newSeq = mergeAiNodesIntoCanvas(
+    aiNodes,
+    aiRoot,
+    mergedNodes,
+    existingTitles,
+    idRemap,
+    isBranchExpansion,
+    mergedNodes.get(targetParentId),
+    Date.now() % 100000,
+  );
 
   const validNodeIds = new Set(mergedNodes.keys());
   const mergedEdges = ctx.edges.filter(
     (e) => validNodeIds.has(e.fromId) && validNodeIds.has(e.toId),
   );
-  appendAiEdgesToMerged(mergedEdges, aiEdges, idRemap, validNodeIds, newSeq);
+  appendAiEdgesToMerged(
+    mergedEdges,
+    aiEdges,
+    idRemap,
+    validNodeIds,
+    existingNodeIds,
+    newSeq,
+    isBranchExpansion ? targetParentId : undefined,
+  );
 
-  return {
-    nodes: Array.from(mergedNodes.values()),
-    edges: mergedEdges,
-  };
-}
-
-function extractHeadingsFromHtml(html: string): string[] {
-  const headings: string[] = [];
-  for (const m of html.matchAll(/<h[1-3][^>]*>(.*?)<\/h[1-3]>/gi)) {
-    const clean = m[1].replace(/<[^>]+>/g, '').trim();
-    if (clean) headings.push(clean);
-  }
-  return headings;
-}
-
-function extractHeadingsFromBlock(block: Record<string, unknown>): string[] {
-  const headings: string[] = [];
-  if (
-    block.type === 'HEADING' &&
-    typeof block.text === 'string' &&
-    block.text.trim()
-  ) {
-    headings.push(block.text.trim());
-  }
-  if (typeof block.content === 'string') {
-    headings.push(...extractHeadingsFromHtml(block.content));
-  }
-  return headings;
-}
-
-function extractHeadingsFromBlocks(blocks: unknown): string[] {
-  if (!Array.isArray(blocks)) return [];
-  const headings: string[] = [];
-  for (const b of blocks) {
-    if (!b || typeof b !== 'object') continue;
-    headings.push(...extractHeadingsFromBlock(b as Record<string, unknown>));
-  }
-  return headings.slice(0, 4);
+  return { nodes: Array.from(mergedNodes.values()), edges: mergedEdges };
 }
 
 function resolveBranchColor(
@@ -546,6 +615,28 @@ export function extractSearchKeywords(prompt?: string): string[] {
   return Array.from(new Set(keywords.filter((k) => k.length >= 3)));
 }
 
+function toMindmapArticleRef(art: SourceArticleItem): MindmapArticleRef {
+  return {
+    id: art.id,
+    slug: art.slug,
+    title: art.title,
+    coverImageUrl: art.coverImageUrl,
+  };
+}
+
+function countArticleTokenOverlap(
+  nodeTokens: Set<string>,
+  cleanArtTitle: string,
+): number {
+  let count = 0;
+  for (const token of cleanArtTitle.split(' ')) {
+    if (token.length >= 3 && nodeTokens.has(token)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function findMatchingArticleRef(
   nodeTitle: string,
   articles: SourceArticleItem[],
@@ -553,59 +644,28 @@ function findMatchingArticleRef(
   const cleanNode = normalizeForMatching(nodeTitle);
   if (cleanNode.length < 3) return undefined;
 
+  const nodeTokens = new Set(cleanNode.split(' ').filter((w) => w.length >= 3));
   let bestMatch: SourceArticleItem | undefined;
   let bestScore = 0;
 
   for (const art of articles) {
     const cleanArt = normalizeForMatching(art.title);
-    if (cleanArt === cleanNode) {
-      return {
-        id: art.id,
-        slug: art.slug,
-        title: art.title,
-        coverImageUrl: art.coverImageUrl,
-      };
-    }
+    const isDirectMatch =
+      cleanArt === cleanNode ||
+      (cleanNode.length >= 5 &&
+        (cleanArt.includes(cleanNode) || cleanNode.includes(cleanArt)));
+    if (isDirectMatch) return toMindmapArticleRef(art);
 
-    if (
-      cleanNode.length >= 5 &&
-      (cleanArt.includes(cleanNode) || cleanNode.includes(cleanArt))
-    ) {
-      return {
-        id: art.id,
-        slug: art.slug,
-        title: art.title,
-        coverImageUrl: art.coverImageUrl,
-      };
-    }
-
-    const nodeTokens = new Set(
-      cleanNode.split(' ').filter((w) => w.length >= 3),
-    );
-    const artTokens = cleanArt.split(' ').filter((w) => w.length >= 3);
-    let matchedCount = 0;
-    for (const token of artTokens) {
-      if (nodeTokens.has(token)) {
-        matchedCount += 1;
-      }
-    }
-
+    const matchedCount = countArticleTokenOverlap(nodeTokens, cleanArt);
     if (matchedCount >= 2 && matchedCount > bestScore) {
       bestScore = matchedCount;
       bestMatch = art;
     }
   }
 
-  if (bestMatch && bestScore >= 2) {
-    return {
-      id: bestMatch.id,
-      slug: bestMatch.slug,
-      title: bestMatch.title,
-      coverImageUrl: bestMatch.coverImageUrl,
-    };
-  }
-
-  return undefined;
+  return bestMatch && bestScore >= 2
+    ? toMindmapArticleRef(bestMatch)
+    : undefined;
 }
 
 function extractCleanRootTitle(prompt: string): string {
@@ -661,7 +721,48 @@ function appendArticleBranches(
     });
     edges.push({ id: `e-art-${idx + 1}`, fromId: 'n-root', toId: branchId });
 
-    const headings = extractHeadingsFromBlocks(art.contentBlocks);
+    const headings = extractHeadingsFromBlocks(art.contentBlocks, 4);
+    headings.slice(0, 3).forEach((h, hIdx) => {
+      const subId = `${branchId}-sub-${hIdx + 1}`;
+      nodes.push({
+        id: subId,
+        x: bx + (bx >= 420 ? 150 : -150),
+        y: by + (hIdx - 1) * 65,
+        title: h.slice(0, 65),
+        color,
+      });
+      edges.push({ id: `e-${subId}`, fromId: branchId, toId: subId });
+    });
+  });
+}
+
+function appendLessonBranches(
+  nodes: MindmapNodeData[],
+  edges: MindmapEdgeData[],
+  lessons: SourceLessonItem[],
+): void {
+  lessons.forEach((lesson, idx) => {
+    const branchId = `n-les-${idx + 1}`;
+    const color = BRANCH_COLORS[(idx + 1) % BRANCH_COLORS.length];
+    const angle = ((idx + 0.5) / Math.max(1, lessons.length)) * Math.PI * 2;
+    const bx = Math.round(420 + Math.cos(angle) * 240);
+    const by = Math.round(240 + Math.sin(angle) * 160);
+
+    nodes.push({
+      id: branchId,
+      x: bx,
+      y: by,
+      title: lesson.title.slice(0, 70),
+      badge: 'Bài học HISGO',
+      note:
+        lesson.description?.slice(0, 240) ||
+        extractPlainTextFromBlocks(lesson.content, 240) ||
+        undefined,
+      color,
+    });
+    edges.push({ id: `e-les-${idx + 1}`, fromId: 'n-root', toId: branchId });
+
+    const headings = extractHeadingsFromBlocks(lesson.content, 4);
     headings.slice(0, 3).forEach((h, hIdx) => {
       const subId = `${branchId}-sub-${hIdx + 1}`;
       nodes.push({
@@ -881,16 +982,153 @@ function appendPromptStructuredBranches(
   });
 }
 
+function attachRootArticleFallback(
+  aiNodes: MindmapNodeData[],
+  articles: SourceArticleItem[],
+): void {
+  const root = aiNodes[0];
+  const primary = articles[0];
+  if (!root || !primary) return;
+  if (!root.imageUrl && primary.coverImageUrl) {
+    root.imageUrl = primary.coverImageUrl;
+  }
+  if (!root.articleRef) {
+    root.articleRef = toMindmapArticleRef(primary);
+  }
+}
+
+function attachGroundingWebUrls(
+  aiNodes: MindmapNodeData[],
+  groundingChunks?: RagGroundingChunk[],
+): void {
+  const webChunks = (groundingChunks || []).filter(
+    (c): c is RagGroundingChunk & { uri: string } =>
+      typeof c.uri === 'string' && c.uri.startsWith('http'),
+  );
+  if (webChunks.length === 0) return;
+  if (aiNodes[0] && !aiNodes[0].externalUrl) {
+    aiNodes[0].externalUrl = webChunks[0].uri;
+  }
+  webChunks.slice(1, 4).forEach((chunk, chunkIdx) => {
+    const targetNode = aiNodes[chunkIdx + 1];
+    if (targetNode && !targetNode.externalUrl && !targetNode.articleRef) {
+      targetNode.externalUrl = chunk.uri;
+      if (chunk.title && !targetNode.badge) {
+        targetNode.badge = chunk.title.slice(0, 35);
+      }
+    }
+  });
+}
+
+function mapRawGeminiNode(
+  n: RawGeminiNode,
+  i: number,
+  articles: SourceArticleItem[],
+): MindmapNodeData {
+  const nodeTitle =
+    typeof n.title === 'string' ? n.title.trim().slice(0, 120) : '';
+  const matchedRef = findMatchingArticleRef(nodeTitle, articles);
+  const imageUrl =
+    typeof n.imageUrl === 'string' && n.imageUrl.trim()
+      ? n.imageUrl.trim()
+      : matchedRef?.coverImageUrl || undefined;
+  return {
+    id: typeof n.id === 'string' && n.id ? n.id : `n-${i}`,
+    x: typeof n.x === 'number' ? Math.round(n.x) : 140 + (i % 4) * 200,
+    y:
+      typeof n.y === 'number' ? Math.round(n.y) : 100 + Math.floor(i / 4) * 140,
+    title: nodeTitle,
+    badge: typeof n.badge === 'string' ? n.badge.slice(0, 40) : undefined,
+    dateLabel:
+      typeof n.dateLabel === 'string' ? n.dateLabel.slice(0, 40) : undefined,
+    note: typeof n.note === 'string' ? n.note.slice(0, 350) : undefined,
+    side:
+      n.side === MindmapBranchSide.LEFT || n.side === MindmapBranchSide.RIGHT
+        ? n.side
+        : undefined,
+    imageUrl,
+    color:
+      i === 0 ? MindmapBranchColor.CRIMSON : resolveBranchColor(n.color, i),
+    ...(matchedRef ? { articleRef: matchedRef } : {}),
+  };
+}
+
+function resolveMindmapTitleFromParsed(
+  parsedTitle: unknown,
+  canvasCtx: ExistingCanvasContext,
+  nodes: MindmapNodeData[],
+  articles: SourceArticleItem[],
+  lessons: SourceLessonItem[],
+  prompt?: string,
+): string {
+  const existingRootTitle = !canvasCtx.isBlankDefault
+    ? nodes[0]?.title
+    : undefined;
+  if (existingRootTitle) return existingRootTitle;
+  if (typeof parsedTitle === 'string' && parsedTitle.trim()) {
+    return parsedTitle.trim().slice(0, MINDMAP_LIMITS.MAX_TITLE_LENGTH);
+  }
+  const promptHead = prompt
+    ?.split(/[\n.?!]/)[0]
+    ?.trim()
+    .slice(0, 80);
+  return (
+    promptHead || articles[0]?.title || lessons[0]?.title || 'Sơ đồ tư duy AI'
+  );
+}
+
+function resolveHeuristicRootTitle(
+  canvasCtx: ExistingCanvasContext,
+  firstSentence: string,
+  articles: SourceArticleItem[],
+  lessons: SourceLessonItem[],
+): string {
+  if (!canvasCtx.isBlankDefault && canvasCtx.nodes[0]?.title) {
+    return canvasCtx.nodes[0].title;
+  }
+  if (firstSentence) return firstSentence;
+  if (articles.length === 1 && lessons.length === 0) return articles[0].title;
+  if (lessons.length === 1 && articles.length === 0) return lessons[0].title;
+  return 'Tổng hợp Lịch sử Việt Nam';
+}
+
+function resolveMindmapInputContext(dto: GenerateMindmapDto) {
+  const isReplaceCanvas = dto.applyMode === MindmapApplyMode.REPLACE_CANVAS;
+  const canvasCtx = isReplaceCanvas
+    ? parseExistingCanvasContext(undefined, undefined)
+    : parseExistingCanvasContext(dto.existingGraph, dto.selectedNodeId);
+
+  let prompt = dto.prompt?.trim();
+  const canFocusExpand =
+    !prompt &&
+    Boolean(canvasCtx.focusNodeTitle) &&
+    canvasCtx.focusNodeId !== canvasCtx.rootId;
+  if (canFocusExpand) {
+    prompt = `Phân tích và mở rộng nhánh con chi tiết cho: "${canvasCtx.focusNodeTitle}"`;
+  }
+
+  const hasExplicitIds = Boolean(
+    dto.articleIds?.length || dto.lessonIds?.length || dto.noteIds?.length,
+  );
+  const effectiveUseRag =
+    dto.useRagExpansion ?? (!hasExplicitIds || Boolean(prompt));
+  return { canvasCtx, prompt, effectiveUseRag };
+}
+
 @Injectable()
 export class MindmapAiService {
   private readonly logger = new Logger(MindmapAiService.name);
   private readonly googleAi: GoogleAiService;
+  private readonly sourceResolver: AiSourceResolverService;
 
   constructor(
     private readonly prisma: PrismaService,
     @Optional() googleAi?: GoogleAiService,
+    @Optional() sourceResolver?: AiSourceResolverService,
   ) {
     this.googleAi = googleAi ?? new GoogleAiService();
+    this.sourceResolver =
+      sourceResolver ?? new AiSourceResolverService(this.prisma);
   }
 
   async generatePreview(
@@ -898,90 +1136,97 @@ export class MindmapAiService {
     dto: GenerateMindmapDto,
   ): Promise<GeneratedMindmapPreview> {
     try {
-      const canvasCtx = parseExistingCanvasContext(
-        dto.existingGraph,
-        dto.selectedNodeId,
-      );
+      const { canvasCtx, prompt, effectiveUseRag } =
+        resolveMindmapInputContext(dto);
 
-      // Nếu người dùng không nhập prompt nhưng đang chọn 1 nhánh cụ thể,
-      // tự động lấy tiêu đề nhánh đó làm trọng tâm mở rộng
-      let prompt = dto.prompt?.trim();
-      if (
-        !prompt &&
-        canvasCtx.focusNodeTitle &&
-        canvasCtx.focusNodeId !== canvasCtx.rootId
-      ) {
-        prompt = `Phân tích và mở rộng nhánh con chi tiết cho: "${canvasCtx.focusNodeTitle}"`;
-      }
+      const resolved = await this.sourceResolver.resolveForUser(userId, {
+        articleIds: dto.articleIds,
+        lessonIds: dto.lessonIds,
+        noteIds: dto.noteIds,
+        includeNotes: dto.includeNotes ?? false,
+        maxNotes: MINDMAP_LIMITS.MAX_AI_NOTES,
+        keywordHint: prompt || canvasCtx.focusNodeTitle,
+        allowKeywordArticleFallback: true,
+        keywordArticleLimit: MINDMAP_LIMITS.MAX_AI_ARTICLES,
+        useRagExpansion: effectiveUseRag,
+      });
 
-      const autoDetectStructure = Boolean(dto.autoDetectStructure);
-      const initialStructure = autoDetectStructure
-        ? detectHeuristicStructure(prompt)
-        : (dto.structure ?? MindmapStructure.MIND_MAP);
-      const structure = initialStructure;
-      const includeNotes = dto.includeNotes ?? false;
-      const articleIds = dto.articleIds ?? [];
-
-      const [notes, articles] = await Promise.all([
-        this.fetchSourceNotes(userId, includeNotes),
-        this.fetchSourceArticles(
-          articleIds,
-          prompt || canvasCtx.focusNodeTitle,
-        ),
-      ]);
-
-      if (!prompt && notes.length === 0 && articles.length === 0) {
+      const { articles, lessons, notes } = resolved;
+      if (!prompt && notes.length + articles.length + lessons.length === 0) {
         throw new BadRequestException(MINDMAP_MESSAGES.NO_AI_SOURCES);
       }
 
-      if (this.googleAi.isConfigured()) {
-        try {
-          const aiResult = await this.callGeminiWithGrounding(
-            prompt,
-            structure,
-            canvasCtx,
-            notes,
-            articles,
-            dto,
-          );
-          if (aiResult) {
-            return {
-              ...aiResult,
-              template: MindmapTemplateType.SPIDER,
-              structure: aiResult.graph.structure,
-              engine: aiResult.engine,
-              noteCount: notes.length,
-              articleCount: articles.length,
-              usedGoogleSearch: Boolean(dto.useGoogleSearch),
-            };
-          }
-        } catch (error) {
-          this.logger.warn(
-            `Gemini AI generation failed for prompt: "${prompt?.slice(0, 80)}". Gracefully falling back to heuristic graph. Reason: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-        }
-      }
+      const autoDetectStructure = Boolean(dto.autoDetectStructure);
+      const fallbackTopicText =
+        prompt || articles[0]?.title || lessons[0]?.title;
+      const structure = autoDetectStructure
+        ? detectHeuristicStructure(fallbackTopicText)
+        : (dto.structure ?? MindmapStructure.MIND_MAP);
+      const strictSourceMode = resolved.hasExplicitSources && !effectiveUseRag;
 
-      const resolvedStructure = autoDetectStructure
-        ? detectHeuristicStructure(prompt)
-        : structure;
-      const fallback = this.buildHeuristicGraph(
+      const aiResult = await this.tryGenerateAiResult(
         prompt,
-        resolvedStructure,
+        structure,
         canvasCtx,
         notes,
         articles,
+        lessons,
+        dto,
+        effectiveUseRag,
+        strictSourceMode,
+      );
+      if (aiResult) {
+        return {
+          title: aiResult.title,
+          periodLabel: aiResult.periodLabel,
+          graph: aiResult.graph,
+          template: MindmapTemplateType.SPIDER,
+          structure: aiResult.graph.structure,
+          engine: aiResult.engine,
+          noteCount: notes.length,
+          articleCount: aiResult.combinedArticles.length,
+          lessonCount: lessons.length,
+          usedGoogleSearch: Boolean(dto.useGoogleSearch),
+          provenance: {
+            sources: [
+              ...resolved.citations,
+              ...aiResult.extraArticles.map((art) => ({
+                id: art.id,
+                kind: AiSourceKind.ARTICLE,
+                title: art.title,
+                slug: art.slug,
+              })),
+            ],
+            usedRag: aiResult.usedRag,
+            usedGoogleSearch: Boolean(dto.useGoogleSearch),
+            strictSourceMode,
+          },
+        };
+      }
+
+      const fallback = this.buildHeuristicGraph(
+        prompt,
+        structure,
+        canvasCtx,
+        notes,
+        articles,
+        lessons,
       );
       return {
         ...fallback,
         template: MindmapTemplateType.SPIDER,
-        structure: resolvedStructure,
+        structure,
         engine: MindmapAiEngine.HEURISTIC,
         noteCount: notes.length,
         articleCount: articles.length,
+        lessonCount: lessons.length,
         usedGoogleSearch: false,
+        provenance: {
+          sources: resolved.citations,
+          usedRag: false,
+          usedGoogleSearch: false,
+          strictSourceMode,
+        },
       };
     } catch (err) {
       if (err instanceof BadRequestException) {
@@ -990,118 +1235,75 @@ export class MindmapAiService {
       this.logger.error(
         `Critical unexpected error in generatePreview: ${err instanceof Error ? err.stack : String(err)}`,
       );
-      // Graceful fallback để không bao giờ trả HTTP 500
-      const safeCanvas = parseExistingCanvasContext(
-        dto.existingGraph,
-        dto.selectedNodeId,
+      return this.buildSafeEmergencyFallback(dto);
+    }
+  }
+
+  private async tryGenerateAiResult(
+    prompt: string | undefined,
+    structure: MindmapStructure,
+    canvasCtx: ExistingCanvasContext,
+    notes: SourceNoteItem[],
+    articles: SourceArticleItem[],
+    lessons: SourceLessonItem[],
+    dto: GenerateMindmapDto,
+    effectiveUseRag: boolean,
+    strictSourceMode: boolean,
+  ) {
+    if (!this.googleAi.isConfigured()) return null;
+    try {
+      return await this.callGeminiWithGrounding(
+        prompt,
+        structure,
+        canvasCtx,
+        notes,
+        articles,
+        lessons,
+        dto,
+        effectiveUseRag,
+        strictSourceMode,
       );
-      const safeFallback = this.buildHeuristicGraph(
-        dto.prompt?.trim() || safeCanvas.focusNodeTitle || 'Sơ đồ tư duy',
-        MindmapStructure.MIND_MAP,
-        safeCanvas,
-        [],
-        [],
+    } catch (error) {
+      this.logger.warn(
+        `Gemini AI generation failed for prompt: "${prompt?.slice(0, 80)}". Gracefully falling back to heuristic graph. Reason: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       );
-      return {
-        ...safeFallback,
-        template: MindmapTemplateType.SPIDER,
-        structure: MindmapStructure.MIND_MAP,
-        engine: MindmapAiEngine.HEURISTIC,
-        noteCount: 0,
-        articleCount: 0,
+      return null;
+    }
+  }
+
+  private buildSafeEmergencyFallback(
+    dto: GenerateMindmapDto,
+  ): GeneratedMindmapPreview {
+    const safeCanvas = parseExistingCanvasContext(
+      dto.existingGraph,
+      dto.selectedNodeId,
+    );
+    const safeFallback = this.buildHeuristicGraph(
+      dto.prompt?.trim() || safeCanvas.focusNodeTitle || 'Sơ đồ tư duy',
+      MindmapStructure.MIND_MAP,
+      safeCanvas,
+      [],
+      [],
+      [],
+    );
+    return {
+      ...safeFallback,
+      template: MindmapTemplateType.SPIDER,
+      structure: MindmapStructure.MIND_MAP,
+      engine: MindmapAiEngine.HEURISTIC,
+      noteCount: 0,
+      articleCount: 0,
+      lessonCount: 0,
+      usedGoogleSearch: false,
+      provenance: {
+        sources: [],
+        usedRag: false,
         usedGoogleSearch: false,
-      };
-    }
-  }
-
-  private async fetchSourceNotes(
-    userId: string,
-    includeNotes: boolean,
-  ): Promise<SourceNoteItem[]> {
-    if (!includeNotes) return Promise.resolve([]);
-    try {
-      return await this.prisma.note.findMany({
-        where: { userId },
-        orderBy: { updatedAt: 'desc' },
-        take: MINDMAP_LIMITS.MAX_AI_NOTES,
-        select: {
-          id: true,
-          title: true,
-          content: true,
-          highlightText: true,
-        },
-      });
-    } catch (error) {
-      this.logger.warn(`fetchSourceNotes failed: ${error}`);
-      return [];
-    }
-  }
-
-  private async fetchSourceArticles(
-    articleIds: string[],
-    prompt?: string,
-  ): Promise<SourceArticleItem[]> {
-    try {
-      if (articleIds.length > 0) {
-        return await this.prisma.article.findMany({
-          where: { id: { in: articleIds }, status: ContentStatus.PUBLISHED },
-          take: MINDMAP_LIMITS.MAX_AI_ARTICLES,
-          select: {
-            id: true,
-            slug: true,
-            title: true,
-            summary: true,
-            dateText: true,
-            coverImageUrl: true,
-            contentBlocks: true,
-          },
-        });
-      }
-
-      const keywords = extractSearchKeywords(prompt);
-      const orConditions: Array<{
-        title?: { contains: string; mode: 'insensitive' };
-        summary?: { contains: string; mode: 'insensitive' };
-      }> = [];
-
-      for (const kw of keywords) {
-        orConditions.push({ title: { contains: kw, mode: 'insensitive' } });
-        orConditions.push({ summary: { contains: kw, mode: 'insensitive' } });
-      }
-
-      const shortKeyword = prompt ? prompt.slice(0, 80).trim() : '';
-      if (orConditions.length === 0 && shortKeyword) {
-        orConditions.push({
-          title: { contains: shortKeyword, mode: 'insensitive' },
-        });
-        orConditions.push({
-          summary: { contains: shortKeyword, mode: 'insensitive' },
-        });
-      }
-
-      if (orConditions.length > 0 && this.prisma.article?.findMany) {
-        return await this.prisma.article.findMany({
-          where: {
-            status: ContentStatus.PUBLISHED,
-            OR: orConditions,
-          },
-          take: MINDMAP_LIMITS.MAX_AI_ARTICLES,
-          select: {
-            id: true,
-            slug: true,
-            title: true,
-            summary: true,
-            dateText: true,
-            coverImageUrl: true,
-            contentBlocks: true,
-          },
-        });
-      }
-    } catch (error) {
-      this.logger.warn(`fetchSourceArticles failed: ${error}`);
-      return [];
-    }
-    return [];
+        strictSourceMode: false,
+      },
+    };
   }
 
   private buildPromptContext(
@@ -1109,6 +1311,7 @@ export class MindmapAiService {
     canvasCtx: ExistingCanvasContext,
     notes: SourceNoteItem[],
     articles: SourceArticleItem[],
+    lessons: SourceLessonItem[],
   ): string {
     const existingCanvasLines = !canvasCtx.isBlankDefault
       ? [
@@ -1141,8 +1344,14 @@ export class MindmapAiService {
         `[Ghi chú #${i + 1}] ${n.title || ''} | ${n.highlightText || ''} | ${n.content}`,
     );
     const articleLines = articles.map((a, i) => {
-      const headings = extractHeadingsFromBlocks(a.contentBlocks).join('; ');
-      return `[Bài viết #${i + 1}] ${a.title} (${a.dateText || ''}) — ${a.summary || ''} — Các mục: ${headings}`;
+      const headings = extractHeadingsFromBlocks(a.contentBlocks, 5).join('; ');
+      const excerpt = extractPlainTextFromBlocks(a.contentBlocks, 1200);
+      return `[Bài viết #${i + 1}] ${a.title} (${a.dateText || ''}) — ${a.summary || ''} — Các mục: ${headings}${excerpt ? ` — Nội dung: ${excerpt}` : ''}`;
+    });
+    const lessonLines = lessons.map((l, i) => {
+      const headings = extractHeadingsFromBlocks(l.content, 5).join('; ');
+      const excerpt = extractPlainTextFromBlocks(l.content, 1200);
+      return `[Bài học #${i + 1}] ${l.title} — ${l.description || ''} — Các mục: ${headings}${excerpt ? ` — Nội dung: ${excerpt}` : ''}`;
     });
 
     const isBranchExpansion =
@@ -1165,11 +1374,14 @@ export class MindmapAiService {
     return [
       prompt
         ? `YÊU CẦU CỦA NGƯỜI HỌC:\n"""\n${prompt}\n"""`
-        : 'Hãy mở rộng và bổ sung các nhánh tiếp theo cho sơ đồ tư duy bên dưới.',
+        : 'Hãy tổng hợp và hệ thống hóa kiến thức từ các tài liệu người học đã chọn bên dưới thành Sơ đồ tư duy.',
       branchExpansionLines,
       existingCanvasLines,
       articleLines.length
         ? `\n--- BÀI VIẾT THAM KHẢO TRONG HỆ THỐNG ---\n${articleLines.join('\n')}`
+        : '',
+      lessonLines.length
+        ? `\n--- BÀI HỌC CHƯƠNG TRÌNH NGƯỜI HỌC ĐÃ CHỌN ---\n${lessonLines.join('\n')}`
         : '',
       noteLines.length
         ? `\n--- GHI CHÚ CÁ NHÂN CỦA NGƯỜI HỌC ---\n${noteLines.join('\n')}`
@@ -1179,36 +1391,84 @@ export class MindmapAiService {
       .join('\n');
   }
 
+  private async hydrateRagExtraArticles(
+    ragChunks: RagGroundingChunk[],
+    articles: SourceArticleItem[],
+    effectiveUseRag: boolean,
+  ): Promise<{
+    combinedArticles: SourceArticleItem[];
+    extraArticles: SourceArticleItem[];
+  }> {
+    const extraSlugs = extractRagCandidateArticleSlugs(ragChunks);
+    if (
+      !effectiveUseRag ||
+      extraSlugs.length === 0 ||
+      !this.prisma.article?.findMany
+    ) {
+      return { combinedArticles: articles, extraArticles: [] };
+    }
+    const fetched = await this.prisma.article.findMany({
+      where: { slug: { in: extraSlugs }, status: ContentStatus.PUBLISHED },
+      take: 4,
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        summary: true,
+        dateText: true,
+        coverImageUrl: true,
+        contentBlocks: true,
+      },
+    });
+    const existingIds = new Set(articles.map((a) => a.id));
+    const extraArticles = fetched.filter((f) => !existingIds.has(f.id));
+    return {
+      combinedArticles: [...articles, ...extraArticles],
+      extraArticles,
+    };
+  }
+
   private async callGeminiWithGrounding(
     prompt: string | undefined,
     structure: MindmapStructure,
     canvasCtx: ExistingCanvasContext,
     notes: SourceNoteItem[],
     articles: SourceArticleItem[],
-    dto?: GenerateMindmapDto,
+    lessons: SourceLessonItem[],
+    dto: GenerateMindmapDto | undefined,
+    effectiveUseRag: boolean,
+    strictSourceMode: boolean,
   ): Promise<{
     title: string;
     periodLabel?: string;
     graph: MindmapGraphData;
     engine: MindmapAiEngine;
+    combinedArticles: SourceArticleItem[];
+    extraArticles: SourceArticleItem[];
+    usedRag: boolean;
   } | null> {
     const autoDetect = Boolean(dto?.autoDetectStructure);
     const useGoogleSearch = Boolean(dto?.useGoogleSearch);
     const detailLevel = dto?.detailLevel ?? MindmapDetailLevel.DETAILED;
-    const ragCorpus = appConfig.google_cloud_rag_corpus?.trim();
-    const systemPrompt = buildAiSystemPrompt(
+    const ragCorpus = effectiveUseRag
+      ? appConfig.google_cloud_rag_corpus?.trim()
+      : '';
+    const baseSystemPrompt = buildAiSystemPrompt(
       structure,
       autoDetect,
       detailLevel,
     );
+    const systemPrompt = strictSourceMode
+      ? `${baseSystemPrompt}\n${MINDMAP_STRICT_SOURCE_DIRECTIVE}`
+      : baseSystemPrompt;
     const userPrompt = this.buildPromptContext(
       prompt,
       canvasCtx,
       notes,
       articles,
+      lessons,
     );
 
-    // 1. Thử gọi qua Vertex AI RAG nếu corpus được cấu hình hoặc nếu bật Google Search
     if (ragCorpus || useGoogleSearch) {
       const groundedResult = await this.googleAi.generateGroundedJson<{
         title?: unknown;
@@ -1228,44 +1488,25 @@ export class MindmapAiService {
       });
 
       if (groundedResult?.data) {
-        // Hydrate các bài viết từ RAG chunks nếu có
         const ragChunks = groundedResult.groundingChunks ?? [];
-        const extraSlugs = extractRagCandidateArticleSlugs(ragChunks);
-        let combinedArticles = articles;
-        if (extraSlugs.length > 0 && this.prisma.article?.findMany) {
-          const fetched = await this.prisma.article.findMany({
-            where: {
-              slug: { in: extraSlugs },
-              status: ContentStatus.PUBLISHED,
-            },
-            take: 4,
-            select: {
-              id: true,
-              slug: true,
-              title: true,
-              summary: true,
-              dateText: true,
-              coverImageUrl: true,
-              contentBlocks: true,
-            },
-          });
-          const existingIds = new Set(articles.map((a) => a.id));
-          const newOnes = fetched.filter((f) => !existingIds.has(f.id));
-          combinedArticles = [...articles, ...newOnes];
-        }
-
+        const { combinedArticles, extraArticles } =
+          await this.hydrateRagExtraArticles(
+            ragChunks,
+            articles,
+            effectiveUseRag,
+          );
         const resolvedStructure = this.resolveEffectiveStructure(
           groundedResult.data.structure,
           structure,
           autoDetect,
           prompt,
         );
-
         const parsed = this.parseGeminiMindmapResponse(
           groundedResult.data,
           resolvedStructure,
           canvasCtx,
           combinedArticles,
+          lessons,
           prompt,
           ragChunks,
         );
@@ -1273,12 +1514,14 @@ export class MindmapAiService {
           return {
             ...parsed,
             engine: MindmapAiEngine.GEMINI_FLASH,
+            combinedArticles,
+            extraArticles,
+            usedRag: Boolean(groundedResult.usedRag),
           };
         }
       }
     }
 
-    // 2. Fallback trực tiếp Gemini Direct nếu không có RAG corpus hoặc RAG fail
     const directResult = await this.googleAi.generateJson<{
       title?: unknown;
       periodLabel?: unknown;
@@ -1290,7 +1533,9 @@ export class MindmapAiService {
       userPrompt,
       temperature: 0.35,
       timeoutMs: MINDMAP_LIMITS.AI_TIMEOUT_MS,
-      contextLabel: 'mindmap-direct',
+      contextLabel: strictSourceMode
+        ? 'mindmap-strict-source'
+        : 'mindmap-direct',
     });
 
     if (!directResult) return null;
@@ -1305,9 +1550,18 @@ export class MindmapAiService {
       resolvedStructure,
       canvasCtx,
       articles,
+      lessons,
       prompt,
     );
-    return parsed ? { ...parsed, engine: MindmapAiEngine.GEMINI_FLASH } : null;
+    return parsed
+      ? {
+          ...parsed,
+          engine: MindmapAiEngine.GEMINI_FLASH,
+          combinedArticles: articles,
+          extraArticles: [],
+          usedRag: false,
+        }
+      : null;
   }
 
   private resolveEffectiveStructure(
@@ -1337,6 +1591,7 @@ export class MindmapAiService {
     structure: MindmapStructure,
     canvasCtx: ExistingCanvasContext,
     articles: SourceArticleItem[],
+    lessons: SourceLessonItem[],
     prompt?: string,
     groundingChunks?: RagGroundingChunk[],
   ): {
@@ -1347,74 +1602,13 @@ export class MindmapAiService {
     if (!parsed || typeof parsed !== 'object') return null;
     const rawNodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
     const aiNodes: MindmapNodeData[] = rawNodes
-      .map((n, i) => {
-        const nodeTitle =
-          typeof n.title === 'string' ? n.title.trim().slice(0, 120) : '';
-        const matchedRef = findMatchingArticleRef(nodeTitle, articles);
-        const baseImageUrl =
-          typeof n.imageUrl === 'string' && n.imageUrl.trim()
-            ? n.imageUrl.trim()
-            : matchedRef?.coverImageUrl || undefined;
-        return {
-          id: typeof n.id === 'string' && n.id ? n.id : `n-${i}`,
-          x: typeof n.x === 'number' ? Math.round(n.x) : 140 + (i % 4) * 200,
-          y:
-            typeof n.y === 'number'
-              ? Math.round(n.y)
-              : 100 + Math.floor(i / 4) * 140,
-          title: nodeTitle,
-          badge: typeof n.badge === 'string' ? n.badge.slice(0, 40) : undefined,
-          dateLabel:
-            typeof n.dateLabel === 'string'
-              ? n.dateLabel.slice(0, 40)
-              : undefined,
-          note: typeof n.note === 'string' ? n.note.slice(0, 350) : undefined,
-          imageUrl: baseImageUrl,
-          color:
-            i === 0
-              ? MindmapBranchColor.CRIMSON
-              : resolveBranchColor(n.color, i),
-          ...(matchedRef ? { articleRef: matchedRef } : {}),
-        };
-      })
+      .map((n, i) => mapRawGeminiNode(n, i, articles))
       .filter((n) => n.title.length > 0);
-
     if (aiNodes.length === 0) return null;
 
-    // Tự động gắn ảnh và bài viết cho Root node nếu chưa có
-    if (aiNodes[0]) {
-      if (!aiNodes[0].imageUrl && articles[0]?.coverImageUrl) {
-        aiNodes[0].imageUrl = articles[0].coverImageUrl;
-      }
-      if (!aiNodes[0].articleRef && articles[0]) {
-        aiNodes[0].articleRef = {
-          id: articles[0].id,
-          slug: articles[0].slug,
-          title: articles[0].title,
-          coverImageUrl: articles[0].coverImageUrl,
-        };
-      }
-    }
+    attachRootArticleFallback(aiNodes, articles);
+    attachGroundingWebUrls(aiNodes, groundingChunks);
 
-    // Nếu có web URIs từ Google Search Grounding, trích xuất nguồn dẫn chứng gắn vào node
-    const webChunks = (groundingChunks || []).filter(
-      (c): c is RagGroundingChunk & { uri: string } =>
-        typeof c.uri === 'string' && c.uri.startsWith('http'),
-    );
-    if (webChunks.length > 0) {
-      if (aiNodes[0] && !aiNodes[0].externalUrl) {
-        aiNodes[0].externalUrl = webChunks[0].uri;
-      }
-      webChunks.slice(1, 4).forEach((chunk, chunkIdx) => {
-        const targetNode = aiNodes[chunkIdx + 1];
-        if (targetNode && !targetNode.externalUrl && !targetNode.articleRef) {
-          targetNode.externalUrl = chunk.uri;
-          if (chunk.title && !targetNode.badge) {
-            targetNode.badge = chunk.title.slice(0, 35);
-          }
-        }
-      });
-    }
     const aiNodeIds = new Set(aiNodes.map((n) => n.id));
     const aiEdges: MindmapEdgeData[] = (
       Array.isArray(parsed.edges) ? parsed.edges : []
@@ -1432,21 +1626,14 @@ export class MindmapAiService {
       aiNodes,
       aiEdges,
     );
-
-    const existingRootTitle = !canvasCtx.isBlankDefault
-      ? nodes[0]?.title
-      : undefined;
-    const fallbackTitle = prompt
-      ? prompt
-          .split(/[\n.?!]/)[0]
-          .trim()
-          .slice(0, 80)
-      : 'Sơ đồ tư duy AI';
-    const title =
-      existingRootTitle ||
-      (typeof parsed.title === 'string' && parsed.title.trim()
-        ? parsed.title.trim().slice(0, MINDMAP_LIMITS.MAX_TITLE_LENGTH)
-        : fallbackTitle || 'Sơ đồ tư duy AI');
+    const title = resolveMindmapTitleFromParsed(
+      parsed.title,
+      canvasCtx,
+      nodes,
+      articles,
+      lessons,
+      prompt,
+    );
     const periodLabel =
       typeof parsed.periodLabel === 'string' && parsed.periodLabel.trim()
         ? parsed.periodLabel.trim().slice(0, MINDMAP_LIMITS.MAX_PERIOD_LENGTH)
@@ -1471,18 +1658,20 @@ export class MindmapAiService {
     canvasCtx: ExistingCanvasContext,
     notes: SourceNoteItem[],
     articles: SourceArticleItem[],
+    lessons: SourceLessonItem[] = [],
   ): {
     title: string;
     periodLabel?: string;
     graph: MindmapGraphData;
   } {
     const firstSentence = prompt ? extractCleanRootTitle(prompt) : '';
-    const rootTitle =
-      (!canvasCtx.isBlankDefault ? canvasCtx.nodes[0]?.title : undefined) ||
-      firstSentence ||
-      (articles.length === 1 ? articles[0].title : 'Tổng hợp Lịch sử Việt Nam');
+    const rootTitle = resolveHeuristicRootTitle(
+      canvasCtx,
+      firstSentence,
+      articles,
+      lessons,
+    );
     const periodLabel = articles[0]?.dateText ?? undefined;
-
     const primaryArticle = articles[0];
     const aiNodes: MindmapNodeData[] = [
       {
@@ -1496,26 +1685,19 @@ export class MindmapAiService {
         color: MindmapBranchColor.CRIMSON,
         imageUrl: primaryArticle?.coverImageUrl ?? undefined,
         articleRef: primaryArticle
-          ? {
-              id: primaryArticle.id,
-              slug: primaryArticle.slug,
-              title: primaryArticle.title,
-              coverImageUrl: primaryArticle.coverImageUrl,
-            }
+          ? toMindmapArticleRef(primaryArticle)
           : undefined,
       },
     ];
     const aiEdges: MindmapEdgeData[] = [];
 
-    const attachParentId =
-      !canvasCtx.isBlankDefault && canvasCtx.focusNodeId !== canvasCtx.rootId
-        ? canvasCtx.focusNodeId
-        : 'n-root';
-
-    if (!canvasCtx.isBlankDefault && attachParentId !== 'n-root') {
-      const focusNode = canvasCtx.nodes.find((n) => n.id === attachParentId);
-      if (focusNode) aiNodes.push(focusNode);
-    }
+    const isExpandedChild =
+      !canvasCtx.isBlankDefault && canvasCtx.focusNodeId !== canvasCtx.rootId;
+    const attachParentId = isExpandedChild ? canvasCtx.focusNodeId : 'n-root';
+    const focusNode = isExpandedChild
+      ? canvasCtx.nodes.find((n) => n.id === attachParentId)
+      : undefined;
+    if (focusNode) aiNodes.push(focusNode);
 
     if (prompt) {
       appendPromptStructuredBranches(
@@ -1527,9 +1709,8 @@ export class MindmapAiService {
         articles,
       );
     }
-    if (articles.length > 0) {
-      appendArticleBranches(aiNodes, aiEdges, articles);
-    }
+    if (articles.length > 0) appendArticleBranches(aiNodes, aiEdges, articles);
+    if (lessons.length > 0) appendLessonBranches(aiNodes, aiEdges, lessons);
     if (notes.length > 0) {
       appendNoteBranches(aiNodes, aiEdges, notes);
     }

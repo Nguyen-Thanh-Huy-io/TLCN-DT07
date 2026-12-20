@@ -15,6 +15,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { StandaloneQuizItem, CreateStandaloneQuizDto } from '@/services/entities/quiz.service';
+import { KeyboardKey, QUIZ_SCOPE_META, QuizScope } from '@/constants/enums';
 import { TopicItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
 import {
@@ -44,6 +45,7 @@ const TYPE_ICONS: Record<string, React.ComponentType<{ className?: string; size?
   [QuizQuestionType.TRUE_FALSE]: HelpCircle,
   [QuizQuestionType.ORDERING]: Clock,
   [QuizQuestionType.MATCHING]: ArrowLeftRight,
+  [QuizQuestionType.PASSAGE_GROUP]: FileQuestion,
 };
 
 export function StandaloneQuizEditorModal({
@@ -63,6 +65,7 @@ export function StandaloneQuizEditorModal({
   const [isTopicModalOpen, setIsTopicModalOpen] = useState(false);
   const [timeLimitMinutes, setTimeLimitMinutes] = useState<number>(15);
   const [passingScorePercent, setPassingScorePercent] = useState<number>(80);
+  const [scope, setScope] = useState<QuizScope>(QuizScope.PRACTICE);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -88,7 +91,7 @@ export function StandaloneQuizEditorModal({
   useEffect(() => {
     if (!isOpen || isTopicModalOpen || isPickerOpen || closeConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleRequestClose();
+      if (e.key === KeyboardKey.ESCAPE) handleRequestClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -123,6 +126,7 @@ export function StandaloneQuizEditorModal({
         );
         setTimeLimitMinutes(editingQuiz.timeLimitMinutes || 15);
         setPassingScorePercent(editingQuiz.passingScorePercent || 80);
+        setScope(editingQuiz.scope ?? QuizScope.PRACTICE);
         setQuestions(Array.isArray(editingQuiz.questions) ? editingQuiz.questions : []);
       } else {
         setTitle('');
@@ -130,6 +134,7 @@ export function StandaloneQuizEditorModal({
         setTopicIds([]);
         setTimeLimitMinutes(15);
         setPassingScorePercent(80);
+        setScope(QuizScope.PRACTICE);
         setQuestions([]);
       }
       setTopicSyncNotice(false);
@@ -183,6 +188,7 @@ export function StandaloneQuizEditorModal({
     await onSave({
       title: title.trim(),
       description: description.trim() || undefined,
+      scope,
       topicIds,
       timeLimitMinutes: parsedTime,
       passingScorePercent: parsedPass,
@@ -275,6 +281,41 @@ export function StandaloneQuizEditorModal({
                   onChange={(e) => setDescription(e.target.value)}
                   className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-red-700 focus:outline-none"
                 />
+              </div>
+            </div>
+
+            {/* Scope Selector: PRACTICE vs CURRICULUM */}
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+                Phạm vi hiển thị &amp; sử dụng đề
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[QuizScope.PRACTICE, QuizScope.CURRICULUM].map((optionScope) => {
+                  const meta = QUIZ_SCOPE_META[optionScope];
+                  const active = scope === optionScope;
+                  return (
+                    <button
+                      key={optionScope}
+                      type="button"
+                      onClick={() => setScope(optionScope)}
+                      className={`text-left rounded-xl border p-3 transition cursor-pointer ${
+                        active
+                          ? 'border-red-700 bg-red-50/70 ring-1 ring-red-700/20'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900">{meta.label}</span>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${meta.badgeClass}`}>
+                          {meta.shortLabel}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                        {meta.description}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

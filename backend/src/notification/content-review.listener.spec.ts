@@ -1,0 +1,99 @@
+import { NotificationType } from '@prisma/client';
+import {
+  ReviewDecision,
+  ReviewedContentKind,
+} from '../common/constants/content-review-events.constant';
+import { ContentReviewListener } from './content-review.listener';
+
+describe('ContentReviewListener', () => {
+  const buildFixture = (authorEmail: string | null = 'editor@hisgo.vn') => {
+    const prisma = {
+      authUser: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue(authorEmail ? { email: authorEmail } : null),
+      },
+    };
+    const notificationService = {
+      notify: jest.fn().mockResolvedValue(undefined),
+    };
+    const emailQueueService = {
+      sendContentReviewEmail: jest.fn().mockResolvedValue(undefined),
+    };
+    const listener = new ContentReviewListener(
+      prisma as never,
+      notificationService as never,
+      emailQueueService as never,
+    );
+    return { prisma, notificationService, emailQueueService, listener };
+  };
+
+  it('gửi cả In-App và Email khi bài học được duyệt', async () => {
+    const { notificationService, emailQueueService, listener } = buildFixture();
+
+    await listener.handleContentReviewed({
+      kind: ReviewedContentKind.LESSON,
+      decision: ReviewDecision.APPROVED,
+      contentId: 'lesson-1',
+      title: 'Chiến thắng Bạch Đằng',
+      authorId: 'editor-1',
+      reviewerId: 'admin-1',
+      linkUrl: '/lessons/lesson-1',
+    });
+
+    expect(notificationService.notify).toHaveBeenCalledWith(
+      'editor-1',
+      NotificationType.CONTENT_APPROVED,
+      'Bài học của bạn đã được duyệt',
+      '"Chiến thắng Bạch Đằng" đã được phê duyệt và xuất bản trên hệ thống.',
+      '/lessons/lesson-1',
+    );
+    expect(emailQueueService.sendContentReviewEmail).toHaveBeenCalledWith(
+      'editor@hisgo.vn',
+      '[HISGO CMS] Bài học của bạn đã được duyệt',
+      '"Chiến thắng Bạch Đằng" đã được phê duyệt và xuất bản trên hệ thống.',
+      '/lessons/lesson-1',
+    );
+  });
+
+  it('gửi cả In-App và Email kèm lý do khi bài viết bị từ chối', async () => {
+    const { notificationService, emailQueueService, listener } = buildFixture();
+
+    await listener.handleContentReviewed({
+      kind: ReviewedContentKind.ARTICLE,
+      decision: ReviewDecision.REJECTED,
+      contentId: 'art-1',
+      title: 'Nhà Trần',
+      authorId: 'editor-1',
+      reviewerId: 'admin-1',
+      reason: 'Thiếu nguồn sử liệu tham khảo',
+      linkUrl: '/articles/art-1',
+    });
+
+    expect(notificationService.notify).toHaveBeenCalledWith(
+      'editor-1',
+      NotificationType.CONTENT_REJECTED,
+      'Bài viết của bạn cần chỉnh sửa',
+      '"Nhà Trần" đã bị từ chối duyệt. Lý do: Thiếu nguồn sử liệu tham khảo',
+      '/articles/art-1',
+    );
+    expect(emailQueueService.sendContentReviewEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('bỏ qua nếu không có authorId hoặc người duyệt trùng tác giả', async () => {
+    const { notificationService, emailQueueService, listener } = buildFixture();
+
+    await listener.handleContentReviewed({
+      kind: ReviewedContentKind.REVISION,
+      decision: ReviewDecision.APPROVED,
+      contentId: 'rev-1',
+      title: 'Sửa nội dung',
+      authorId: 'admin-1',
+      reviewerId: 'admin-1',
+      linkUrl: '/review',
+    });
+
+    expect(notificationService.notify).not.toHaveBeenCalled();
+    expect(emailQueueService.sendContentReviewEmail).not.toHaveBeenCalled();
+  });
+});

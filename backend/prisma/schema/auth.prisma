@@ -53,16 +53,13 @@ model authUser {
 // ================================
 
 model authSecurity {
-  id                 String     @id @default(uuid())
-  authId             String     @unique
-  failedAttempts     Int        @default(0)
+  id                 String    @id @default(uuid())
+  authId             String    @unique
+  failedAttempts     Int       @default(0)
   lastFailedAt       DateTime?
   lockExpiresAt      DateTime?
-  mfaEnabled         Boolean    @default(false)
-  mfaMethod          MfaMethod?
-  mfaSecret          String?
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
   lastPasswordChange DateTime?
 
   // Relations

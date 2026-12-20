@@ -24,8 +24,8 @@ import { UpdateLessonDto } from './dto/update-lesson.dto';
 import { QueryLessonDto } from './dto/query-lesson.dto';
 import { ReviewLessonDto } from './dto/review-lesson.dto';
 import { LessonResponseDto } from './dto/lesson-response.dto';
-import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
-import { ROLE_GROUPS } from '../common/access/access.constant';
+import { ContentWrite, RequirePolicy } from '../common/access/access.decorator';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 import type { AuthenticatedRequest } from '../common/access/roles.guard';
 
 @ApiTags('Lessons - Bài học Lịch sử')
@@ -63,7 +63,7 @@ export class LessonController {
   }
 
   @Get()
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.LESSON, CmsAction.READ)
   @ApiOperation({
     summary: 'Lấy danh sách các bài học lịch sử',
     description:
@@ -73,12 +73,19 @@ export class LessonController {
     status: HttpStatus.OK,
     description: 'Lấy danh sách bài học thành công',
   })
-  async findAll(@Query() query: QueryLessonDto) {
-    return this.lessonService.findAll(query);
+  async findAll(
+    @Query() query: QueryLessonDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const actor = {
+      userId: req.user?.userId || req.user?.id,
+      role: req.user?.role,
+    };
+    return this.lessonService.findAll(query, actor);
   }
 
   @Get('slug/:slug')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.LESSON, CmsAction.READ)
   @ApiOperation({
     summary: 'Lấy chi tiết một bài học lịch sử theo Slug',
     description: 'Phục vụ truy cập theo đường dẫn thân thiện SEO.',
@@ -93,12 +100,19 @@ export class LessonController {
     status: HttpStatus.NOT_FOUND,
     description: 'Không tìm thấy bài học theo slug',
   })
-  async findBySlug(@Param('slug') slug: string) {
-    return this.lessonService.findBySlug(slug);
+  async findBySlug(
+    @Param('slug') slug: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const actor = {
+      userId: req.user?.userId || req.user?.id,
+      role: req.user?.role,
+    };
+    return this.lessonService.findBySlug(slug, actor);
   }
 
   @Get(':id')
-  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @RequirePolicy(CmsResource.LESSON, CmsAction.READ)
   @ApiOperation({
     summary: 'Lấy chi tiết một bài học lịch sử theo ID',
     description:
@@ -114,8 +128,12 @@ export class LessonController {
     status: HttpStatus.NOT_FOUND,
     description: 'Không tìm thấy bài học',
   })
-  async findOne(@Param('id') id: string) {
-    return this.lessonService.findOne(id);
+  async findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    const actor = {
+      userId: req.user?.userId || req.user?.id,
+      role: req.user?.role,
+    };
+    return this.lessonService.findOne(id, actor);
   }
 
   @Patch(':id')
@@ -147,7 +165,7 @@ export class LessonController {
   }
 
   @Patch(':id/review')
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequirePolicy(CmsResource.LESSON, CmsAction.REVIEW)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Duyệt hoặc Từ chối bài học (Admin / Reviewer)',

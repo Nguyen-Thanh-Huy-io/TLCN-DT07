@@ -67,6 +67,10 @@ resource "google_cloud_run_v2_service" "backend" {
         value = "production"
       }
       env {
+        name  = "ENABLE_SWAGGER"
+        value = "false"
+      }
+      env {
         name  = "APP_URL"
         value = "https://${var.domain_name}"
       }
@@ -84,7 +88,11 @@ resource "google_cloud_run_v2_service" "backend" {
       }
       env {
         name  = "GOOGLE_CLOUD_LOCATION"
-        value = var.region
+        value = "global"
+      }
+      env {
+        name  = "GOOGLE_REDIRECT_URI"
+        value = "https://${var.domain_name}/auth/google/callback"
       }
 
       # Mount Secrets an toàn từ Secret Manager
@@ -174,78 +182,10 @@ resource "google_cloud_run_v2_service" "backend" {
   }
 }
 
-# 4. Cloud Run Service: Worker xử lý hàng đợi BullMQ (Tác vụ nền & AI Sentinel)
-resource "google_cloud_run_v2_service" "worker" {
-  name                = "hisgo-worker"
-  location            = var.region
-  project             = var.project_id
-  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
-  deletion_protection = false
-
-  template {
-    service_account = google_service_account.cloudrun_sa.email
-
-    scaling {
-      min_instance_count = 1
-      max_instance_count = 5
-    }
-
-    vpc_access {
-      network_interfaces {
-        network    = var.vpc_network_name
-        subnetwork = var.vpc_subnet_id
-      }
-      egress = "PRIVATE_RANGES_ONLY"
-    }
-
-    containers {
-      image = var.backend_image
-
-      resources {
-        limits = {
-          cpu    = "1"
-          memory = "1Gi"
-        }
-      }
-
-      env {
-        name  = "NODE_ENV"
-        value = "production"
-      }
-      env {
-        name  = "IS_WORKER_MODE"
-        value = "true"
-      }
-      env {
-        name  = "REDIS_HOST"
-        value = var.redis_host
-      }
-      env {
-        name  = "REDIS_PORT"
-        value = tostring(var.redis_port)
-      }
-
-      env {
-        name = "DATABASE_URL"
-        value_source {
-          secret_key_ref {
-            secret  = "hisgo-database-url"
-            version = "latest"
-          }
-        }
-      }
-      env {
-        name = "JWT_SECRET"
-        value_source {
-          secret_key_ref {
-            secret  = "hisgo-jwt-secret"
-            version = "latest"
-          }
-        }
-      }
-    }
-  }
-}
+# 4. (Đã gỡ) Cloud Run Service hisgo-worker
+# Backend không đọc biến IS_WORKER_MODE nên worker chỉ là bản sao backend chạy 24/7
+# (min_instance_count = 1, CPU always-on), gây tốn ~35–60k VNĐ/ngày và chạy trùng cron/BullMQ.
+# Cron/BullMQ giờ do hisgo-backend xử lý khi có instance hoạt động.
 
 # 5. Cloud Run Service: Frontend Ứng dụng Web (Next.js 16)
 resource "google_cloud_run_v2_service" "frontend" {
@@ -259,6 +199,14 @@ resource "google_cloud_run_v2_service" "frontend" {
     scaling {
       min_instance_count = 0
       max_instance_count = 10
+    }
+
+    vpc_access {
+      network_interfaces {
+        network    = var.vpc_network_name
+        subnetwork = var.vpc_subnet_id
+      }
+      egress = "ALL_TRAFFIC"
     }
 
     containers {
@@ -287,6 +235,10 @@ resource "google_cloud_run_v2_service" "frontend" {
       }
       env {
         name  = "BACKEND_INTERNAL_URL"
+        value = google_cloud_run_v2_service.backend.uri
+      }
+      env {
+        name  = "INTERNAL_API_URL"
         value = google_cloud_run_v2_service.backend.uri
       }
 
@@ -324,7 +276,7 @@ resource "google_cloud_run_v2_job" "db_migrate" {
 
       containers {
         image   = var.backend_image
-        command = ["prisma"]
+        command = ["./node_modules/.bin/prisma"]
         args    = ["migrate", "deploy", "--config=/app/prisma.config.ts"]
 
         resources {

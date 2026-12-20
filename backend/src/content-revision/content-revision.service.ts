@@ -3,8 +3,16 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentRevision, Prisma } from '@prisma/client';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewDecision,
+  ReviewedContentKind,
+  type ContentReviewedPayload,
+} from '../common/constants/content-review-events.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import {
   REVISION_CONTENT_TYPES,
@@ -79,6 +87,7 @@ export class ContentRevisionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly targets: RevisionTargets,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   assertType(type: string): RevisionContentType {
@@ -211,7 +220,7 @@ export class ContentRevisionService {
       : payload;
     await this.snapshot(type, revision.contentId, reviewerId);
     await this.targets.get(type).apply(revision.contentId, toApply);
-    return this.prisma.contentRevision.update({
+    const updated = await this.prisma.contentRevision.update({
       where: { id },
       data: {
         status: REVISION_STATUS.APPROVED,
@@ -221,6 +230,17 @@ export class ContentRevisionService {
         version: await this.liveVersion(type, revision.contentId),
       },
     });
+    this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
+      kind: ReviewedContentKind.REVISION,
+      decision: ReviewDecision.APPROVED,
+      contentId: revision.contentId,
+      title: revision.title,
+      authorId: revision.authorId,
+      reviewerId,
+      reason: updated.reviewNote,
+      linkUrl: '/review',
+    } satisfies ContentReviewedPayload);
+    return updated;
   }
 
   async reject(id: string, reviewerId: string, note: string) {
@@ -233,7 +253,7 @@ export class ContentRevisionService {
     }
     if (!note?.trim())
       throw new BadRequestException(REVISION_MESSAGES.REJECT_NOTE_REQUIRED);
-    return this.prisma.contentRevision.update({
+    const updated = await this.prisma.contentRevision.update({
       where: { id },
       data: {
         status: REVISION_STATUS.REJECTED,
@@ -242,6 +262,17 @@ export class ContentRevisionService {
         reviewedAt: new Date(),
       },
     });
+    this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
+      kind: ReviewedContentKind.REVISION,
+      decision: ReviewDecision.REJECTED,
+      contentId: revision.contentId,
+      title: revision.title,
+      authorId: revision.authorId,
+      reviewerId,
+      reason: updated.reviewNote,
+      linkUrl: '/review',
+    } satisfies ContentReviewedPayload);
+    return updated;
   }
 
   /** Khôi phục một phiên bản trong lịch sử (bản hiện tại cũng được chụp lại trước). */

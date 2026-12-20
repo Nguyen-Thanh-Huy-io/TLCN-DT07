@@ -199,3 +199,21 @@ export const GOAL_PERIOD_OPTIONS: ReadonlyArray<{
 export const GOAL_TARGET_UNIT: Record<GoalTargetType, string> = Object.fromEntries(
   GOAL_TARGET_OPTIONS.map((o) => [o.value, o.unitLabel]),
 ) as Record<GoalTargetType, string>;
+
+export function formatGoalRemainingText(goal: {
+  period: GoalPeriod;
+  targetType: GoalTargetType;
+  currentValue: number;
+  targetValue: number;
+  status: GoalStatus;
+}): string {
+  const isDone = goal.status === GoalStatus.COMPLETED || goal.currentValue >= goal.targetValue;
+  if (isDone) {
+    return goal.period === GoalPeriod.DAILY ? 'Hoàn thành hôm nay!' : 'Đã đạt mục tiêu tuần này!';
+  }
+  const remaining = Math.max(0, goal.targetValue - goal.currentValue);
+  const unit = GOAL_TARGET_UNIT[goal.targetType];
+  return goal.period === GoalPeriod.DAILY
+    ? `Hôm nay còn ${remaining} ${unit}`
+    : `Tuần này còn ${remaining} ${unit}`;
+}

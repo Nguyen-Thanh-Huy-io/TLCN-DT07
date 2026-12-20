@@ -3,7 +3,10 @@ import {
   ContentStatus,
   DifficultyLevel,
   LearnerHistoryKindEnum,
+  LearningPathType,
 } from '@/constants/enums';
+
+export type LearningPathTypeValue = LearningPathType | 'CHRONOLOGICAL' | 'THEMATIC';
 import type { QuizQuestion, UserQuizAnswer } from '@/types/quiz.types';
 import type { LessonItem } from '@/types/models';
 
@@ -37,14 +40,14 @@ export interface LibraryLesson {
 }
 
 /** Mã lỗi backend trả khi người học chưa đăng ký lộ trình chứa bài. */
-export const NOT_ENROLLED_CODE = 'NOT_ENROLLED';
-
 export const LEARNER_ERROR_CODES = {
   NOT_ENROLLED: 'NOT_ENROLLED',
   PREREQUISITE_NOT_MET: 'PREREQUISITE_NOT_MET',
   LESSON_LOCKED_SEQUENTIAL: 'LESSON_LOCKED_SEQUENTIAL',
   CHAPTER_QUIZ_LOCKED: 'CHAPTER_QUIZ_LOCKED',
 } as const;
+
+export const NOT_ENROLLED_CODE = LEARNER_ERROR_CODES.NOT_ENROLLED;
 
 export type ChapterQuizProgressionState = 'PASSED' | 'UNLOCKED' | 'LOCKED';
 
@@ -212,6 +215,7 @@ export class LearnerApiService {
     kind: LearnerHistoryKindEnum;
     page?: number;
     limit?: number;
+    quizId?: string;
   }): Promise<PaginatedResult<T>> {
     const res = await api.get(ROUTES.HISTORY, { params });
     return parsePaginatedResponse<T>(res.data);
@@ -262,6 +266,7 @@ export class LessonApiService {
     tagId?: string;
     status?: ContentStatus;
     difficulty?: DifficultyLevel;
+    mineOnly?: boolean;
   }): Promise<PaginatedResult<LessonItem>> {
     const res = await api.get('/lessons', { params });
     return parsePaginatedResponse<LessonItem>(res.data);
@@ -405,7 +410,7 @@ export interface LearningPathItem {
   slug: string;
   description?: string | null;
   coverImageUrl?: string | null;
-  pathType: 'CHRONOLOGICAL' | 'THEMATIC';
+  pathType: LearningPathTypeValue;
   isSequential: boolean;
   displayOrder: number;
   status: ContentStatus;
@@ -443,7 +448,7 @@ export interface CreateLearningPathDto {
   title: string;
   description?: string;
   coverImageUrl?: string;
-  pathType?: 'CHRONOLOGICAL' | 'THEMATIC';
+  pathType?: LearningPathTypeValue;
   isSequential?: boolean;
   displayOrder?: number;
   status?: ContentStatus;

@@ -5,6 +5,11 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import { LearningWorkspaceShell } from '@/components/hisgo/LearningWorkspaceShell';
+import {
+  LearningSplitWorkspace,
+  type LearningSidebarItem,
+} from '@/components/hisgo/LearningSplitWorkspace';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { isStaffRole } from '@/services/auth/public-auth.service';
 import {
@@ -19,13 +24,21 @@ import {
   ExamMobileBar,
   PracticeExamDialog,
   PracticeQuestionCard,
+  QuizAttemptStatus,
   QuizBriefingCard,
-  QuizFilterBar,
   QuizGridSkeleton,
   QuizSelectorGrid,
+  resolveQuizAttemptInfo,
 } from '@/features/quiz/components/PracticeQuizParts';
+import { useLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { QuizExamSidebar } from '@/features/quiz/components/QuestionOptionsEditor';
 import { QuizStatisticsModal } from '@/features/quiz/components/QuizStatisticsModal';
+import {
+  QuizBriefingAttemptsCard,
+  QuizSidebarAttemptsList,
+} from '@/features/quiz/components/QuizMyAttemptsPanel';
+import { QuizAttemptReviewModal } from '@/features/account/components/QuizAttemptReviewModal';
+import { useQuizAttemptHistory } from '@/features/quiz/hooks/useQuizAttemptHistory';
 import {
   DEFAULT_TIME_LIMIT_MINUTES,
   usePracticeExam,
@@ -35,15 +48,72 @@ import { normalizeQuizQuestionForDisplay } from '@/features/public-curriculum/st
 import { QuizApiService, type PracticeQuizItem } from '@/services/entities/quiz.service';
 import { extractErrorMessage } from '@/services/api';
 import { fetchTopics, type PublicTopicRef } from '@/services/public/public-content.service';
-import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, Compass, HelpCircle, History, Layers } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, Compass, HelpCircle, History, Layers, Network, Search, Target, Trophy, X } from 'lucide-react';
 import { AccountTabKey, accountTabRoute } from '@/features/account/components/AccountView';
+import {
+  LEARNING_ROUTES,
+  PRACTICE_WORKSPACE_TAB_PARAM,
+  PracticeWorkspaceTab,
+  practiceWorkspaceRoute,
+} from '@/constants/routes';
+import { FlashcardsSection } from '@/features/flashcards/components/FlashcardsSection';
+import { MindmapsSection } from '@/features/mindmap/components/MindmapsSection';
 import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
+import {
+  sanitizeInternalReturnUrl,
+  saveRouteScroll,
+} from '@/utils/navigation-state.util';
+import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
 
-function sanitizeInternalReturnUrl(raw: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
-  return trimmed;
+const PRACTICE_SEARCH_PARAM = 'q';
+const PRACTICE_STATUS_PARAM = 'trang-thai';
+const PRACTICE_PAGE_PARAM = 'page';
+
+function resolvePracticeTab(rawTab: string | null): PracticeWorkspaceTab {
+  if (rawTab === PracticeWorkspaceTab.FLASHCARDS) return PracticeWorkspaceTab.FLASHCARDS;
+  if (rawTab === PracticeWorkspaceTab.MINDMAPS) return PracticeWorkspaceTab.MINDMAPS;
+  return PracticeWorkspaceTab.QUIZZES;
+}
+
+interface CurriculumReturnContext {
+  readonly href: string;
+  readonly backLabel: string;
+  readonly passCtaLabel: string;
+  readonly failCtaLabel: string;
+  readonly mobileLabel: string;
+}
+
+/**
+ * Chỉ kích hoạt khi người học đi từ Chặng học / Chuyên đề sang làm bài (có `returnTo` trên URL).
+ * Khi bấm thẳng vào `/luyen-tap`, hàm trả về `null` và không hiển thị bất kỳ nút quay lại lộ trình nào.
+ */
+function resolveReturnContext(returnToUrl: string | null): CurriculumReturnContext | null {
+  if (!returnToUrl) return null;
+  if (returnToUrl.includes('tab=chuyen-de')) {
+    return {
+      href: returnToUrl,
+      backLabel: 'Quay lại Chuyên đề',
+      passCtaLabel: 'Quay lại Chuyên đề · Học tiếp',
+      failCtaLabel: 'Quay lại Chuyên đề ôn bài',
+      mobileLabel: 'Về Chuyên đề',
+    };
+  }
+  if (returnToUrl.startsWith(LEARNING_ROUTES.CURRICULUM)) {
+    return {
+      href: returnToUrl,
+      backLabel: 'Quay lại Chặng học',
+      passCtaLabel: 'Quay lại Chặng học · Học tiếp',
+      failCtaLabel: 'Quay lại Chặng học ôn bài',
+      mobileLabel: 'Về Chặng học',
+    };
+  }
+  return {
+    href: returnToUrl,
+    backLabel: 'Quay lại lộ trình học',
+    passCtaLabel: 'Quay lại lộ trình học tiếp',
+    failCtaLabel: 'Quay lại lộ trình học',
+    mobileLabel: 'Về lộ trình',
+  };
 }
 
 /** Khớp với DEFAULT_QUIZ_PASSING_SCORE_PERCENT ở backend/src/quiz/quiz.constant.ts — chỉ dùng khi dữ liệu cũ thiếu trường này. */
@@ -65,12 +135,17 @@ function LuyenTapContent() {
   const router = useRouter();
   const sessionUser = useAuthSession();
   const isStaff = isStaffRole(sessionUser?.role);
+  const { bestQuizScores, isQuizPassed } = useLessonProgress();
   const searchParams = useSearchParams();
   const initialTopicId = searchParams.get(PRACTICE_TOPIC_PARAM) || ALL_TOPICS_ID;
   const initialQuizId = searchParams.get('quizId');
+  const activeWorkspaceTab = resolvePracticeTab(searchParams.get(PRACTICE_WORKSPACE_TAB_PARAM));
   const returnToUrl = sanitizeInternalReturnUrl(searchParams.get('returnTo'));
+  const returnContext = useMemo(() => resolveReturnContext(returnToUrl), [returnToUrl]);
 
   const [quizzes, setQuizzes] = useState<PracticeQuizItem[]>([]);
+  const [directQuiz, setDirectQuiz] = useState<PracticeQuizItem | null>(null);
+  const [directQuizLoading, setDirectQuizLoading] = useState(false);
   const [topicTree, setTopicTree] = useState<PublicTopicRef[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -95,7 +170,33 @@ function LuyenTapContent() {
       .finally(() => setLoading(false));
   }, []);
 
-  const activeQuiz = quizzes.find((q) => q.id === activeQuizId);
+  const listedActiveQuiz = quizzes.find((q) => q.id === activeQuizId);
+
+  useEffect(() => {
+    if (!activeQuizId || listedActiveQuiz) {
+      return;
+    }
+    let alive = true;
+    void Promise.resolve().then(() => {
+      if (!alive) return;
+      setDirectQuizLoading(true);
+      QuizApiService.getPublicQuizById(activeQuizId)
+        .then((item) => {
+          if (alive) setDirectQuiz(item);
+        })
+        .catch(() => {
+          if (alive) setDirectQuiz(null);
+        })
+        .finally(() => {
+          if (alive) setDirectQuizLoading(false);
+        });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeQuizId, listedActiveQuiz]);
+
+  const activeQuiz = listedActiveQuiz ?? (directQuiz?.id === activeQuizId ? directQuiz : undefined);
   // Đề công khai không có đáp án; chuẩn hoá để hiển thị (trường đáp án để trống tới khi nộp bài).
   const briefingQuestions = useMemo(
     () => (activeQuiz?.questions ?? []).map(normalizeQuizQuestionForDisplay),
@@ -109,60 +210,94 @@ function LuyenTapContent() {
   });
 
   const openQuiz = (quizId: string) => {
+    saveRouteScroll(LEARNING_ROUTES.PRACTICE);
     setActiveQuizId(quizId);
-    exam.reset();
+    exam.reset(false);
+    const params = new URLSearchParams(
+      typeof window !== 'undefined' ? window.location.search : searchParams.toString(),
+    );
+    params.set('quizId', quizId);
+    router.replace(`${LEARNING_ROUTES.PRACTICE}?${params.toString()}`, { scroll: false });
     scrollToTop();
   };
 
   const backToList = () => {
-    if (returnToUrl) {
-      exam.confirmDiscard(() => router.push(returnToUrl), 'Quay lại lộ trình');
+    if (returnContext) {
+      exam.confirmDiscard(() => router.push(returnContext.href), returnContext.backLabel);
       return;
     }
     exam.confirmDiscard(() => {
       setActiveQuizId(null);
-      exam.reset();
-      scrollToTop();
+      exam.reset(true);
+      const params = new URLSearchParams(
+        typeof window !== 'undefined' ? window.location.search : searchParams.toString(),
+      );
+      params.delete('quizId');
+      const qs = params.toString();
+      router.replace(qs ? `${LEARNING_ROUTES.PRACTICE}?${qs}` : LEARNING_ROUTES.PRACTICE, {
+        scroll: false,
+      });
     }, 'Về danh sách đề');
   };
 
-  return (
-    <div className="min-h-screen bg-[#FAF7F2] flex flex-col font-[family-name:var(--font-body)] text-stone-800">
-      <Header activeTab="quiz" />
+  const handleSwitchWorkspaceTab = (nextTab: PracticeWorkspaceTab) => {
+    if (nextTab === activeWorkspaceTab && !activeQuiz) return;
+    const navigateToTab = () => {
+      setActiveQuizId(null);
+      exam.reset(true);
+      router.replace(practiceWorkspaceRoute(nextTab), { scroll: false });
+    };
+    if (activeQuiz && exam.examStarted && !exam.submitted) {
+      exam.confirmDiscard(navigateToTab, 'Chuyển công cụ học tập');
+      return;
+    }
+    navigateToTab();
+  };
 
-      {activeQuiz ? (
-        <main className="flex-1 max-w-6xl mx-auto px-4 pt-6 pb-28 lg:pb-10 w-full">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={backToList}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 hover:text-[#8B261E] cursor-pointer"
-            >
-              <ArrowLeft size={16} />{' '}
-              {returnToUrl ? 'Quay lại lộ trình học' : 'Danh sách đề'}
-            </button>
+  if (activeWorkspaceTab === PracticeWorkspaceTab.FLASHCARDS) {
+    return (
+      <LearningWorkspaceShell
+        icon={Layers}
+        eyebrow="Học tập · Ghi nhớ chủ động SM-2"
+        title="Thẻ ghi nhớ Lịch sử"
+        description="Tổ chức bộ thẻ theo chuyên đề, ôn tập lặp lại ngắt quãng theo thuật toán SM-2 và tự động sinh thẻ bằng AI từ câu làm sai hoặc ghi chú."
+        activeTab={PracticeWorkspaceTab.FLASHCARDS}
+        onTabChange={handleSwitchWorkspaceTab}
+      >
+        <FlashcardsSection />
+      </LearningWorkspaceShell>
+    );
+  }
 
-            {exam.submitted && returnToUrl && (
-              <Link
-                href={returnToUrl}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800"
-              >
-                <CheckCircle2 size={15} /> Hoàn tất · Quay lại Lộ trình học tiếp{' '}
-                <ArrowRight size={14} />
-              </Link>
-            )}
-          </div>
-          <PracticeExamStage
-            quiz={activeQuiz}
-            exam={exam}
-            accountName={accountName}
-            guestName={guestName}
-            onGuestNameChange={setGuestName}
-            isStaff={isStaff}
-            onOpenStatistics={() => setShowStatsModal(true)}
-          />
-        </main>
-      ) : (
+  if (activeWorkspaceTab === PracticeWorkspaceTab.MINDMAPS) {
+    return (
+      <LearningWorkspaceShell
+        icon={Network}
+        eyebrow="Học tập · Hệ thống hoá tri thức"
+        title="Sơ đồ tư duy Lịch sử"
+        description="Phác thảo mạch sự kiện, nguyên nhân – kết quả theo nhiều cấu trúc trực quan, mở rộng nhánh bằng AI và luyện nhớ chủ động ngay trên Canvas."
+        activeTab={PracticeWorkspaceTab.MINDMAPS}
+        onTabChange={handleSwitchWorkspaceTab}
+      >
+        <MindmapsSection />
+      </LearningWorkspaceShell>
+    );
+  }
+
+  if (!activeQuiz) {
+    if (activeQuizId && (loading || (!listedActiveQuiz && directQuizLoading))) {
+      return (
+        <div className="min-h-screen bg-[#FAF7F2] flex flex-col font-[family-name:var(--font-body)] text-stone-800">
+          <Header activeTab="quiz" />
+          <main className="flex-1 max-w-4xl mx-auto px-4 py-10 w-full">
+            <QuizGridSkeleton />
+          </main>
+          <Footer />
+        </div>
+      );
+    }
+    return (
+      <>
         <QuizListScreen
           quizzes={quizzes}
           topicTree={topicTree}
@@ -170,15 +305,61 @@ function LuyenTapContent() {
           loadError={loadError}
           initialTopicId={initialTopicId}
           isLoggedIn={Boolean(sessionUser)}
+          bestQuizScores={bestQuizScores}
+          isQuizPassed={isQuizPassed}
           onOpenQuiz={openQuiz}
+          onTabChange={handleSwitchWorkspaceTab}
         />
-      )}
+        <PracticeExamDialog dialog={exam.dialog} onClose={exam.closeDialog} />
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAF7F2] flex flex-col font-[family-name:var(--font-body)] text-stone-800">
+      <Header activeTab="quiz" />
+
+      <main className="flex-1 max-w-6xl mx-auto px-4 pt-6 pb-28 lg:pb-10 w-full">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={backToList}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 hover:text-[#8B261E] cursor-pointer"
+          >
+            <ArrowLeft size={16} />{' '}
+            {returnContext ? returnContext.backLabel : 'Danh sách đề'}
+          </button>
+
+          {exam.submitted && returnContext && (
+            <Link
+              href={returnContext.href}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800"
+            >
+              <CheckCircle2 size={15} /> {returnContext.passCtaLabel}{' '}
+              <ArrowRight size={14} />
+            </Link>
+          )}
+        </div>
+        <PracticeExamStage
+          key={activeQuiz.id}
+          quiz={activeQuiz}
+          exam={exam}
+          accountName={accountName}
+          isLoggedIn={Boolean(sessionUser)}
+          bestQuizScore={bestQuizScores?.[activeQuiz.id] ?? null}
+          guestName={guestName}
+          onGuestNameChange={setGuestName}
+          isStaff={isStaff}
+          returnContext={returnContext}
+          onOpenStatistics={() => setShowStatsModal(true)}
+        />
+      </main>
 
       <QuizStatisticsModal
         isOpen={showStatsModal}
         onClose={() => setShowStatsModal(false)}
-        quizId={activeQuiz?.id}
-        quizTitle={activeQuiz?.title}
+        quizId={activeQuiz.id}
+        quizTitle={activeQuiz.title}
       />
 
       <PracticeExamDialog dialog={exam.dialog} onClose={exam.closeDialog} />
@@ -188,6 +369,21 @@ function LuyenTapContent() {
   );
 }
 
+enum QuizStatusFilter {
+  ALL = 'all',
+  NOT_PASSED = 'not_passed',
+  PASSED = 'passed',
+}
+
+const QUIZ_STATUS_FILTER_OPTIONS: ReadonlyArray<{
+  readonly key: QuizStatusFilter;
+  readonly label: string;
+}> = [
+  { key: QuizStatusFilter.ALL, label: 'Tất cả' },
+  { key: QuizStatusFilter.NOT_PASSED, label: 'Chưa đạt' },
+  { key: QuizStatusFilter.PASSED, label: 'Đã đạt' },
+];
+
 interface QuizListScreenProps {
   quizzes: PracticeQuizItem[];
   topicTree: PublicTopicRef[];
@@ -195,17 +391,107 @@ interface QuizListScreenProps {
   loadError: string | null;
   initialTopicId: string;
   isLoggedIn: boolean;
+  bestQuizScores?: Record<string, number>;
+  isQuizPassed: (quizId: string) => boolean;
   onOpenQuiz: (quizId: string) => void;
+  onTabChange: (tab: PracticeWorkspaceTab) => void;
 }
 
-function QuizListScreen({ quizzes, topicTree, loading, loadError, initialTopicId, isLoggedIn, onOpenQuiz }: QuizListScreenProps) {
-  const [filterQuery, setFilterQuery] = useState('');
+function resolveStatusFilter(raw: string | null): QuizStatusFilter {
+  if (raw && Object.values<string>(QuizStatusFilter).includes(raw)) {
+    return raw as QuizStatusFilter;
+  }
+  return QuizStatusFilter.ALL;
+}
+
+function QuizListScreen({
+  quizzes,
+  topicTree,
+  loading,
+  loadError,
+  initialTopicId,
+  isLoggedIn,
+  bestQuizScores,
+  isQuizPassed,
+  onOpenQuiz,
+  onTabChange,
+}: QuizListScreenProps) {
+  const urlSearchParams = useSearchParams();
+  const [filterQuery, setFilterQuery] = useState(
+    () => urlSearchParams.get(PRACTICE_SEARCH_PARAM) ?? '',
+  );
   const [selectedTopicId, setSelectedTopicId] = useState(initialTopicId);
+  const [statusFilter, setStatusFilter] = useState<QuizStatusFilter>(() =>
+    resolveStatusFilter(urlSearchParams.get(PRACTICE_STATUS_PARAM)),
+  );
+  const [listPage, setListPage] = useState(() => {
+    const parsed = Number(urlSearchParams.get(PRACTICE_PAGE_PARAM));
+    return Number.isFinite(parsed) && parsed >= 1 ? Math.trunc(parsed) : 1;
+  });
+
+  useRouteScrollRestoration(LEARNING_ROUTES.PRACTICE, !loading);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const currentTabParam = params.get(PRACTICE_WORKSPACE_TAB_PARAM);
+    if (currentTabParam && currentTabParam !== PracticeWorkspaceTab.QUIZZES) return;
+    params.delete('quizId');
+    if (selectedTopicId !== ALL_TOPICS_ID) params.set(PRACTICE_TOPIC_PARAM, selectedTopicId);
+    else params.delete(PRACTICE_TOPIC_PARAM);
+    if (filterQuery.trim()) params.set(PRACTICE_SEARCH_PARAM, filterQuery.trim());
+    else params.delete(PRACTICE_SEARCH_PARAM);
+    if (statusFilter !== QuizStatusFilter.ALL) params.set(PRACTICE_STATUS_PARAM, statusFilter);
+    else params.delete(PRACTICE_STATUS_PARAM);
+    if (listPage > 1) params.set(PRACTICE_PAGE_PARAM, String(listPage));
+    else params.delete(PRACTICE_PAGE_PARAM);
+
+    const qs = params.toString();
+    const nextUrl = qs ? `${LEARNING_ROUTES.PRACTICE}?${qs}` : LEARNING_ROUTES.PRACTICE;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [selectedTopicId, filterQuery, statusFilter, listPage]);
+
+  const handleFilterQueryChange = (nextQuery: string) => {
+    setFilterQuery(nextQuery);
+    setListPage(1);
+  };
+  const handleSelectTopic = (nextTopicId: string) => {
+    setSelectedTopicId(nextTopicId);
+    setListPage(1);
+  };
+  const handleSelectStatus = (nextStatus: QuizStatusFilter) => {
+    setStatusFilter(nextStatus);
+    setListPage(1);
+  };
   const topics = useMemo(() => buildTopicFilterOptions(topicTree, quizzes), [topicTree, quizzes]);
-  const filteredQuizzes = useMemo(() => {
+  const topicFilteredQuizzes = useMemo(() => {
     const topicIds = selectedTopicId === ALL_TOPICS_ID ? null : topicWithDescendants(topicTree, selectedTopicId);
     return filterPracticeQuizzes(quizzes, { query: filterQuery, topicIds });
   }, [quizzes, topicTree, filterQuery, selectedTopicId]);
+
+  const filteredQuizzes = useMemo(() => {
+    if (!isLoggedIn || statusFilter === QuizStatusFilter.ALL) return topicFilteredQuizzes;
+    return topicFilteredQuizzes.filter((quiz) => {
+      const attempt = resolveQuizAttemptInfo(quiz, bestQuizScores, isQuizPassed);
+      const isPassed = attempt.status === QuizAttemptStatus.PASSED;
+      return statusFilter === QuizStatusFilter.PASSED ? isPassed : !isPassed;
+    });
+  }, [topicFilteredQuizzes, isLoggedIn, statusFilter, bestQuizScores, isQuizPassed]);
+
+  const passedCount = useMemo(
+    () =>
+      isLoggedIn
+        ? quizzes.filter(
+            (q) =>
+              resolveQuizAttemptInfo(q, bestQuizScores, isQuizPassed).status ===
+              QuizAttemptStatus.PASSED,
+          ).length
+        : 0,
+    [isLoggedIn, quizzes, bestQuizScores, isQuizPassed],
+  );
 
   const renderBody = () => {
     if (loading) return <QuizGridSkeleton />;
@@ -228,58 +514,181 @@ function QuizListScreen({ quizzes, topicTree, loading, loadError, initialTopicId
     return (
       <QuizSelectorGrid
         quizzes={filteredQuizzes}
+        resetKey={`${filterQuery}::${selectedTopicId}::${statusFilter}`}
+        initialPage={listPage}
+        onPageChange={setListPage}
         onOpenQuiz={onOpenQuiz}
+        bestQuizScores={isLoggedIn ? bestQuizScores : undefined}
+        isQuizPassed={isLoggedIn ? isQuizPassed : undefined}
         onClearFilters={() => {
           setFilterQuery('');
           setSelectedTopicId(ALL_TOPICS_ID);
+          setStatusFilter(QuizStatusFilter.ALL);
+          setListPage(1);
         }}
       />
     );
   };
 
+  const handleStartRandomQuiz = () => {
+    const pool = filteredQuizzes.length > 0 ? filteredQuizzes : quizzes;
+    if (pool.length === 0) return;
+    const randomIndex = Math.floor(Math.random() * pool.length);
+    onOpenQuiz(pool[randomIndex].id);
+  };
+
+  const sidebarItems = useMemo<LearningSidebarItem[]>(() => {
+    const allEntry: LearningSidebarItem = {
+      id: ALL_TOPICS_ID,
+      indexLabel: '00',
+      title: 'Tất cả chuyên đề',
+      subtitle: `${quizzes.length} đề luyện tập`,
+    };
+    const topicEntries: LearningSidebarItem[] = topics.map((t, idx) => ({
+      id: t.id,
+      indexLabel: String(idx + 1).padStart(2, '0'),
+      title: t.name,
+      subtitle: `${t.count} đề thi`,
+    }));
+    return [allEntry, ...topicEntries];
+  }, [quizzes.length, topics]);
+
+  const activeTopicIndex = sidebarItems.findIndex((i) => i.id === selectedTopicId);
+  const activeSidebarItem = sidebarItems[activeTopicIndex] ?? sidebarItems[0];
+  const totalQuestions = useMemo(
+    () => filteredQuizzes.reduce((sum, q) => sum + (q.questions?.length ?? 0), 0),
+    [filteredQuizzes],
+  );
+
   return (
-    <>
-      <section className="max-w-6xl mx-auto px-4 pt-8 pb-3 w-full">
-        <div className="border-b border-[#E2D5B8] pb-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7A1F24] mb-2">
-              <span className="w-5 h-[1.5px] bg-[#7A1F24]" />
-              Khảo thí & Ôn luyện
-            </div>
-            <h1 className="text-2xl md:text-3xl font-serif font-bold text-[#2D1A10] tracking-tight">
-              Luyện tập lịch sử
-            </h1>
-            <p className="mt-1.5 text-[#6E5F55] text-sm max-w-xl">
-              Chọn đề thi để ôn luyện, làm bài có bấm giờ và xem ngay kết quả kèm lời giải chi tiết.
-            </p>
+    <LearningWorkspaceShell
+      icon={Target}
+      eyebrow="Lộ trình khảo thí & ôn luyện"
+      title="Đề thi & Luyện tập"
+      description="Chọn chuyên đề lịch sử bên trái, làm bài trắc nghiệm bấm giờ (tự lưu nháp khi tải lại trang) và xem giải thích chi tiết."
+      requireAuth={false}
+      activeTab={PracticeWorkspaceTab.QUIZZES}
+      onTabChange={onTabChange}
+      headerAction={
+        isLoggedIn ? (
+          <Link
+            href={accountTabRoute(AccountTabKey.HISTORY)}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D4AE67]/45 bg-black/25 px-3.5 py-1.5 text-xs font-bold text-[#FFF6E3] transition hover:bg-white/15"
+          >
+            <History size={14} className="text-[#E7C77E]" />
+            <span>Lịch sử làm bài</span>
+          </Link>
+        ) : undefined
+      }
+    >
+      <LearningSplitWorkspace
+        sidebarEyebrow="Đề thi theo chuyên đề"
+        sidebarTitle="Chọn phần học"
+        sidebarSubtitle={`${topics.length} chuyên đề · ${quizzes.length} đề thi`}
+        sidebarItems={sidebarItems}
+        activeSidebarId={selectedTopicId}
+        onSelectSidebar={handleSelectTopic}
+        stageEyebrow={
+          selectedTopicId === ALL_TOPICS_ID
+            ? 'TỔNG HỢP ĐỀ LUYỆN TẬP'
+            : `PHẦN ${activeSidebarItem?.indexLabel ?? '01'} · ${activeSidebarItem?.title ?? ''}`
+        }
+        kpiStats={[
+          { value: `${filteredQuizzes.length}/${quizzes.length}`, label: 'đề thi' },
+          ...(isLoggedIn
+            ? [{ value: `${passedCount}/${quizzes.length}`, label: 'đề đã đạt' }]
+            : [{ value: `${totalQuestions}`, label: 'câu hỏi' }]),
+        ]}
+        stageAction={
+          selectedTopicId !== ALL_TOPICS_ID ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedTopicId(ALL_TOPICS_ID);
+                setFilterQuery('');
+                setStatusFilter(QuizStatusFilter.ALL);
+                setListPage(1);
+              }}
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFD1B8] bg-[#FAF5EA] px-3.5 py-2 text-xs font-bold text-[#7A1F24] transition hover:bg-[#F2E7CF]"
+            >
+              <span>Toàn bộ đề</span>
+              <ArrowRight size={13} />
+            </button>
+          ) : undefined
+        }
+        heroBanner={
+          !loading && quizzes.length > 0
+            ? {
+                title:
+                  selectedTopicId === ALL_TOPICS_ID
+                    ? 'Thi tổng hợp ngẫu nhiên'
+                    : `Luyện nhanh: ${activeSidebarItem?.title ?? ''}`,
+                description:
+                  'Hệ thống chọn ngay một đề tiêu biểu trong chuyên đề đang xem, có đồng hồ tính giờ và tự lưu đáp án.',
+                ctaLabel: 'Làm bài thi',
+                onCtaClick: handleStartRandomQuiz,
+                ctaDisabled: filteredQuizzes.length === 0,
+              }
+            : null
+        }
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="relative min-w-[220px] flex-1">
+            <Search
+              size={15}
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6E5D4C]"
+            />
+            <input
+              type="search"
+              value={filterQuery}
+              onChange={(e) => handleFilterQueryChange(e.target.value)}
+              disabled={loading || Boolean(loadError)}
+              placeholder="Tìm nhanh tên đề thi hoặc chuyên đề..."
+              aria-label="Tìm nhanh đề thi"
+              className="min-h-[42px] w-full rounded-xl border border-[#DFD1B8] bg-[#FAF6EC] py-2 pr-9 pl-9 text-xs text-[#2D1A10] placeholder:text-[#6E5D4C] focus:border-[#7A1F24] focus:bg-white focus:outline-none"
+            />
+            {filterQuery && (
+              <button
+                type="button"
+                onClick={() => handleFilterQueryChange('')}
+                aria-label="Xóa từ khóa tìm đề"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-1 text-[#6E5D4C] hover:bg-[#EAE0CC]"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
-          {isLoggedIn && (
-            <Link
-              href={accountTabRoute(AccountTabKey.HISTORY)}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#E2D5B8] bg-white px-4 py-2.5 text-xs font-bold text-[#7A1F24] shadow-2xs transition hover:border-[#B8893F] hover:bg-[#FAF5E6]"
+          {isLoggedIn && !loading && quizzes.length > 0 && (
+            <div
+              role="group"
+              aria-label="Lọc theo trạng thái làm bài"
+              className="inline-flex min-h-[42px] items-center rounded-xl border border-[#DFD1B8] bg-[#FAF6EC] p-1"
             >
-              <History size={15} className="text-[#B8893F]" />
-              <span>Lịch sử làm bài của tôi</span>
-            </Link>
+              {QUIZ_STATUS_FILTER_OPTIONS.map((opt) => {
+                const active = statusFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => handleSelectStatus(opt.key)}
+                    aria-pressed={active}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      active
+                        ? 'bg-[#7A1F24] text-[#FFF8EC] shadow-2xs'
+                        : 'text-[#6E5D4C] hover:text-[#2D1A10]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
-      </section>
-
-      <main className="flex-1 max-w-6xl mx-auto px-4 py-8 w-full">
-        <QuizFilterBar
-          query={filterQuery}
-          onQueryChange={setFilterQuery}
-          selectedTopicId={selectedTopicId}
-          onSelectTopic={setSelectedTopicId}
-          topics={topics}
-          totalCount={quizzes.length}
-          filteredCount={filteredQuizzes.length}
-          disabled={loading || Boolean(loadError)}
-        />
         {renderBody()}
-      </main>
-    </>
+      </LearningSplitWorkspace>
+    </LearningWorkspaceShell>
   );
 }
 
@@ -287,10 +696,70 @@ interface PracticeExamStageProps {
   quiz: PracticeQuizItem;
   exam: PracticeExam;
   accountName: string | null;
+  isLoggedIn: boolean;
+  bestQuizScore: number | null;
   guestName: string;
   onGuestNameChange: (name: string) => void;
   isStaff: boolean;
+  returnContext: CurriculumReturnContext | null;
   onOpenStatistics: () => void;
+}
+
+function ExamReturnBanner({
+  returnContext,
+  scorePercent,
+  passingScorePercent,
+  correctCount,
+  totalQuestions,
+}: {
+  readonly returnContext: CurriculumReturnContext;
+  readonly scorePercent: number;
+  readonly passingScorePercent: number;
+  readonly correctCount: number;
+  readonly totalQuestions: number;
+}) {
+  const passed = scorePercent >= passingScorePercent;
+  return (
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${
+        passed
+          ? 'border-emerald-300 bg-emerald-50/80'
+          : 'border-[#E2D5B8] bg-[#FAF6EA]'
+      }`}
+    >
+      <div className="flex items-start gap-2.5 text-xs">
+        {passed ? (
+          <Trophy size={18} className="mt-0.5 shrink-0 text-emerald-700" />
+        ) : (
+          <BookOpen size={18} className="mt-0.5 shrink-0 text-[#7A1F24]" />
+        )}
+        <div>
+          <strong className={passed ? 'font-bold text-emerald-900' : 'font-bold text-[#7A1F24]'}>
+            {passed
+              ? `Chúc mừng! Bạn đã đạt ${scorePercent}% (${correctCount}/${totalQuestions} câu đúng)`
+              : `Bạn đạt ${scorePercent}% (cần tối thiểu ${passingScorePercent}% để qua bài)`}
+          </strong>
+          <p className={passed ? 'mt-0.5 text-emerald-800/90' : 'mt-0.5 text-[#5C4E3C]'}>
+            {passed
+              ? 'Tiến độ và quyền mở khóa trên lộ trình đã được tự động cập nhật.'
+              : 'Bạn có thể xem lại câu sai bên dưới rồi làm lại, hoặc quay về ôn lại nội dung bài học.'}
+          </p>
+        </div>
+      </div>
+
+      <Link
+        href={returnContext.href}
+        className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-2xs transition ${
+          passed
+            ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+            : 'bg-[#7A1F24] text-[#FFF8EC] hover:bg-[#5E161A]'
+        }`}
+      >
+        <span>{passed ? returnContext.passCtaLabel : returnContext.failCtaLabel}</span>
+        <ArrowRight size={14} />
+      </Link>
+    </div>
+  );
 }
 
 /** Màn chuẩn bị trước giờ làm, hoặc phòng thi (câu hỏi + bảng điều khiển) khi đã bắt đầu / đã nộp. */
@@ -298,14 +767,25 @@ function PracticeExamStage({
   quiz,
   exam,
   accountName,
+  isLoggedIn,
+  bestQuizScore,
   guestName,
   onGuestNameChange,
   isStaff,
+  returnContext,
   onOpenStatistics,
 }: PracticeExamStageProps) {
   const { questions, result, submitted } = exam;
   const timeLimitMinutes = quiz.timeLimitMinutes ?? DEFAULT_TIME_LIMIT_MINUTES;
   const passingScorePercent = quiz.passingScorePercent ?? DEFAULT_PASSING_SCORE_PERCENT;
+  const attemptHistory = useQuizAttemptHistory({
+    quizId: quiz.id,
+    enabled: isLoggedIn,
+    fallbackBestScore: bestQuizScore,
+    refreshKey: result?.attemptId ?? null,
+  });
+  const [inspectingAttemptId, setInspectingAttemptId] = useState<string | null>(null);
+  const passed = Boolean(result && result.scorePercent >= passingScorePercent);
   const isCorrectAt = (index: number) => Boolean(result?.results[questions[index]?.id]);
   const visibleQuestions = questions
     .map((question, index) => ({ question, index }))
@@ -322,18 +802,34 @@ function PracticeExamStage({
 
   if (!exam.examStarted && !submitted) {
     return (
-      <QuizBriefingCard
-        quizTitle={quiz.title}
-        topicName={topicLabelOf(quiz)}
-        description={quiz.description}
-        questionCount={questions.length}
-        timeLimitMinutes={timeLimitMinutes}
-        passingScorePercent={passingScorePercent}
-        accountName={accountName}
-        guestName={guestName}
-        onGuestNameChange={onGuestNameChange}
-        onStartExam={exam.start}
-      />
+      <>
+        <QuizBriefingCard
+          quizTitle={quiz.title}
+          topicName={topicLabelOf(quiz)}
+          description={quiz.description}
+          questionCount={questions.length}
+          timeLimitMinutes={timeLimitMinutes}
+          passingScorePercent={passingScorePercent}
+          accountName={accountName}
+          guestName={guestName}
+          onGuestNameChange={onGuestNameChange}
+          onStartExam={() => {
+            setInspectingAttemptId(null);
+            exam.start();
+          }}
+        />
+        <QuizBriefingAttemptsCard
+          quizId={quiz.id}
+          isLoggedIn={isLoggedIn}
+          history={attemptHistory}
+          onInspectAttempt={setInspectingAttemptId}
+        />
+        <QuizAttemptReviewModal
+          attemptId={inspectingAttemptId}
+          onClose={() => setInspectingAttemptId(null)}
+          hideRetryLink
+        />
+      </>
     );
   }
 
@@ -357,6 +853,16 @@ function PracticeExamStage({
         </div>
 
         <div className="p-5 md:p-6 space-y-6">
+          {submitted && returnContext && result && (
+            <ExamReturnBanner
+              returnContext={returnContext}
+              scorePercent={result.scorePercent}
+              passingScorePercent={passingScorePercent}
+              correctCount={result.correctCount}
+              totalQuestions={questions.length}
+            />
+          )}
+
           {submitted && exam.wrongCount > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2D5B8] bg-[#FAF6EA] p-4">
               <div className="text-xs">
@@ -436,6 +942,26 @@ function PracticeExamStage({
         onJumpToQuestion={handleJumpToQuestion}
         isStaff={isStaff}
         onOpenStatistics={onOpenStatistics}
+        returnHref={returnContext?.href ?? null}
+        returnLabel={
+          returnContext ? (passed ? returnContext.passCtaLabel : returnContext.failCtaLabel) : undefined
+        }
+        passed={passed}
+        pastAttemptsSlot={
+          isLoggedIn ? (
+            <QuizSidebarAttemptsList
+              history={attemptHistory}
+              currentAttemptId={result?.attemptId}
+              onInspectAttempt={setInspectingAttemptId}
+            />
+          ) : null
+        }
+      />
+
+      <QuizAttemptReviewModal
+        attemptId={inspectingAttemptId}
+        onClose={() => setInspectingAttemptId(null)}
+        hideRetryLink
       />
 
       <ExamMobileBar
@@ -450,6 +976,9 @@ function PracticeExamStage({
         wrongCount={exam.wrongCount}
         showWrongOnly={exam.showWrongOnly}
         onToggleWrongOnly={toggleWrongOnly}
+        returnHref={returnContext?.href ?? null}
+        returnLabel={returnContext?.mobileLabel}
+        passed={passed}
       />
     </div>
   );

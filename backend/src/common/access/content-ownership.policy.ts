@@ -1,0 +1,201 @@
+import { ForbiddenException } from '@nestjs/common';
+import { ContentStatus } from '@prisma/client';
+import { ACCESS_MESSAGES, ROLE_GROUPS } from './access.constant';
+import {
+  isContentStatus,
+  type ManagedContentModel,
+} from './content-status.state-machine';
+
+export interface ContentActor {
+  userId?: string | null;
+  role?: string | null;
+}
+
+export interface OwnedContentRecord {
+  status: ContentStatus;
+  createdBy: string | null;
+}
+
+/**
+ * Các model CMS có cột `createdBy` và áp dụng cách ly quyền sở hữu tác giả:
+ * - Bản nháp (`DRAFT`) riêng tư theo từng tác giả (chỉ tác giả & SUPERADMIN xem được).
+ * - Chỉ tác giả gốc hoặc `SUPERADMIN` mới được chỉnh sửa / xóa / đề xuất bản sửa.
+ */
+const OWNERSHIP_ENFORCED_MODELS: ReadonlySet<ManagedContentModel> = new Set([
+  'lesson',
+  'article',
+]);
+
+const HTTP_PATCH_METHOD = 'PATCH';
+const HTTP_DELETE_METHOD = 'DELETE';
+const STATUS_FIELD_KEY = 'status';
+
+export function isOwnershipEnforcedModel(model?: ManagedContentModel): boolean {
+  return Boolean(model && OWNERSHIP_ENFORCED_MODELS.has(model));
+}
+
+export function isSuperAdminActor(actor?: ContentActor): boolean {
+  return Boolean(
+    actor?.role &&
+    (ROLE_GROUPS.SUPERADMIN as readonly string[]).includes(actor.role),
+  );
+}
+
+export function isReviewerActor(actor?: ContentActor): boolean {
+  return Boolean(
+    actor?.role &&
+    (ROLE_GROUPS.REVIEWERS as readonly string[]).includes(actor.role),
+  );
+}
+
+export function isContentOwner(
+  record: Pick<OwnedContentRecord, 'createdBy'>,
+  actor?: ContentActor,
+): boolean {
+  return Boolean(actor?.userId && record.createdBy === actor.userId);
+}
+
+/**
+ * Kiểm tra request PATCH chỉ đổi trạng thái lưu trữ (`PUBLISHED → ARCHIVED` hoặc `ARCHIVED → DRAFT`)
+ * mà không kèm theo trường nội dung nào khác — thao tác kiểm duyệt được phép cho Người duyệt (`ADMIN`).
+ */
+export function isArchiveStatusOnlyPatch(
+  method: string | undefined,
+  body: unknown,
+  currentStatus: ContentStatus | null,
+): boolean {
+  if ((method ?? '').toUpperCase() !== HTTP_PATCH_METHOD) {
+    return false;
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return false;
+  }
+  const entries = Object.entries(body as Record<string, unknown>).filter(
+    ([, value]) => value !== undefined,
+  );
+  if (entries.length !== 1 || entries[0][0] !== STATUS_FIELD_KEY) {
+    return false;
+  }
+  const nextStatus = entries[0][1];
+  if (!isContentStatus(nextStatus)) {
+    return false;
+  }
+  const isArchivingPublished =
+    currentStatus === ContentStatus.PUBLISHED &&
+    nextStatus === ContentStatus.ARCHIVED;
+  const isRestoringArchived =
+    currentStatus === ContentStatus.ARCHIVED &&
+    nextStatus === ContentStatus.DRAFT;
+  return isArchivingPublished || isRestoringArchived;
+}
+
+/**
+ * Chặn đọc chi tiết nội dung CMS thuộc tác giả khác theo ma trận phân quyền:
+ * - `SUPERADMIN`: xem tất cả.
+ * - `ADMIN` (Người duyệt): xem bài của mình + mọi bài không phải `DRAFT` (phục vụ kiểm duyệt & lưu trữ).
+ * - `MODERATOR` (Biên tập viên): xem bài của mình + bài đã `PUBLISHED` (chỉ đọc để tham khảo/ghép lộ trình).
+ */
+export function assertCanReadManagedContent(
+  record: OwnedContentRecord,
+  actor?: ContentActor,
+): void {
+  if (!actor?.userId || !actor?.role) {
+    return;
+  }
+  if (isSuperAdminActor(actor) || isContentOwner(record, actor)) {
+    return;
+  }
+  if (isReviewerActor(actor)) {
+    if (record.status !== ContentStatus.DRAFT) {
+      return;
+    }
+    throw new ForbiddenException(ACCESS_MESSAGES.PRIVATE_DRAFT_FORBIDDEN);
+  }
+  if (record.status === ContentStatus.PUBLISHED) {
+    return;
+  }
+  throw new ForbiddenException(ACCESS_MESSAGES.PRIVATE_DRAFT_FORBIDDEN);
+}
+
+/**
+ * Chặn tạo mới nội dung biên tập (Lesson / Article) đối với tài khoản Quản trị hệ thống (`SUPERADMIN`).
+ * Chỉ `MODERATOR` (Biên tập viên) và `ADMIN` (Quản lý nội dung) được tạo mới nội dung biên tập.
+ */
+export function assertCanCreateManagedContent(actor?: ContentActor): void {
+  if (isSuperAdminActor(actor)) {
+    throw new ForbiddenException(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
+  }
+}
+
+/**
+ * Chặn ghi (`PATCH` / `DELETE` / đề xuất bản sửa `PROPOSE`) trên bài của tác giả khác:
+ * - `SUPERADMIN` (Quản trị hệ thống): tách bạch biên tập — chỉ được xóa khẩn cấp (`DELETE`)
+ *   hoặc lưu trữ / khôi phục lưu trữ thuần trạng thái; KHÔNG được chỉnh sửa nội dung.
+ * - `ADMIN` (Quản lý nội dung): được sửa/xóa bài của chính mình, hoặc lưu trữ / khôi phục lưu trữ thuần trạng thái.
+ * - `MODERATOR` (Biên tập viên): chỉ được sửa/xóa/đề xuất bản sửa trên bài của chính mình.
+ */
+export function assertCanWriteManagedContent(
+  record: OwnedContentRecord,
+  actor: ContentActor | undefined,
+  options?: { method?: string; body?: unknown },
+): void {
+  const method = (options?.method ?? '').toUpperCase();
+  const isArchiveToggle = isArchiveStatusOnlyPatch(
+    method,
+    options?.body,
+    record.status,
+  );
+  if (isSuperAdminActor(actor)) {
+    if (method === HTTP_DELETE_METHOD || isArchiveToggle) {
+      return;
+    }
+    throw new ForbiddenException(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
+  }
+  if (isContentOwner(record, actor)) {
+    return;
+  }
+  if (isReviewerActor(actor) && isArchiveToggle) {
+    return;
+  }
+  throw new ForbiddenException(ACCESS_MESSAGES.NOT_CONTENT_OWNER);
+}
+
+export type ManagedContentVisibilityWhere =
+  | { createdBy: string }
+  | {
+      OR: Array<
+        | { createdBy: string }
+        | { status: ContentStatus }
+        | { status: { not: ContentStatus } }
+      >;
+    };
+
+/**
+ * Tạo điều kiện `where` cách ly tầm nhìn theo vai trò khi truy vấn danh sách CMS (`GET /lessons`, `GET /articles`).
+ * Luôn gắn qua `AND` để không ghi đè điều kiện `OR` của ô tìm kiếm `search`.
+ */
+export function buildManagedContentVisibilityWhere(
+  actor?: ContentActor,
+  mineOnly?: boolean,
+): ManagedContentVisibilityWhere | undefined {
+  if (!actor?.userId || !actor?.role) {
+    return undefined;
+  }
+  if (mineOnly) {
+    return { createdBy: actor.userId };
+  }
+  if (isSuperAdminActor(actor)) {
+    return undefined;
+  }
+  if (isReviewerActor(actor)) {
+    return {
+      OR: [
+        { createdBy: actor.userId },
+        { status: { not: ContentStatus.DRAFT } },
+      ],
+    };
+  }
+  return {
+    OR: [{ createdBy: actor.userId }, { status: ContentStatus.PUBLISHED }],
+  };
+}

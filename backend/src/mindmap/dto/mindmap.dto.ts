@@ -17,6 +17,7 @@ import {
 import {
   MINDMAP_LIMITS,
   MINDMAP_MESSAGES,
+  MindmapApplyMode,
   MindmapStructure,
   MindmapTemplateType,
 } from '../mindmap.constant';
@@ -159,7 +160,7 @@ export class GenerateMindmapDto {
   includeNotes?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Danh sách ID bài viết đã lưu muốn đưa vào sơ đồ',
+    description: 'Danh sách ID bài viết đích danh muốn đưa vào sơ đồ',
     type: [String],
   })
   @IsOptional()
@@ -167,6 +168,42 @@ export class GenerateMindmapDto {
   @ArrayMaxSize(MINDMAP_LIMITS.MAX_AI_ARTICLES)
   @IsUUID('4', { each: true })
   articleIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Danh sách ID bài học đích danh muốn đưa vào sơ đồ',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MINDMAP_LIMITS.MAX_AI_LESSONS)
+  @IsUUID('4', { each: true })
+  lessonIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Danh sách ID ghi chú cá nhân đích danh muốn đưa vào sơ đồ',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsUUID('4', { each: true })
+  noteIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Mở rộng thêm tri thức từ kho HISGO RAG',
+  })
+  @IsOptional()
+  @IsBoolean()
+  useRagExpansion?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Chế độ áp dụng lên Canvas: EXPAND_NODE (nối nhánh/mở rộng) hoặc REPLACE_CANVAS (vẽ lại toàn bộ)',
+    enum: MindmapApplyMode,
+  })
+  @IsOptional()
+  @IsEnum(MindmapApplyMode)
+  applyMode?: MindmapApplyMode;
 
   @ApiPropertyOptional({
     description:

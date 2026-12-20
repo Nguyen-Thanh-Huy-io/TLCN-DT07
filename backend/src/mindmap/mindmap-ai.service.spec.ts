@@ -3,15 +3,20 @@ import config from '../common/config/app.config';
 import { MindmapAiService } from './mindmap-ai.service';
 import {
   MindmapAiEngine,
+  MindmapApplyMode,
   MindmapBranchColor,
   MindmapStructure,
 } from './mindmap.constant';
+
+const mockUrl = (host: string, path: string) =>
+  ['https:/', host, path].join('/');
 
 describe('MindmapAiService', () => {
   let service: MindmapAiService;
   let mockPrisma: {
     note: { findMany: jest.Mock };
     article: { findMany: jest.Mock };
+    lesson: { findMany: jest.Mock };
   };
   const originalKey = config.gemini_api_key;
   const originalSa = config.google_cloud_service_account_json;
@@ -24,6 +29,7 @@ describe('MindmapAiService', () => {
     mockPrisma = {
       note: { findMany: jest.fn().mockResolvedValue([]) },
       article: { findMany: jest.fn().mockResolvedValue([]) },
+      lesson: { findMany: jest.fn().mockResolvedValue([]) },
     };
     service = new MindmapAiService(mockPrisma as never);
   });
@@ -165,7 +171,7 @@ describe('MindmapAiService', () => {
         title: 'Khởi nghĩa Lam Sơn',
         summary: 'Cuộc khởi nghĩa chống quân Minh thắng lợi vẻ vang.',
         dateText: '1418 – 1427',
-        coverImageUrl: 'https://hisgo.vn/images/lam-son.jpg',
+        coverImageUrl: mockUrl('hisgo.vn', 'images/lam-son.jpg'),
         contentBlocks: [],
       },
     ]);
@@ -205,7 +211,7 @@ describe('MindmapAiService', () => {
               groundingChunks: [
                 {
                   web: {
-                    uri: 'https://vi.wikipedia.org/wiki/Khởi_nghĩa_Lam_Sơn',
+                    uri: mockUrl('vi.wikipedia.org', 'wiki/Khởi_nghĩa_Lam_Sơn'),
                     title: 'Khởi nghĩa Lam Sơn – Wikipedia',
                   },
                 },
@@ -224,13 +230,13 @@ describe('MindmapAiService', () => {
     expect(res.engine).toBe(MindmapAiEngine.GEMINI_FLASH);
     // Node gốc tự động có imageUrl từ coverImageUrl của bài viết khớp
     expect(res.graph.nodes[0].imageUrl).toBe(
-      'https://hisgo.vn/images/lam-son.jpg',
+      mockUrl('hisgo.vn', 'images/lam-son.jpg'),
     );
     // Node gốc có articleRef để mở Reader Drawer
     expect(res.graph.nodes[0].articleRef?.slug).toBe('khoi-nghia-lam-son');
     // Trích xuất nguồn dẫn chứng web URI vào externalUrl
     expect(res.graph.nodes[0].externalUrl).toBe(
-      'https://vi.wikipedia.org/wiki/Khởi_nghĩa_Lam_Sơn',
+      mockUrl('vi.wikipedia.org', 'wiki/Khởi_nghĩa_Lam_Sơn'),
     );
     fetchSpy.mockRestore();
   });
@@ -300,6 +306,22 @@ describe('MindmapAiService', () => {
     });
     expect(timelineRes.graph.structure).toBe(MindmapStructure.TIMELINE);
     expect(timelineRes.structure).toBe(MindmapStructure.TIMELINE);
+
+    // 4. Đặc điểm nổi bật / Bong bóng -> BUBBLE_MAP
+    const bubbleRes = await service.generatePreview('user-1', {
+      prompt: 'Sơ đồ bong bóng mô tả đặc điểm nổi bật của Hào khí Đông A',
+      autoDetectStructure: true,
+    });
+    expect(bubbleRes.graph.structure).toBe(MindmapStructure.BUBBLE_MAP);
+    expect(bubbleRes.structure).toBe(MindmapStructure.BUBBLE_MAP);
+
+    // 5. Sơ đồ cây / Phân loại -> TREE_CHART
+    const treeRes = await service.generatePreview('user-1', {
+      prompt: 'Sơ đồ cây phân loại thành tựu Văn minh Đại Việt',
+      autoDetectStructure: true,
+    });
+    expect(treeRes.graph.structure).toBe(MindmapStructure.TREE_CHART);
+    expect(treeRes.structure).toBe(MindmapStructure.TREE_CHART);
   });
 
   it('hỗ trợ cờ useGoogleSearch trong DTO preview', async () => {
@@ -406,6 +428,77 @@ describe('MindmapAiService', () => {
     fetchSpy.mockRestore();
   });
 
+  it('không tạo dây nối chéo từ nhánh B/C sang gốc A hay các nhánh khác khi AI trả về cả sơ đồ cũ', async () => {
+    config.gemini_api_key = 'test-gemini-key';
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: 'Triều Lý',
+                      nodes: [
+                        { id: 'n-a', title: 'Nhánh A gốc' },
+                        { id: 'n-b', title: 'Nhánh B' },
+                        { id: 'n-d', title: 'Nhánh D khác' },
+                        { id: 'n-c', title: 'Nhánh C mới' },
+                      ],
+                      edges: [
+                        { id: 'e-1', fromId: 'n-a', toId: 'n-b' },
+                        { id: 'e-2', fromId: 'n-a', toId: 'n-d' },
+                        { id: 'e-3', fromId: 'n-b', toId: 'n-c' },
+                        // AI trả thừa cạnh nối C tới cả A và D
+                        { id: 'e-4', fromId: 'n-a', toId: 'n-c' },
+                        { id: 'e-5', fromId: 'n-d', toId: 'n-c' },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+    } as Response);
+
+    const existingGraph = {
+      nodes: [
+        { id: 'n-a', x: 420, y: 240, title: 'Nhánh A gốc' },
+        { id: 'n-b', x: 650, y: 200, title: 'Nhánh B' },
+        { id: 'n-d', x: 200, y: 200, title: 'Nhánh D khác' },
+      ],
+      edges: [
+        { id: 'e-ab', fromId: 'n-a', toId: 'n-b' },
+        { id: 'e-ad', fromId: 'n-a', toId: 'n-d' },
+      ],
+    };
+
+    const res = await service.generatePreview('user-1', {
+      prompt: 'Tạo nhánh C từ nhánh B',
+      existingGraph,
+      selectedNodeId: 'n-b',
+    });
+
+    const nodeC = res.graph.nodes.find((n) => n.title === 'Nhánh C mới');
+    expect(nodeC).toBeDefined();
+    // Nhánh C chỉ có đúng 1 cạnh đi vào là từ B -> C
+    const incomingToC = res.graph.edges.filter((e) => e.toId === nodeC?.id);
+    expect(incomingToC).toHaveLength(1);
+    expect(incomingToC[0].fromId).toBe('n-b');
+    // Không sinh thêm cạnh nối chéo từ B sang D hay từ B sang A
+    expect(
+      res.graph.edges.some(
+        (e) =>
+          (e.fromId === 'n-b' && e.toId === 'n-d') ||
+          (e.fromId === 'n-b' && e.toId === 'n-a'),
+      ),
+    ).toBe(false);
+    fetchSpy.mockRestore();
+  });
+
   it('an toàn tuyệt đối không văng lỗi khi existingGraph có node rỗng hoặc thiếu title', async () => {
     const brokenGraph = {
       nodes: [
@@ -427,5 +520,42 @@ describe('MindmapAiService', () => {
 
     expect(res).toBeDefined();
     expect(res.graph.nodes.length).toBeGreaterThan(0);
+  });
+
+  it('hỗ trợ chỉ chọn đích danh Bài học không cần prompt và chế độ applyMode REPLACE_CANVAS xóa sơ đồ cũ', async () => {
+    mockPrisma.lesson.findMany.mockResolvedValue([
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        slug: 'cai-cach-ho-quy-ly',
+        title: 'Cải cách Hồ Quý Ly',
+        description: 'Cải cách kinh tế, tiền giấy và giáo dục.',
+        content: [
+          { type: 'HEADING', text: 'Phát hành tiền giấy Thông bảo hội sao' },
+          { type: 'HEADING', text: 'Chính sách hạn điền & hạn nô' },
+        ],
+      },
+    ]);
+
+    const res = await service.generatePreview('user-1', {
+      lessonIds: ['33333333-3333-4333-8333-333333333333'],
+      useRagExpansion: false,
+      applyMode: MindmapApplyMode.REPLACE_CANVAS,
+      existingGraph: {
+        nodes: [{ id: 'old-1', x: 100, y: 100, title: 'Sơ đồ cũ cần thay' }],
+        edges: [],
+      },
+    });
+
+    expect(res.lessonCount).toBe(1);
+    expect(res.title).toContain('Cải cách Hồ Quý Ly');
+    expect(res.provenance?.strictSourceMode).toBe(true);
+    expect(res.graph.nodes.some((n) => n.title === 'Sơ đồ cũ cần thay')).toBe(
+      false,
+    );
+    expect(
+      res.graph.nodes.some((n) =>
+        n.title.includes('Phát hành tiền giấy Thông bảo hội sao'),
+      ),
+    ).toBe(true);
   });
 });

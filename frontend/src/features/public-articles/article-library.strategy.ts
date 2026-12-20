@@ -2,7 +2,6 @@ import type { PublicArticleLibraryItemDto } from '@/services/entities/landing.se
 import { collectDescendantTopicIds } from '@/services/entities/landing-graph';
 import {
   findRootCategory,
-  SYSTEM_CATEGORY_ROOT_SLUGS,
   type PublicCategory,
   type PublicTopicRef,
 } from '@/services/public/public-content.service';
@@ -21,8 +20,8 @@ export enum ArticleSortOption {
 
 export const ARTICLE_SORT_LABELS: Record<ArticleSortOption, string> = {
   [ArticleSortOption.FEATURED]: 'Tiêu biểu',
-  [ArticleSortOption.YEAR_ASC]: 'Cũ → mới',
-  [ArticleSortOption.YEAR_DESC]: 'Mới → cũ',
+  [ArticleSortOption.YEAR_ASC]: 'Cổ nhất trước',
+  [ArticleSortOption.YEAR_DESC]: 'Gần đây nhất trước',
   [ArticleSortOption.NAME]: 'Tên A–Z',
 };
 
@@ -82,92 +81,6 @@ export interface IArticleCardMetaStrategy {
   ctaLabel: string;
 }
 
-function extractProvince(address: string | null): string | null {
-  const last = address?.split(',').pop()?.trim();
-  if (!last) return null;
-  const cleaned = last.replace(/^(tỉnh|thành phố|tp\.?)\s*/i, '').trim();
-  if (!cleaned) return null;
-  return /^hồ chí minh$/i.test(cleaned) ? 'TP. Hồ Chí Minh' : cleaned;
-}
-
-function formatNamePreview(names: string[], max = 2): string {
-  const head = names.slice(0, max).join(', ');
-  return names.length > max ? `${head} +${names.length - max}` : head;
-}
-
-const locationStrategy: IArticleCardMetaStrategy = {
-  primaryBadgeOf: (item) => item.siteTypeLabel ?? item.categoryName,
-  locationBadgeOf: (item) => extractProvince(item.address),
-  metaRowsOf: (item) => {
-    const rows: ArticleMetaRow[] = [];
-    if (item.address) rows.push({ icon: ArticleMetaIconKey.MAP_PIN, text: item.address });
-    const statsLine = [
-      item.linkedEventsCount > 0 ? `${item.linkedEventsCount} sự kiện lịch sử gắn liền` : null,
-      item.recognizedYear ? `Công nhận: ${item.recognizedYear}` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    if (statsLine) rows.push({ icon: ArticleMetaIconKey.LANDMARK, text: statsLine });
-    return rows;
-  },
-  ctaLabel: 'Khám phá di tích',
-};
-
-const eventStrategy: IArticleCardMetaStrategy = {
-  primaryBadgeOf: (item) => item.categoryName,
-  locationBadgeOf: (item) => item.linkedLocationNames[0] ?? null,
-  metaRowsOf: (item) => {
-    const rows: ArticleMetaRow[] = [];
-    if (item.linkedFigureNames.length > 0) {
-      rows.push({ icon: ArticleMetaIconKey.USERS, text: formatNamePreview(item.linkedFigureNames) });
-    }
-    if (item.linkedLocationNames.length > 0) {
-      rows.push({ icon: ArticleMetaIconKey.MAP_PIN, text: formatNamePreview(item.linkedLocationNames) });
-    }
-    return rows;
-  },
-  ctaLabel: 'Khám phá sự kiện',
-};
-
-const personStrategy: IArticleCardMetaStrategy = {
-  primaryBadgeOf: (item) => item.roles[0] ?? item.titles[0] ?? item.categoryName,
-  locationBadgeOf: (item) => item.hometown,
-  metaRowsOf: (item) => {
-    const rows: ArticleMetaRow[] = [];
-    const roleOrTitle = (
-      item.roles.length > 1
-        ? item.roles.slice(0, 3)
-        : item.titles.length > 0
-          ? item.titles.slice(0, 2)
-          : item.aliases.slice(0, 2)
-    ).join(' · ');
-    if (roleOrTitle) rows.push({ icon: ArticleMetaIconKey.USERS, text: roleOrTitle });
-    if (item.famousQuote) {
-      rows.push({ icon: ArticleMetaIconKey.QUOTE, text: `“${item.famousQuote}”` });
-    } else if (item.linkedEventsCount > 0) {
-      rows.push({ icon: ArticleMetaIconKey.HISTORY, text: `${item.linkedEventsCount} sự kiện trong dòng đời` });
-    }
-    return rows;
-  },
-  ctaLabel: 'Đọc bài viết',
-};
-
-const dynastyStrategy: IArticleCardMetaStrategy = {
-  primaryBadgeOf: (item) => item.categoryName,
-  locationBadgeOf: (item) => item.linkedLocationNames[0] ?? null,
-  metaRowsOf: (item) => {
-    const rows: ArticleMetaRow[] = [];
-    if (item.aliases.length > 0) {
-      rows.push({ icon: ArticleMetaIconKey.LANDMARK, text: `Danh xưng: ${item.aliases.slice(0, 2).join(', ')}` });
-    }
-    if (item.linkedFigureNames.length > 0) {
-      rows.push({ icon: ArticleMetaIconKey.USERS, text: formatNamePreview(item.linkedFigureNames) });
-    }
-    return rows;
-  },
-  ctaLabel: 'Khám phá triều đại',
-};
-
 const defaultStrategy: IArticleCardMetaStrategy = {
   primaryBadgeOf: (item) => item.categoryName,
   locationBadgeOf: (item) => item.linkedLocationNames[0] ?? null,
@@ -184,15 +97,8 @@ const defaultStrategy: IArticleCardMetaStrategy = {
   ctaLabel: 'Đọc bài viết',
 };
 
-const ARTICLE_CARD_META_STRATEGIES: Record<string, IArticleCardMetaStrategy> = {
-  [SYSTEM_CATEGORY_ROOT_SLUGS.LOCATION]: locationStrategy,
-  [SYSTEM_CATEGORY_ROOT_SLUGS.EVENT]: eventStrategy,
-  [SYSTEM_CATEGORY_ROOT_SLUGS.PERSON]: personStrategy,
-  [SYSTEM_CATEGORY_ROOT_SLUGS.DYNASTY]: dynastyStrategy,
-};
-
-export function getArticleCardMetaStrategy(kindOrSlug: string): IArticleCardMetaStrategy {
-  return ARTICLE_CARD_META_STRATEGIES[kindOrSlug] ?? defaultStrategy;
+export function getArticleCardMetaStrategy(): IArticleCardMetaStrategy {
+  return defaultStrategy;
 }
 
 export interface ArticleRow {

@@ -21,6 +21,12 @@ export interface AssistantWebSource {
   snippet?: string;
 }
 
+export interface AssistantInlineCitation {
+  lineIndex: number;
+  title: string;
+  href?: string;
+}
+
 export interface AssistantQuickAction {
   label: string;
   href: string;
@@ -33,6 +39,7 @@ export interface AiAssistantChatResponse {
   suggestGoogleFallback?: boolean;
   suggestedLinks: AssistantSuggestedLink[];
   sourceCitations: AssistantSourceCitation[];
+  inlineCitations?: AssistantInlineCitation[];
   webSources: AssistantWebSource[];
   webSearchQueries: string[];
   quickActions: AssistantQuickAction[];

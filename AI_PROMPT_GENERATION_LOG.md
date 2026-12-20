@@ -1,22 +1,40 @@
 # NHẬT KÝ AI PROMPT & SẢN PHẨM PHÁT TRIỂN (AI GENERATION LOG)
 
 > **Dự án**: HISGO - Nền tảng Học Lịch sử Tương tác (TLCN-DT07)  
-> **Nhánh Git**: `feat/lesson-tag-and-curriculum-studio`  
-> **Thời gian tạo**: 01/11/2026  
+> **Nhánh Git hiện tại**: `refactor/cleanup-and-playwright-e2e` (hợp nhất từ `feat/lesson-tag-and-curriculum-studio`, `feat/AI-feature`, `develop`)  
+> **Khoảng thời gian ghi nhận**: 01/11/2026 – 01/12/2026  
+> **Tổng số đợt phát triển có code**: **56 đợt** *(đã lọc bỏ hoàn toàn các phiên trao đổi/hỏi đáp/báo cáo tiến độ không sinh code, và đã dọn các đoạn trùng lặp Đợt 14–18 trước đây)*  
 > **Người thực hiện**: Antigravity AI Assistant & Pair Programmer  
-> **Quy chuẩn tuân thủ**: SOLID Principles, Design Patterns (Strategy, Facade), No Magic Strings, Zero Fake Mock Data, Automated Verification.
+> **Quy chuẩn tuân thủ**: SOLID Principles, Design Patterns (Strategy, Factory, Facade, Observer, State Machine), No Magic Strings, Zero Fake Mock Data, Automated Verification (886/886 Unit Tests + Playwright E2E).
 
+---
+
+## 0. BẢNG MỤC LỤC THỐNG KÊ TOÀN BỘ ĐỢT PHÁT TRIỂN CÓ CODE (THEO NGÀY)
+
+| Ngày | Đợt | Nội dung chính & Tính năng / Refactor có code | Commit tiêu biểu |
+| :---: | :---: | :--- | :--- |
+| **01/11/2026** | Khởi tạo | Tái cấu trúc 12 khu vực quản trị CMS (Mục 7.1), Sidebar Accordion & xóa 100% fake mock data | `2d8a1bb` |
+| **01/11/2026** | Đợt 1 – 5 | Quiz cốt lõi: Trắc nghiệm 1 đáp án (`SINGLE_CHOICE`), Ngân hàng câu hỏi, Modal Dribbble, Giải thích từng phương án, TipTap Fullscreen | `58b1441`, `53ecfc4`, `eed0355`, `9ae19cc`, `1934f3f` |
+| **02/11/2026** | Đợt 6 – 13 | Phân loại câu hỏi (Topic/Lesson), `CategoryTreePicker`, M2M Topics/Lessons, `TreeSelectModal`, Quiz 4 dạng còn lại (`MULTIPLE_CHOICE`, `TRUE_FALSE`, `ORDERING`, `MATCHING`) | `dea7644`, `510e7ad`, `a6fa4ca`, `1d0c65a`, `30698e3`, `8f09515`, `77ae5a0`, `5dda5d5` |
+| **03/11/2026** | Đợt 14 – 30 | Entity Form CMS 4 bước, Block `CALLOUT`/`QUOTE`, Studio 3 cột & Full-bleed, Historical Timeline Hybrid, Typography Inspector, Smart Wiki Hyperlink, `SECTION_ROW`, `STORY_CHAPTER`, Editorial Spread & `BlockPropertyInspector` Strategy Registry | `7edb29c`, `a812d90`, `93b1aef` |
+| **04/11/2026** | Đợt 31 – 39 | Kiến trúc kể chuyện 3 tầng, `StoryChapterUnit` Pure Container, Inspector 3 tab, Dynamic Scroll Spy, Sticky Timeline Header, `ScrollToTopButton`, Card Grid Sự kiện & Pagination | `5f3b96e`, `629284e`, `68ce60c`, `b8e574a`, `2b26ecc` |
+| **05/11/2026** | Đợt 43 | Chuyển đổi mô hình dữ liệu sang `Article / Category / Tag / Timeline`, triển khai Note / Discussion / Notification & Thống kê Quiz CMS | `b54f92b`, `06ba82a`, `11b3e62`, `d9fac15`, `fd0e4b4`, `e2c60cf` |
+| **08–09/11/2026** | Đợt 44 | Xây dựng hệ thống Blog cộng đồng, Upload Cloudinary & Thông báo Real-time qua Socket.io | `0e4c888`, `2184372`, `76c1c44`, `3a73907`, `61a94d7`, `1f34435` |
+| **12/11/2026** | Đợt 45 | Nền tảng Cộng đồng, Kiểm duyệt AI (`Moderation`), vá lỗ hổng RBAC/XSS, tách `BlogPostComment` & Kiểm toán kiến trúc Phase 1–4 | `db536a6`, `dae7f0b`, `7ced0d7`, `88a7892`, `aac7f59`, `e653c80`, `8182736` |
+| **13–14/11/2026** | Đợt 46 | Hợp nhất module Frontend (Batch 1–5), vá Write API/Auth, chấm điểm Quiz server-side, mở rộng Unit Test & squash Prisma baseline | `8809613`, `eaef195`, `a04453c`, `33598ed`, `5105b4a`, `9f7d3c3`, `2d5a40e` |
+| **15–16/11/2026** | Đợt 47 | Chuẩn hóa Enum & luồng Archive/Restore, thiết kế lại Trình soạn thảo Bài học 2-Tab + Footnotes & quan hệ N-N `TimelineNodeArticle` | `61c5963`, `a9fb06a`, `f0e4466`, `06c804b`, `151c0fc`, `8cfba33` |
+| **17–18/11/2026** | Đợt 48 | Gộp Ngân hàng Câu hỏi & Đề thi, Công cụ Đọc (`ReadingAids` + In-Text Notes) & Hàng đợi Duyệt Hợp nhất | `3b424db`, `0c4b791`, `86398ea`, `91524cb`, `4301e9e`, `8804cfc` |
+| **19–21/11/2026** | Đợt 49 | Giao diện Bảo tàng Số (Digital Museum), Mindmap Studio, Flashcard SM-2, Gamification, Theo dõi Tác giả & Kiểm thử Đa tầng CI/CD | `25bbafd`, `f8a2f54`, `fa2468a`, `f2db6dd`, `c72ba23`, `3163427`, `1657df3` |
+| **23/11/2026** | Đợt 50 | Hệ sinh thái AI HISGO: Google Vertex AI RAG, Sử Gia AI Chatbox, AI Flashcard & AI Mindmap Generator, nâng cấp Cộng đồng | `f40268f`, `04e8e30`, `6d8ca3b`, `ec84a68`, `cf6a797`, `de97da7`, `15479a8` |
+| **24–25/11/2026** | Đợt 51 | Drop `ArticleLink`/`kind`/`datePrecision`, di chuyển 30 kịch bản E2E sang Playwright, Pure Vertex RAG & phân trang Hàng đợi Duyệt | `e664f22`, `237da1e`, `c656ba6`, `75a4d97`, `c99dcc2`, `ca7ac68`, `990d924` |
+| **28/11/2026** | Đợt 40 – 42 & 52 | Tối ưu `/chuong-trinh-hoc` (Tracks & Prerequisites), Mindmap cấu trúc `TIMELINE` + Seed 5 sơ đồ & RAG Flow, Trung tâm Lịch sử Học tập, Thư viện Bài viết phân trang server & Dòng thời gian ảo hóa | `45abb4e`, `0fb2a3f`, `b251f09`, `cb0b7a1`, `a437188`, `430540f` |
+| **29/11/2026** | Đợt 53 | Liên kết Hệ sinh thái (Mindmap → Flashcards), Khối Media Tương tác (Video Checkpoints, Image Hotspots, Bảng So sánh), Google OAuth UI & 66 kịch bản Playwright CI | `b24429a`, `40ca15b`, `9ca0ce1`, `d4a353e`, `bf2b414`, `6cd6a8f` |
+| **30/11/2026** | Đợt 54 | Chuyển đổi Canvas Sơ đồ tư duy sang React Flow / Dagre / `html-to-image` & gỡ 11 vòng phụ thuộc module (Circular Dependencies) | `28a56ae` |
+| **01/12/2026** | Đợt 55 (Lô 1) | Kiểm toán CMS: `ContentStatusStateMachine`, Bulk Publish Gate, Lesson Archive Guard, Observer Thông báo Duyệt (In-App + Email) & dọn Legacy Metadata | `562f076`, `befc459` |
+| **01/12/2026** | Đợt 56 (Lô 2) | Drop 7 cột Legacy + MFA khỏi Prisma, Mở khóa Category động 100%, Xóa sạch Magic Slug Frontend & xác minh **886/886 Unit Tests PASS** | *(Batch 2 — commit cùng file này)* |
 ---
 
 ## 1. LỊCH SỬ USER PROMPT (YÊU CẦU NGƯỜI DÙNG)
-
-### Prompt #42 (Đợt 42 - Seed CSDL Sơ đồ tư duy & Tái sử dụng RAG Flow từ Sử Gia AI + Concept Canvas):
-```text
-tạo csdl về mấy sơ đồ đi và cái AI tạo mindmap đang thấy hơi lỏ lỏ á đề xuất đánh giá đi
-có thể áp dụng cái flow có sẵn từ sử gia AI chatbot và canvas AI để làm ko đỡ phải code lại
-```
-
----
 
 ### Prompt #1:
 ```text
@@ -137,38 +155,6 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 
 ---
 
-### 3.42. Đợt 42: Seed CSDL 5 Cấu Trúc Sơ Đồ Mẫu & Tái Sử Dụng RAG Flow từ Sử Gia AI + Spatial Canvas
-
-1. **Đánh giá tại sao AI tạo Mindmap trước đó bị "lỏ":**
-   - **Lý do 1 - Prompt thiếu tri thức cấu trúc**: System Prompt trước đây rập khuôn 4 trụ cột chung chung ("Bối cảnh", "Nhân vật", "Diễn biến", "Kết quả"), bất kể người dùng chọn cấu trúc `TIMELINE`, `FISHBONE`, `ORG_CHART` hay `LOGIC_CHART`.
-   - **Lý do 2 - Tra cứu bài viết sơ sài**: `fetchSourceArticles` chỉ dùng `contains` ILIKE 80 ký tự đầu tiên của prompt, dễ trả về rỗng nếu prompt là câu tự nhiên dài.
-   - **Lý do 3 - Chưa tận dụng kho tài liệu chuyên sâu**: Không kết nối Vertex AI RAG Corpus đã được index sẵn từ kho dữ liệu bài viết HISGO.
-
-2. **Giải pháp Tái Sử Dụng (Reuse) Flow Sử Gia AI & Spatial Canvas:**
-   - **Tái sử dụng RAG Service**: Tận dụng trực tiếp `GoogleAiService.generateGroundedJson` với `ragCorpus` và hàm `extractRagCandidateArticleSlugs` từ `src/ai-assistant/ai-assistant.rag.ts`.
-   - **Dynamic Structure System Prompt**: Xây dựng hàm `buildAiSystemPrompt(structure)` chỉ thị Gemini cách sinh node đặc thù:
-     - `TIMELINE`: Các nhánh con bắt buộc là mốc thời gian tăng dần (`dateLabel`), sắp xếp theo niên đại.
-     - `FISHBONE`: Node gốc là đầu cá (kết quả/sự kiện), các nhánh lớn là nhóm nguyên nhân, nhánh con là minh chứng cụ thể.
-     - `ORG_CHART`: Node gốc là cơ quan/người đứng đầu tối cao, phân cấp xuống các bộ phận trung ương và địa phương.
-     - `LOGIC_CHART`: Các đợt tiến công / các bước triển khai chiến dịch kế tiếp nhau.
-     - `MIND_MAP`: Tỏa đều các mặt chính trị, quân sự, kinh tế, văn hóa.
-   - **Bảo toàn dữ liệu người học**: Vẫn giữ vững cơ chế giữ nguyên các node người dùng đã soạn trên Canvas (`mergePreservingExistingGraph`).
-
-3. **Tệp CSDL Seed Mới:**
-   - **`backend/prisma/seeds/mindmaps.seed.ts`**: Nạp sẵn 5 sơ đồ chuẩn học thuật vào bảng `study_mindmaps`:
-     1. `seed-mindmap-timeline-1954-1975`: *Dòng thời gian Kháng chiến chống Mỹ cứu nước* (Cấu trúc `TIMELINE`).
-     2. `seed-mindmap-mindmap-nha-tran`: *Vương triều Nhà Trần — Hào khí Đông A* (Cấu trúc `MIND_MAP`).
-     3. `seed-mindmap-fishbone-lam-son`: *Nguyên nhân Thắng lợi Khởi nghĩa Lam Sơn* (Cấu trúc `FISHBONE`).
-     4. `seed-mindmap-org-chart-le-so`: *Cơ cấu Tổ chức Bộ máy Nhà nước thời Lê Sơ* (Cấu trúc `ORG_CHART`).
-     5. `seed-mindmap-logic-dien-bien-phu`: *Chiến dịch Điện Biên Phủ 1954: Tiến trình 3 đợt tiến công* (Cấu trúc `LOGIC_CHART`).
-   - **`backend/package.json`**: Bổ sung lệnh script `"seed:mindmaps"` và tích hợp vào `"seed:all"`.
-
-4. **Kết quả xác minh:**
-   - Đã chạy thành công `npm run seed:mindmaps` -> nạp đủ 5 sơ đồ mẫu vào PostgreSQL.
-   - Chạy toàn bộ unit test `MindmapAiService`: **5/5 tests PASS** (Exit Code 0).
-
----
-
 ## 4. BẢNG ĐỐI CHIẾU 12 KHU VỰC QUẢN TRỊ (MỤC 7.1)
 
 | STT | Tên khu vực quản trị | Nhóm trên Tab trái | Route | Nguồn dữ liệu |
@@ -203,7 +189,7 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 # GIAI ĐOẠN 1: TÍNH NĂNG QUIZ CỐT LÕI (5 DẠNG ƯU TIÊN)
 **Mục tiêu**: Nghiên cứu & triển khai Feature-by-Feature (Sequence Diagram -> Backend Code -> UI Integration -> Automated Validation), tuân thủ tuyệt đối SOLID & Design Patterns (Factory, Strategy, Facade, No Magic Strings).
 
-## ĐỢT 1: LOẠI 1 - TRẮC NGHIỆM 1 ĐÁP ÁN (`SINGLE_CHOICE`)
+## ĐỢT 1 [01/11/2026]: LOẠI 1 - TRẮC NGHIỆM 1 ĐÁP ÁN (`SINGLE_CHOICE`)
 
 ### 1. Yêu cầu của người dùng (User Prompt):
 > "Nghiên cứu:
@@ -259,7 +245,7 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 
 ---
 
-## ĐỢT 2: CHUẨN HÓA KIẾN TRÚC "NGÂN HÀNG CÂU HỎI ➜ CHỌN VÀO ĐỀ QUIZ BÀI HỌC"
+## ĐỢT 2 [01/11/2026]: CHUẨN HÓA KIẾN TRÚC "NGÂN HÀNG CÂU HỎI ➜ CHỌN VÀO ĐỀ QUIZ BÀI HỌC"
 
 ### 1. Phản hồi của người dùng (User Feedback):
 > "vcl làm trong Ngân hàng câu hỏi còn Còn Quản lý bộ Quiz (Quiz Set) là nơi tập hợp các câu hỏi đó thành một bài Quiz hoàn chỉnh để người dùng tham gia.
@@ -297,7 +283,7 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 
 ---
 
-## ĐỢT 3: TÁI THIẾT KẾ MODAL TẠO CÂU HỎI THEO MẪU DRIBBLE & CHUYỂN TRANG CHỦ SANG DẠNG LIST / TABLE VIEW
+## ĐỢT 3 [01/11/2026]: TÁI THIẾT KẾ MODAL TẠO CÂU HỎI THEO MẪU DRIBBLE & CHUYỂN TRANG CHỦ SANG DẠNG LIST / TABLE VIEW
 
 ### 1. Yêu cầu của người dùng (User Request & Image Reference):
 > "giao diện tạo câu hỏi vậy được không? còn cái trang chủ tạo thì dạng list"  
@@ -354,7 +340,7 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 
 ---
 
-## ĐỢT 4: MỞ RỘNG TÍNH NĂNG GHI CHÚ / GIẢI THÍCH RIÊNG CHO TỪNG PHƯƠNG ÁN ĐÁP ÁN (PER-OPTION FEEDBACK)
+## ĐỢT 4 [01/11/2026]: MỞ RỘNG TÍNH NĂNG GHI CHÚ / GIẢI THÍCH RIÊNG CHO TỪNG PHƯƠNG ÁN ĐÁP ÁN (PER-OPTION FEEDBACK)
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "desscription này là cho mỗi câu hỏi luôn không (ghi chú sao đúng sai (nếu có)"  
@@ -378,7 +364,7 @@ Quy trình Feature-by-Feature:
 
 ---
 
-## ĐỢT 5: TÁI SỬ DỤNG CMS RICH TEXT EDITOR (TIPTAP) VÀ MỞ RỘNG KÍCH THƯỚC MODAL (BUNG TO + TOÀN MÀN HÌNH)
+## ĐỢT 5 [01/11/2026]: TÁI SỬ DỤNG CMS RICH TEXT EDITOR (TIPTAP) VÀ MỞ RỘNG KÍCH THƯỚC MODAL (BUNG TO + TOÀN MÀN HÌNH)
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "cái này chưa làm à sao không tái sử dụng cái đó bên CMS á và cho bung to ra đi dễ nhìn"  
@@ -405,15 +391,9 @@ Quy trình Feature-by-Feature:
 - **Frontend TypeScript (`npx tsc --noEmit`)**: `0 errors`.
 - **Backend Unit Tests (`jest quiz-question.validator.spec.ts`)**: `13/13 tests PASS`.
 
-
-
-
-
-
-
 ---
 
-## ĐỢT 6: CHUẨN HÓA CẤU TRÚC PHÂN LOẠI CÂU HỎI (CHỦ ĐỀ & BÀI HỌC) VÀ TINH GỌN MÔ HÌNH DỮ LIỆU
+## ĐỢT 6 [02/11/2026]: CHUẨN HÓA CẤU TRÚC PHÂN LOẠI CÂU HỎI (CHỦ ĐỀ & BÀI HỌC) VÀ TINH GỌN MÔ HÌNH DỮ LIỆU
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "hướng 2 á còn cái bài học thì kiểu: Liên kết bài học – lấy từ danh sách bài học hiện có. Trường này mới sử dụng những tiêu đề như trong ảnh:
@@ -442,10 +422,9 @@ Quy trình Feature-by-Feature:
 - **Backend Unit Tests (`jest quiz-question.validator.spec.ts`)**: `13/13 tests PASS`.
 - **Frontend TypeScript (`npx tsc --noEmit`)**: `0 errors`.
 
-
 ---
 
-## ĐỢT 7: TÍCH HỢP BỘ CHỌN CÂY PHÂN CẤP DANH MỤC (CATEGORY TREE PICKER) THAY THẾ DROPDOWN
+## ĐỢT 7 [02/11/2026]: TÍCH HỢP BỘ CHỌN CÂY PHÂN CẤP DANH MỤC (CATEGORY TREE PICKER) THAY THẾ DROPDOWN
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "đổi 2 cái dropdown thành giao diện như hình đi"  
@@ -473,10 +452,9 @@ Quy trình Feature-by-Feature:
 - **Frontend TypeScript (`npx tsc --noEmit`)**: `0 errors`.
 - **Backend Unit Tests (`jest quiz-question.validator.spec.ts`)**: `13/13 tests PASS`.
 
-
 ---
 
-## ĐỢT 8: QUAN HỆ NHIỀU-NHIỀU (TOPICS & LESSONS) + 2 MODAL PICKER PHÂN CẤP ĐỘC LẬP
+## ĐỢT 8 [02/11/2026]: QUAN HỆ NHIỀU-NHIỀU (TOPICS & LESSONS) + 2 MODAL PICKER PHÂN CẤP ĐỘC LẬP
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "còn cái liên kết bài học đâu? cái category đó chỉ bên topic thôi. Và khi bấm vào thì hiện modal á và có thể gắn nhiều topic nữa tương tự bài học cũng làm giao diện mẫu và có thể nhiều lesson"  
@@ -527,10 +505,9 @@ sequenceDiagram
 - **Frontend TypeScript (`npx tsc --noEmit`)**: `0 errors`.
 - **Backend Build Typecheck (`npx tsc -p tsconfig.build.json --noEmit`)**: `0 errors`.
 
-
 ---
 
-## ĐỢT 9: TÁI CẤU TRÚC COMPONENT CHỌN CÂY PHÂN CẤP DÙNG CHUNG (`TreeSelectModal` & `TreeSelectTrigger`)
+## ĐỢT 9 [02/11/2026]: TÁI CẤU TRÚC COMPONENT CHỌN CÂY PHÂN CẤP DÙNG CHUNG (`TreeSelectModal` & `TreeSelectTrigger`)
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "có code tái sử dụng như chưa? tại thấy cũng nhiều chỗ xài á" (Kèm ảnh mẫu `Select a category`)
@@ -550,10 +527,9 @@ sequenceDiagram
   - `frontend/src/features/quiz/components/QuestionBankModal.tsx` (sử dụng `TreeSelectTrigger`).
   - `frontend/src/features/lessons/components/LessonTopicModalPicker.tsx` (sử dụng `TreeSelectModal` ở chế độ chọn đơn `multiple={false}`).
 
-
 ---
 
-## ĐỢT 10: TRIỂN KHAI DẠNG 2 — CHECK BOX (`QuizQuestionType.MULTIPLE_CHOICE` — TRẮC NGHIỆM NHIỀU ĐÁP ÁN ĐÚNG)
+## ĐỢT 10 [02/11/2026]: TRIỂN KHAI DẠNG 2 — CHECK BOX (`QuizQuestionType.MULTIPLE_CHOICE` — TRẮC NGHIỆM NHIỀU ĐÁP ÁN ĐÚNG)
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "chia commit đăng github rồi tiếp theo làm dạng checkbox đi. Nhưng trước tiên trl câu hỏi có cần tạo nhánh mới ko?" -> "ok plan A"
@@ -598,451 +574,9 @@ sequenceDiagram
 - **Backend Unit Tests (`npx jest src/quiz/validators/quiz-question.validator.spec.ts`)**: `PASS` (13/13 tests).
 - **Frontend TypeScript (`npx tsc --noEmit`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 14: TÁI CẤU TRÚC GIAO DIỆN BIỂU MẪU THỰC THỂ (ENTITY FORM CMS) — FULL-WIDTH STEPPER, LOẠI BỎ METADATA JSON VÀ NÂNG CẤP FLOW TẠO THỰC THỂ THEO LOẠI
-
-### 1. Yêu cầu của người dùng (User Request):
-> "sửa dùm cái giao diện này đi mù mắt quá"
-> "làm phương án A đi nhé (Query param, tái dùng cơ chế isTypeLocked vừa làm — /entities/create?type=PERSON...)"
-> "xong thì xử lý giao diện này nhé có đề xuất nào ko chứ khoảng trắng nhiều vl để tab như vậy có ổn không... và xử lý cả: Mục 4/4 làm người nhập liệu trầm cảm (tải ảnh 2 lần, gõ code JSON metadata, ghim nổi bật nằm cuối)..."
-
-### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Biên tập viên / Quản trị viên
-    participant List as EntityList (DataTable)
-    participant Editor as EntityEditor (Next.js Page)
-    participant Layout as EntityDetailLayout (Horizontal Stepper)
-    participant Step1 as EntityBasicInfoStep
-    participant Step2 as EntityContentStep (BlockBuilderCanvas)
-    participant Step4 as EntityPublishStep (Checklist & Summary)
-    participant API as HistoricalEntityApiService
-
-    Admin->>List: Nhấn "+ Thêm thực thể" (Dropdown Menu)
-    List->>List: Chọn loại thực thể (Nhân vật / Triều đại / Tổ chức / Lực lượng / Hiện vật)
-    List->>Editor: Điều hướng router.push('/entities/create?type=PERSON')
-    Editor->>Editor: useSearchParams('type') -> isTypeLocked=true, đặt initialType
-    Editor->>Layout: Render giao diện HORIZONTAL_STEPPER (chiếm trọn 100% bề ngang)
-
-    Note over Admin,Layout: Bước 1: Thông tin chung & Thiết lập nổi bật
-    Admin->>Step1: Nhập Tên, Danh xưng, Niên đại & Chọn cờ [✓] Nổi bật Landing Page (#Thứ tự)
-    Admin->>Layout: Nhấn "Tiếp tục: Nội dung & Tiểu sử →"
-
-    Note over Admin,Layout: Bước 2: Soạn thảo nội dung dạng khối (Full Width)
-    Admin->>Step2: Soạn Timeline, Văn bản, Ảnh/Video trực tiếp trong Block Canvas rộng rãi
-    Admin->>Layout: Nhấn "Tiếp tục: Quan hệ & Bối cảnh →"
-
-    Note over Admin,Layout: Bước 3: Liên kết đồ thị tri thức
-    Admin->>Layout: Gắn thực thể với Sự kiện, Địa danh, Nhân vật liên quan
-
-    Note over Admin,Layout: Bước 4: Kiểm tra & Xuất bản (Đã dọn dẹp JSON & kho ảnh trùng)
-    Layout->>Step4: Hiển thị Thẻ Preview tóm tắt + Bảng Checklist chất lượng
-    Admin->>Step4: Nhấn "Xuất bản ngay" / "Lưu làm Bản nháp"
-    Step4->>API: Gửi Payload thực thể sạch (Loại bỏ ô nhập JSON thủ công)
-    API-->>Editor: Phản hồi thành công -> Điều hướng về /entities
-```
-
-### 3. Chi tiết triển khai & Tối ưu kiến trúc (SOLID & Clean UX):
-1. **Thanh điều hướng ngang toàn màn hình ([`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx))**:
-   - Bổ sung thuộc tính `navigationLayout?: 'SIDEBAR' | 'HORIZONTAL_STEPPER'`.
-   - Chuyển đổi từ bố cục Sidebar dọc (4 cols / 8 cols chật chội) sang **Horizontal Stepper full-width** đặt ngay trên đầu.
-   - Giải phóng **100% chiều rộng màn hình** cho vùng soạn thảo nội dung, Timeline và bảng so sánh mà không làm méo mó các form khác (giữ tính tương thích ngược OCP).
-
-2. **Dọn dẹp triệt để Mục 4 & Tạo mới bước kiểm tra xuất bản ([`EntityPublishStep.tsx`](frontend/src/features/entities/components/steps/EntityPublishStep.tsx))**:
-   - **Xóa bỏ vĩnh viễn** ô nhập mã JSON `metadata` phức tạp khỏi mắt người dùng.
-   - **Xóa bỏ** kho tải file trùng lặp `LessonMediaManager` (vì biên tập viên đã chèn ảnh/video trực tiếp vào từng block nội dung ở Mục 2).
-   - Biến Mục 4 thành màn hình **Kiểm tra chất lượng & Xem trước (Checklist & Summary)**:
-     - Thẻ xem trước (Preview Card) với ảnh đại diện, danh xưng, phân loại, số mốc timeline, số liên kết tri thức.
-     - Checklist trực quan (Đã có / Chưa có) cho các trường bắt buộc và tùy chọn.
-     - Nút *"Lưu làm Bản nháp"* và *"Xuất bản ngay"* to rõ ràng.
-
-3. **Chuyển cờ Nổi bật & Thứ tự hiển thị lên Mục 1 ([`EntityBasicInfoStep.tsx`](frontend/src/features/entities/components/steps/EntityBasicInfoStep.tsx))**:
-   - Đưa checkbox `[✓] Đánh dấu nổi bật (Hiển thị tại Landing Page)` và ô `Thứ tự ưu tiên` từ Mục 4 lên ngay dưới phần thông tin nhận diện ở Mục 1, giúp quản trị viên cấu hình nhanh ngay khi thiết lập thực thể.
-
-4. **Nâng cấp menu tạo nhanh theo phân loại ([`EntityList.tsx`](frontend/src/features/entities/components/EntityList.tsx), [`DataTable.tsx`](frontend/src/components/table/DataTable.tsx))**:
-   - Bổ sung `customPrimaryAction` cho `DataTable` để hỗ trợ menu thả xuống.
-   - Nút `+ Thêm thực thể` chuyển thành dropdown liệt kê 5 loại thực thể: *Nhân vật lịch sử*, *Triều đại / Quốc gia*, *Tổ chức / Liên minh*, *Lực lượng quân sự*, *Hiện vật / Bảo vật*.
-   - Điều hướng trực tiếp kèm query param `?type=...`, tự động khóa phân loại và đổi tiêu đề tương ứng (*"Tạo mới Nhân vật lịch sử"*).
-
-5. **Giảm bớt viền lồng nhau ở Mục 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Bỏ bớt các lớp viền và nền xám lồng nhau (border-in-border).
-   - Đóng gói ô *"Mô tả ngắn dự phòng"* thành Accordion `<details>` tinh tế ở dưới, ưu tiên 100% diện tích cho Block Builder Canvas.
-
-6. **Loại bỏ trùng lặp tiêu đề kép & Mở rộng Full Width ([`PageHeader.tsx`](frontend/src/components/layout/PageHeader.tsx), [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx))**:
-   - Xử lý tình trạng "header đè header" (PageHeader toàn cục hiển thị một lần, bên dưới `EntityDetailLayout` lại vẽ thêm một khung header nữa với cùng nội dung: *Từ điển tri thức / Nhân vật*, *Thêm nhân vật / thực thể*, *Điền thông tin theo từng mục...*).
-   - Ẩn `PageHeader` toàn cục khi vào các trang biên tập `/entities/*`, `/events/*`, `/locations/*` vì `EntityDetailLayout` đã có sẵn Breadcrumb, tiêu đề, badge trạng thái và nút hành động chuyên dụng.
-   - Thay thế giới hạn chiều rộng `max-w-6xl` bằng `w-full px-2 sm:px-4` để biểu mẫu chiếm trọn không gian ngang của màn hình, giải quyết triệt để vấn đề "khoảng trống hai bên mênh mông".
-
-### 4. Kết quả kiểm thử tự động (Automated Validation):
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 16: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng cung cấp thiết kế trực quan Studio Page Builder 3 cột mong muốn (`Trái: Thư viện khối`, `Giữa: Live Document Canvas`, `Phải: Thuộc tính khối Inspector`).
-- Yêu cầu xây dựng topbar chuyên nghiệp:
-  - Xem trước / Xuất bản, trạng thái lưu tức thì, Undo/Redo.
-  - Phân đoạn Viewport mode: `Desktop`, `Tablet`, `Mobile` tự động thay đổi kích thước khung tài liệu.
-  - Giữa Canvas: Tờ giấy tài liệu trắng (Manuscript Paper) mang đậm phong cách tạp chí sử học với tiêu đề, danh xưng và niên đại đồng bộ tự động từ Bước 1.
-  - Bảng Thuộc tính phải: `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung (Thủ công / Tự động từ Đồ thị tri thức)`, switch gạt `Hiển thị trên di động`, và nút `Xóa khối này`.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Người biên tập nội dung
-    participant Studio as ContentBlockEditor (Studio 3 Cột)
-    participant Palette as BlockLibraryPalette (Cột Trái)
-    participant Canvas as BlockBuilderCanvas (Cột Giữa - Paper Document)
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Manager as useLessonBlockManager (Facade / Observer)
-
-    Editor->>Palette: Chọn thêm khối (Rich Text, Heading, Callout, Timeline...)
-    Palette->>Manager: addBlock(type)
-    Manager->>Studio: Cập nhật danh sách blocks & kích hoạt activeBlockId
-    Studio->>Canvas: Tự động highlight khối vừa thêm trên trang tài liệu
-    Studio->>Inspector: Nạp dữ liệu khối vào Inspector (Tiêu đề, Mô tả, Nguồn, Mobile switch)
-    
-    Editor->>Inspector: Tinh chỉnh thông số (VD: đổi nguồn sang "Dữ liệu động từ đồ thị tri thức")
-    Inspector->>Manager: updateBlock(activeBlockId, { sourceMode, showOnMobile, ... })
-    Manager->>Studio: Re-compile JSON & đồng bộ realtime ra Entity Editor
-    
-    Editor->>Studio: Chuyển Viewport sang Mobile/Tablet
-    Studio->>Canvas: Điều chỉnh co giãn kích thước khung trang tài liệu lập tức
-```
-
-### 3. Chi tiết triển khai:
-1. **Studio Header & Viewport Controller ([`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Tích hợp cụm điều khiển Viewport `Desktop | Tablet | Mobile`.
-   - Kết nối tự động dữ liệu `name`, `tagline`, `birthYear`, `deathYear`, và `entityCategory` từ Bước 1 lên đầu trang tài liệu.
-   - Bổ sung nút `👁 Xem trước`, `Xuất bản`, `↶ Undo`, `↷ Redo`, và trạng thái `Đã lưu lúc HH:mm`.
-2. **Contextual Property Inspector ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Thiết kế card định danh `Icon + Tên khối + Khối #n`.
-   - Bổ sung trường `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung` (`MANUAL` / `AUTO`).
-   - Thiết kế switch gạt tương tác `Hiển thị trên di động` mượt mà không delay.
-   - Nút `Xóa khối này` chữ đỏ thanh lịch.
-3. **Mở rộng Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Bổ sung `showOnMobile?: boolean` và `sourceMode?: 'AUTO' | 'MANUAL'` vào `BaseBlockData` cho tất cả các khối.
-4. **Tích hợp Bước 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`EntityEditor.tsx`](frontend/src/features/entities/components/EntityEditor.tsx))**:
-   - Truyền dữ liệu định danh của thực thể và hàm xuất bản từ form cha sang Studio Builder.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 17: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
-
-### 1. Phân tích nguyên nhân hiện tượng "Quá khít bên trong, thừa khoảng trắng bên ngoài":
-- **Thừa khoảng trắng 2 bên**: Lớp layout ngoài `.page` bị giới hạn bởi `max-width: 1560px` kèm `margin: 0 auto`, cộng với padding dày khiến trang form bị co cụm lại ở giữa màn hình lớn, tạo ra 2 khoảng trắng khổng lồ vô ích ở 2 bên mép.
-- **Quá khít bên trong**: Trình dựng Studio 3 cột bị nhét lồng vào bên trong một Card trắng có `p-6 sm:p-7`, phía trên lại trùng lặp Header "Mục 2: Nội dung & Tiểu sử". Khi đó diện tích chiều rộng bị trừ đi 2 cột (Thư viện + Thuộc tính) khiến phần canvas ở giữa bị co rúm chỉ còn ~300px.
-
-### 2. Các giải pháp tối ưu triệt để:
-1. **Khai phóng chiều rộng màn hình (`studio-full-bleed`)**:
-   - Thêm quy tắc CSS trong [`globals.css`](frontend/src/app/globals.css): `.page:has(.studio-full-bleed) { padding: 12px 16px 32px; max-width: 100%; }`.
-   - Gắn class `studio-full-bleed` vào [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx) để mở rộng 100% diện tích màn hình trên desktop.
-2. **Tháo bỏ lớp bọc Card lồng nhau & Tiêu đề trùng lặp**:
-   - Trong [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx), khi chuyển sang Bước 2 (`content-detail`), tự động gỡ bỏ lớp padding dày `p-6 sm:p-7` và ẩn tiêu đề lặp lại của Mục 2.
-3. **Mở rộng tỷ lệ Cột giữa & Chế độ Toàn Màn Hình (Zen Studio)**:
-   - Trong [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx):
-     - Thu gọn kích thước Cột trái (`w-64`) và Cột phải (`w-72`), nhường toàn bộ không gian còn lại (`flex-1 min-w-0`) cho Canvas ở giữa.
-     - Tờ giấy tài liệu trắng (Manuscript) mở rộng lên `max-w-4xl` (896px), khoảng cách lề và chữ cực kỳ thoáng mắt.
-     - Tích hợp nút **"Toàn màn hình / Zen Mode"** (`⤡`) để phóng to 100% viewport (`fixed inset-0 z-[120]`), ẩn hoàn toàn sidebar và stepper, đem lại trải nghiệm soạn thảo chuyên nghiệp tương tự Notion / Figma.
-     - Chiều cao tự động tính toán theo viewport: `h-[calc(100vh-210px)] min-h-[740px]`.
-
-### 3. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 18: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng đánh giá và đề xuất chuẩn hóa cấu hình khối **Historical Timeline (Dòng thời gian lịch sử)**:
-  - Giữ lại các thuộc tính cốt lõi (Tiêu đề, Hướng hiển thị Ngang/Dọc, Nguồn dữ liệu, Chọn thủ công, Định dạng ngày, Sắp xếp, Mô tả/Hình ảnh).
-  - Bổ sung **Bộ lọc sự kiện**: Khoảng thời gian (từ năm – đến năm), trạng thái xuất bản, loại quan hệ.
-  - Bổ sung **Tùy chọn hiển thị**: Ảnh đại diện (`showImage`), Địa điểm (`showLocation`), Vai trò của thực thể (`showRole`), nút xem chi tiết.
-  - **Xử lý dữ liệu thiếu / Niên đại sử học**: Hỗ trợ năm đơn lẻ (`1288`), ngày đầy đủ, khoảng thời gian (`1285 - 1288`), niên đại ước định (`Thời Hùng Vương`, `Khoảng TK X`), tuyệt đối không được tự động ép về ngày `01/01`.
-  - **Quyết định kiến trúc quan trọng**: Block đóng vai trò truy vấn, lọc và trình bày. Chế độ **Kết hợp tự động và thủ công (`HYBRID`)** phải có cơ chế **Chống trùng sự kiện (Deduplication)** — một sự kiện đã có trong danh sách sẽ không bị thêm trùng lần thứ hai.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Biên tập viên
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Timeline as TimelineBlockItemEditor (Canvas)
-    participant Modal as EventPickerModal (Kho sự kiện)
-    participant Manager as LessonBlockManager
-
-    Editor->>Inspector: Chọn Nguồn dữ liệu: "🔀 Kết hợp tự động và thủ công (HYBRID)"
-    Inspector->>Manager: Cập nhật sourceMode = 'HYBRID' & filterConfig
-    Editor->>Inspector: Bật tùy chọn [x] Hiển thị địa điểm, [x] Hiển thị vai trò
-    Inspector->>Manager: Cập nhật displayConfig
-
-    Editor->>Timeline: Bấm "+ Chọn sự kiện từ kho dữ liệu"
-    Timeline->>Modal: Mở danh sách sự kiện từ HistoricalEvent API
-    Editor->>Modal: Chọn sự kiện "Chiến thắng Bạch Đằng (1288)"
-    Modal-->>Timeline: Trả về payload sự kiện
-
-    alt Kiểm tra chống trùng sự kiện (Deduplication)
-        Timeline->>Timeline: Kiểm tra eventId và (title + year) đã tồn tại chưa
-        alt Đã tồn tại
-            Timeline-->>Editor: Cảnh báo "Sự kiện đã tồn tại trên dòng thời gian" & Từ chối thêm trùng
-        else Chưa tồn tại
-            Timeline->>Timeline: Nạp mốc mới kèm location, role, imageUrl & gắn nhãn isManual = false
-            Timeline->>Manager: Cập nhật danh sách nodes
-        end
-    end
-```
-
-### 3. Chi tiết triển khai:
-1. **Mở rộng Hệ thống Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - `TimelineSourceMode = 'AUTO' | 'MANUAL' | 'HYBRID'`.
-   - `TimelineDateFormat = 'YEAR_ONLY' | 'FULL_DATE'`.
-   - `TimelineSortOrder = 'CHRONOLOGICAL' | 'REVERSE_CHRONOLOGICAL'`.
-   - `TimelineFilterConfig`: `startYear`, `endYear`, `statusPublishedOnly`, `relationTypes`.
-   - `TimelineDisplayConfig`: `dateFormat`, `sortOrder`, `showDescription`, `showImage`, `showLocation`, `showRole`, `showDetailButton`, `itemsPerPage`.
-   - Mở rộng `BaseBlockData.sourceMode` hỗ trợ cả `'AUTO' | 'MANUAL' | 'HYBRID'`.
-2. **Cập nhật Interface [`HistoricalTimelineBlock.tsx`](frontend/src/features/lessons/components/blocks/HistoricalTimelineBlock.tsx)**:
-   - Mở rộng `TimelineNode`: `dateLabel` (niên đại linh hoạt), `locationName`, `role`, `thumbnailUrl`, `isManual`, `confidence` (`EXACT`, `APPROXIMATE`, `UNCERTAIN`).
-3. **Inspector Cấu hình Chuyên sâu ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Nhóm 1 - **Nội dung**: Hướng hiển thị (`↔ Ngang` / `↕ Dọc`), Nguồn dữ liệu 3 chế độ (`AUTO` / `MANUAL` / `HYBRID`), Bộ lọc sự kiện theo năm và trạng thái xuất bản.
-   - Nhóm 2 - **Cách hiển thị**: Định dạng ngày (`Năm 1288` / `Ngày đầy đủ`), Sắp xếp (`Cũ → mới` / `Mới → cũ`), 4 checkbox kiểm soát (`Hiển thị mô tả`, `Hiển thị hình ảnh`, `Hiển thị địa điểm`, `Hiển thị vai trò`).
-   - Nhóm 3 - **Giới hạn dữ liệu**: Số sự kiện tối đa (`maxEvents`, mặc định 10).
-4. **Logic Chống Trùng (Deduplication) & Trình bày Mốc ([`TimelineBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/TimelineBlockItemEditor.tsx))**:
-   - Kiểm tra trùng lặp `eventId` hoặc cặp `(title + year)` trước khi cho phép thêm mốc từ kho dữ liệu.
-   - Hiển thị badge nguồn dữ liệu trên từng mốc (`[✍️ Thủ công]` / `[⚡ Kho sự kiện]`).
-   - Hỗ trợ nhập và hiển thị linh hoạt `role` và `locationName` mà không ép buộc format `Date` nhân tạo.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
-
-
-
-
----
-
-## ĐỢT 15: TRIỂN KHAI BỘ ĐÔI KHỐI MỚI CHO TRÌNH SOẠN THẢO BÀI HỌC & THỰC THỂ — HỘP GHI CHÚ (`CALLOUT`) & TRÍCH DẪN LỊCH SỬ (`QUOTE`)
-
-### 1. Yêu cầu của người dùng (User Request):
-> "CƠ BẢN: Rich Text, Heading, Image, Image Gallery, Video, Quote, Divider, Callout..."
-> "TRI THỨC LỊCH SỬ: Entity Profile, Historical Timeline, Related People, Related Events, Historical Period, Historical Map, Relationship Graph, Historical Statements..."
-> "NÂNG CAO: Two-column Layout, Three-column Layout, Accordion, Tabs, Comparison Table, Statistics, Interactive Cards, Custom HTML / Embed..."
-> "nên làm mấy khối nào trước á và có chiến lược mở rộng đồ chưa"
-> "ok làm đi" (Chốt làm trước bộ đôi Callout + Quote theo kiến trúc mở rộng)
-
-### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Biên tập viên / Giáo viên
-    participant Palette as LessonBlockPalette / AddBlockBelowMenu
-    participant Canvas as BlockBuilderCanvas
-    participant Factory as LessonBlockFactory (Factory Pattern)
-    participant Editor as CalloutBlockItemEditor / QuoteBlockItemEditor
-    participant Compiler as LessonBlockFactory.blockToHtml
-
-    Admin->>Palette: Chọn thêm khối "Hộp ghi chú (Callout)" hoặc "Trích dẫn lịch sử (Quote)"
-    Palette->>Factory: createDefaultBlock(LessonBlockType.CALLOUT | QUOTE)
-    Factory-->>Canvas: Tạo BlockData với ID độc lập và nội dung mẫu sử học chuẩn mực
-    Canvas->>Editor: Render editor tương ứng với live preview
-    
-    alt Trường hợp Callout
-        Admin->>Editor: Chọn Variant (📜 Góc nhìn Sử gia, 💡 Bối cảnh, ⚠️ Nghi vấn/Tranh cãi, ✨ Ý nghĩa thời đại)
-        Admin->>Editor: Nhập Tiêu đề & Nội dung phân tích
-    else Trường hợp Quote
-        Admin->>Editor: Nhập Danh ngôn/Lời hịch + Tác giả phát ngôn + Bối cảnh lịch sử
-    end
-
-    Canvas->>Compiler: Tự động biên dịch sang HTML chuẩn ngữ nghĩa & responsive
-    Compiler-->>Canvas: Trả về chuỗi HTML sẵn sàng render trên trang Public Reading
-```
-
-### 3. Chi tiết triển khai & Tuân thủ kiến trúc (SOLID & Clean Code):
-1. **Mở rộng Hệ thống Type ([`block-palette.types.ts`](frontend/src/features/lessons/types/block-palette.types.ts), [`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Thêm `LessonBlockType.CALLOUT = 'CALLOUT'` và `LessonBlockType.QUOTE = 'QUOTE'`.
-   - Định nghĩa `CalloutVariant = 'INFO' | 'WARNING' | 'HISTORICAL_NOTE' | 'SUCCESS'`.
-   - Định nghĩa `CalloutBlockData` và `QuoteBlockData` kế thừa từ `BaseBlockData`.
-
-2. **Xây dựng Component Soạn thảo Chuyên biệt**:
-   - **[`CalloutBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/CalloutBlockItemEditor.tsx)**:
-     - Hỗ trợ chuyển đổi nhanh 4 sắc thái sử học: *Góc nhìn Sử gia (Vàng hổ phách)*, *Bối cảnh thêm (Xanh dương)*, *Nghi vấn/Tranh cãi (Đỏ)*, *Bài học thời đại (Xanh ngọc)*.
-     - Ô nhập Tiêu đề và Nội dung diễn giải mượt mà, phân cấp typography rõ nét.
-   - **[`QuoteBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/QuoteBlockItemEditor.tsx)**:
-     - Khung trích dẫn font Serif cổ điển, viền lề trái màu hổ phách đậm.
-     - Ô nhập nội dung câu nói + Người phát ngôn + Bối cảnh/Tác phẩm lịch sử.
-
-3. **Cập nhật Factory & Bộ biên dịch HTML ([`lesson-block.factory.ts`](frontend/src/features/lessons/factories/lesson-block.factory.ts))**:
-   - Khởi tạo dữ liệu mặc định giàu tính lịch sử: *"Đầu tôi chưa rơi xuống đất, xin bệ hạ đừng lo!" — Thái sư Trần Thủ Độ*.
-   - Biên dịch tự động ra HTML chuẩn CSS inline tương thích với cả web và email/export PDF.
-
-4. **Tích hợp vào Palette & Canvas ([`LessonBlockPalette.tsx`](frontend/src/features/lessons/components/LessonBlockPalette.tsx), [`BlockBuilderCanvas.tsx`](frontend/src/features/lessons/components/builder/BlockBuilderCanvas.tsx), [`block-palette.constants.ts`](frontend/src/features/lessons/constants/block-palette.constants.ts))**:
-   - Xuất hiện trên Palette chọn khối và Menu thêm khối bên dưới `AddBlockBelowMenu`.
-   - Hỗ trợ hoàn toàn việc lồng vào trong các cột của hàng nhiều cột `SECTION_ROW`.
-
-### 4. Kết quả kiểm thử tự động (Automated Validation):
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 16: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng cung cấp thiết kế trực quan Studio Page Builder 3 cột mong muốn (`Trái: Thư viện khối`, `Giữa: Live Document Canvas`, `Phải: Thuộc tính khối Inspector`).
-- Yêu cầu xây dựng topbar chuyên nghiệp:
-  - Xem trước / Xuất bản, trạng thái lưu tức thì, Undo/Redo.
-  - Phân đoạn Viewport mode: `Desktop`, `Tablet`, `Mobile` tự động thay đổi kích thước khung tài liệu.
-  - Giữa Canvas: Tờ giấy tài liệu trắng (Manuscript Paper) mang đậm phong cách tạp chí sử học với tiêu đề, danh xưng và niên đại đồng bộ tự động từ Bước 1.
-  - Bảng Thuộc tính phải: `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung (Thủ công / Tự động từ Đồ thị tri thức)`, switch gạt `Hiển thị trên di động`, và nút `Xóa khối này`.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Người biên tập nội dung
-    participant Studio as ContentBlockEditor (Studio 3 Cột)
-    participant Palette as BlockLibraryPalette (Cột Trái)
-    participant Canvas as BlockBuilderCanvas (Cột Giữa - Paper Document)
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Manager as useLessonBlockManager (Facade / Observer)
-
-    Editor->>Palette: Chọn thêm khối (Rich Text, Heading, Callout, Timeline...)
-    Palette->>Manager: addBlock(type)
-    Manager->>Studio: Cập nhật danh sách blocks & kích hoạt activeBlockId
-    Studio->>Canvas: Tự động highlight khối vừa thêm trên trang tài liệu
-    Studio->>Inspector: Nạp dữ liệu khối vào Inspector (Tiêu đề, Mô tả, Nguồn, Mobile switch)
-    
-    Editor->>Inspector: Tinh chỉnh thông số (VD: đổi nguồn sang "Dữ liệu động từ đồ thị tri thức")
-    Inspector->>Manager: updateBlock(activeBlockId, { sourceMode, showOnMobile, ... })
-    Manager->>Studio: Re-compile JSON & đồng bộ realtime ra Entity Editor
-    
-    Editor->>Studio: Chuyển Viewport sang Mobile/Tablet
-    Studio->>Canvas: Điều chỉnh co giãn kích thước khung trang tài liệu lập tức
-```
-
-### 3. Chi tiết triển khai:
-1. **Studio Header & Viewport Controller ([`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Tích hợp cụm điều khiển Viewport `Desktop | Tablet | Mobile`.
-   - Kết nối tự động dữ liệu `name`, `tagline`, `birthYear`, `deathYear`, và `entityCategory` từ Bước 1 lên đầu trang tài liệu.
-   - Bổ sung nút `👁 Xem trước`, `Xuất bản`, `↶ Undo`, `↷ Redo`, và trạng thái `Đã lưu lúc HH:mm`.
-2. **Contextual Property Inspector ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Thiết kế card định danh `Icon + Tên khối + Khối #n`.
-   - Bổ sung trường `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung` (`MANUAL` / `AUTO`).
-   - Thiết kế switch gạt tương tác `Hiển thị trên di động` mượt mà không delay.
-   - Nút `Xóa khối này` chữ đỏ thanh lịch.
-3. **Mở rộng Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Bổ sung `showOnMobile?: boolean` và `sourceMode?: 'AUTO' | 'MANUAL'` vào `BaseBlockData` cho tất cả các khối.
-4. **Tích hợp Bước 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`EntityEditor.tsx`](frontend/src/features/entities/components/EntityEditor.tsx))**:
-   - Truyền dữ liệu định danh của thực thể và hàm xuất bản từ form cha sang Studio Builder.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 17: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
-
-### 1. Phân tích nguyên nhân hiện tượng "Quá khít bên trong, thừa khoảng trắng bên ngoài":
-- **Thừa khoảng trắng 2 bên**: Lớp layout ngoài `.page` bị giới hạn bởi `max-width: 1560px` kèm `margin: 0 auto`, cộng với padding dày khiến trang form bị co cụm lại ở giữa màn hình lớn, tạo ra 2 khoảng trắng khổng lồ vô ích ở 2 bên mép.
-- **Quá khít bên trong**: Trình dựng Studio 3 cột bị nhét lồng vào bên trong một Card trắng có `p-6 sm:p-7`, phía trên lại trùng lặp Header "Mục 2: Nội dung & Tiểu sử". Khi đó diện tích chiều rộng bị trừ đi 2 cột (Thư viện + Thuộc tính) khiến phần canvas ở giữa bị co rúm chỉ còn ~300px.
-
-### 2. Các giải pháp tối ưu triệt để:
-1. **Khai phóng chiều rộng màn hình (`studio-full-bleed`)**:
-   - Thêm quy tắc CSS trong [`globals.css`](frontend/src/app/globals.css): `.page:has(.studio-full-bleed) { padding: 12px 16px 32px; max-width: 100%; }`.
-   - Gắn class `studio-full-bleed` vào [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx) để mở rộng 100% diện tích màn hình trên desktop.
-2. **Tháo bỏ lớp bọc Card lồng nhau & Tiêu đề trùng lặp**:
-   - Trong [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx), khi chuyển sang Bước 2 (`content-detail`), tự động gỡ bỏ lớp padding dày `p-6 sm:p-7` và ẩn tiêu đề lặp lại của Mục 2.
-3. **Mở rộng tỷ lệ Cột giữa & Chế độ Toàn Màn Hình (Zen Studio)**:
-   - Trong [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx):
-     - Thu gọn kích thước Cột trái (`w-64`) và Cột phải (`w-72`), nhường toàn bộ không gian còn lại (`flex-1 min-w-0`) cho Canvas ở giữa.
-     - Tờ giấy tài liệu trắng (Manuscript) mở rộng lên `max-w-4xl` (896px), khoảng cách lề và chữ cực kỳ thoáng mắt.
-     - Tích hợp nút **"Toàn màn hình / Zen Mode"** (`⤡`) để phóng to 100% viewport (`fixed inset-0 z-[120]`), ẩn hoàn toàn sidebar và stepper, đem lại trải nghiệm soạn thảo chuyên nghiệp tương tự Notion / Figma.
-     - Chiều cao tự động tính toán theo viewport: `h-[calc(100vh-210px)] min-h-[740px]`.
-
-### 3. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 18: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng đánh giá và đề xuất chuẩn hóa cấu hình khối **Historical Timeline (Dòng thời gian lịch sử)**:
-  - Giữ lại các thuộc tính cốt lõi (Tiêu đề, Hướng hiển thị Ngang/Dọc, Nguồn dữ liệu, Chọn thủ công, Định dạng ngày, Sắp xếp, Mô tả/Hình ảnh).
-  - Bổ sung **Bộ lọc sự kiện**: Khoảng thời gian (từ năm – đến năm), trạng thái xuất bản, loại quan hệ.
-  - Bổ sung **Tùy chọn hiển thị**: Ảnh đại diện (`showImage`), Địa điểm (`showLocation`), Vai trò của thực thể (`showRole`), nút xem chi tiết.
-  - **Xử lý dữ liệu thiếu / Niên đại sử học**: Hỗ trợ năm đơn lẻ (`1288`), ngày đầy đủ, khoảng thời gian (`1285 - 1288`), niên đại ước định (`Thời Hùng Vương`, `Khoảng TK X`), tuyệt đối không được tự động ép về ngày `01/01`.
-  - **Quyết định kiến trúc quan trọng**: Block đóng vai trò truy vấn, lọc và trình bày. Chế độ **Kết hợp tự động và thủ công (`HYBRID`)** phải có cơ chế **Chống trùng sự kiện (Deduplication)** — một sự kiện đã có trong danh sách sẽ không bị thêm trùng lần thứ hai.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Biên tập viên
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Timeline as TimelineBlockItemEditor (Canvas)
-    participant Modal as EventPickerModal (Kho sự kiện)
-    participant Manager as LessonBlockManager
-
-    Editor->>Inspector: Chọn Nguồn dữ liệu: "🔀 Kết hợp tự động và thủ công (HYBRID)"
-    Inspector->>Manager: Cập nhật sourceMode = 'HYBRID' & filterConfig
-    Editor->>Inspector: Bật tùy chọn [x] Hiển thị địa điểm, [x] Hiển thị vai trò
-    Inspector->>Manager: Cập nhật displayConfig
-
-    Editor->>Timeline: Bấm "+ Chọn sự kiện từ kho dữ liệu"
-    Timeline->>Modal: Mở danh sách sự kiện từ HistoricalEvent API
-    Editor->>Modal: Chọn sự kiện "Chiến thắng Bạch Đằng (1288)"
-    Modal-->>Timeline: Trả về payload sự kiện
-
-    alt Kiểm tra chống trùng sự kiện (Deduplication)
-        Timeline->>Timeline: Kiểm tra eventId và (title + year) đã tồn tại chưa
-        alt Đã tồn tại
-            Timeline-->>Editor: Cảnh báo "Sự kiện đã tồn tại trên dòng thời gian" & Từ chối thêm trùng
-        else Chưa tồn tại
-            Timeline->>Timeline: Nạp mốc mới kèm location, role, imageUrl & gắn nhãn isManual = false
-            Timeline->>Manager: Cập nhật danh sách nodes
-        end
-    end
-```
-
-### 3. Chi tiết triển khai:
-1. **Mở rộng Hệ thống Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - `TimelineSourceMode = 'AUTO' | 'MANUAL' | 'HYBRID'`.
-   - `TimelineDateFormat = 'YEAR_ONLY' | 'FULL_DATE'`.
-   - `TimelineSortOrder = 'CHRONOLOGICAL' | 'REVERSE_CHRONOLOGICAL'`.
-   - `TimelineFilterConfig`: `startYear`, `endYear`, `statusPublishedOnly`, `relationTypes`.
-   - `TimelineDisplayConfig`: `dateFormat`, `sortOrder`, `showDescription`, `showImage`, `showLocation`, `showRole`, `showDetailButton`, `itemsPerPage`.
-   - Mở rộng `BaseBlockData.sourceMode` hỗ trợ cả `'AUTO' | 'MANUAL' | 'HYBRID'`.
-2. **Cập nhật Interface [`HistoricalTimelineBlock.tsx`](frontend/src/features/lessons/components/blocks/HistoricalTimelineBlock.tsx)**:
-   - Mở rộng `TimelineNode`: `dateLabel` (niên đại linh hoạt), `locationName`, `role`, `thumbnailUrl`, `isManual`, `confidence` (`EXACT`, `APPROXIMATE`, `UNCERTAIN`).
-3. **Inspector Cấu hình Chuyên sâu ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Nhóm 1 - **Nội dung**: Hướng hiển thị (`↔ Ngang` / `↕ Dọc`), Nguồn dữ liệu 3 chế độ (`AUTO` / `MANUAL` / `HYBRID`), Bộ lọc sự kiện theo năm và trạng thái xuất bản.
-   - Nhóm 2 - **Cách hiển thị**: Định dạng ngày (`Năm 1288` / `Ngày đầy đủ`), Sắp xếp (`Cũ → mới` / `Mới → cũ`), 4 checkbox kiểm soát (`Hiển thị mô tả`, `Hiển thị hình ảnh`, `Hiển thị địa điểm`, `Hiển thị vai trò`).
-   - Nhóm 3 - **Giới hạn dữ liệu**: Số sự kiện tối đa (`maxEvents`, mặc định 10).
-4. **Logic Chống Trùng (Deduplication) & Trình bày Mốc ([`TimelineBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/TimelineBlockItemEditor.tsx))**:
-   - Kiểm tra trùng lặp `eventId` hoặc cặp `(title + year)` trước khi cho phép thêm mốc từ kho dữ liệu.
-   - Hiển thị badge nguồn dữ liệu trên từng mốc (`[✍️ Thủ công]` / `[⚡ Kho sự kiện]`).
-   - Hỗ trợ nhập và hiển thị linh hoạt `role` và `locationName` mà không ép buộc format `Date` nhân tạo.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
-
-
-
-
-
-
----
-
-## ĐỢT 11: TRIỂN KHAI DẠNG 3 — ĐÚNG / SAI (`QuizQuestionType.TRUE_FALSE`) & COMPONENT DÙNG CHUNG `TrueFalseAnswerSelector`
+## ĐỢT 11 [02/11/2026]: TRIỂN KHAI DẠNG 3 — ĐÚNG / SAI (`QuizQuestionType.TRUE_FALSE`) & COMPONENT DÙNG CHUNG `TrueFalseAnswerSelector`
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "ok commit push rồi làm dạng 3 theo plan A"
@@ -1088,451 +622,9 @@ sequenceDiagram
 - **Backend Unit Tests (`npx jest src/quiz/validators/quiz-question.validator.spec.ts`)**: `PASS` (13/13 tests).
 - **Frontend TypeScript (`npx tsc --noEmit`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 14: TÁI CẤU TRÚC GIAO DIỆN BIỂU MẪU THỰC THỂ (ENTITY FORM CMS) — FULL-WIDTH STEPPER, LOẠI BỎ METADATA JSON VÀ NÂNG CẤP FLOW TẠO THỰC THỂ THEO LOẠI
-
-### 1. Yêu cầu của người dùng (User Request):
-> "sửa dùm cái giao diện này đi mù mắt quá"
-> "làm phương án A đi nhé (Query param, tái dùng cơ chế isTypeLocked vừa làm — /entities/create?type=PERSON...)"
-> "xong thì xử lý giao diện này nhé có đề xuất nào ko chứ khoảng trắng nhiều vl để tab như vậy có ổn không... và xử lý cả: Mục 4/4 làm người nhập liệu trầm cảm (tải ảnh 2 lần, gõ code JSON metadata, ghim nổi bật nằm cuối)..."
-
-### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Biên tập viên / Quản trị viên
-    participant List as EntityList (DataTable)
-    participant Editor as EntityEditor (Next.js Page)
-    participant Layout as EntityDetailLayout (Horizontal Stepper)
-    participant Step1 as EntityBasicInfoStep
-    participant Step2 as EntityContentStep (BlockBuilderCanvas)
-    participant Step4 as EntityPublishStep (Checklist & Summary)
-    participant API as HistoricalEntityApiService
-
-    Admin->>List: Nhấn "+ Thêm thực thể" (Dropdown Menu)
-    List->>List: Chọn loại thực thể (Nhân vật / Triều đại / Tổ chức / Lực lượng / Hiện vật)
-    List->>Editor: Điều hướng router.push('/entities/create?type=PERSON')
-    Editor->>Editor: useSearchParams('type') -> isTypeLocked=true, đặt initialType
-    Editor->>Layout: Render giao diện HORIZONTAL_STEPPER (chiếm trọn 100% bề ngang)
-
-    Note over Admin,Layout: Bước 1: Thông tin chung & Thiết lập nổi bật
-    Admin->>Step1: Nhập Tên, Danh xưng, Niên đại & Chọn cờ [✓] Nổi bật Landing Page (#Thứ tự)
-    Admin->>Layout: Nhấn "Tiếp tục: Nội dung & Tiểu sử →"
-
-    Note over Admin,Layout: Bước 2: Soạn thảo nội dung dạng khối (Full Width)
-    Admin->>Step2: Soạn Timeline, Văn bản, Ảnh/Video trực tiếp trong Block Canvas rộng rãi
-    Admin->>Layout: Nhấn "Tiếp tục: Quan hệ & Bối cảnh →"
-
-    Note over Admin,Layout: Bước 3: Liên kết đồ thị tri thức
-    Admin->>Layout: Gắn thực thể với Sự kiện, Địa danh, Nhân vật liên quan
-
-    Note over Admin,Layout: Bước 4: Kiểm tra & Xuất bản (Đã dọn dẹp JSON & kho ảnh trùng)
-    Layout->>Step4: Hiển thị Thẻ Preview tóm tắt + Bảng Checklist chất lượng
-    Admin->>Step4: Nhấn "Xuất bản ngay" / "Lưu làm Bản nháp"
-    Step4->>API: Gửi Payload thực thể sạch (Loại bỏ ô nhập JSON thủ công)
-    API-->>Editor: Phản hồi thành công -> Điều hướng về /entities
-```
-
-### 3. Chi tiết triển khai & Tối ưu kiến trúc (SOLID & Clean UX):
-1. **Thanh điều hướng ngang toàn màn hình ([`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx))**:
-   - Bổ sung thuộc tính `navigationLayout?: 'SIDEBAR' | 'HORIZONTAL_STEPPER'`.
-   - Chuyển đổi từ bố cục Sidebar dọc (4 cols / 8 cols chật chội) sang **Horizontal Stepper full-width** đặt ngay trên đầu.
-   - Giải phóng **100% chiều rộng màn hình** cho vùng soạn thảo nội dung, Timeline và bảng so sánh mà không làm méo mó các form khác (giữ tính tương thích ngược OCP).
-
-2. **Dọn dẹp triệt để Mục 4 & Tạo mới bước kiểm tra xuất bản ([`EntityPublishStep.tsx`](frontend/src/features/entities/components/steps/EntityPublishStep.tsx))**:
-   - **Xóa bỏ vĩnh viễn** ô nhập mã JSON `metadata` phức tạp khỏi mắt người dùng.
-   - **Xóa bỏ** kho tải file trùng lặp `LessonMediaManager` (vì biên tập viên đã chèn ảnh/video trực tiếp vào từng block nội dung ở Mục 2).
-   - Biến Mục 4 thành màn hình **Kiểm tra chất lượng & Xem trước (Checklist & Summary)**:
-     - Thẻ xem trước (Preview Card) với ảnh đại diện, danh xưng, phân loại, số mốc timeline, số liên kết tri thức.
-     - Checklist trực quan (Đã có / Chưa có) cho các trường bắt buộc và tùy chọn.
-     - Nút *"Lưu làm Bản nháp"* và *"Xuất bản ngay"* to rõ ràng.
-
-3. **Chuyển cờ Nổi bật & Thứ tự hiển thị lên Mục 1 ([`EntityBasicInfoStep.tsx`](frontend/src/features/entities/components/steps/EntityBasicInfoStep.tsx))**:
-   - Đưa checkbox `[✓] Đánh dấu nổi bật (Hiển thị tại Landing Page)` và ô `Thứ tự ưu tiên` từ Mục 4 lên ngay dưới phần thông tin nhận diện ở Mục 1, giúp quản trị viên cấu hình nhanh ngay khi thiết lập thực thể.
-
-4. **Nâng cấp menu tạo nhanh theo phân loại ([`EntityList.tsx`](frontend/src/features/entities/components/EntityList.tsx), [`DataTable.tsx`](frontend/src/components/table/DataTable.tsx))**:
-   - Bổ sung `customPrimaryAction` cho `DataTable` để hỗ trợ menu thả xuống.
-   - Nút `+ Thêm thực thể` chuyển thành dropdown liệt kê 5 loại thực thể: *Nhân vật lịch sử*, *Triều đại / Quốc gia*, *Tổ chức / Liên minh*, *Lực lượng quân sự*, *Hiện vật / Bảo vật*.
-   - Điều hướng trực tiếp kèm query param `?type=...`, tự động khóa phân loại và đổi tiêu đề tương ứng (*"Tạo mới Nhân vật lịch sử"*).
-
-5. **Giảm bớt viền lồng nhau ở Mục 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Bỏ bớt các lớp viền và nền xám lồng nhau (border-in-border).
-   - Đóng gói ô *"Mô tả ngắn dự phòng"* thành Accordion `<details>` tinh tế ở dưới, ưu tiên 100% diện tích cho Block Builder Canvas.
-
-6. **Loại bỏ trùng lặp tiêu đề kép & Mở rộng Full Width ([`PageHeader.tsx`](frontend/src/components/layout/PageHeader.tsx), [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx))**:
-   - Xử lý tình trạng "header đè header" (PageHeader toàn cục hiển thị một lần, bên dưới `EntityDetailLayout` lại vẽ thêm một khung header nữa với cùng nội dung: *Từ điển tri thức / Nhân vật*, *Thêm nhân vật / thực thể*, *Điền thông tin theo từng mục...*).
-   - Ẩn `PageHeader` toàn cục khi vào các trang biên tập `/entities/*`, `/events/*`, `/locations/*` vì `EntityDetailLayout` đã có sẵn Breadcrumb, tiêu đề, badge trạng thái và nút hành động chuyên dụng.
-   - Thay thế giới hạn chiều rộng `max-w-6xl` bằng `w-full px-2 sm:px-4` để biểu mẫu chiếm trọn không gian ngang của màn hình, giải quyết triệt để vấn đề "khoảng trống hai bên mênh mông".
-
-### 4. Kết quả kiểm thử tự động (Automated Validation):
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 16: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng cung cấp thiết kế trực quan Studio Page Builder 3 cột mong muốn (`Trái: Thư viện khối`, `Giữa: Live Document Canvas`, `Phải: Thuộc tính khối Inspector`).
-- Yêu cầu xây dựng topbar chuyên nghiệp:
-  - Xem trước / Xuất bản, trạng thái lưu tức thì, Undo/Redo.
-  - Phân đoạn Viewport mode: `Desktop`, `Tablet`, `Mobile` tự động thay đổi kích thước khung tài liệu.
-  - Giữa Canvas: Tờ giấy tài liệu trắng (Manuscript Paper) mang đậm phong cách tạp chí sử học với tiêu đề, danh xưng và niên đại đồng bộ tự động từ Bước 1.
-  - Bảng Thuộc tính phải: `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung (Thủ công / Tự động từ Đồ thị tri thức)`, switch gạt `Hiển thị trên di động`, và nút `Xóa khối này`.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Người biên tập nội dung
-    participant Studio as ContentBlockEditor (Studio 3 Cột)
-    participant Palette as BlockLibraryPalette (Cột Trái)
-    participant Canvas as BlockBuilderCanvas (Cột Giữa - Paper Document)
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Manager as useLessonBlockManager (Facade / Observer)
-
-    Editor->>Palette: Chọn thêm khối (Rich Text, Heading, Callout, Timeline...)
-    Palette->>Manager: addBlock(type)
-    Manager->>Studio: Cập nhật danh sách blocks & kích hoạt activeBlockId
-    Studio->>Canvas: Tự động highlight khối vừa thêm trên trang tài liệu
-    Studio->>Inspector: Nạp dữ liệu khối vào Inspector (Tiêu đề, Mô tả, Nguồn, Mobile switch)
-    
-    Editor->>Inspector: Tinh chỉnh thông số (VD: đổi nguồn sang "Dữ liệu động từ đồ thị tri thức")
-    Inspector->>Manager: updateBlock(activeBlockId, { sourceMode, showOnMobile, ... })
-    Manager->>Studio: Re-compile JSON & đồng bộ realtime ra Entity Editor
-    
-    Editor->>Studio: Chuyển Viewport sang Mobile/Tablet
-    Studio->>Canvas: Điều chỉnh co giãn kích thước khung trang tài liệu lập tức
-```
-
-### 3. Chi tiết triển khai:
-1. **Studio Header & Viewport Controller ([`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Tích hợp cụm điều khiển Viewport `Desktop | Tablet | Mobile`.
-   - Kết nối tự động dữ liệu `name`, `tagline`, `birthYear`, `deathYear`, và `entityCategory` từ Bước 1 lên đầu trang tài liệu.
-   - Bổ sung nút `👁 Xem trước`, `Xuất bản`, `↶ Undo`, `↷ Redo`, và trạng thái `Đã lưu lúc HH:mm`.
-2. **Contextual Property Inspector ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Thiết kế card định danh `Icon + Tên khối + Khối #n`.
-   - Bổ sung trường `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung` (`MANUAL` / `AUTO`).
-   - Thiết kế switch gạt tương tác `Hiển thị trên di động` mượt mà không delay.
-   - Nút `Xóa khối này` chữ đỏ thanh lịch.
-3. **Mở rộng Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Bổ sung `showOnMobile?: boolean` và `sourceMode?: 'AUTO' | 'MANUAL'` vào `BaseBlockData` cho tất cả các khối.
-4. **Tích hợp Bước 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`EntityEditor.tsx`](frontend/src/features/entities/components/EntityEditor.tsx))**:
-   - Truyền dữ liệu định danh của thực thể và hàm xuất bản từ form cha sang Studio Builder.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 17: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
-
-### 1. Phân tích nguyên nhân hiện tượng "Quá khít bên trong, thừa khoảng trắng bên ngoài":
-- **Thừa khoảng trắng 2 bên**: Lớp layout ngoài `.page` bị giới hạn bởi `max-width: 1560px` kèm `margin: 0 auto`, cộng với padding dày khiến trang form bị co cụm lại ở giữa màn hình lớn, tạo ra 2 khoảng trắng khổng lồ vô ích ở 2 bên mép.
-- **Quá khít bên trong**: Trình dựng Studio 3 cột bị nhét lồng vào bên trong một Card trắng có `p-6 sm:p-7`, phía trên lại trùng lặp Header "Mục 2: Nội dung & Tiểu sử". Khi đó diện tích chiều rộng bị trừ đi 2 cột (Thư viện + Thuộc tính) khiến phần canvas ở giữa bị co rúm chỉ còn ~300px.
-
-### 2. Các giải pháp tối ưu triệt để:
-1. **Khai phóng chiều rộng màn hình (`studio-full-bleed`)**:
-   - Thêm quy tắc CSS trong [`globals.css`](frontend/src/app/globals.css): `.page:has(.studio-full-bleed) { padding: 12px 16px 32px; max-width: 100%; }`.
-   - Gắn class `studio-full-bleed` vào [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx) để mở rộng 100% diện tích màn hình trên desktop.
-2. **Tháo bỏ lớp bọc Card lồng nhau & Tiêu đề trùng lặp**:
-   - Trong [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx), khi chuyển sang Bước 2 (`content-detail`), tự động gỡ bỏ lớp padding dày `p-6 sm:p-7` và ẩn tiêu đề lặp lại của Mục 2.
-3. **Mở rộng tỷ lệ Cột giữa & Chế độ Toàn Màn Hình (Zen Studio)**:
-   - Trong [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx):
-     - Thu gọn kích thước Cột trái (`w-64`) và Cột phải (`w-72`), nhường toàn bộ không gian còn lại (`flex-1 min-w-0`) cho Canvas ở giữa.
-     - Tờ giấy tài liệu trắng (Manuscript) mở rộng lên `max-w-4xl` (896px), khoảng cách lề và chữ cực kỳ thoáng mắt.
-     - Tích hợp nút **"Toàn màn hình / Zen Mode"** (`⤡`) để phóng to 100% viewport (`fixed inset-0 z-[120]`), ẩn hoàn toàn sidebar và stepper, đem lại trải nghiệm soạn thảo chuyên nghiệp tương tự Notion / Figma.
-     - Chiều cao tự động tính toán theo viewport: `h-[calc(100vh-210px)] min-h-[740px]`.
-
-### 3. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 18: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng đánh giá và đề xuất chuẩn hóa cấu hình khối **Historical Timeline (Dòng thời gian lịch sử)**:
-  - Giữ lại các thuộc tính cốt lõi (Tiêu đề, Hướng hiển thị Ngang/Dọc, Nguồn dữ liệu, Chọn thủ công, Định dạng ngày, Sắp xếp, Mô tả/Hình ảnh).
-  - Bổ sung **Bộ lọc sự kiện**: Khoảng thời gian (từ năm – đến năm), trạng thái xuất bản, loại quan hệ.
-  - Bổ sung **Tùy chọn hiển thị**: Ảnh đại diện (`showImage`), Địa điểm (`showLocation`), Vai trò của thực thể (`showRole`), nút xem chi tiết.
-  - **Xử lý dữ liệu thiếu / Niên đại sử học**: Hỗ trợ năm đơn lẻ (`1288`), ngày đầy đủ, khoảng thời gian (`1285 - 1288`), niên đại ước định (`Thời Hùng Vương`, `Khoảng TK X`), tuyệt đối không được tự động ép về ngày `01/01`.
-  - **Quyết định kiến trúc quan trọng**: Block đóng vai trò truy vấn, lọc và trình bày. Chế độ **Kết hợp tự động và thủ công (`HYBRID`)** phải có cơ chế **Chống trùng sự kiện (Deduplication)** — một sự kiện đã có trong danh sách sẽ không bị thêm trùng lần thứ hai.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Biên tập viên
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Timeline as TimelineBlockItemEditor (Canvas)
-    participant Modal as EventPickerModal (Kho sự kiện)
-    participant Manager as LessonBlockManager
-
-    Editor->>Inspector: Chọn Nguồn dữ liệu: "🔀 Kết hợp tự động và thủ công (HYBRID)"
-    Inspector->>Manager: Cập nhật sourceMode = 'HYBRID' & filterConfig
-    Editor->>Inspector: Bật tùy chọn [x] Hiển thị địa điểm, [x] Hiển thị vai trò
-    Inspector->>Manager: Cập nhật displayConfig
-
-    Editor->>Timeline: Bấm "+ Chọn sự kiện từ kho dữ liệu"
-    Timeline->>Modal: Mở danh sách sự kiện từ HistoricalEvent API
-    Editor->>Modal: Chọn sự kiện "Chiến thắng Bạch Đằng (1288)"
-    Modal-->>Timeline: Trả về payload sự kiện
-
-    alt Kiểm tra chống trùng sự kiện (Deduplication)
-        Timeline->>Timeline: Kiểm tra eventId và (title + year) đã tồn tại chưa
-        alt Đã tồn tại
-            Timeline-->>Editor: Cảnh báo "Sự kiện đã tồn tại trên dòng thời gian" & Từ chối thêm trùng
-        else Chưa tồn tại
-            Timeline->>Timeline: Nạp mốc mới kèm location, role, imageUrl & gắn nhãn isManual = false
-            Timeline->>Manager: Cập nhật danh sách nodes
-        end
-    end
-```
-
-### 3. Chi tiết triển khai:
-1. **Mở rộng Hệ thống Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - `TimelineSourceMode = 'AUTO' | 'MANUAL' | 'HYBRID'`.
-   - `TimelineDateFormat = 'YEAR_ONLY' | 'FULL_DATE'`.
-   - `TimelineSortOrder = 'CHRONOLOGICAL' | 'REVERSE_CHRONOLOGICAL'`.
-   - `TimelineFilterConfig`: `startYear`, `endYear`, `statusPublishedOnly`, `relationTypes`.
-   - `TimelineDisplayConfig`: `dateFormat`, `sortOrder`, `showDescription`, `showImage`, `showLocation`, `showRole`, `showDetailButton`, `itemsPerPage`.
-   - Mở rộng `BaseBlockData.sourceMode` hỗ trợ cả `'AUTO' | 'MANUAL' | 'HYBRID'`.
-2. **Cập nhật Interface [`HistoricalTimelineBlock.tsx`](frontend/src/features/lessons/components/blocks/HistoricalTimelineBlock.tsx)**:
-   - Mở rộng `TimelineNode`: `dateLabel` (niên đại linh hoạt), `locationName`, `role`, `thumbnailUrl`, `isManual`, `confidence` (`EXACT`, `APPROXIMATE`, `UNCERTAIN`).
-3. **Inspector Cấu hình Chuyên sâu ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Nhóm 1 - **Nội dung**: Hướng hiển thị (`↔ Ngang` / `↕ Dọc`), Nguồn dữ liệu 3 chế độ (`AUTO` / `MANUAL` / `HYBRID`), Bộ lọc sự kiện theo năm và trạng thái xuất bản.
-   - Nhóm 2 - **Cách hiển thị**: Định dạng ngày (`Năm 1288` / `Ngày đầy đủ`), Sắp xếp (`Cũ → mới` / `Mới → cũ`), 4 checkbox kiểm soát (`Hiển thị mô tả`, `Hiển thị hình ảnh`, `Hiển thị địa điểm`, `Hiển thị vai trò`).
-   - Nhóm 3 - **Giới hạn dữ liệu**: Số sự kiện tối đa (`maxEvents`, mặc định 10).
-4. **Logic Chống Trùng (Deduplication) & Trình bày Mốc ([`TimelineBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/TimelineBlockItemEditor.tsx))**:
-   - Kiểm tra trùng lặp `eventId` hoặc cặp `(title + year)` trước khi cho phép thêm mốc từ kho dữ liệu.
-   - Hiển thị badge nguồn dữ liệu trên từng mốc (`[✍️ Thủ công]` / `[⚡ Kho sự kiện]`).
-   - Hỗ trợ nhập và hiển thị linh hoạt `role` và `locationName` mà không ép buộc format `Date` nhân tạo.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
-
-
-
-
----
-
-## ĐỢT 15: TRIỂN KHAI BỘ ĐÔI KHỐI MỚI CHO TRÌNH SOẠN THẢO BÀI HỌC & THỰC THỂ — HỘP GHI CHÚ (`CALLOUT`) & TRÍCH DẪN LỊCH SỬ (`QUOTE`)
-
-### 1. Yêu cầu của người dùng (User Request):
-> "CƠ BẢN: Rich Text, Heading, Image, Image Gallery, Video, Quote, Divider, Callout..."
-> "TRI THỨC LỊCH SỬ: Entity Profile, Historical Timeline, Related People, Related Events, Historical Period, Historical Map, Relationship Graph, Historical Statements..."
-> "NÂNG CAO: Two-column Layout, Three-column Layout, Accordion, Tabs, Comparison Table, Statistics, Interactive Cards, Custom HTML / Embed..."
-> "nên làm mấy khối nào trước á và có chiến lược mở rộng đồ chưa"
-> "ok làm đi" (Chốt làm trước bộ đôi Callout + Quote theo kiến trúc mở rộng)
-
-### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Biên tập viên / Giáo viên
-    participant Palette as LessonBlockPalette / AddBlockBelowMenu
-    participant Canvas as BlockBuilderCanvas
-    participant Factory as LessonBlockFactory (Factory Pattern)
-    participant Editor as CalloutBlockItemEditor / QuoteBlockItemEditor
-    participant Compiler as LessonBlockFactory.blockToHtml
-
-    Admin->>Palette: Chọn thêm khối "Hộp ghi chú (Callout)" hoặc "Trích dẫn lịch sử (Quote)"
-    Palette->>Factory: createDefaultBlock(LessonBlockType.CALLOUT | QUOTE)
-    Factory-->>Canvas: Tạo BlockData với ID độc lập và nội dung mẫu sử học chuẩn mực
-    Canvas->>Editor: Render editor tương ứng với live preview
-    
-    alt Trường hợp Callout
-        Admin->>Editor: Chọn Variant (📜 Góc nhìn Sử gia, 💡 Bối cảnh, ⚠️ Nghi vấn/Tranh cãi, ✨ Ý nghĩa thời đại)
-        Admin->>Editor: Nhập Tiêu đề & Nội dung phân tích
-    else Trường hợp Quote
-        Admin->>Editor: Nhập Danh ngôn/Lời hịch + Tác giả phát ngôn + Bối cảnh lịch sử
-    end
-
-    Canvas->>Compiler: Tự động biên dịch sang HTML chuẩn ngữ nghĩa & responsive
-    Compiler-->>Canvas: Trả về chuỗi HTML sẵn sàng render trên trang Public Reading
-```
-
-### 3. Chi tiết triển khai & Tuân thủ kiến trúc (SOLID & Clean Code):
-1. **Mở rộng Hệ thống Type ([`block-palette.types.ts`](frontend/src/features/lessons/types/block-palette.types.ts), [`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Thêm `LessonBlockType.CALLOUT = 'CALLOUT'` và `LessonBlockType.QUOTE = 'QUOTE'`.
-   - Định nghĩa `CalloutVariant = 'INFO' | 'WARNING' | 'HISTORICAL_NOTE' | 'SUCCESS'`.
-   - Định nghĩa `CalloutBlockData` và `QuoteBlockData` kế thừa từ `BaseBlockData`.
-
-2. **Xây dựng Component Soạn thảo Chuyên biệt**:
-   - **[`CalloutBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/CalloutBlockItemEditor.tsx)**:
-     - Hỗ trợ chuyển đổi nhanh 4 sắc thái sử học: *Góc nhìn Sử gia (Vàng hổ phách)*, *Bối cảnh thêm (Xanh dương)*, *Nghi vấn/Tranh cãi (Đỏ)*, *Bài học thời đại (Xanh ngọc)*.
-     - Ô nhập Tiêu đề và Nội dung diễn giải mượt mà, phân cấp typography rõ nét.
-   - **[`QuoteBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/QuoteBlockItemEditor.tsx)**:
-     - Khung trích dẫn font Serif cổ điển, viền lề trái màu hổ phách đậm.
-     - Ô nhập nội dung câu nói + Người phát ngôn + Bối cảnh/Tác phẩm lịch sử.
-
-3. **Cập nhật Factory & Bộ biên dịch HTML ([`lesson-block.factory.ts`](frontend/src/features/lessons/factories/lesson-block.factory.ts))**:
-   - Khởi tạo dữ liệu mặc định giàu tính lịch sử: *"Đầu tôi chưa rơi xuống đất, xin bệ hạ đừng lo!" — Thái sư Trần Thủ Độ*.
-   - Biên dịch tự động ra HTML chuẩn CSS inline tương thích với cả web và email/export PDF.
-
-4. **Tích hợp vào Palette & Canvas ([`LessonBlockPalette.tsx`](frontend/src/features/lessons/components/LessonBlockPalette.tsx), [`BlockBuilderCanvas.tsx`](frontend/src/features/lessons/components/builder/BlockBuilderCanvas.tsx), [`block-palette.constants.ts`](frontend/src/features/lessons/constants/block-palette.constants.ts))**:
-   - Xuất hiện trên Palette chọn khối và Menu thêm khối bên dưới `AddBlockBelowMenu`.
-   - Hỗ trợ hoàn toàn việc lồng vào trong các cột của hàng nhiều cột `SECTION_ROW`.
-
-### 4. Kết quả kiểm thử tự động (Automated Validation):
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 16: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng cung cấp thiết kế trực quan Studio Page Builder 3 cột mong muốn (`Trái: Thư viện khối`, `Giữa: Live Document Canvas`, `Phải: Thuộc tính khối Inspector`).
-- Yêu cầu xây dựng topbar chuyên nghiệp:
-  - Xem trước / Xuất bản, trạng thái lưu tức thì, Undo/Redo.
-  - Phân đoạn Viewport mode: `Desktop`, `Tablet`, `Mobile` tự động thay đổi kích thước khung tài liệu.
-  - Giữa Canvas: Tờ giấy tài liệu trắng (Manuscript Paper) mang đậm phong cách tạp chí sử học với tiêu đề, danh xưng và niên đại đồng bộ tự động từ Bước 1.
-  - Bảng Thuộc tính phải: `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung (Thủ công / Tự động từ Đồ thị tri thức)`, switch gạt `Hiển thị trên di động`, và nút `Xóa khối này`.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Người biên tập nội dung
-    participant Studio as ContentBlockEditor (Studio 3 Cột)
-    participant Palette as BlockLibraryPalette (Cột Trái)
-    participant Canvas as BlockBuilderCanvas (Cột Giữa - Paper Document)
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Manager as useLessonBlockManager (Facade / Observer)
-
-    Editor->>Palette: Chọn thêm khối (Rich Text, Heading, Callout, Timeline...)
-    Palette->>Manager: addBlock(type)
-    Manager->>Studio: Cập nhật danh sách blocks & kích hoạt activeBlockId
-    Studio->>Canvas: Tự động highlight khối vừa thêm trên trang tài liệu
-    Studio->>Inspector: Nạp dữ liệu khối vào Inspector (Tiêu đề, Mô tả, Nguồn, Mobile switch)
-    
-    Editor->>Inspector: Tinh chỉnh thông số (VD: đổi nguồn sang "Dữ liệu động từ đồ thị tri thức")
-    Inspector->>Manager: updateBlock(activeBlockId, { sourceMode, showOnMobile, ... })
-    Manager->>Studio: Re-compile JSON & đồng bộ realtime ra Entity Editor
-    
-    Editor->>Studio: Chuyển Viewport sang Mobile/Tablet
-    Studio->>Canvas: Điều chỉnh co giãn kích thước khung trang tài liệu lập tức
-```
-
-### 3. Chi tiết triển khai:
-1. **Studio Header & Viewport Controller ([`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Tích hợp cụm điều khiển Viewport `Desktop | Tablet | Mobile`.
-   - Kết nối tự động dữ liệu `name`, `tagline`, `birthYear`, `deathYear`, và `entityCategory` từ Bước 1 lên đầu trang tài liệu.
-   - Bổ sung nút `👁 Xem trước`, `Xuất bản`, `↶ Undo`, `↷ Redo`, và trạng thái `Đã lưu lúc HH:mm`.
-2. **Contextual Property Inspector ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Thiết kế card định danh `Icon + Tên khối + Khối #n`.
-   - Bổ sung trường `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung` (`MANUAL` / `AUTO`).
-   - Thiết kế switch gạt tương tác `Hiển thị trên di động` mượt mà không delay.
-   - Nút `Xóa khối này` chữ đỏ thanh lịch.
-3. **Mở rộng Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Bổ sung `showOnMobile?: boolean` và `sourceMode?: 'AUTO' | 'MANUAL'` vào `BaseBlockData` cho tất cả các khối.
-4. **Tích hợp Bước 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`EntityEditor.tsx`](frontend/src/features/entities/components/EntityEditor.tsx))**:
-   - Truyền dữ liệu định danh của thực thể và hàm xuất bản từ form cha sang Studio Builder.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 17: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
-
-### 1. Phân tích nguyên nhân hiện tượng "Quá khít bên trong, thừa khoảng trắng bên ngoài":
-- **Thừa khoảng trắng 2 bên**: Lớp layout ngoài `.page` bị giới hạn bởi `max-width: 1560px` kèm `margin: 0 auto`, cộng với padding dày khiến trang form bị co cụm lại ở giữa màn hình lớn, tạo ra 2 khoảng trắng khổng lồ vô ích ở 2 bên mép.
-- **Quá khít bên trong**: Trình dựng Studio 3 cột bị nhét lồng vào bên trong một Card trắng có `p-6 sm:p-7`, phía trên lại trùng lặp Header "Mục 2: Nội dung & Tiểu sử". Khi đó diện tích chiều rộng bị trừ đi 2 cột (Thư viện + Thuộc tính) khiến phần canvas ở giữa bị co rúm chỉ còn ~300px.
-
-### 2. Các giải pháp tối ưu triệt để:
-1. **Khai phóng chiều rộng màn hình (`studio-full-bleed`)**:
-   - Thêm quy tắc CSS trong [`globals.css`](frontend/src/app/globals.css): `.page:has(.studio-full-bleed) { padding: 12px 16px 32px; max-width: 100%; }`.
-   - Gắn class `studio-full-bleed` vào [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx) để mở rộng 100% diện tích màn hình trên desktop.
-2. **Tháo bỏ lớp bọc Card lồng nhau & Tiêu đề trùng lặp**:
-   - Trong [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx), khi chuyển sang Bước 2 (`content-detail`), tự động gỡ bỏ lớp padding dày `p-6 sm:p-7` và ẩn tiêu đề lặp lại của Mục 2.
-3. **Mở rộng tỷ lệ Cột giữa & Chế độ Toàn Màn Hình (Zen Studio)**:
-   - Trong [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx):
-     - Thu gọn kích thước Cột trái (`w-64`) và Cột phải (`w-72`), nhường toàn bộ không gian còn lại (`flex-1 min-w-0`) cho Canvas ở giữa.
-     - Tờ giấy tài liệu trắng (Manuscript) mở rộng lên `max-w-4xl` (896px), khoảng cách lề và chữ cực kỳ thoáng mắt.
-     - Tích hợp nút **"Toàn màn hình / Zen Mode"** (`⤡`) để phóng to 100% viewport (`fixed inset-0 z-[120]`), ẩn hoàn toàn sidebar và stepper, đem lại trải nghiệm soạn thảo chuyên nghiệp tương tự Notion / Figma.
-     - Chiều cao tự động tính toán theo viewport: `h-[calc(100vh-210px)] min-h-[740px]`.
-
-### 3. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 18: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng đánh giá và đề xuất chuẩn hóa cấu hình khối **Historical Timeline (Dòng thời gian lịch sử)**:
-  - Giữ lại các thuộc tính cốt lõi (Tiêu đề, Hướng hiển thị Ngang/Dọc, Nguồn dữ liệu, Chọn thủ công, Định dạng ngày, Sắp xếp, Mô tả/Hình ảnh).
-  - Bổ sung **Bộ lọc sự kiện**: Khoảng thời gian (từ năm – đến năm), trạng thái xuất bản, loại quan hệ.
-  - Bổ sung **Tùy chọn hiển thị**: Ảnh đại diện (`showImage`), Địa điểm (`showLocation`), Vai trò của thực thể (`showRole`), nút xem chi tiết.
-  - **Xử lý dữ liệu thiếu / Niên đại sử học**: Hỗ trợ năm đơn lẻ (`1288`), ngày đầy đủ, khoảng thời gian (`1285 - 1288`), niên đại ước định (`Thời Hùng Vương`, `Khoảng TK X`), tuyệt đối không được tự động ép về ngày `01/01`.
-  - **Quyết định kiến trúc quan trọng**: Block đóng vai trò truy vấn, lọc và trình bày. Chế độ **Kết hợp tự động và thủ công (`HYBRID`)** phải có cơ chế **Chống trùng sự kiện (Deduplication)** — một sự kiện đã có trong danh sách sẽ không bị thêm trùng lần thứ hai.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Biên tập viên
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Timeline as TimelineBlockItemEditor (Canvas)
-    participant Modal as EventPickerModal (Kho sự kiện)
-    participant Manager as LessonBlockManager
-
-    Editor->>Inspector: Chọn Nguồn dữ liệu: "🔀 Kết hợp tự động và thủ công (HYBRID)"
-    Inspector->>Manager: Cập nhật sourceMode = 'HYBRID' & filterConfig
-    Editor->>Inspector: Bật tùy chọn [x] Hiển thị địa điểm, [x] Hiển thị vai trò
-    Inspector->>Manager: Cập nhật displayConfig
-
-    Editor->>Timeline: Bấm "+ Chọn sự kiện từ kho dữ liệu"
-    Timeline->>Modal: Mở danh sách sự kiện từ HistoricalEvent API
-    Editor->>Modal: Chọn sự kiện "Chiến thắng Bạch Đằng (1288)"
-    Modal-->>Timeline: Trả về payload sự kiện
-
-    alt Kiểm tra chống trùng sự kiện (Deduplication)
-        Timeline->>Timeline: Kiểm tra eventId và (title + year) đã tồn tại chưa
-        alt Đã tồn tại
-            Timeline-->>Editor: Cảnh báo "Sự kiện đã tồn tại trên dòng thời gian" & Từ chối thêm trùng
-        else Chưa tồn tại
-            Timeline->>Timeline: Nạp mốc mới kèm location, role, imageUrl & gắn nhãn isManual = false
-            Timeline->>Manager: Cập nhật danh sách nodes
-        end
-    end
-```
-
-### 3. Chi tiết triển khai:
-1. **Mở rộng Hệ thống Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - `TimelineSourceMode = 'AUTO' | 'MANUAL' | 'HYBRID'`.
-   - `TimelineDateFormat = 'YEAR_ONLY' | 'FULL_DATE'`.
-   - `TimelineSortOrder = 'CHRONOLOGICAL' | 'REVERSE_CHRONOLOGICAL'`.
-   - `TimelineFilterConfig`: `startYear`, `endYear`, `statusPublishedOnly`, `relationTypes`.
-   - `TimelineDisplayConfig`: `dateFormat`, `sortOrder`, `showDescription`, `showImage`, `showLocation`, `showRole`, `showDetailButton`, `itemsPerPage`.
-   - Mở rộng `BaseBlockData.sourceMode` hỗ trợ cả `'AUTO' | 'MANUAL' | 'HYBRID'`.
-2. **Cập nhật Interface [`HistoricalTimelineBlock.tsx`](frontend/src/features/lessons/components/blocks/HistoricalTimelineBlock.tsx)**:
-   - Mở rộng `TimelineNode`: `dateLabel` (niên đại linh hoạt), `locationName`, `role`, `thumbnailUrl`, `isManual`, `confidence` (`EXACT`, `APPROXIMATE`, `UNCERTAIN`).
-3. **Inspector Cấu hình Chuyên sâu ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Nhóm 1 - **Nội dung**: Hướng hiển thị (`↔ Ngang` / `↕ Dọc`), Nguồn dữ liệu 3 chế độ (`AUTO` / `MANUAL` / `HYBRID`), Bộ lọc sự kiện theo năm và trạng thái xuất bản.
-   - Nhóm 2 - **Cách hiển thị**: Định dạng ngày (`Năm 1288` / `Ngày đầy đủ`), Sắp xếp (`Cũ → mới` / `Mới → cũ`), 4 checkbox kiểm soát (`Hiển thị mô tả`, `Hiển thị hình ảnh`, `Hiển thị địa điểm`, `Hiển thị vai trò`).
-   - Nhóm 3 - **Giới hạn dữ liệu**: Số sự kiện tối đa (`maxEvents`, mặc định 10).
-4. **Logic Chống Trùng (Deduplication) & Trình bày Mốc ([`TimelineBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/TimelineBlockItemEditor.tsx))**:
-   - Kiểm tra trùng lặp `eventId` hoặc cặp `(title + year)` trước khi cho phép thêm mốc từ kho dữ liệu.
-   - Hiển thị badge nguồn dữ liệu trên từng mốc (`[✍️ Thủ công]` / `[⚡ Kho sự kiện]`).
-   - Hỗ trợ nhập và hiển thị linh hoạt `role` và `locationName` mà không ép buộc format `Date` nhân tạo.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
-
-
-
-
-
-
----
-
-## ĐỢT 12: TRIỂN KHAI DẠNG 4 — SẮP XẾP DÒNG THỜI GIAN (`QuizQuestionType.ORDERING`) & COMPONENT DÙNG CHUNG `TimelineOrderingItemsEditor`
+## ĐỢT 12 [02/11/2026]: TRIỂN KHAI DẠNG 4 — SẮP XẾP DÒNG THỜI GIAN (`QuizQuestionType.ORDERING`) & COMPONENT DÙNG CHUNG `TimelineOrderingItemsEditor`
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "ok" (Triển khai Dạng 4: Dòng thời gian — `QuizQuestionType.ORDERING` với component tái sử dụng `TimelineOrderingItemsEditor`)
@@ -1577,451 +669,9 @@ sequenceDiagram
 - **Backend Unit Tests (`npx jest src/quiz/validators/quiz-question.validator.spec.ts`)**: `PASS` (13/13 tests).
 - **Frontend TypeScript (`npx tsc --noEmit`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 14: TÁI CẤU TRÚC GIAO DIỆN BIỂU MẪU THỰC THỂ (ENTITY FORM CMS) — FULL-WIDTH STEPPER, LOẠI BỎ METADATA JSON VÀ NÂNG CẤP FLOW TẠO THỰC THỂ THEO LOẠI
-
-### 1. Yêu cầu của người dùng (User Request):
-> "sửa dùm cái giao diện này đi mù mắt quá"
-> "làm phương án A đi nhé (Query param, tái dùng cơ chế isTypeLocked vừa làm — /entities/create?type=PERSON...)"
-> "xong thì xử lý giao diện này nhé có đề xuất nào ko chứ khoảng trắng nhiều vl để tab như vậy có ổn không... và xử lý cả: Mục 4/4 làm người nhập liệu trầm cảm (tải ảnh 2 lần, gõ code JSON metadata, ghim nổi bật nằm cuối)..."
-
-### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Biên tập viên / Quản trị viên
-    participant List as EntityList (DataTable)
-    participant Editor as EntityEditor (Next.js Page)
-    participant Layout as EntityDetailLayout (Horizontal Stepper)
-    participant Step1 as EntityBasicInfoStep
-    participant Step2 as EntityContentStep (BlockBuilderCanvas)
-    participant Step4 as EntityPublishStep (Checklist & Summary)
-    participant API as HistoricalEntityApiService
-
-    Admin->>List: Nhấn "+ Thêm thực thể" (Dropdown Menu)
-    List->>List: Chọn loại thực thể (Nhân vật / Triều đại / Tổ chức / Lực lượng / Hiện vật)
-    List->>Editor: Điều hướng router.push('/entities/create?type=PERSON')
-    Editor->>Editor: useSearchParams('type') -> isTypeLocked=true, đặt initialType
-    Editor->>Layout: Render giao diện HORIZONTAL_STEPPER (chiếm trọn 100% bề ngang)
-
-    Note over Admin,Layout: Bước 1: Thông tin chung & Thiết lập nổi bật
-    Admin->>Step1: Nhập Tên, Danh xưng, Niên đại & Chọn cờ [✓] Nổi bật Landing Page (#Thứ tự)
-    Admin->>Layout: Nhấn "Tiếp tục: Nội dung & Tiểu sử →"
-
-    Note over Admin,Layout: Bước 2: Soạn thảo nội dung dạng khối (Full Width)
-    Admin->>Step2: Soạn Timeline, Văn bản, Ảnh/Video trực tiếp trong Block Canvas rộng rãi
-    Admin->>Layout: Nhấn "Tiếp tục: Quan hệ & Bối cảnh →"
-
-    Note over Admin,Layout: Bước 3: Liên kết đồ thị tri thức
-    Admin->>Layout: Gắn thực thể với Sự kiện, Địa danh, Nhân vật liên quan
-
-    Note over Admin,Layout: Bước 4: Kiểm tra & Xuất bản (Đã dọn dẹp JSON & kho ảnh trùng)
-    Layout->>Step4: Hiển thị Thẻ Preview tóm tắt + Bảng Checklist chất lượng
-    Admin->>Step4: Nhấn "Xuất bản ngay" / "Lưu làm Bản nháp"
-    Step4->>API: Gửi Payload thực thể sạch (Loại bỏ ô nhập JSON thủ công)
-    API-->>Editor: Phản hồi thành công -> Điều hướng về /entities
-```
-
-### 3. Chi tiết triển khai & Tối ưu kiến trúc (SOLID & Clean UX):
-1. **Thanh điều hướng ngang toàn màn hình ([`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx))**:
-   - Bổ sung thuộc tính `navigationLayout?: 'SIDEBAR' | 'HORIZONTAL_STEPPER'`.
-   - Chuyển đổi từ bố cục Sidebar dọc (4 cols / 8 cols chật chội) sang **Horizontal Stepper full-width** đặt ngay trên đầu.
-   - Giải phóng **100% chiều rộng màn hình** cho vùng soạn thảo nội dung, Timeline và bảng so sánh mà không làm méo mó các form khác (giữ tính tương thích ngược OCP).
-
-2. **Dọn dẹp triệt để Mục 4 & Tạo mới bước kiểm tra xuất bản ([`EntityPublishStep.tsx`](frontend/src/features/entities/components/steps/EntityPublishStep.tsx))**:
-   - **Xóa bỏ vĩnh viễn** ô nhập mã JSON `metadata` phức tạp khỏi mắt người dùng.
-   - **Xóa bỏ** kho tải file trùng lặp `LessonMediaManager` (vì biên tập viên đã chèn ảnh/video trực tiếp vào từng block nội dung ở Mục 2).
-   - Biến Mục 4 thành màn hình **Kiểm tra chất lượng & Xem trước (Checklist & Summary)**:
-     - Thẻ xem trước (Preview Card) với ảnh đại diện, danh xưng, phân loại, số mốc timeline, số liên kết tri thức.
-     - Checklist trực quan (Đã có / Chưa có) cho các trường bắt buộc và tùy chọn.
-     - Nút *"Lưu làm Bản nháp"* và *"Xuất bản ngay"* to rõ ràng.
-
-3. **Chuyển cờ Nổi bật & Thứ tự hiển thị lên Mục 1 ([`EntityBasicInfoStep.tsx`](frontend/src/features/entities/components/steps/EntityBasicInfoStep.tsx))**:
-   - Đưa checkbox `[✓] Đánh dấu nổi bật (Hiển thị tại Landing Page)` và ô `Thứ tự ưu tiên` từ Mục 4 lên ngay dưới phần thông tin nhận diện ở Mục 1, giúp quản trị viên cấu hình nhanh ngay khi thiết lập thực thể.
-
-4. **Nâng cấp menu tạo nhanh theo phân loại ([`EntityList.tsx`](frontend/src/features/entities/components/EntityList.tsx), [`DataTable.tsx`](frontend/src/components/table/DataTable.tsx))**:
-   - Bổ sung `customPrimaryAction` cho `DataTable` để hỗ trợ menu thả xuống.
-   - Nút `+ Thêm thực thể` chuyển thành dropdown liệt kê 5 loại thực thể: *Nhân vật lịch sử*, *Triều đại / Quốc gia*, *Tổ chức / Liên minh*, *Lực lượng quân sự*, *Hiện vật / Bảo vật*.
-   - Điều hướng trực tiếp kèm query param `?type=...`, tự động khóa phân loại và đổi tiêu đề tương ứng (*"Tạo mới Nhân vật lịch sử"*).
-
-5. **Giảm bớt viền lồng nhau ở Mục 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Bỏ bớt các lớp viền và nền xám lồng nhau (border-in-border).
-   - Đóng gói ô *"Mô tả ngắn dự phòng"* thành Accordion `<details>` tinh tế ở dưới, ưu tiên 100% diện tích cho Block Builder Canvas.
-
-6. **Loại bỏ trùng lặp tiêu đề kép & Mở rộng Full Width ([`PageHeader.tsx`](frontend/src/components/layout/PageHeader.tsx), [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx))**:
-   - Xử lý tình trạng "header đè header" (PageHeader toàn cục hiển thị một lần, bên dưới `EntityDetailLayout` lại vẽ thêm một khung header nữa với cùng nội dung: *Từ điển tri thức / Nhân vật*, *Thêm nhân vật / thực thể*, *Điền thông tin theo từng mục...*).
-   - Ẩn `PageHeader` toàn cục khi vào các trang biên tập `/entities/*`, `/events/*`, `/locations/*` vì `EntityDetailLayout` đã có sẵn Breadcrumb, tiêu đề, badge trạng thái và nút hành động chuyên dụng.
-   - Thay thế giới hạn chiều rộng `max-w-6xl` bằng `w-full px-2 sm:px-4` để biểu mẫu chiếm trọn không gian ngang của màn hình, giải quyết triệt để vấn đề "khoảng trống hai bên mênh mông".
-
-### 4. Kết quả kiểm thử tự động (Automated Validation):
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 16: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng cung cấp thiết kế trực quan Studio Page Builder 3 cột mong muốn (`Trái: Thư viện khối`, `Giữa: Live Document Canvas`, `Phải: Thuộc tính khối Inspector`).
-- Yêu cầu xây dựng topbar chuyên nghiệp:
-  - Xem trước / Xuất bản, trạng thái lưu tức thì, Undo/Redo.
-  - Phân đoạn Viewport mode: `Desktop`, `Tablet`, `Mobile` tự động thay đổi kích thước khung tài liệu.
-  - Giữa Canvas: Tờ giấy tài liệu trắng (Manuscript Paper) mang đậm phong cách tạp chí sử học với tiêu đề, danh xưng và niên đại đồng bộ tự động từ Bước 1.
-  - Bảng Thuộc tính phải: `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung (Thủ công / Tự động từ Đồ thị tri thức)`, switch gạt `Hiển thị trên di động`, và nút `Xóa khối này`.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Người biên tập nội dung
-    participant Studio as ContentBlockEditor (Studio 3 Cột)
-    participant Palette as BlockLibraryPalette (Cột Trái)
-    participant Canvas as BlockBuilderCanvas (Cột Giữa - Paper Document)
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Manager as useLessonBlockManager (Facade / Observer)
-
-    Editor->>Palette: Chọn thêm khối (Rich Text, Heading, Callout, Timeline...)
-    Palette->>Manager: addBlock(type)
-    Manager->>Studio: Cập nhật danh sách blocks & kích hoạt activeBlockId
-    Studio->>Canvas: Tự động highlight khối vừa thêm trên trang tài liệu
-    Studio->>Inspector: Nạp dữ liệu khối vào Inspector (Tiêu đề, Mô tả, Nguồn, Mobile switch)
-    
-    Editor->>Inspector: Tinh chỉnh thông số (VD: đổi nguồn sang "Dữ liệu động từ đồ thị tri thức")
-    Inspector->>Manager: updateBlock(activeBlockId, { sourceMode, showOnMobile, ... })
-    Manager->>Studio: Re-compile JSON & đồng bộ realtime ra Entity Editor
-    
-    Editor->>Studio: Chuyển Viewport sang Mobile/Tablet
-    Studio->>Canvas: Điều chỉnh co giãn kích thước khung trang tài liệu lập tức
-```
-
-### 3. Chi tiết triển khai:
-1. **Studio Header & Viewport Controller ([`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Tích hợp cụm điều khiển Viewport `Desktop | Tablet | Mobile`.
-   - Kết nối tự động dữ liệu `name`, `tagline`, `birthYear`, `deathYear`, và `entityCategory` từ Bước 1 lên đầu trang tài liệu.
-   - Bổ sung nút `👁 Xem trước`, `Xuất bản`, `↶ Undo`, `↷ Redo`, và trạng thái `Đã lưu lúc HH:mm`.
-2. **Contextual Property Inspector ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Thiết kế card định danh `Icon + Tên khối + Khối #n`.
-   - Bổ sung trường `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung` (`MANUAL` / `AUTO`).
-   - Thiết kế switch gạt tương tác `Hiển thị trên di động` mượt mà không delay.
-   - Nút `Xóa khối này` chữ đỏ thanh lịch.
-3. **Mở rộng Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Bổ sung `showOnMobile?: boolean` và `sourceMode?: 'AUTO' | 'MANUAL'` vào `BaseBlockData` cho tất cả các khối.
-4. **Tích hợp Bước 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`EntityEditor.tsx`](frontend/src/features/entities/components/EntityEditor.tsx))**:
-   - Truyền dữ liệu định danh của thực thể và hàm xuất bản từ form cha sang Studio Builder.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 17: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
-
-### 1. Phân tích nguyên nhân hiện tượng "Quá khít bên trong, thừa khoảng trắng bên ngoài":
-- **Thừa khoảng trắng 2 bên**: Lớp layout ngoài `.page` bị giới hạn bởi `max-width: 1560px` kèm `margin: 0 auto`, cộng với padding dày khiến trang form bị co cụm lại ở giữa màn hình lớn, tạo ra 2 khoảng trắng khổng lồ vô ích ở 2 bên mép.
-- **Quá khít bên trong**: Trình dựng Studio 3 cột bị nhét lồng vào bên trong một Card trắng có `p-6 sm:p-7`, phía trên lại trùng lặp Header "Mục 2: Nội dung & Tiểu sử". Khi đó diện tích chiều rộng bị trừ đi 2 cột (Thư viện + Thuộc tính) khiến phần canvas ở giữa bị co rúm chỉ còn ~300px.
-
-### 2. Các giải pháp tối ưu triệt để:
-1. **Khai phóng chiều rộng màn hình (`studio-full-bleed`)**:
-   - Thêm quy tắc CSS trong [`globals.css`](frontend/src/app/globals.css): `.page:has(.studio-full-bleed) { padding: 12px 16px 32px; max-width: 100%; }`.
-   - Gắn class `studio-full-bleed` vào [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx) để mở rộng 100% diện tích màn hình trên desktop.
-2. **Tháo bỏ lớp bọc Card lồng nhau & Tiêu đề trùng lặp**:
-   - Trong [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx), khi chuyển sang Bước 2 (`content-detail`), tự động gỡ bỏ lớp padding dày `p-6 sm:p-7` và ẩn tiêu đề lặp lại của Mục 2.
-3. **Mở rộng tỷ lệ Cột giữa & Chế độ Toàn Màn Hình (Zen Studio)**:
-   - Trong [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx):
-     - Thu gọn kích thước Cột trái (`w-64`) và Cột phải (`w-72`), nhường toàn bộ không gian còn lại (`flex-1 min-w-0`) cho Canvas ở giữa.
-     - Tờ giấy tài liệu trắng (Manuscript) mở rộng lên `max-w-4xl` (896px), khoảng cách lề và chữ cực kỳ thoáng mắt.
-     - Tích hợp nút **"Toàn màn hình / Zen Mode"** (`⤡`) để phóng to 100% viewport (`fixed inset-0 z-[120]`), ẩn hoàn toàn sidebar và stepper, đem lại trải nghiệm soạn thảo chuyên nghiệp tương tự Notion / Figma.
-     - Chiều cao tự động tính toán theo viewport: `h-[calc(100vh-210px)] min-h-[740px]`.
-
-### 3. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 18: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng đánh giá và đề xuất chuẩn hóa cấu hình khối **Historical Timeline (Dòng thời gian lịch sử)**:
-  - Giữ lại các thuộc tính cốt lõi (Tiêu đề, Hướng hiển thị Ngang/Dọc, Nguồn dữ liệu, Chọn thủ công, Định dạng ngày, Sắp xếp, Mô tả/Hình ảnh).
-  - Bổ sung **Bộ lọc sự kiện**: Khoảng thời gian (từ năm – đến năm), trạng thái xuất bản, loại quan hệ.
-  - Bổ sung **Tùy chọn hiển thị**: Ảnh đại diện (`showImage`), Địa điểm (`showLocation`), Vai trò của thực thể (`showRole`), nút xem chi tiết.
-  - **Xử lý dữ liệu thiếu / Niên đại sử học**: Hỗ trợ năm đơn lẻ (`1288`), ngày đầy đủ, khoảng thời gian (`1285 - 1288`), niên đại ước định (`Thời Hùng Vương`, `Khoảng TK X`), tuyệt đối không được tự động ép về ngày `01/01`.
-  - **Quyết định kiến trúc quan trọng**: Block đóng vai trò truy vấn, lọc và trình bày. Chế độ **Kết hợp tự động và thủ công (`HYBRID`)** phải có cơ chế **Chống trùng sự kiện (Deduplication)** — một sự kiện đã có trong danh sách sẽ không bị thêm trùng lần thứ hai.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Biên tập viên
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Timeline as TimelineBlockItemEditor (Canvas)
-    participant Modal as EventPickerModal (Kho sự kiện)
-    participant Manager as LessonBlockManager
-
-    Editor->>Inspector: Chọn Nguồn dữ liệu: "🔀 Kết hợp tự động và thủ công (HYBRID)"
-    Inspector->>Manager: Cập nhật sourceMode = 'HYBRID' & filterConfig
-    Editor->>Inspector: Bật tùy chọn [x] Hiển thị địa điểm, [x] Hiển thị vai trò
-    Inspector->>Manager: Cập nhật displayConfig
-
-    Editor->>Timeline: Bấm "+ Chọn sự kiện từ kho dữ liệu"
-    Timeline->>Modal: Mở danh sách sự kiện từ HistoricalEvent API
-    Editor->>Modal: Chọn sự kiện "Chiến thắng Bạch Đằng (1288)"
-    Modal-->>Timeline: Trả về payload sự kiện
-
-    alt Kiểm tra chống trùng sự kiện (Deduplication)
-        Timeline->>Timeline: Kiểm tra eventId và (title + year) đã tồn tại chưa
-        alt Đã tồn tại
-            Timeline-->>Editor: Cảnh báo "Sự kiện đã tồn tại trên dòng thời gian" & Từ chối thêm trùng
-        else Chưa tồn tại
-            Timeline->>Timeline: Nạp mốc mới kèm location, role, imageUrl & gắn nhãn isManual = false
-            Timeline->>Manager: Cập nhật danh sách nodes
-        end
-    end
-```
-
-### 3. Chi tiết triển khai:
-1. **Mở rộng Hệ thống Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - `TimelineSourceMode = 'AUTO' | 'MANUAL' | 'HYBRID'`.
-   - `TimelineDateFormat = 'YEAR_ONLY' | 'FULL_DATE'`.
-   - `TimelineSortOrder = 'CHRONOLOGICAL' | 'REVERSE_CHRONOLOGICAL'`.
-   - `TimelineFilterConfig`: `startYear`, `endYear`, `statusPublishedOnly`, `relationTypes`.
-   - `TimelineDisplayConfig`: `dateFormat`, `sortOrder`, `showDescription`, `showImage`, `showLocation`, `showRole`, `showDetailButton`, `itemsPerPage`.
-   - Mở rộng `BaseBlockData.sourceMode` hỗ trợ cả `'AUTO' | 'MANUAL' | 'HYBRID'`.
-2. **Cập nhật Interface [`HistoricalTimelineBlock.tsx`](frontend/src/features/lessons/components/blocks/HistoricalTimelineBlock.tsx)**:
-   - Mở rộng `TimelineNode`: `dateLabel` (niên đại linh hoạt), `locationName`, `role`, `thumbnailUrl`, `isManual`, `confidence` (`EXACT`, `APPROXIMATE`, `UNCERTAIN`).
-3. **Inspector Cấu hình Chuyên sâu ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Nhóm 1 - **Nội dung**: Hướng hiển thị (`↔ Ngang` / `↕ Dọc`), Nguồn dữ liệu 3 chế độ (`AUTO` / `MANUAL` / `HYBRID`), Bộ lọc sự kiện theo năm và trạng thái xuất bản.
-   - Nhóm 2 - **Cách hiển thị**: Định dạng ngày (`Năm 1288` / `Ngày đầy đủ`), Sắp xếp (`Cũ → mới` / `Mới → cũ`), 4 checkbox kiểm soát (`Hiển thị mô tả`, `Hiển thị hình ảnh`, `Hiển thị địa điểm`, `Hiển thị vai trò`).
-   - Nhóm 3 - **Giới hạn dữ liệu**: Số sự kiện tối đa (`maxEvents`, mặc định 10).
-4. **Logic Chống Trùng (Deduplication) & Trình bày Mốc ([`TimelineBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/TimelineBlockItemEditor.tsx))**:
-   - Kiểm tra trùng lặp `eventId` hoặc cặp `(title + year)` trước khi cho phép thêm mốc từ kho dữ liệu.
-   - Hiển thị badge nguồn dữ liệu trên từng mốc (`[✍️ Thủ công]` / `[⚡ Kho sự kiện]`).
-   - Hỗ trợ nhập và hiển thị linh hoạt `role` và `locationName` mà không ép buộc format `Date` nhân tạo.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
-
-
-
-
----
-
-## ĐỢT 15: TRIỂN KHAI BỘ ĐÔI KHỐI MỚI CHO TRÌNH SOẠN THẢO BÀI HỌC & THỰC THỂ — HỘP GHI CHÚ (`CALLOUT`) & TRÍCH DẪN LỊCH SỬ (`QUOTE`)
-
-### 1. Yêu cầu của người dùng (User Request):
-> "CƠ BẢN: Rich Text, Heading, Image, Image Gallery, Video, Quote, Divider, Callout..."
-> "TRI THỨC LỊCH SỬ: Entity Profile, Historical Timeline, Related People, Related Events, Historical Period, Historical Map, Relationship Graph, Historical Statements..."
-> "NÂNG CAO: Two-column Layout, Three-column Layout, Accordion, Tabs, Comparison Table, Statistics, Interactive Cards, Custom HTML / Embed..."
-> "nên làm mấy khối nào trước á và có chiến lược mở rộng đồ chưa"
-> "ok làm đi" (Chốt làm trước bộ đôi Callout + Quote theo kiến trúc mở rộng)
-
-### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Biên tập viên / Giáo viên
-    participant Palette as LessonBlockPalette / AddBlockBelowMenu
-    participant Canvas as BlockBuilderCanvas
-    participant Factory as LessonBlockFactory (Factory Pattern)
-    participant Editor as CalloutBlockItemEditor / QuoteBlockItemEditor
-    participant Compiler as LessonBlockFactory.blockToHtml
-
-    Admin->>Palette: Chọn thêm khối "Hộp ghi chú (Callout)" hoặc "Trích dẫn lịch sử (Quote)"
-    Palette->>Factory: createDefaultBlock(LessonBlockType.CALLOUT | QUOTE)
-    Factory-->>Canvas: Tạo BlockData với ID độc lập và nội dung mẫu sử học chuẩn mực
-    Canvas->>Editor: Render editor tương ứng với live preview
-    
-    alt Trường hợp Callout
-        Admin->>Editor: Chọn Variant (📜 Góc nhìn Sử gia, 💡 Bối cảnh, ⚠️ Nghi vấn/Tranh cãi, ✨ Ý nghĩa thời đại)
-        Admin->>Editor: Nhập Tiêu đề & Nội dung phân tích
-    else Trường hợp Quote
-        Admin->>Editor: Nhập Danh ngôn/Lời hịch + Tác giả phát ngôn + Bối cảnh lịch sử
-    end
-
-    Canvas->>Compiler: Tự động biên dịch sang HTML chuẩn ngữ nghĩa & responsive
-    Compiler-->>Canvas: Trả về chuỗi HTML sẵn sàng render trên trang Public Reading
-```
-
-### 3. Chi tiết triển khai & Tuân thủ kiến trúc (SOLID & Clean Code):
-1. **Mở rộng Hệ thống Type ([`block-palette.types.ts`](frontend/src/features/lessons/types/block-palette.types.ts), [`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Thêm `LessonBlockType.CALLOUT = 'CALLOUT'` và `LessonBlockType.QUOTE = 'QUOTE'`.
-   - Định nghĩa `CalloutVariant = 'INFO' | 'WARNING' | 'HISTORICAL_NOTE' | 'SUCCESS'`.
-   - Định nghĩa `CalloutBlockData` và `QuoteBlockData` kế thừa từ `BaseBlockData`.
-
-2. **Xây dựng Component Soạn thảo Chuyên biệt**:
-   - **[`CalloutBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/CalloutBlockItemEditor.tsx)**:
-     - Hỗ trợ chuyển đổi nhanh 4 sắc thái sử học: *Góc nhìn Sử gia (Vàng hổ phách)*, *Bối cảnh thêm (Xanh dương)*, *Nghi vấn/Tranh cãi (Đỏ)*, *Bài học thời đại (Xanh ngọc)*.
-     - Ô nhập Tiêu đề và Nội dung diễn giải mượt mà, phân cấp typography rõ nét.
-   - **[`QuoteBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/QuoteBlockItemEditor.tsx)**:
-     - Khung trích dẫn font Serif cổ điển, viền lề trái màu hổ phách đậm.
-     - Ô nhập nội dung câu nói + Người phát ngôn + Bối cảnh/Tác phẩm lịch sử.
-
-3. **Cập nhật Factory & Bộ biên dịch HTML ([`lesson-block.factory.ts`](frontend/src/features/lessons/factories/lesson-block.factory.ts))**:
-   - Khởi tạo dữ liệu mặc định giàu tính lịch sử: *"Đầu tôi chưa rơi xuống đất, xin bệ hạ đừng lo!" — Thái sư Trần Thủ Độ*.
-   - Biên dịch tự động ra HTML chuẩn CSS inline tương thích với cả web và email/export PDF.
-
-4. **Tích hợp vào Palette & Canvas ([`LessonBlockPalette.tsx`](frontend/src/features/lessons/components/LessonBlockPalette.tsx), [`BlockBuilderCanvas.tsx`](frontend/src/features/lessons/components/builder/BlockBuilderCanvas.tsx), [`block-palette.constants.ts`](frontend/src/features/lessons/constants/block-palette.constants.ts))**:
-   - Xuất hiện trên Palette chọn khối và Menu thêm khối bên dưới `AddBlockBelowMenu`.
-   - Hỗ trợ hoàn toàn việc lồng vào trong các cột của hàng nhiều cột `SECTION_ROW`.
-
-### 4. Kết quả kiểm thử tự động (Automated Validation):
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 16: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng cung cấp thiết kế trực quan Studio Page Builder 3 cột mong muốn (`Trái: Thư viện khối`, `Giữa: Live Document Canvas`, `Phải: Thuộc tính khối Inspector`).
-- Yêu cầu xây dựng topbar chuyên nghiệp:
-  - Xem trước / Xuất bản, trạng thái lưu tức thì, Undo/Redo.
-  - Phân đoạn Viewport mode: `Desktop`, `Tablet`, `Mobile` tự động thay đổi kích thước khung tài liệu.
-  - Giữa Canvas: Tờ giấy tài liệu trắng (Manuscript Paper) mang đậm phong cách tạp chí sử học với tiêu đề, danh xưng và niên đại đồng bộ tự động từ Bước 1.
-  - Bảng Thuộc tính phải: `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung (Thủ công / Tự động từ Đồ thị tri thức)`, switch gạt `Hiển thị trên di động`, và nút `Xóa khối này`.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Người biên tập nội dung
-    participant Studio as ContentBlockEditor (Studio 3 Cột)
-    participant Palette as BlockLibraryPalette (Cột Trái)
-    participant Canvas as BlockBuilderCanvas (Cột Giữa - Paper Document)
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Manager as useLessonBlockManager (Facade / Observer)
-
-    Editor->>Palette: Chọn thêm khối (Rich Text, Heading, Callout, Timeline...)
-    Palette->>Manager: addBlock(type)
-    Manager->>Studio: Cập nhật danh sách blocks & kích hoạt activeBlockId
-    Studio->>Canvas: Tự động highlight khối vừa thêm trên trang tài liệu
-    Studio->>Inspector: Nạp dữ liệu khối vào Inspector (Tiêu đề, Mô tả, Nguồn, Mobile switch)
-    
-    Editor->>Inspector: Tinh chỉnh thông số (VD: đổi nguồn sang "Dữ liệu động từ đồ thị tri thức")
-    Inspector->>Manager: updateBlock(activeBlockId, { sourceMode, showOnMobile, ... })
-    Manager->>Studio: Re-compile JSON & đồng bộ realtime ra Entity Editor
-    
-    Editor->>Studio: Chuyển Viewport sang Mobile/Tablet
-    Studio->>Canvas: Điều chỉnh co giãn kích thước khung trang tài liệu lập tức
-```
-
-### 3. Chi tiết triển khai:
-1. **Studio Header & Viewport Controller ([`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Tích hợp cụm điều khiển Viewport `Desktop | Tablet | Mobile`.
-   - Kết nối tự động dữ liệu `name`, `tagline`, `birthYear`, `deathYear`, và `entityCategory` từ Bước 1 lên đầu trang tài liệu.
-   - Bổ sung nút `👁 Xem trước`, `Xuất bản`, `↶ Undo`, `↷ Redo`, và trạng thái `Đã lưu lúc HH:mm`.
-2. **Contextual Property Inspector ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Thiết kế card định danh `Icon + Tên khối + Khối #n`.
-   - Bổ sung trường `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung` (`MANUAL` / `AUTO`).
-   - Thiết kế switch gạt tương tác `Hiển thị trên di động` mượt mà không delay.
-   - Nút `Xóa khối này` chữ đỏ thanh lịch.
-3. **Mở rộng Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Bổ sung `showOnMobile?: boolean` và `sourceMode?: 'AUTO' | 'MANUAL'` vào `BaseBlockData` cho tất cả các khối.
-4. **Tích hợp Bước 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`EntityEditor.tsx`](frontend/src/features/entities/components/EntityEditor.tsx))**:
-   - Truyền dữ liệu định danh của thực thể và hàm xuất bản từ form cha sang Studio Builder.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 17: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
-
-### 1. Phân tích nguyên nhân hiện tượng "Quá khít bên trong, thừa khoảng trắng bên ngoài":
-- **Thừa khoảng trắng 2 bên**: Lớp layout ngoài `.page` bị giới hạn bởi `max-width: 1560px` kèm `margin: 0 auto`, cộng với padding dày khiến trang form bị co cụm lại ở giữa màn hình lớn, tạo ra 2 khoảng trắng khổng lồ vô ích ở 2 bên mép.
-- **Quá khít bên trong**: Trình dựng Studio 3 cột bị nhét lồng vào bên trong một Card trắng có `p-6 sm:p-7`, phía trên lại trùng lặp Header "Mục 2: Nội dung & Tiểu sử". Khi đó diện tích chiều rộng bị trừ đi 2 cột (Thư viện + Thuộc tính) khiến phần canvas ở giữa bị co rúm chỉ còn ~300px.
-
-### 2. Các giải pháp tối ưu triệt để:
-1. **Khai phóng chiều rộng màn hình (`studio-full-bleed`)**:
-   - Thêm quy tắc CSS trong [`globals.css`](frontend/src/app/globals.css): `.page:has(.studio-full-bleed) { padding: 12px 16px 32px; max-width: 100%; }`.
-   - Gắn class `studio-full-bleed` vào [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx) để mở rộng 100% diện tích màn hình trên desktop.
-2. **Tháo bỏ lớp bọc Card lồng nhau & Tiêu đề trùng lặp**:
-   - Trong [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx), khi chuyển sang Bước 2 (`content-detail`), tự động gỡ bỏ lớp padding dày `p-6 sm:p-7` và ẩn tiêu đề lặp lại của Mục 2.
-3. **Mở rộng tỷ lệ Cột giữa & Chế độ Toàn Màn Hình (Zen Studio)**:
-   - Trong [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx):
-     - Thu gọn kích thước Cột trái (`w-64`) và Cột phải (`w-72`), nhường toàn bộ không gian còn lại (`flex-1 min-w-0`) cho Canvas ở giữa.
-     - Tờ giấy tài liệu trắng (Manuscript) mở rộng lên `max-w-4xl` (896px), khoảng cách lề và chữ cực kỳ thoáng mắt.
-     - Tích hợp nút **"Toàn màn hình / Zen Mode"** (`⤡`) để phóng to 100% viewport (`fixed inset-0 z-[120]`), ẩn hoàn toàn sidebar và stepper, đem lại trải nghiệm soạn thảo chuyên nghiệp tương tự Notion / Figma.
-     - Chiều cao tự động tính toán theo viewport: `h-[calc(100vh-210px)] min-h-[740px]`.
-
-### 3. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 18: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng đánh giá và đề xuất chuẩn hóa cấu hình khối **Historical Timeline (Dòng thời gian lịch sử)**:
-  - Giữ lại các thuộc tính cốt lõi (Tiêu đề, Hướng hiển thị Ngang/Dọc, Nguồn dữ liệu, Chọn thủ công, Định dạng ngày, Sắp xếp, Mô tả/Hình ảnh).
-  - Bổ sung **Bộ lọc sự kiện**: Khoảng thời gian (từ năm – đến năm), trạng thái xuất bản, loại quan hệ.
-  - Bổ sung **Tùy chọn hiển thị**: Ảnh đại diện (`showImage`), Địa điểm (`showLocation`), Vai trò của thực thể (`showRole`), nút xem chi tiết.
-  - **Xử lý dữ liệu thiếu / Niên đại sử học**: Hỗ trợ năm đơn lẻ (`1288`), ngày đầy đủ, khoảng thời gian (`1285 - 1288`), niên đại ước định (`Thời Hùng Vương`, `Khoảng TK X`), tuyệt đối không được tự động ép về ngày `01/01`.
-  - **Quyết định kiến trúc quan trọng**: Block đóng vai trò truy vấn, lọc và trình bày. Chế độ **Kết hợp tự động và thủ công (`HYBRID`)** phải có cơ chế **Chống trùng sự kiện (Deduplication)** — một sự kiện đã có trong danh sách sẽ không bị thêm trùng lần thứ hai.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Biên tập viên
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Timeline as TimelineBlockItemEditor (Canvas)
-    participant Modal as EventPickerModal (Kho sự kiện)
-    participant Manager as LessonBlockManager
-
-    Editor->>Inspector: Chọn Nguồn dữ liệu: "🔀 Kết hợp tự động và thủ công (HYBRID)"
-    Inspector->>Manager: Cập nhật sourceMode = 'HYBRID' & filterConfig
-    Editor->>Inspector: Bật tùy chọn [x] Hiển thị địa điểm, [x] Hiển thị vai trò
-    Inspector->>Manager: Cập nhật displayConfig
-
-    Editor->>Timeline: Bấm "+ Chọn sự kiện từ kho dữ liệu"
-    Timeline->>Modal: Mở danh sách sự kiện từ HistoricalEvent API
-    Editor->>Modal: Chọn sự kiện "Chiến thắng Bạch Đằng (1288)"
-    Modal-->>Timeline: Trả về payload sự kiện
-
-    alt Kiểm tra chống trùng sự kiện (Deduplication)
-        Timeline->>Timeline: Kiểm tra eventId và (title + year) đã tồn tại chưa
-        alt Đã tồn tại
-            Timeline-->>Editor: Cảnh báo "Sự kiện đã tồn tại trên dòng thời gian" & Từ chối thêm trùng
-        else Chưa tồn tại
-            Timeline->>Timeline: Nạp mốc mới kèm location, role, imageUrl & gắn nhãn isManual = false
-            Timeline->>Manager: Cập nhật danh sách nodes
-        end
-    end
-```
-
-### 3. Chi tiết triển khai:
-1. **Mở rộng Hệ thống Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - `TimelineSourceMode = 'AUTO' | 'MANUAL' | 'HYBRID'`.
-   - `TimelineDateFormat = 'YEAR_ONLY' | 'FULL_DATE'`.
-   - `TimelineSortOrder = 'CHRONOLOGICAL' | 'REVERSE_CHRONOLOGICAL'`.
-   - `TimelineFilterConfig`: `startYear`, `endYear`, `statusPublishedOnly`, `relationTypes`.
-   - `TimelineDisplayConfig`: `dateFormat`, `sortOrder`, `showDescription`, `showImage`, `showLocation`, `showRole`, `showDetailButton`, `itemsPerPage`.
-   - Mở rộng `BaseBlockData.sourceMode` hỗ trợ cả `'AUTO' | 'MANUAL' | 'HYBRID'`.
-2. **Cập nhật Interface [`HistoricalTimelineBlock.tsx`](frontend/src/features/lessons/components/blocks/HistoricalTimelineBlock.tsx)**:
-   - Mở rộng `TimelineNode`: `dateLabel` (niên đại linh hoạt), `locationName`, `role`, `thumbnailUrl`, `isManual`, `confidence` (`EXACT`, `APPROXIMATE`, `UNCERTAIN`).
-3. **Inspector Cấu hình Chuyên sâu ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Nhóm 1 - **Nội dung**: Hướng hiển thị (`↔ Ngang` / `↕ Dọc`), Nguồn dữ liệu 3 chế độ (`AUTO` / `MANUAL` / `HYBRID`), Bộ lọc sự kiện theo năm và trạng thái xuất bản.
-   - Nhóm 2 - **Cách hiển thị**: Định dạng ngày (`Năm 1288` / `Ngày đầy đủ`), Sắp xếp (`Cũ → mới` / `Mới → cũ`), 4 checkbox kiểm soát (`Hiển thị mô tả`, `Hiển thị hình ảnh`, `Hiển thị địa điểm`, `Hiển thị vai trò`).
-   - Nhóm 3 - **Giới hạn dữ liệu**: Số sự kiện tối đa (`maxEvents`, mặc định 10).
-4. **Logic Chống Trùng (Deduplication) & Trình bày Mốc ([`TimelineBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/TimelineBlockItemEditor.tsx))**:
-   - Kiểm tra trùng lặp `eventId` hoặc cặp `(title + year)` trước khi cho phép thêm mốc từ kho dữ liệu.
-   - Hiển thị badge nguồn dữ liệu trên từng mốc (`[✍️ Thủ công]` / `[⚡ Kho sự kiện]`).
-   - Hỗ trợ nhập và hiển thị linh hoạt `role` và `locationName` mà không ép buộc format `Date` nhân tạo.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
-
-
-
-
-
-
----
-
-## ĐỢT 13: TRIỂN KHAI DẠNG 5 — GHÉP NỐI CẶP THÔNG TIN (`QuizQuestionType.MATCHING`) & COMPONENT DÙNG CHUNG `MatchingPairsEditor`
+## ĐỢT 13 [02/11/2026]: TRIỂN KHAI DẠNG 5 — GHÉP NỐI CẶP THÔNG TIN (`QuizQuestionType.MATCHING`) & COMPONENT DÙNG CHUNG `MatchingPairsEditor`
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "ok" (Commit & Push Dạng 4 rồi triển khai Dạng 5: Ghép nối — `QuizQuestionType.MATCHING` với component tái sử dụng `MatchingPairsEditor`)
@@ -2068,10 +718,9 @@ sequenceDiagram
 - **Backend Unit Tests (`npx jest src/quiz/validators/quiz-question.validator.spec.ts`)**: `PASS` (13/13 tests).
 - **Frontend TypeScript (`npx tsc --noEmit`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 14: TÁI CẤU TRÚC GIAO DIỆN BIỂU MẪU THỰC THỂ (ENTITY FORM CMS) — FULL-WIDTH STEPPER, LOẠI BỎ METADATA JSON VÀ NÂNG CẤP FLOW TẠO THỰC THỂ THEO LOẠI
+## ĐỢT 14 [03/11/2026]: TÁI CẤU TRÚC GIAO DIỆN BIỂU MẪU THỰC THỂ (ENTITY FORM CMS) — FULL-WIDTH STEPPER, LOẠI BỎ METADATA JSON VÀ NÂNG CẤP FLOW TẠO THỰC THỂ THEO LOẠI
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "sửa dùm cái giao diện này đi mù mắt quá"
@@ -2151,155 +800,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 16: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng cung cấp thiết kế trực quan Studio Page Builder 3 cột mong muốn (`Trái: Thư viện khối`, `Giữa: Live Document Canvas`, `Phải: Thuộc tính khối Inspector`).
-- Yêu cầu xây dựng topbar chuyên nghiệp:
-  - Xem trước / Xuất bản, trạng thái lưu tức thì, Undo/Redo.
-  - Phân đoạn Viewport mode: `Desktop`, `Tablet`, `Mobile` tự động thay đổi kích thước khung tài liệu.
-  - Giữa Canvas: Tờ giấy tài liệu trắng (Manuscript Paper) mang đậm phong cách tạp chí sử học với tiêu đề, danh xưng và niên đại đồng bộ tự động từ Bước 1.
-  - Bảng Thuộc tính phải: `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung (Thủ công / Tự động từ Đồ thị tri thức)`, switch gạt `Hiển thị trên di động`, và nút `Xóa khối này`.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Người biên tập nội dung
-    participant Studio as ContentBlockEditor (Studio 3 Cột)
-    participant Palette as BlockLibraryPalette (Cột Trái)
-    participant Canvas as BlockBuilderCanvas (Cột Giữa - Paper Document)
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Manager as useLessonBlockManager (Facade / Observer)
-
-    Editor->>Palette: Chọn thêm khối (Rich Text, Heading, Callout, Timeline...)
-    Palette->>Manager: addBlock(type)
-    Manager->>Studio: Cập nhật danh sách blocks & kích hoạt activeBlockId
-    Studio->>Canvas: Tự động highlight khối vừa thêm trên trang tài liệu
-    Studio->>Inspector: Nạp dữ liệu khối vào Inspector (Tiêu đề, Mô tả, Nguồn, Mobile switch)
-    
-    Editor->>Inspector: Tinh chỉnh thông số (VD: đổi nguồn sang "Dữ liệu động từ đồ thị tri thức")
-    Inspector->>Manager: updateBlock(activeBlockId, { sourceMode, showOnMobile, ... })
-    Manager->>Studio: Re-compile JSON & đồng bộ realtime ra Entity Editor
-    
-    Editor->>Studio: Chuyển Viewport sang Mobile/Tablet
-    Studio->>Canvas: Điều chỉnh co giãn kích thước khung trang tài liệu lập tức
-```
-
-### 3. Chi tiết triển khai:
-1. **Studio Header & Viewport Controller ([`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx))**:
-   - Tích hợp cụm điều khiển Viewport `Desktop | Tablet | Mobile`.
-   - Kết nối tự động dữ liệu `name`, `tagline`, `birthYear`, `deathYear`, và `entityCategory` từ Bước 1 lên đầu trang tài liệu.
-   - Bổ sung nút `👁 Xem trước`, `Xuất bản`, `↶ Undo`, `↷ Redo`, và trạng thái `Đã lưu lúc HH:mm`.
-2. **Contextual Property Inspector ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Thiết kế card định danh `Icon + Tên khối + Khối #n`.
-   - Bổ sung trường `Tiêu đề khối`, `Nội dung mô tả`, `Nguồn nội dung` (`MANUAL` / `AUTO`).
-   - Thiết kế switch gạt tương tác `Hiển thị trên di động` mượt mà không delay.
-   - Nút `Xóa khối này` chữ đỏ thanh lịch.
-3. **Mở rộng Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - Bổ sung `showOnMobile?: boolean` và `sourceMode?: 'AUTO' | 'MANUAL'` vào `BaseBlockData` cho tất cả các khối.
-4. **Tích hợp Bước 2 ([`EntityContentStep.tsx`](frontend/src/features/entities/components/steps/EntityContentStep.tsx), [`EntityEditor.tsx`](frontend/src/features/entities/components/EntityEditor.tsx))**:
-   - Truyền dữ liệu định danh của thực thể và hàm xuất bản từ form cha sang Studio Builder.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 17: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
-
-### 1. Phân tích nguyên nhân hiện tượng "Quá khít bên trong, thừa khoảng trắng bên ngoài":
-- **Thừa khoảng trắng 2 bên**: Lớp layout ngoài `.page` bị giới hạn bởi `max-width: 1560px` kèm `margin: 0 auto`, cộng với padding dày khiến trang form bị co cụm lại ở giữa màn hình lớn, tạo ra 2 khoảng trắng khổng lồ vô ích ở 2 bên mép.
-- **Quá khít bên trong**: Trình dựng Studio 3 cột bị nhét lồng vào bên trong một Card trắng có `p-6 sm:p-7`, phía trên lại trùng lặp Header "Mục 2: Nội dung & Tiểu sử". Khi đó diện tích chiều rộng bị trừ đi 2 cột (Thư viện + Thuộc tính) khiến phần canvas ở giữa bị co rúm chỉ còn ~300px.
-
-### 2. Các giải pháp tối ưu triệt để:
-1. **Khai phóng chiều rộng màn hình (`studio-full-bleed`)**:
-   - Thêm quy tắc CSS trong [`globals.css`](frontend/src/app/globals.css): `.page:has(.studio-full-bleed) { padding: 12px 16px 32px; max-width: 100%; }`.
-   - Gắn class `studio-full-bleed` vào [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx) để mở rộng 100% diện tích màn hình trên desktop.
-2. **Tháo bỏ lớp bọc Card lồng nhau & Tiêu đề trùng lặp**:
-   - Trong [`EntityDetailLayout.tsx`](frontend/src/components/common/EntityDetailLayout.tsx), khi chuyển sang Bước 2 (`content-detail`), tự động gỡ bỏ lớp padding dày `p-6 sm:p-7` và ẩn tiêu đề lặp lại của Mục 2.
-3. **Mở rộng tỷ lệ Cột giữa & Chế độ Toàn Màn Hình (Zen Studio)**:
-   - Trong [`ContentBlockEditor.tsx`](frontend/src/features/entities/components/ContentBlockEditor.tsx):
-     - Thu gọn kích thước Cột trái (`w-64`) và Cột phải (`w-72`), nhường toàn bộ không gian còn lại (`flex-1 min-w-0`) cho Canvas ở giữa.
-     - Tờ giấy tài liệu trắng (Manuscript) mở rộng lên `max-w-4xl` (896px), khoảng cách lề và chữ cực kỳ thoáng mắt.
-     - Tích hợp nút **"Toàn màn hình / Zen Mode"** (`⤡`) để phóng to 100% viewport (`fixed inset-0 z-[120]`), ẩn hoàn toàn sidebar và stepper, đem lại trải nghiệm soạn thảo chuyên nghiệp tương tự Notion / Figma.
-     - Chiều cao tự động tính toán theo viewport: `h-[calc(100vh-210px)] min-h-[740px]`.
-
-### 3. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
----
-
-## ĐỢT 18: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
-
-### 1. Bối cảnh & Yêu cầu:
-- Người dùng đánh giá và đề xuất chuẩn hóa cấu hình khối **Historical Timeline (Dòng thời gian lịch sử)**:
-  - Giữ lại các thuộc tính cốt lõi (Tiêu đề, Hướng hiển thị Ngang/Dọc, Nguồn dữ liệu, Chọn thủ công, Định dạng ngày, Sắp xếp, Mô tả/Hình ảnh).
-  - Bổ sung **Bộ lọc sự kiện**: Khoảng thời gian (từ năm – đến năm), trạng thái xuất bản, loại quan hệ.
-  - Bổ sung **Tùy chọn hiển thị**: Ảnh đại diện (`showImage`), Địa điểm (`showLocation`), Vai trò của thực thể (`showRole`), nút xem chi tiết.
-  - **Xử lý dữ liệu thiếu / Niên đại sử học**: Hỗ trợ năm đơn lẻ (`1288`), ngày đầy đủ, khoảng thời gian (`1285 - 1288`), niên đại ước định (`Thời Hùng Vương`, `Khoảng TK X`), tuyệt đối không được tự động ép về ngày `01/01`.
-  - **Quyết định kiến trúc quan trọng**: Block đóng vai trò truy vấn, lọc và trình bày. Chế độ **Kết hợp tự động và thủ công (`HYBRID`)** phải có cơ chế **Chống trùng sự kiện (Deduplication)** — một sự kiện đã có trong danh sách sẽ không bị thêm trùng lần thứ hai.
-
-### 2. Thiết kế Kiến trúc & Sequence Diagram:
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Editor as Biên tập viên
-    participant Inspector as BlockPropertyInspector (Cột Phải)
-    participant Timeline as TimelineBlockItemEditor (Canvas)
-    participant Modal as EventPickerModal (Kho sự kiện)
-    participant Manager as LessonBlockManager
-
-    Editor->>Inspector: Chọn Nguồn dữ liệu: "🔀 Kết hợp tự động và thủ công (HYBRID)"
-    Inspector->>Manager: Cập nhật sourceMode = 'HYBRID' & filterConfig
-    Editor->>Inspector: Bật tùy chọn [x] Hiển thị địa điểm, [x] Hiển thị vai trò
-    Inspector->>Manager: Cập nhật displayConfig
-
-    Editor->>Timeline: Bấm "+ Chọn sự kiện từ kho dữ liệu"
-    Timeline->>Modal: Mở danh sách sự kiện từ HistoricalEvent API
-    Editor->>Modal: Chọn sự kiện "Chiến thắng Bạch Đằng (1288)"
-    Modal-->>Timeline: Trả về payload sự kiện
-
-    alt Kiểm tra chống trùng sự kiện (Deduplication)
-        Timeline->>Timeline: Kiểm tra eventId và (title + year) đã tồn tại chưa
-        alt Đã tồn tại
-            Timeline-->>Editor: Cảnh báo "Sự kiện đã tồn tại trên dòng thời gian" & Từ chối thêm trùng
-        else Chưa tồn tại
-            Timeline->>Timeline: Nạp mốc mới kèm location, role, imageUrl & gắn nhãn isManual = false
-            Timeline->>Manager: Cập nhật danh sách nodes
-        end
-    end
-```
-
-### 3. Chi tiết triển khai:
-1. **Mở rộng Hệ thống Type ([`block-builder.types.ts`](frontend/src/features/lessons/types/block-builder.types.ts))**:
-   - `TimelineSourceMode = 'AUTO' | 'MANUAL' | 'HYBRID'`.
-   - `TimelineDateFormat = 'YEAR_ONLY' | 'FULL_DATE'`.
-   - `TimelineSortOrder = 'CHRONOLOGICAL' | 'REVERSE_CHRONOLOGICAL'`.
-   - `TimelineFilterConfig`: `startYear`, `endYear`, `statusPublishedOnly`, `relationTypes`.
-   - `TimelineDisplayConfig`: `dateFormat`, `sortOrder`, `showDescription`, `showImage`, `showLocation`, `showRole`, `showDetailButton`, `itemsPerPage`.
-   - Mở rộng `BaseBlockData.sourceMode` hỗ trợ cả `'AUTO' | 'MANUAL' | 'HYBRID'`.
-2. **Cập nhật Interface [`HistoricalTimelineBlock.tsx`](frontend/src/features/lessons/components/blocks/HistoricalTimelineBlock.tsx)**:
-   - Mở rộng `TimelineNode`: `dateLabel` (niên đại linh hoạt), `locationName`, `role`, `thumbnailUrl`, `isManual`, `confidence` (`EXACT`, `APPROXIMATE`, `UNCERTAIN`).
-3. **Inspector Cấu hình Chuyên sâu ([`BlockPropertyInspector.tsx`](frontend/src/features/lessons/components/builder/BlockPropertyInspector.tsx))**:
-   - Nhóm 1 - **Nội dung**: Hướng hiển thị (`↔ Ngang` / `↕ Dọc`), Nguồn dữ liệu 3 chế độ (`AUTO` / `MANUAL` / `HYBRID`), Bộ lọc sự kiện theo năm và trạng thái xuất bản.
-   - Nhóm 2 - **Cách hiển thị**: Định dạng ngày (`Năm 1288` / `Ngày đầy đủ`), Sắp xếp (`Cũ → mới` / `Mới → cũ`), 4 checkbox kiểm soát (`Hiển thị mô tả`, `Hiển thị hình ảnh`, `Hiển thị địa điểm`, `Hiển thị vai trò`).
-   - Nhóm 3 - **Giới hạn dữ liệu**: Số sự kiện tối đa (`maxEvents`, mặc định 10).
-4. **Logic Chống Trùng (Deduplication) & Trình bày Mốc ([`TimelineBlockItemEditor.tsx`](frontend/src/features/lessons/components/builder/TimelineBlockItemEditor.tsx))**:
-   - Kiểm tra trùng lặp `eventId` hoặc cặp `(title + year)` trước khi cho phép thêm mốc từ kho dữ liệu.
-   - Hiển thị badge nguồn dữ liệu trên từng mốc (`[✍️ Thủ công]` / `[⚡ Kho sự kiện]`).
-   - Hỗ trợ nhập và hiển thị linh hoạt `role` và `locationName` mà không ép buộc format `Date` nhân tạo.
-
-### 4. Kết quả kiểm thử tự động:
-- **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
-
-
-
-
-
----
-
-## ĐỢT 15: TRIỂN KHAI BỘ ĐÔI KHỐI MỚI CHO TRÌNH SOẠN THẢO BÀI HỌC & THỰC THỂ — HỘP GHI CHÚ (`CALLOUT`) & TRÍCH DẪN LỊCH SỬ (`QUOTE`)
+## ĐỢT 15 [03/11/2026]: TRIỂN KHAI BỘ ĐÔI KHỐI MỚI CHO TRÌNH SOẠN THẢO BÀI HỌC & THỰC THỂ — HỘP GHI CHÚ (`CALLOUT`) & TRÍCH DẪN LỊCH SỬ (`QUOTE`)
 
 ### 1. Yêu cầu của người dùng (User Request):
 > "CƠ BẢN: Rich Text, Heading, Image, Image Gallery, Video, Quote, Divider, Callout..."
@@ -2362,7 +863,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 16: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
+## ĐỢT 16 [03/11/2026]: TRIỂN KHAI HOÀN THIỆN STUDIO PAGE BUILDER 3 CỘT (CANVAS ĐA VIEWPORT & INSPECTOR THUỘC TÍNH)
 
 ### 1. Bối cảnh & Yêu cầu:
 - Người dùng cung cấp thiết kế trực quan Studio Page Builder 3 cột mong muốn (`Trái: Thư viện khối`, `Giữa: Live Document Canvas`, `Phải: Thuộc tính khối Inspector`).
@@ -2417,7 +918,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 17: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
+## ĐỢT 17 [03/11/2026]: GIẢI PHÓNG TOÀN BỘ KHOẢNG TRẮNG NGOÀI (FULL-BLEED) & TỐI ƯU KHÔNG GIAN SOẠN THẢO THOÁNG ĐÃNG
 
 ### 1. Phân tích nguyên nhân hiện tượng "Quá khít bên trong, thừa khoảng trắng bên ngoài":
 - **Thừa khoảng trắng 2 bên**: Lớp layout ngoài `.page` bị giới hạn bởi `max-width: 1560px` kèm `margin: 0 auto`, cộng với padding dày khiến trang form bị co cụm lại ở giữa màn hình lớn, tạo ra 2 khoảng trắng khổng lồ vô ích ở 2 bên mép.
@@ -2441,7 +942,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 18: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
+## ĐỢT 18 [03/11/2026]: NÂNG CẤP KHỐI HISTORICAL TIMELINE (CHẾ ĐỘ HYBRID, DEDUPLICATION, BỘ LỌC & XỬ LÝ NIÊN ĐẠI SỬ HỌC)
 
 ### 1. Bối cảnh & Yêu cầu:
 - Người dùng đánh giá và đề xuất chuẩn hóa cấu hình khối **Historical Timeline (Dòng thời gian lịch sử)**:
@@ -2504,14 +1005,9 @@ sequenceDiagram
 ### 4. Kết quả kiểm thử tự động:
 - **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
 
-
-
-
-
-
 ---
 
-## ĐỢT 19: KẾT NỐI REMOTE TIPTAP TYPOGRAPHY INSPECTOR (CỘT PHẢI), XÓA SỔ TRÙNG LẶP THUỘC TÍNH & LỘT XÁC UI TIMELINE CANVAS
+## ĐỢT 19 [03/11/2026]: KẾT NỐI REMOTE TIPTAP TYPOGRAPHY INSPECTOR (CỘT PHẢI), XÓA SỔ TRÙNG LẶP THUỘC TÍNH & LỘT XÁC UI TIMELINE CANVAS
 
 ### 1. Bối cảnh & Yêu cầu:
 - Người dùng chỉ ra 3 điểm bất cập cần xử lý dứt điểm:
@@ -2559,10 +1055,9 @@ sequenceDiagram
 ### 4. Kết quả kiểm thử tự động:
 - **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 20: RÀ SOÁT & XÓA SỔ ANTI-PATTERN UI/UX THEO BỘ SKILL `ui-ux-pro-max`, `frontend-design` & `ui-skills`
+## ĐỢT 20 [03/11/2026]: RÀ SOÁT & XÓA SỔ ANTI-PATTERN UI/UX THEO BỘ SKILL `ui-ux-pro-max`, `frontend-design` & `ui-skills`
 
 ### 1. Chẩn đoán các Anti-Pattern UI/UX gây rối mắt trước đó:
 Khi đối chiếu với bộ quy tắc từ các skill thiết kế chuyên sâu (`ui-ux-pro-max`, `frontend-design`, `ui-skills`), có 4 anti-pattern nghiêm trọng từng làm giao diện mất đi tính thẩm mỹ chuyên nghiệp:
@@ -2607,10 +1102,9 @@ sequenceDiagram
 ### 4. Kết quả kiểm thử tự động:
 - **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 21: XỬ LÝ TRIỆT ĐỂ 100% CẢNH BÁO TỪ CÔNG CỤ KIỂM TOÁN UI/UX (ZERO LINTER WARNINGS)
+## ĐỢT 21 [03/11/2026]: XỬ LÝ TRIỆT ĐỂ 100% CẢNH BÁO TỪ CÔNG CỤ KIỂM TOÁN UI/UX (ZERO LINTER WARNINGS)
 
 ### 1. Phân tích báo cáo UI/UX Linter từ người dùng:
 Báo cáo kiểm toán trực tiếp trên trang `/entities/create` chỉ ra 6 nhóm lỗi cụ thể:
@@ -2636,11 +1130,9 @@ Báo cáo kiểm toán trực tiếp trên trang `/entities/create` chỉ ra 6 n
 3. **Loại bỏ `transition-all`**:
    - Thay thế toàn bộ `transition-all` bằng `transition-colors` hoặc `transition-opacity` để không gây cảnh báo `layout property animation`.
 
-
-
 ---
 
-## ĐỢT 22: VIỆT HÓA 100% THUẦN VIỆT (ZERO MIXED ENGLISH) & XỬ LÝ GỐC RỄ `:root { font-size: 16px }` TRONG `globals.css`
+## ĐỢT 22 [03/11/2026]: VIỆT HÓA 100% THUẦN VIỆT (ZERO MIXED ENGLISH) & XỬ LÝ GỐC RỄ `:root { font-size: 16px }` TRONG `globals.css`
 
 ### 1. Phát hiện nguyên nhân gốc rễ từ báo cáo kiểm toán UI/UX lần 2:
 1. **Tại sao `text-sm` lại bị tính thành `12.3px` (`undersized functional text`, `tiny body text`, `body 12.3px`)**:
@@ -2664,11 +1156,9 @@ Báo cáo kiểm toán trực tiếp trên trang `/entities/create` chỉ ra 6 n
 - **Xóa bỏ `✦ hairline border with wide shadow`**: Thay thế `border border-slate-200 shadow-2xl` bằng `shadow-lg` tinh gọn, không chồng viền mảnh với bóng đổ lớn.
 - **Loại bỏ Emoji & Nâng chuẩn cỡ chữ/độ dài dòng**: Thay thế toàn bộ emoji (`🏛️`, `🌐`, `👁️`, `📊`, `📅`, `🖼️`, `📥`, `📜`) bằng icon `lucide-react` (`Landmark`, `Globe`, `Eye`, `Database`, `Calendar`, `Image`, `Download`, `ScrollText`), nâng cỡ chữ danh sách sự kiện lên `text-sm` (`14px`) / `text-base` (`16px`) và giới hạn `max-w-[65ch]`.
 
-
-
 ---
 
-## ĐỢT 23: TÍNH NĂNG GẮN LIÊN KẾT THÔNG MINH VÀO VĂN BẢN (SMART WIKI HYPERLINK: THỰC THỂ NỘI BỘ, SỰ KIỆN LỊCH SỬ & TRANG WEB NGOÀI)
+## ĐỢT 23 [03/11/2026]: TÍNH NĂNG GẮN LIÊN KẾT THÔNG MINH VÀO VĂN BẢN (SMART WIKI HYPERLINK: THỰC THỂ NỘI BỘ, SỰ KIỆN LỊCH SỬ & TRANG WEB NGOÀI)
 
 ### 1. Bối cảnh & Yêu cầu:
 - Người dùng đặt câu hỏi: *"và muốn hyperlink vào text thì như thế nào ta"* và chốt triển khai bộ **Gắn liên kết văn bản thông minh (Wiki Link + URL ngoài)** thay cho hộp `window.prompt()` thô sơ của trình duyệt.
@@ -2720,10 +1210,9 @@ sequenceDiagram
 ### 4. Kết quả kiểm thử tự động:
 - **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 24: TÁI CẤU TRÚC TIMELINE THÀNH PHÂN CẢNH ĐA NĂNG (COMPOSITE STORY TIMELINE — PHONG CÁCH GOOGLE ARTS & CULTURE)
+## ĐỢT 24 [03/11/2026]: TÁI CẤU TRÚC TIMELINE THÀNH PHÂN CẢNH ĐA NĂNG (COMPOSITE STORY TIMELINE — PHONG CÁCH GOOGLE ARTS & CULTURE)
 
 ### 1. Bối cảnh & Yêu cầu từ người dùng:
 - Người dùng nhận xét rất xác đáng về giao diện chỉnh sửa mốc thời gian cũ (`[1945]`, `[Tuyên bố độc lập]`, `[Vai trò (vd: Tổng chỉ huy, Lãnh đạo...)]`, `<textarea>Nhập tóm tắt diễn biến...</textarea>`, `[✓ Xong]`, `[📄 Bài viết]`):
@@ -2777,10 +1266,9 @@ sequenceDiagram
 ### 4. Kết quả kiểm thử tự động:
 - **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 25: SỬA TRIỆT ĐỂ LỖI TRÙNG KEY (`DUPLICATE KEY`) KHI GỘP CỘT TRONG REACT STRICTMODE & LỘT XÁC BỐ CỤC NHIỀU CỘT (`SECTION_ROW`)
+## ĐỢT 25 [03/11/2026]: SỬA TRIỆT ĐỂ LỖI TRÙNG KEY (`DUPLICATE KEY`) KHI GỘP CỘT TRONG REACT STRICTMODE & LỘT XÁC BỐ CỤC NHIỀU CỘT (`SECTION_ROW`)
 
 ### 1. Chẩn đoán Nguyên nhân Gốc rễ & Bất cập Giao diện:
 1. **Lỗi Console `Encountered two children with the same key, character_...` khi giảm số cột (`1 cột`)**:
@@ -2824,10 +1312,9 @@ sequenceDiagram
 ### 4. Kết quả kiểm thử tự động:
 - **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 26: XÂY DỰNG KHỐI CHƯƠNG TRUYỆN LỊCH SỬ (`STORY_CHAPTER`) THEO KIẾN TRÚC NESTED BLOCK BUILDER (PHONG CÁCH STORYTELLME)
+## ĐỢT 26 [03/11/2026]: XÂY DỰNG KHỐI CHƯƠNG TRUYỆN LỊCH SỬ (`STORY_CHAPTER`) THEO KIẾN TRÚC NESTED BLOCK BUILDER (PHONG CÁCH STORYTELLME)
 
 ### 1. Bối cảnh & Yêu cầu từ người dùng:
 - Người dùng yêu cầu xây dựng khối **Chương truyện lịch sử (`Story Chapter`)** theo kiến trúc **Nested Block Builder (Khối lớn chứa Chương con & Khối nội dung lồng nhau)** lấy cảm hứng từ thiết kế tạp chí lịch sử *Storytellme* (`The History of Indonesian Independence`):
@@ -2875,10 +1362,9 @@ sequenceDiagram
 ### 4. Kết quả kiểm thử tự động:
 - **Frontend TypeScript (`tsc --noEmit --project frontend/tsconfig.json`)**: `PASS` (`0 errors`).
 
-
 ---
 
-## ĐỢT 27: Kiến trúc 3 Lớp Editorial Spread (Layout Template → Layout Slots 12 Cột → Nested Content Blocks)
+## ĐỢT 27 [03/11/2026]: Kiến trúc 3 Lớp Editorial Spread (Layout Template → Layout Slots 12 Cột → Nested Content Blocks)
 
 ### 1. Sơ đồ tuần tự (Sequence Diagram)
 ```mermaid
@@ -2908,10 +1394,9 @@ sequenceDiagram
   - **Lớp 2 — Layout Slots (`EditorialSlotItem[]`)**: Mỗi vùng chứa (`intro`, `article`, `hero`...) định nghĩa vị trí và độ rộng riêng trên lưới 12 cột (`span: 1..12`), cấu hình `dropCap`, `textColumns` (`1 | 2 | 3`) và `mediaRatio` riêng cho từng vùng.
   - **Lớp 3 — Content Blocks (`slot.blocks: LessonBlockItem[]`)**: Mỗi Slot chứa danh sách các khối nội dung thực tế (`TEXT`, `HEADING`, `IMAGE`, `QUOTE`, `CALLOUT`, `CHARACTER`, `EVENT`, `DIVIDER`).
 
-
 ---
 
-## ĐỢT 28: Tái cấu trúc `BlockPropertyInspector.tsx` theo Strategy Registry Pattern (1.400 dòng → 205 dòng)
+## ĐỢT 28 [03/11/2026]: Tái cấu trúc `BlockPropertyInspector.tsx` theo Strategy Registry Pattern (1.400 dòng → 205 dòng)
 
 ### 1. Sơ đồ tuần tự (Sequence Diagram)
 ```mermaid
@@ -2937,10 +1422,9 @@ sequenceDiagram
   4. [`RowSectionBlockInspector.tsx`](file:///d:/Fullit/TLCN/TLCN-DT07/frontend/src/features/lessons/components/builder/inspectors/RowSectionBlockInspector.tsx): Quản lý số lượng cột và tỷ lệ chia cột.
   5. [`SimpleBlockInspectors.tsx`](file:///d:/Fullit/TLCN/TLCN-DT07/frontend/src/features/lessons/components/builder/inspectors/SimpleBlockInspectors.tsx): Các Inspector gọn nhẹ cho `HEADING`, `CALLOUT`, `QUOTE`, `RELATED_PEOPLE`.
 
-
 ---
 
-## ĐỢT 29: Giao diện Editorial Spread WYSIWYG Thuần Khiết & Visual Thumbnail Inspector (Chống trùng lặp 2 bên)
+## ĐỢT 29 [03/11/2026]: Giao diện Editorial Spread WYSIWYG Thuần Khiết & Visual Thumbnail Inspector (Chống trùng lặp 2 bên)
 
 ### 1. Sơ đồ tuần tự (Sequence Diagram)
 ```mermaid
@@ -2966,10 +1450,9 @@ sequenceDiagram
 - **Gom toàn bộ cấu hình về cột Thuộc tính khối bên phải ([`StoryChapterBlockInspector.tsx`](file:///d:/Fullit/TLCN/TLCN-DT07/frontend/src/features/lessons/components/builder/inspectors/StoryChapterBlockInspector.tsx))**:
   - Thay thế các nhãn `3/12`, `7/12` bằng **4 nút hình thu nhỏ trực quan (Visual Layout Cards)**, dropdown `Tỷ lệ chia cột (4 : 8, 5 : 7, 6 : 6, 7 : 5, 8 : 4)`, cụm nút `Số cột văn bản [ 1 | 2 | 3 ]`, công tắc gạt `Chữ cái đầu lớn`, `Cỡ chữ nội dung (px)`, `Chiều cao dòng (1.5 / 1.7 / 1.9)`, `Tỷ lệ ảnh mặc định` và `Cách hiển thị ảnh`.
 
-
 ---
 
-## ĐỢT 30: Kiến trúc Cấu hình 3 Cấp (Editorial Spread Default → Sub-Element Override → Responsive) & Đồng bộ Inspector Khi Nhấp Vào Ô Con
+## ĐỢT 30 [03/11/2026]: Kiến trúc Cấu hình 3 Cấp (Editorial Spread Default → Sub-Element Override → Responsive) & Đồng bộ Inspector Khi Nhấp Vào Ô Con
 
 ### 1. Sơ đồ tuần tự (Sequence Diagram)
 ```mermaid
@@ -2998,10 +1481,9 @@ sequenceDiagram
 - **Cấp 2 — Ghi đè riêng từng ô/khối con khi bấm vào ([`StorySubElementInspector.tsx`](file:///d:/Fullit/TLCN/TLCN-DT07/frontend/src/features/lessons/components/builder/inspectors/StorySubElementInspector.tsx) & [`RowSectionBlockInspector.tsx`](file:///d:/Fullit/TLCN/TLCN-DT07/frontend/src/features/lessons/components/builder/inspectors/RowSectionBlockInspector.tsx))**:
   - Khi bấm vào bất kỳ ô con nào bên trong `Editorial Spread` hoặc `Bố cục nhiều cột`, ô đó sáng viền xanh nhận diện và cột `Thuộc tính khối` bên phải tự động chuyển sang cấu hình riêng của đúng ô đó (có nút `← Toàn khối` để quay về và nút `Mặc định` để xóa ghi đè).
 
-
 ---
 
-## ĐỢT 31: Kiến trúc Kể chuyện 3 tầng (Cách 2: `Story` → `Chapters[]` → `Content Blocks[]`)
+## ĐỢT 31 [04/11/2026]: Kiến trúc Kể chuyện 3 tầng (Cách 2: `Story` → `Chapters[]` → `Content Blocks[]`)
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3032,10 +1514,9 @@ sequenceDiagram
   - **Tầng 2 — `Chapter` (`StoryChapterUnit`)**: Mỗi chương có cấu hình dàn trang tạp chí `config: EditorialSpreadConfig` độc lập (`MAGAZINE_GRID`, `ASYMMETRIC`, `SPLIT`, `FULL_WIDTH`, `MASONRY`), cấu hình ghi đè ô con `overrides: EditorialElementOverrides` riêng, và dễ dàng hoán đổi vị trí (`↑` / `↓`).
   - **Tầng 3 — `Content Blocks` (`chap.blocks: LessonBlockItem[]`)**: Mỗi chương chứa danh sách các khối nội dung con (`Heading`, `Rich Text`, `Image`, `Quote`, `Callout`, `Character`, `Event`, `Divider`) được chèn trực tiếp vào chương đó.
 
-
 ---
 
-## ĐỢT 32: Tái cấu trúc `StoryChapterUnit` thành Pure Container & Tự động hóa Đánh số Chương (`toRoman` + `crypto.randomUUID()`)
+## ĐỢT 32 [04/11/2026]: Tái cấu trúc `StoryChapterUnit` thành Pure Container & Tự động hóa Đánh số Chương (`toRoman` + `crypto.randomUUID()`)
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3060,10 +1541,9 @@ sequenceDiagram
 3. **Thay thế `Date.now()` bằng `crypto.randomUUID()`**: Mọi ID của Chapter và Block đều được sinh qua `createBlockUUID()` sử dụng `crypto.randomUUID()`.
 4. **`StoryChapterUnit` thuần Container (`id, order, title, subtitle, config, blocks`)**: Loại bỏ toàn bộ các trường cố định (`leadText`, `leadSecondaryText`, `contentHtml`, `imageUrl`, `pullQuoteText`) khỏi `StoryChapterUnit`; mọi nội dung đều là các `ContentBlock` (`TEXT`, `IMAGE`, `QUOTE`, `HEADING`, `CALLOUT`...) nằm trong `chapter.blocks`.
 
-
 ---
 
-## ĐỢT 33: Rút gọn Tối giản Inspector 3 Tab & Chuyển Tương tác Trực tiếp lên Canvas ("Cấu hình mặc định trước, tùy chỉnh nâng cao sau")
+## ĐỢT 33 [04/11/2026]: Rút gọn Tối giản Inspector 3 Tab & Chuyển Tương tác Trực tiếp lên Canvas ("Cấu hình mặc định trước, tùy chỉnh nâng cao sau")
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3094,7 +1574,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 34: Triển khai Dynamic Scroll Spy Indicator (Cách 1) Giải phóng Diện tích Timeline
+## ĐỢT 34 [04/11/2026]: Triển khai Dynamic Scroll Spy Indicator (Cách 1) Giải phóng Diện tích Timeline
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3130,7 +1610,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 35: Chuyển đổi sang Kiểu A — Sticky Timeline Header (Thanh Breadcrumb Bám Đỉnh Dưới FilterBar)
+## ĐỢT 35 [04/11/2026]: Chuyển đổi sang Kiểu A — Sticky Timeline Header (Thanh Breadcrumb Bám Đỉnh Dưới FilterBar)
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3166,7 +1646,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 36: Tinh chỉnh Tự nhiên Toàn màn hình — Sticky Era Banner Tự Nhiên, Drawer Mục Lục Tìm Kiếm Phải & Nút Cuộn Lên Đầu Trang
+## ĐỢT 36 [04/11/2026]: Tinh chỉnh Tự nhiên Toàn màn hình — Sticky Era Banner Tự Nhiên, Drawer Mục Lục Tìm Kiếm Phải & Nút Cuộn Lên Đầu Trang
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3211,7 +1691,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 37: Nâng cấp Nút Cuộn Lên Đầu Trang Thành Component Dùng Chung Toàn Hệ Thống (`ScrollToTopButton`)
+## ĐỢT 37 [04/11/2026]: Nâng cấp Nút Cuộn Lên Đầu Trang Thành Component Dùng Chung Toàn Hệ Thống (`ScrollToTopButton`)
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3238,7 +1718,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 38: Tối Ưu Tầm Nhìn & Vị Trí Mục Lục Động (Bỏ Ghim Banner To, Nút Mục Lục Trên Sticky FilterBar + Floating Side Tab)
+## ĐỢT 38 [04/11/2026]: Tối Ưu Tầm Nhìn & Vị Trí Mục Lục Động (Bỏ Ghim Banner To, Nút Mục Lục Trên Sticky FilterBar + Floating Side Tab)
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3272,7 +1752,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 39: Nâng Cấp Card Grid Tạp Chí Sự Kiện, Thay Infinite Scroll Bằng Pagination & Nút Xem Toàn Bộ Trang Nhân Vật Trên Modal
+## ĐỢT 39 [04/11/2026]: Nâng Cấp Card Grid Tạp Chí Sự Kiện, Thay Infinite Scroll Bằng Pagination & Nút Xem Toàn Bộ Trang Nhân Vật Trên Modal
 
 ### 1. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -3313,7 +1793,7 @@ sequenceDiagram
 
 ---
 
-## ĐỢT 40: Tối Ưu Hóa Trải Nghiệm Học Tập Lịch Sử (/chuong-trinh-hoc) — Phân Cấp Chủ Đề Lịch Sử & Searchable Tag Sheet
+## ĐỢT 40 [28/11/2026]: Tối Ưu Hóa Trải Nghiệm Học Tập Lịch Sử (/chuong-trinh-hoc) — Phân Cấp Chủ Đề Lịch Sử & Searchable Tag Sheet
 
 ### 1. Lịch sử Prompt Người dùng (User Requests trong cuộc trao đổi này)
 1. *"chưa seed data toàn bộ mấy cái bên chương trình học à và lỗi: Invalid `this.prisma.learningPath.findMany()` invocation... The column `learning_paths.prerequisite_path_id` does not exist in the current database."*
@@ -3392,10 +1872,9 @@ sequenceDiagram
 - **Tài liệu**:
   - [`AI_PROMPT_GENERATION_LOG.md`](file:///d:/Fullit/TLCN/TLCN-DT07/AI_PROMPT_GENERATION_LOG.md): Ghi nhật ký chi tiết toàn bộ chuỗi tương tác xuyên suốt phiên làm việc.
 
-
 ---
 
-## ĐỢT 41: Bổ Sung Cấu Trúc Thứ 6 "Dòng Thời Gian (Timeline)" Cho Sơ Đồ Tư Duy (Mindmap Studio)
+## ĐỢT 41 [28/11/2026]: Bổ Sung Cấu Trúc Thứ 6 "Dòng Thời Gian (Timeline)" Cho Sơ Đồ Tư Duy (Mindmap Studio)
 
 ### 1. Lịch sử Prompt Người dùng (User Requests)
 1. *"cái so-do-tu-duy có thể là cái timeline trong đó đc ko á hỏi thôi đề xuất xem và nên có ko"*
@@ -3463,3 +1942,221 @@ sequenceDiagram
 6. **`AI_PROMPT_GENERATION_LOG.md`**:
    - Cập nhật nhật ký ĐỢT 41.
 
+---
+
+## ĐỢT 42 [28/11/2026]: Seed CSDL 5 Cấu Trúc Sơ Đồ Mẫu & Tái Sử Dụng RAG Flow Từ Sử Gia AI + Spatial Canvas
+
+- **Commit liên quan**: `b251f09`
+- **User Prompt**:
+  > *"tạo csdl về mấy sơ đồ đi và cái AI tạo mindmap đang thấy hơi lỏ lỏ á đề xuất đánh giá đi"*  
+  > *"có thể áp dụng cái flow có sẵn từ sử gia AI chatbot và canvas AI để làm ko đỡ phải code lại"*
+
+1. **Đánh giá tại sao AI tạo Mindmap trước đó bị "lỏ":**
+   - **Lý do 1 - Prompt thiếu tri thức cấu trúc**: System Prompt trước đây rập khuôn 4 trụ cột chung chung ("Bối cảnh", "Nhân vật", "Diễn biến", "Kết quả"), bất kể người dùng chọn cấu trúc `TIMELINE`, `FISHBONE`, `ORG_CHART` hay `LOGIC_CHART`.
+   - **Lý do 2 - Tra cứu bài viết sơ sài**: `fetchSourceArticles` chỉ dùng `contains` ILIKE 80 ký tự đầu tiên của prompt, dễ trả về rỗng nếu prompt là câu tự nhiên dài.
+   - **Lý do 3 - Chưa tận dụng kho tài liệu chuyên sâu**: Không kết nối Vertex AI RAG Corpus đã được index sẵn từ kho dữ liệu bài viết HISGO.
+
+2. **Giải pháp Tái Sử Dụng (Reuse) Flow Sử Gia AI & Spatial Canvas:**
+   - **Tái sử dụng RAG Service**: Tận dụng trực tiếp `GoogleAiService.generateGroundedJson` với `ragCorpus` và hàm `extractRagCandidateArticleSlugs` từ `src/ai-assistant/ai-assistant.rag.ts`.
+   - **Dynamic Structure System Prompt**: Xây dựng hàm `buildAiSystemPrompt(structure)` chỉ thị Gemini cách sinh node đặc thù:
+     - `TIMELINE`: Các nhánh con bắt buộc là mốc thời gian tăng dần (`dateLabel`), sắp xếp theo niên đại.
+     - `FISHBONE`: Node gốc là đầu cá (kết quả/sự kiện), các nhánh lớn là nhóm nguyên nhân, nhánh con là minh chứng cụ thể.
+     - `ORG_CHART`: Node gốc là cơ quan/người đứng đầu tối cao, phân cấp xuống các bộ phận trung ương và địa phương.
+     - `LOGIC_CHART`: Các đợt tiến công / các bước triển khai chiến dịch kế tiếp nhau.
+     - `MIND_MAP`: Tỏa đều các mặt chính trị, quân sự, kinh tế, văn hóa.
+   - **Bảo toàn dữ liệu người học**: Vẫn giữ vững cơ chế giữ nguyên các node người dùng đã soạn trên Canvas (`mergePreservingExistingGraph`).
+
+3. **Tệp CSDL Seed Mới:**
+   - **`backend/prisma/seeds/mindmaps.seed.ts`**: Nạp sẵn 5 sơ đồ chuẩn học thuật vào bảng `study_mindmaps`:
+     1. `seed-mindmap-timeline-1954-1975`: *Dòng thời gian Kháng chiến chống Mỹ cứu nước* (Cấu trúc `TIMELINE`).
+     2. `seed-mindmap-mindmap-nha-tran`: *Vương triều Nhà Trần — Hào khí Đông A* (Cấu trúc `MIND_MAP`).
+     3. `seed-mindmap-fishbone-lam-son`: *Nguyên nhân Thắng lợi Khởi nghĩa Lam Sơn* (Cấu trúc `FISHBONE`).
+     4. `seed-mindmap-org-chart-le-so`: *Cơ cấu Tổ chức Bộ máy Nhà nước thời Lê Sơ* (Cấu trúc `ORG_CHART`).
+     5. `seed-mindmap-logic-dien-bien-phu`: *Chiến dịch Điện Biên Phủ 1954: Tiến trình 3 đợt tiến công* (Cấu trúc `LOGIC_CHART`).
+   - **`backend/package.json`**: Bổ sung lệnh script `"seed:mindmaps"` và tích hợp vào `"seed:all"`.
+
+4. **Kết quả xác minh:**
+   - Đã chạy thành công `npm run seed:mindmaps` -> nạp đủ 5 sơ đồ mẫu vào PostgreSQL.
+   - Chạy toàn bộ unit test `MindmapAiService`: **5/5 tests PASS** (Exit Code 0).
+
+---
+
+## ĐỢT 43 [05/11/2026]: Chuyển Đổi Mô Hình Dữ Liệu Sang `Article / Category / Tag / Timeline`, Note / Discussion / Notification & Thống Kê Quiz
+
+- **Commits**: `b54f92b`, `06ba82a`, `11b3e62`, `128a5cb`, `5120412`, `d9fac15`, `a623242`, `cca655e`, `fd0e4b4`, `f00eaa4`, `3259b4b`, `e2c60cf`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Hợp nhất các bảng thực thể lịch sử rời rạc (Event/Figure/Location/Period) về kiến trúc cốt lõi `Article / Category / Tag / Timeline`, đồng thời bổ sung hệ thống ghi chú cá nhân (`Note`), hỏi đáp bài học (`Discussion`), thông báo (`Notification`) và modal thống kê lượt làm Quiz trong CMS.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Backend & Prisma**: Thay thế đồ thị thực thể cũ bằng 4 module `article`, `category`, `tag`, `timeline` và viết lại `PublicContentService`; triển khai 3 module `discussion`, `note`, `notification` cùng migration & seed mới.
+  - **Frontend**: Redesign trang đọc chi tiết bài viết, trang quản trị CMS bài viết/chuyên mục/dòng thời gian, thanh lọc Quiz theo chủ đề, màn hình chuẩn bị thi, UI Ghi chú cá nhân / Thảo luận / Thông báo và `QuizStatisticsModal`.
+- **Kiểm thử**: Unit test phân quyền thống kê Quiz (chỉ nhân sự CMS được xem) & API public content.
+
+---
+
+## ĐỢT 44 [08/11/2026 – 09/11/2026]: Hệ Thống Blog Cộng Đồng, Upload Cloudinary & Thông Báo Real-time (Socket.io)
+
+- **Commits**: `0e4c888`, `451343e`, `2184372`, `659a45f`, `0135170`, `eb3e02c`, `76c1c44`, `3a73907`, `61a94d7`, `1f34435`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Xây dựng hệ thống Blog cho người dùng đăng bài, duyệt bài Blog trong CMS, tích hợp Cloudinary lưu ảnh và bật thông báo thời gian thực bằng WebSocket (Socket.io).
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Backend**: Thêm entity `BlogPost`, `BlogController`, `BlogService`, `BlogGateway`, cấu hình Cloudinary upload và `NotificationGateway` đẩy thông báo real-time.
+  - **Frontend**: Xây dựng `BlogLandingPage`, `BlogDetailPage`, `BlogCreatePage`, `BlogReviewList`, chuông thông báo real-time (`NotificationBell`) và cấu hình `next.config.ts` remote images.
+- **Kiểm thử**: Unit test `BlogService`, `PublicContentController`, kiểm tra luồng duyệt Blog & socket notification.
+
+---
+
+## ĐỢT 45 [12/11/2026]: Nền Tảng Cộng Đồng, Kiểm Duyệt Nội Dung AI (`Moderation`), Bảo Mật RBAC/XSS & Kiểm Toán Kiến Trúc (Phase 1–4)
+
+- **Commits**: `db536a6`, `dae7f0b`, `b5668da`, `cdd85ab`, `1a019c0`, `7ced0d7`, `b303073`, `95c247f`, `88a7892`, `aac7f59`, `e653c80`, `d7fe42d`, `1a43092`, `8182736`, `c06a059`, `f8d8392`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Hoàn thiện tính năng Cộng đồng (like, bookmark, báo cáo vi phạm, trang hồ sơ thành viên), xây dựng module Kiểm duyệt AI (`Moderation`), đồng thời kiểm toán toàn diện bảo mật (RBAC, XSS), DRY và tách các component quá lớn.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Moderation & Community**: Xây dựng `ModerationModule`, `ModerationAiService`, `ModerationDashboardView`, `ReportDialog`, `PostActionBar`, tách bình luận cộng đồng sang bảng riêng `BlogPostComment`, liên kết Quiz với Ngân hàng câu hỏi qua bảng `quiz_questions`.
+  - **Bảo mật & Refactor**: Vá lỗ hổng phân quyền sửa bài blog (`assertCanModifyPost`), thêm HTML sanitizer chống XSS, tập trung hóa `API_BASE_URL`, xử lý 100% lỗi ESLint/Prettier và tách nhỏ `StoryChapterBlockEditor`, `PostCommentModal`, `CommunityProfileView`.
+- **Kiểm thử**: Sửa và mở rộng `AuthGuard` & `BlogService` unit test; chạy sạch ESLint toàn repo.
+
+---
+
+## ĐỢT 46 [13/11/2026 – 14/11/2026]: Hợp Nhất Module Frontend (Batch 1–5), Vá Write API/Auth, Chấm Điểm Quiz Server-Side & Squash Prisma Baseline
+
+- **Commits**: `8809613`, `dbda57e`, `04b0555`, `eaef195`, `bd2885b`, `597e954`, `9d1cf7e`, `4840c0e`, `a04453c`, `970e941`, `33598ed`, `161c09b`, `5105b4a`, `95a7418`, `9f7d3c3`, `2d5a40e`, `271b854`, `992246a`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Gom gọn module Frontend tránh phân mảnh file, kiểm thử toàn bộ luồng ghi (Write API) để vá lỗ hổng phân quyền/dữ liệu, chấm điểm bài luyện tập trắc nghiệm trên server và gộp lịch sử Prisma migration về baseline sạch.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Backend**: Chặn Editor tự xuất bản bài viết, chặn xóa Topic còn con/bài học, ánh xạ lỗi Prisma sang HTTP status chuẩn (ẩn chi tiết nội bộ), thu hồi `tokenVersion` Redis khi ban/xóa user, chấm điểm mọi loại câu hỏi Quiz trên server, giữ Q&A trên Bài học còn Bài viết dùng Ghi chú cá nhân.
+  - **Frontend**: Hợp nhất 5 lô module FE (constants, routes, lessons, community, curriculum, quiz, review, timeline, entity-detail), bỏ mock tag/thành viên gợi ý, thêm bộ chọn Topic cho bài viết và thảo luận trên bài học.
+- **Kiểm thử**: Phủ unit test hàng loạt cho `blog`, `public-content`, `moderation`, `auth`, `google-oauth`, `redis`, `timeline`, `category`, `learner`, `account`, `learning-path`, `article`.
+
+---
+
+## ĐỢT 47 [15/11/2026 – 16/11/2026]: Chuẩn Hóa Enum & Luồng Lưu Trữ (Archive), Redesign Trình Soạn Thảo Bài Học 2-Tab + Footnotes & Quan Hệ N-N `TimelineNodeArticle`
+
+- **Commits**: `61c5963`, `a9fb06a`, `dfe2a2a`, `6da8573`, `780c2a0`, `f0e4466`, `06c804b`, `e3aa88a`, `151c0fc`, `4309d10`, `8cfba33`, `83af876`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Chuẩn hóa toàn bộ tên Enum và luồng Lưu trữ/Khôi phục nội dung, nâng cấp trình soạn thảo bài học 2-tab có chú thích chân trang (footnotes) & khối Quiz, hỗ trợ gắn nhiều bài viết vào 1 mốc Timeline (`TimelineNodeArticle`) và quy chuẩn Thời kỳ hoàn toàn theo cây `Topic`.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Backend**: Thống nhất `ContentStatus`, hỗ trợ Reviewer archive/restore, chặn lộ đáp án đúng ở public quiz API, hỗ trợ quan hệ N-N `TimelineNodeArticle`, bắt buộc Timeline gắn 1 Topic trước khi publish.
+  - **Frontend**: Redesign trình soạn thảo bài học 2-tab kéo-thả khối + inline footnotes tooltip + khối Quiz từ ngân hàng câu hỏi; mở trang lưu trữ `/bai-viet` hợp nhất; gom nhóm thư viện theo cây Topic.
+- **Kiểm thử**: API E2E phủ articles, quizzes, learning paths, discussions, notes.
+
+---
+
+## ĐỢT 48 [17/11/2026 – 18/11/2026]: Gộp Ngân Hàng Câu Hỏi & Đề Thi, Hệ Thống Công Cụ Đọc (`ReadingAids` + In-Text Notes) & Hàng Đợi Duyệt Hợp Nhất
+
+- **Commits**: `3b424db`, `0edac48`, `0c4b791`, `7a12c2f`, `7ffc868`, `40f9529`, `86398ea`, `a43c11b`, `91524cb`, `34b6e0b`, `4301e9e`, `8804cfc`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Gộp Ngân hàng câu hỏi và Quản lý đề thi vào chung 1 workspace dạng tab, nâng cấp trải nghiệm luyện thi (lọc theo cây chủ đề, cảnh báo thoát sớm, xem lại câu sai), bổ sung công cụ đọc + ghi chú trong văn bản và hàng đợi duyệt hợp nhất trong CMS.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Quiz & Practice**: Gộp `/quizzes` dạng tab, cho phép tạo câu hỏi ngay trong picker, tính tỷ lệ trả lời đúng theo từng câu hỏi, tách trang danh sách đề và phòng thi.
+  - **Reader & Notes**: Hợp nhất `ReadingAidsPanel`, ngăn kéo ghi chú không chặn nội dung, chế độ tập trung (focus mode), neo ghi chú vào đoạn văn (re-anchoring), điều hướng bài trước/sau theo Timeline.
+  - **CMS Review**: Xây dựng hàng đợi duyệt hợp nhất (`ReviewHubView`) và Dashboard theo đầu việc cần làm.
+
+---
+
+## ĐỢT 49 [19/11/2026 – 21/11/2026]: Giao Diện Bảo Tàng Số (Digital Museum), Mindmap Studio, Flashcard SM-2, Gamification, Theo Dõi Tác Giả & Kiểm Thử Đa Tầng CI/CD
+
+- **Commits**: `25bbafd`, `f8a2f54`, `46ab0b6`, `06148a8`, `fa2468a`, `f2db6dd`, `8930866`, `c72ba23`, `0c884ed`, `cca2819`, `68b7c5c`, `fa1d59a`, `3163427`, `1657df3`, `bf70512`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Đồng bộ toàn bộ giao diện sang chủ đề Bảo tàng Số (sơn mài – vàng đồng – trống đồng Đông Sơn), xây dựng Mindmap Studio đa bố cục (Strategy Pattern), Flashcard thuật toán lặp lại ngắt quãng SM-2, Gamification (chuỗi ngày học, mục tiêu, huy hiệu), Theo dõi tác giả và thiết lập CI/CD kiểm thử đa tầng.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Frontend UI & Learning Tools**: Nâng cấp Header/Landing/Timeline/Profile theo chủ đề Digital Museum; xây dựng `MindmapStudio` 3 cột kèm Split Reader; Kệ sách cá nhân, `Flashcard` SM-2, `AuthorFollowButton` trên bài viết/bài học/blog.
+  - **Backend & DevOps**: Triển khai `GamificationModule` (Facade + Streak/Goal/Admin services), `SavedMaterialModule`, `NoteAnchorStrategy`, `frontend/Dockerfile`, nâng cấp GitHub Actions CI/CD và tài liệu QA.
+- **Kiểm thử**: Bộ kiểm thử đa tầng (Unit + API E2E + UI E2E + Load smoke).
+
+---
+
+## ĐỢT 50 [23/11/2026]: Hệ Sinh Thái AI HISGO (Google Vertex AI RAG, Sử Gia AI Chatbox, AI Flashcard & AI Mindmap) & Nâng Cấp Cộng Đồng
+
+- **Commits**: `3e30d96`, `28cf699`, `069d89d`, `4c9d895`, `82c168f`, `d986071`, `d1f3b82`, `f40268f`, `04e8e30`, `6d8ca3b`, `ec84a68`, `cf6a797`, `7bb0809`, `de97da7`, `15479a8`, `c112d1b`, `900862c`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Tích hợp Google Vertex AI RAG dùng chung toàn hệ thống (kèm CLI xuất DB/Wikipedia và đồng bộ RAG Corpus), xây dựng Sử Gia AI Chatbox nổi có trích dẫn nguồn nội bộ, AI tạo bộ Flashcard & AI tạo Sơ đồ tư duy, chia sẻ Mindmap lên Cộng đồng và bổ sung thư mục Thành viên cộng đồng.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **AI Core & RAG**: Xây dựng `GoogleAiService` (Vertex AI Service Account JWT + RAG grounding + Gemini fallback), bộ CLI `rag-export.ts`, `rag-wiki.ts`, `rag-cloud.ts`.
+  - **AI Features**: `AiAssistantModule` + widget chat nổi; `FlashcardAiService` + modal tạo flashcard hàng loạt; `MindmapAiService` + modal tạo sơ đồ; chuyển `ModerationAiService` sang dùng chung `GoogleAiService`.
+  - **Community**: Thư viện ảnh trong bài đăng, trang danh bạ thành viên (`/cong-dong/thanh-vien`), chia sẻ Mindmap sang Cộng đồng & xuất ảnh.
+- **Kiểm thử**: Unit test `GoogleAiService`, `AiAssistantService`, `FlashcardAiService`, `MindmapAiService`, cô lập biến môi trường Vertex AI trong test.
+
+---
+
+## ĐỢT 51 [24/11/2026 – 25/11/2026]: Tinh Gọn Schema (`ArticleLink`/`kind`/`datePrecision`), Di Chuyển 30 Kịch Bản E2E Sang Playwright, Pure Vertex RAG & Phân Trang Hàng Đợi Duyệt
+
+- **Commits**: `e664f22`, `237da1e`, `c656ba6`, `3719f46`, `75a4d97`, `c99dcc2`, `ca7ac68`, `ab5795f`, `990d924`, `06fbbfd`, `9556531`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Gỡ bỏ các cột/bảng dư thừa (`ArticleLink`, `Category.kind`, `datePrecision`), dọn gọn Frontend còn 277 file & trình soạn thảo bài viết 2-tab, thay thế hoàn toàn Selenium Python bằng 30 kịch bản Playwright TypeScript trên CI, ép dùng Pure Vertex AI RAG + Google Search grounding cho Canvas & Chat, và nâng cấp trang chi tiết Thời kỳ + phân trang Hàng đợi duyệt.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Backend & DB**: Drop `ArticleLink`, `Category.kind`, `datePrecision`; đơn giản hóa Category & Timeline API; bật Pure Vertex AI RAG + Google Search grounding; bổ sung phân trang server & lọc trạng thái cho hàng đợi duyệt.
+  - **Frontend & QA**: Nâng cấp `BlockBuilder` (công cụ bảng, `ConfirmDialog`, bộ lọc CMS), thiết kế lại trang Chi tiết Thời kỳ (`/giai-doan/[slug]`) với bộ lọc phân cấp; di chuyển toàn bộ CI E2E sang Playwright TypeScript và cập nhật `TEST_PLAN.md` / `TEST_CASES_RTM.md`.
+
+---
+
+## ĐỢT 52 [28/11/2026]: Lộ Trình Học Theo Chặng (Tracks & Prerequisites), Trung Tâm Lịch Sử Học Tập, Thư Viện Bài Viết Phân Trang Server & Dòng Thời Gian Ảo Hóa
+
+- **Commits**: `45abb4e`, `0fb2a3f`, `b251f09`, `cb0b7a1`, `a437188`, `430540f`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Triển khai lộ trình học có điều kiện tiên quyết (`prerequisitePathId`) & nhiều Quiz trong 1 chương, trung tâm lịch sử hoạt động người học kèm modal xem lại đáp án Quiz, chế độ Active Recall trên Mindmap, âm thanh bài học, thư viện bài viết phân trang server kèm Mega-Menu chuyên mục động từ DB, và đồng bộ Dòng thời gian theo phân cấp CMS với thước thời gian ảo hóa.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Curriculum & Learner**: `PathPrerequisitePolicy`, `CurriculumTrackRoadmap`, `LearnerActivityHistoryPanel`, `QuizAttemptReviewModal`.
+  - **Catalog & Timeline**: `PublicArticleCatalogService` (phân trang server), `category-navigation.facade.ts` (Mega-Menu 4 trụ cột), `HorizontalTimelineRuler` ảo hóa cửa sổ khi > 40 mốc, dọn bỏ các endpoint public cũ và file thừa.
+
+---
+
+## ĐỢT 53 [29/11/2026]: Liên Kết Hệ Sinh Thái (Mindmap → Flashcards), Khối Media Tương Tác (Video Checkpoints, Image Hotspots, Bảng So Sánh), Google OAuth UI & 66 Kịch Bản Playwright CI
+
+- **Commits**: `b24429a`, `40ca15b`, `9ca0ce1`, `d4a353e`, `bf2b414`, `6cd6a8f`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Liên kết chéo toàn hệ sinh thái học tập (xuất Mindmap trực tiếp thành bộ Flashcard), bổ sung các khối nội dung tương tác thuần JSONB cho trình soạn thảo CMS (Video Checkpoints, Image Hotspots / Before-After, Bảng So sánh tương tác), nối UI đăng nhập Google OAuth, sửa lỗi SSR 500 trang Blog và chuẩn hóa toàn bộ 66 kịch bản Playwright E2E trên GitHub Actions.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **CMS Interactive Blocks (Strategy Pattern)**: Khối `INTERACTIVE_VIDEO` (mốc dừng câu hỏi), `INTERACTIVE_IMAGE` (hotspot điểm nóng & thanh trượt so sánh trước/sau), `COMPARISON_TABLE` (bảng so sánh lịch sử) — lưu trữ 100% JSONB không cần thêm bảng mới.
+  - **Auth & Blog & CI**: Nối hoàn chỉnh luồng Google OAuth trên UI (`/auth/google/callback`), sửa lỗi SSR 500 trên `/blog`, tối ưu thanh điều hướng Cộng đồng, chuẩn hóa helper & selector cho 66 kịch bản Playwright E2E CI.
+
+---
+
+## ĐỢT 54 [30/11/2026]: Chuyển Đổi Canvas Sơ Đồ Tư Duy Sang React Flow / Dagre / `html-to-image` & Gỡ 11 Vòng Phụ Thuộc Module (Circular Dependencies)
+
+- **Commit**: `28a56ae`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Nâng cấp toàn bộ canvas Sơ đồ tư duy và Bản đồ Khái niệm sang thư viện chuẩn công nghiệp (`@xyflow/react`, `@dagrejs/dagre`, `html-to-image`) để mượt mà, kéo-zoom chuẩn và xuất ảnh sắc nét; đồng thời rà soát phá bỏ toàn bộ 11 vòng phụ thuộc (circular dependencies) giữa các module.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - Di chuyển render node/edge & tự động bố cục sang React Flow + Dagre; chuẩn hóa xuất ảnh bằng `html-to-image`.
+  - Phá bỏ 11 circular dependencies trên cả Backend & Frontend, đảm bảo kiến trúc phân lớp sạch theo SOLID.
+
+---
+
+## ĐỢT 55 [01/12/2026 — Lô 1]: Kiểm Toán CMS — State Machine Trạng Thái Nội Dung, Bulk Publish Gate, Lesson Archive Guard, Observer Thông Báo Duyệt & Dọn Legacy Metadata
+
+- **Commits**: `562f076`, `befc459`
+- **User Prompts**:
+  > *"giờ chắc xử lý mấy cái trong `cms_audit_checklist.md` trước đi `/grill-me`"*  
+  > *"còn cái state machine sao `/grill-me` — Luồng chuẩn: Draft → Pending Review → Approved → Published → Archived; Luồng bị từ chối: Pending Review → Rejected → Draft; Luồng khôi phục: Archived → Draft (ko cần cạnh Rejected -> Archived)"*
+- **Giải pháp kiến trúc & Design Patterns**:
+  - **State Machine Pattern**: Tạo `ContentStatusStateMachine` (`backend/src/common/access/content-status.state-machine.ts`) kiểm soát chuyển trạng thái tập trung trong `ContentWriteGuard`: nội dung biên tập (`lesson`, `article`) bắt buộc qua quy trình duyệt; nội dung cấu trúc (`topic`, `timeline`, `learningPath`, `chapter`) cho phép Reviewer xuất bản trực tiếp; khóa tuyệt đối cạnh `ARCHIVED -> PUBLISHED` và `REJECTED -> ARCHIVED`.
+  - **Publish & Archive Guards**: Thêm `assertPathReadyToPublish` trong `LearningPathService` (yêu cầu ≥ 1 bài học và 100% bài học đã `PUBLISHED`); thêm `assertNotInPublishedLearningPath` trong `LessonService` (chặn lưu trữ bài đang nằm trong lộ trình đã xuất bản); sửa `PathPrerequisitePolicy` chỉ tính bài học `PUBLISHED`.
+  - **Observer Pattern**: Tạo `ContentReviewListener` (`backend/src/notification/content-review.listener.ts`) lắng nghe sự kiện `cms.content.reviewed`, tự động gửi đồng thời **Thông báo In-App** và **Email bất đồng bộ (BullMQ)** khi duyệt/từ chối bài học, bài viết hoặc bản chỉnh sửa (`ContentRevision`).
+  - **Cleanup & Quick Wins**: Xóa legacy `Article.metadata.person` / `metadata.site` / `SITE_TYPE_CODES` / `SITE_PRESERVATION_CODES`; chặn xóa `Category` còn con; ép Cloudinary `resource_type: 'video'` cho cả `VIDEO` & `AUDIO`; bổ sung `TIMELINE` vào `RevisionContentType`.
+- **Kiểm thử**: `backend tsc --noEmit` = 0 lỗi; Jest **17/17 suites liên quan (146/146 tests) PASS** (bao gồm `content-status.state-machine.spec.ts` và `content-review.listener.spec.ts`).
+
+---
+
+## ĐỢT 56 [01/12/2026 — Lô 2]: Drop 7 Cột Legacy + MFA Khỏi Prisma, Mở Khóa Category Động 100%, Xóa Sạch Magic Slug Frontend & Xác Minh 886/886 Unit Tests
+
+- **Commit**: *(Commit cục bộ Lô 2 cùng file log này)*
+- **User Prompts**:
+  > *"check xem prisma bên phần thanh toán và đăng nhập đăng ký có mấy bảng dư á có gì xóa luôn gộp vào lô 2 mà làm `/grill-me`"*  
+  > *"LOCATION: 'di-tich', DYNASTY: 'trieu-dai', DOCUMENT: 'tac-pham-tu-lieu' sao còn đây — xóa hẳn"*  
+  > *"cái gì mà còn nữa vậy tự nhiên thêm vào ... lý do vì sao lại thêm cái đó lại tính năng nào đang xài `/grill-me`"*  
+  > *"ý là test toàn bộ mấy trăm cái trong hệ thống đã viết á"*
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Prisma Schema & Migration (`20261201100000_drop_legacy_columns_and_mfa`)**: Xóa 7 cột không còn dùng và 1 enum thừa: `AuthUser.mfaEnabled`, `mfaMethod`, `mfaSecret`, enum `MfaMethod`, `QuizAttempt.answers`, `Topic.isSequential`, `TimelineNode.articleId` (tự động migrate dữ liệu sang `timeline_node_articles` trước khi drop), `Lesson.contentRichText`. Cập nhật đồng bộ toàn bộ Backend, Seeds, RAG Export và Unit Tests.
+  - **Mở khóa Category Động 100% (No Magic Strings)**:
+    - Backend: Xóa hoàn toàn `SYSTEM_CATEGORY_ROOT_SLUGS` và `LOCKED_ROOT_CATEGORY_SLUGS` khỏi `CategoryService`.
+    - Frontend: Xóa sạch mọi slug cứng (`'nhan-vat'`, `'di-tich'`, `'su-kien'`, `'trieu-dai'`, `'tac-pham-tu-lieu'`):
+      - `ReadingAidsParts.tsx`: Bỏ `ENTITY_TABS` cứng, gom tab bài viết liên quan **động 100%** theo chuyên mục gốc từ DB (`kindLabel`).
+      - `landing.service.ts`, `landing.adapter.ts`, `LandingTopSections.tsx`, `LandingBottomSections.tsx`, `PeriodDetailParts.tsx`: Xóa `fetchFigureDirectory()`, `fetchLocations()`, `EntitiesSection`; thay bằng `fetchCategoryShowcases()` và `CategoryShowcaseSection` sinh tab động theo chuyên mục DB; mốc Timeline hiển thị `relatedArticles` chung.
+      - `public-content.service.ts`, `category-navigation.facade.ts`, `Footer.tsx`, `header-navigation.config.ts`, `ClientLayout.tsx`, `next.config.ts`: Bỏ `EVENT_BRANCH_SLUG`, `DEFAULT_FALLBACK_CATEGORIES`, `ReaderSource` / `?nguon=` và 5 route prefix cũ.
+  - **Sửa lỗi TS & Config**: Bổ sung `"types": ["node", "jest"]` vào `backend/tsconfig.json`; thêm `TIMELINE` vào `EDIT_ROUTE` của `ReviewHubView.tsx`; xóa tham chiếu `SYSTEM_CATEGORY_LABELS` còn sót.
+- **Kết quả kiểm thử toàn hệ thống (100% XANH)**:
+  - **Backend `tsc --noEmit`**: **0 lỗi**
+  - **Backend Jest**: **80/80 suites — 727/727 tests PASS**
+  - **Frontend `tsc --noEmit`**: **0 lỗi**
+  - **Frontend Vitest**: **35/35 files — 159/159 tests PASS**
+  - **Tổng cộng**: **115/115 suites — 886/886 unit tests PASS**.

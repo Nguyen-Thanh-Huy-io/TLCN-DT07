@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Editor } from '@tiptap/react';
+import { KeyboardKey } from '@/constants/enums';
 import {
   INSPECTOR_SEG_BTN_ACTIVE,
   INSPECTOR_SEG_BTN_IDLE,
@@ -190,7 +191,7 @@ export function TableSizeGridPicker({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === KeyboardKey.ESCAPE) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

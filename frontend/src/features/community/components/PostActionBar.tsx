@@ -1,10 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { CommunityApi, extractCommunityContent, type CommunityPost } from '../api';
+import { CommunityApi, extractCommunityContent, extractErrorMessage, type CommunityPost } from '../api';
 import { useRouter } from 'next/navigation';
-import { Bookmark, Eye, Flag, Heart, MessageSquare } from 'lucide-react';
+import { Bookmark, Eye, Flag, Heart, MessageSquare, Trash2 } from 'lucide-react';
 import { useAuthSession } from '@/services/auth/use-auth-session';
+import { isStaffRole } from '@/services/auth/public-auth.service';
+import { appToast } from '@/components/common/AppToastHost';
 import { ReportDialog } from './PostSummaryPane';
 import { CommunityPostMediaGallery } from './CommunityPostMediaGallery';
 import { PostCommentModal } from './PostCommentModal';
@@ -13,6 +15,82 @@ import { PostAuthorHeader, PostPreviewCommentBox, PostQuestionContent, PostRefer
 // --- PostActionBar.tsx ---
 export const DEFAULT_ACTION_BUTTON_STYLE =
   'border-[#E2D5BC] bg-[#FAF5E6] text-[#4A3F33] hover:border-[#8A5A19] hover:text-[#14233F]';
+
+function DeletePostConfirmDialog({
+  isOpen,
+  postTitle,
+  isDeleting,
+  errorMsg,
+  onCancel,
+  onConfirm,
+}: {
+  readonly isOpen: boolean;
+  readonly postTitle: string;
+  readonly isDeleting: boolean;
+  readonly errorMsg: string | null;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+}) {
+  if (!isOpen) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-post-dialog-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isDeleting) onCancel();
+      }}
+    >
+      <div className="w-full max-w-md rounded-2xl border border-[#DFD1B8] bg-[#FFFDF8] p-6 shadow-2xl">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-100 text-[#7A1F24]">
+            <Trash2 size={18} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3
+              id="delete-post-dialog-title"
+              className="font-serif text-lg font-bold text-[#14233F]"
+            >
+              Xác nhận gỡ bài viết?
+            </h3>
+            <p className="mt-1 text-sm leading-relaxed text-[#5C4E3C]">
+              Bài viết <strong className="text-[#14233F]">&ldquo;{postTitle}&rdquo;</strong> sẽ bị gỡ khỏi bảng tin Cộng đồng và không thể khôi phục trực tiếp.
+            </p>
+          </div>
+        </div>
+
+        {errorMsg ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-[#7A1F24]"
+          >
+            {errorMsg}
+          </p>
+        ) : null}
+
+        <div className="mt-5 flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            disabled={isDeleting}
+            onClick={onCancel}
+            className="min-h-[40px] cursor-pointer rounded-xl border border-[#D8C8AA] bg-[#FAF5E6] px-4 py-2 text-xs font-bold text-[#4A3F33] transition hover:bg-[#F1E6D0] disabled:opacity-50"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            disabled={isDeleting}
+            onClick={onConfirm}
+            className="min-h-[40px] cursor-pointer rounded-xl bg-[#7A1F24] px-4 py-2 text-xs font-bold text-[#FFF8EC] shadow-xs transition hover:bg-[#5E161A] disabled:opacity-50"
+          >
+            {isDeleting ? 'Đang gỡ bài...' : 'Xác nhận gỡ bài'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export interface PostActionBarProps {
   postId: string;
@@ -26,6 +104,8 @@ export interface PostActionBarProps {
   onToggleComments: () => void;
   onLikeUpdate?: (postId: string, liked: boolean, likeCount: number) => void;
   onBookmarkUpdate?: (postId: string, bookmarked: boolean) => void;
+  canDelete?: boolean;
+  onRequestDelete?: () => void;
 }
 
 export function PostActionBar({
@@ -40,6 +120,8 @@ export function PostActionBar({
   onToggleComments,
   onLikeUpdate,
   onBookmarkUpdate,
+  canDelete = false,
+  onRequestDelete,
 }: PostActionBarProps) {
   const router = useRouter();
   const user = useAuthSession();
@@ -196,6 +278,17 @@ export function PostActionBar({
             <span>{viewCount.toLocaleString('vi-VN')} lượt xem</span>
           </span>
 
+          {canDelete && onRequestDelete ? (
+            <button
+              type="button"
+              onClick={onRequestDelete}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[6px] border border-transparent px-3 text-[13px] font-semibold text-[#7A1F24] transition-colors hover:border-[#7A1F24]/30 hover:bg-[#F9E8E6]"
+            >
+              <Trash2 size={14} />
+              <span>Gỡ bài</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={handleOpenReport}
@@ -231,6 +324,7 @@ export interface PostCardProps {
   showFollowButton?: boolean;
   priorityLcp?: boolean;
   onFollowUpdate?: (authorIdentifier: string, following: boolean, followerCount?: number) => void;
+  onPostDeleted?: (postId: string) => void;
 }
 
 export function PostCard({
@@ -244,11 +338,22 @@ export function PostCard({
   showFollowButton = true,
   priorityLcp = false,
   onFollowUpdate,
+  onPostDeleted,
 }: PostCardProps) {
+  const user = useAuthSession();
   const [expandedText, setExpandedText] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [viewTracked, setViewTracked] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isRemoved, setIsRemoved] = useState(false);
+
+  const effectiveIsOwnPost = isOwnPost || Boolean(user?.id && post.author?.id === user.id);
+  const canDeletePost = Boolean(
+    user?.id && (effectiveIsOwnPost || isStaffRole(user.role)),
+  );
 
   const [localCommentCount, setLocalCommentCount] = useState(post.commentCount);
   const [localPreviewComment, setLocalPreviewComment] = useState<{
@@ -311,9 +416,31 @@ export function PostCard({
     }
   };
 
+  const handleConfirmDeletePost = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await CommunityApi.deletePost(post.id);
+      setDeleteDialogOpen(false);
+      setIsRemoved(true);
+      onPostDeleted?.(post.id);
+      appToast.success(
+        'Đã gỡ bài viết',
+        `Bài viết "${post.title}" đã được gỡ khỏi Cộng đồng.`,
+      );
+    } catch (err) {
+      setDeleteError(extractErrorMessage(err, 'Không thể gỡ bài viết. Vui lòng thử lại.'));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  if (isRemoved) return null;
+
   return (
     <article className="rounded-[8px] border border-[#E5DAC4] bg-[#FDF9F0] p-6 transition-colors hover:border-[#D8C8AA] md:p-8">
-      <PostAuthorHeader authorName={authorName} authorProfileHref={authorProfileHref} publishedAt={post.publishedAt || post.createdAt} showFollowButton={showFollowButton} isOwnPost={isOwnPost} effectiveFollowed={effectiveFollowed} followLoading={followLoading} onToggleFollow={() => void handleToggleFollowAuthor()} isSharedBlog={Boolean(sharedBlog)} isMediaPost={isMediaPost} period={parsed.period} locations={parsed.locations} />
+      <PostAuthorHeader authorName={authorName} authorProfileHref={authorProfileHref} publishedAt={post.publishedAt || post.createdAt} showFollowButton={showFollowButton} isOwnPost={effectiveIsOwnPost} effectiveFollowed={effectiveFollowed} followLoading={followLoading} onToggleFollow={() => void handleToggleFollowAuthor()} isSharedBlog={Boolean(sharedBlog)} isMediaPost={isMediaPost} period={parsed.period} locations={parsed.locations} />
 
       <PostQuestionContent title={post.title} isDirectLongForm={false} summaryText={summaryText} expandedText={expandedText} paragraphs={parsed.paragraphs} fullParagraphText={fullParagraphText} hasMoreContent={hasMoreContent} onExpandContent={handleExpandContent} />
 
@@ -323,11 +450,13 @@ export function PostCard({
 
       <PostReferencesAndTags references={parsed.references} tags={parsed.tags} activeTag={activeTag} onSelectTag={onSelectTag} />
 
-      <PostActionBar postId={post.id} postTitle={post.title} likeCount={post.likeCount} commentCount={localCommentCount} viewCount={post.viewCount} likedByMe={post.likedByMe} bookmarkedByMe={post.bookmarkedByMe} commentsOpen={commentsOpen} onToggleComments={handleToggleComments} onLikeUpdate={onLikeUpdate} onBookmarkUpdate={onBookmarkUpdate} />
+      <PostActionBar postId={post.id} postTitle={post.title} likeCount={post.likeCount} commentCount={localCommentCount} viewCount={post.viewCount} likedByMe={post.likedByMe} bookmarkedByMe={post.bookmarkedByMe} commentsOpen={commentsOpen} onToggleComments={handleToggleComments} onLikeUpdate={onLikeUpdate} onBookmarkUpdate={onBookmarkUpdate} canDelete={canDeletePost} onRequestDelete={() => { setDeleteError(null); setDeleteDialogOpen(true); }} />
 
       {localPreviewComment ? <PostPreviewCommentBox previewComment={localPreviewComment} commentCount={localCommentCount} onOpenComments={handleToggleComments} /> : null}
 
       <PostCommentModal isOpen={commentsOpen} onClose={() => setCommentsOpen(false)} post={{ ...post, commentCount: localCommentCount }} onLikeUpdate={onLikeUpdate} onBookmarkUpdate={onBookmarkUpdate} onCommentAdded={(_postId, updatedTotal, latestComment) => { setLocalCommentCount(updatedTotal); if (latestComment) setLocalPreviewComment(latestComment); }} />
+
+      <DeletePostConfirmDialog isOpen={deleteDialogOpen} postTitle={post.title} isDeleting={isDeleting} errorMsg={deleteError} onCancel={() => setDeleteDialogOpen(false)} onConfirm={() => void handleConfirmDeletePost()} />
     </article>
   );
 }

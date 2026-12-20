@@ -33,6 +33,10 @@ export function buildVerificationCacheKey(email: string): string {
   return `${config.redis_cache_key_prefix}:${AUTH_CONFIG.CACHE_PREFIXES.VERIFICATION_TOKEN}:${email}`;
 }
 
+export function buildPasswordResetCacheKey(email: string): string {
+  return `${config.redis_cache_key_prefix}:${AUTH_CONFIG.CACHE_PREFIXES.PASSWORD_RESET_TOKEN}:${email}`;
+}
+
 export function buildRefreshTokenCacheKey(userId: string, jti: string): string {
   return `${config.redis_cache_key_prefix}:${AUTH_CONFIG.CACHE_PREFIXES.REFRESH_TOKEN}:${userId}:${jti}`;
 }

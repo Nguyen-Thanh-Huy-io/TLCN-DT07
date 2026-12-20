@@ -16,6 +16,7 @@ import {
   E2eUser,
   createE2eApp,
   createE2eUser,
+  createPublishedArticle,
   itemsOf,
   removeE2eUsers,
 } from './e2e-app';
@@ -41,14 +42,13 @@ describe('Learning Tools (Flashcard SM-2, Mindmap, Saved Material, Gamification)
     moderator = await createE2eUser(app, UserRole.MODERATOR);
     admin = await createE2eUser(app, UserRole.ADMIN);
 
-    const article = await http()
-      .post('/articles')
-      .set('Authorization', admin.auth)
-      .send({
-        title: `${E2E_MARK}bai viet tools ${Date.now()}`,
-        status: ContentStatus.PUBLISHED,
-      });
-    publishedArticleId = article.body.data.id;
+    const article = await createPublishedArticle(
+      app,
+      moderator,
+      admin,
+      `${E2E_MARK}bai viet tools ${Date.now()}`,
+    );
+    publishedArticleId = article.id;
 
     const post = await http()
       .post('/posts')

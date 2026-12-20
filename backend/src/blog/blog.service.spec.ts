@@ -111,15 +111,59 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
     expect(prisma.blogPost.update).not.toHaveBeenCalled();
   });
 
-  it('cho phép MODERATOR (STAFF) cập nhật bài viết của người khác', async () => {
+  it('chặn MODERATOR (Biên tập viên) sửa hoặc xóa bài viết của người khác', async () => {
     await expect(
       service.updatePost(
         'post-1',
         { title: 'Biên tập lại' },
         'moderator-1',
-        'MODERATOR',
+        UserRole.MODERATOR,
       ),
-    ).resolves.toBeDefined();
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.deletePost('post-1', 'moderator-1', UserRole.MODERATOR),
+    ).rejects.toThrow(ForbiddenException);
+    expect(prisma.blogPost.update).not.toHaveBeenCalled();
+    expect(prisma.blogPost.delete).not.toHaveBeenCalled();
+  });
+
+  it('cho phép ADMIN (Reviewer) gỡ bài của USER và MODERATOR, nhưng chặn gỡ bài của SUPERADMIN', async () => {
+    prisma.blogPost.findUnique.mockResolvedValueOnce({
+      ...existingPost,
+      author: { role: UserRole.USER },
+    });
+    await expect(
+      service.deletePost('post-1', 'reviewer-1', UserRole.ADMIN),
+    ).resolves.toEqual({ success: true, id: 'post-1' });
+
+    prisma.blogPost.findUnique.mockResolvedValueOnce({
+      ...existingPost,
+      author: { role: UserRole.MODERATOR },
+    });
+    await expect(
+      service.deletePost('post-1', 'reviewer-1', UserRole.ADMIN),
+    ).resolves.toEqual({ success: true, id: 'post-1' });
+
+    prisma.blogPost.findUnique.mockResolvedValueOnce({
+      ...existingPost,
+      authorId: 'superadmin-1',
+      author: { role: UserRole.SUPERADMIN },
+    });
+    await expect(
+      service.deletePost('post-1', 'reviewer-1', UserRole.ADMIN),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('cho phép SUPERADMIN gỡ mọi bài viết kể cả bài của ADMIN khác', async () => {
+    prisma.blogPost.findUnique.mockResolvedValueOnce({
+      ...existingPost,
+      authorId: 'admin-1',
+      author: { role: UserRole.ADMIN },
+    });
+    await expect(
+      service.deletePost('post-1', 'superadmin-1', UserRole.SUPERADMIN),
+    ).resolves.toEqual({ success: true, id: 'post-1' });
   });
 
   it('chặn người không phải tác giả và không phải STAFF xóa bài viết', async () => {

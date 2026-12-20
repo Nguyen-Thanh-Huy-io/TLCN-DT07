@@ -1,5 +1,10 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { ContentStatus, PostCommentStatus, PostType } from '@prisma/client';
+import {
+  ContentStatus,
+  PostCommentStatus,
+  PostType,
+  UserRole,
+} from '@prisma/client';
 import { ROLE_GROUPS } from '../common/access/access.constant';
 import type { PrismaService } from '../common/services/prisma.service';
 import type { ListBlogPostsQueryDto } from './dto/blog-post.dto';
@@ -56,6 +61,7 @@ export function mapBlogPost(post: any) {
       ? {
           id: post.author.id,
           username: post.author.username,
+          role: post.author.role ?? null,
           bio: post.author.userProfile?.bio ?? null,
           avatarUrl: post.author.userProfile?.avatarUrl ?? null,
           followerCount: post.author._count?.followers ?? 0,
@@ -235,20 +241,41 @@ export function sliceBlogPostsByCursor<T extends { id: string }>(
   return posts.slice(startIndex, startIndex + limit);
 }
 
+const ADMIN_MODIFIABLE_AUTHOR_ROLES = new Set<string>([
+  UserRole.USER,
+  UserRole.MODERATOR,
+]);
+
+/**
+ * Chuẩn RBAC sửa/gỡ bài viết trên Cộng đồng & Blog:
+ * - Chủ bài viết: luôn được sửa/gỡ bài của chính mình.
+ * - SUPERADMIN: được sửa/gỡ mọi bài.
+ * - ADMIN (Reviewer): được sửa/gỡ bài của USER và MODERATOR (không gỡ bài của ADMIN khác hoặc SUPERADMIN).
+ * - MODERATOR (Editor) & USER: chỉ được sửa/gỡ bài của chính mình.
+ */
 export function assertCanModifyBlogPost(
   authorId: string,
   requesterId: string,
   requesterRole: string,
+  authorRole?: string | null,
 ): void {
-  const isOwner = authorId === requesterId;
-  const isStaff = (ROLE_GROUPS.STAFF as readonly string[]).includes(
-    requesterRole,
-  );
-  if (!isOwner && !isStaff) {
+  if (authorId === requesterId) {
+    return;
+  }
+  if (requesterRole === (UserRole.SUPERADMIN as string)) {
+    return;
+  }
+  if (requesterRole === (UserRole.ADMIN as string)) {
+    if (!authorRole || ADMIN_MODIFIABLE_AUTHOR_ROLES.has(authorRole)) {
+      return;
+    }
     throw new ForbiddenException(
-      'Bạn không có quyền sửa hoặc xóa bài viết này.',
+      'Người duyệt không có quyền sửa hoặc xóa bài viết của Quản trị viên.',
     );
   }
+  throw new ForbiddenException(
+    'Bạn không có quyền sửa hoặc xóa bài viết này.',
+  );
 }
 
 export function assertCanSetBlogPublication(

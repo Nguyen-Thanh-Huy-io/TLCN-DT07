@@ -254,7 +254,7 @@ export function QuickComposer({
         .map((res) => ({ url: res.url, caption: null }));
       setMediaImages((prev) => [...prev, ...added].slice(0, MAX_COMMUNITY_IMAGES));
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : 'Tải ảnh lên Cloudinary thất bại.');
+      setErrorMsg(error instanceof Error ? error.message : 'Tải ảnh lên thất bại.');
     } finally {
       setIsUploading(false);
     }
@@ -273,7 +273,7 @@ export function QuickComposer({
       if (!uploaded?.url) throw new Error('Không nhận được đường dẫn video sau khi tải lên.');
       setVideo({ url: uploaded.url, kind: CommunityVideoKind.UPLOAD, caption: null });
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : 'Tải video lên Cloudinary thất bại.');
+      setErrorMsg(error instanceof Error ? error.message : 'Tải video lên thất bại.');
     } finally {
       setIsUploadingVideo(false);
     }

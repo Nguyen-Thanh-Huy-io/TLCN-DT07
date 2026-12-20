@@ -117,7 +117,7 @@ export const SWAGGER_API_TAGS: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     'Upload',
-    'Tải lên hình ảnh và tệp phương tiện lên Cloudinary / lưu trữ tĩnh',
+    'Tải lên hình ảnh và tệp phương tiện lên Cloudflare R2 / lưu trữ tĩnh',
   ],
   ['health', 'Endpoints kiểm tra sức khỏe hệ thống'],
   ['metrics', 'Endpoints theo dõi giám sát hệ thống (JSON & Prometheus)'],

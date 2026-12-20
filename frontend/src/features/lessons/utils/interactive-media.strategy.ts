@@ -28,7 +28,7 @@ const EXTERNAL_EMBED_VIDEO_RE =
   /(?:youtube(?:-nocookie)?\.com\/|youtu\.be\/|player\.vimeo\.com\/|vimeo\.com\/)/i;
 
 const UPLOADED_ASSET_HINT_RE =
-  /(?:\/uploads\/|res\.cloudinary\.com\/|\.(?:mp4|webm|ogg|mov|jpg|jpeg|png|webp|gif)(?:[?#]|$))/i;
+  /(?:\/uploads\/|res\.cloudinary\.com\/|\.r2\.dev\/|\.(?:mp4|webm|ogg|mov|jpg|jpeg|png|webp|gif)(?:[?#]|$))/i;
 
 /** Kiểm tra URL có phải link nhúng nền tảng ngoài (YouTube/Vimeo) hay không. */
 export function isExternalEmbedVideoUrl(src?: string | null): boolean {

@@ -16,6 +16,8 @@ export enum E2eRoutes {
   CONCEPT_CANVAS = '/kham-pha-khai-niem',
   COMMUNITY = '/cong-dong',
   COMMUNITY_MEMBER = '/cong-dong/thanh-vien',
+  BLOG = '/blog',
+  BLOG_CREATE = '/blog/create',
   CMS_HOME = '/cms',
   CMS_ARTICLES = '/articles',
   CMS_ARTICLE_CREATE = '/articles/create',

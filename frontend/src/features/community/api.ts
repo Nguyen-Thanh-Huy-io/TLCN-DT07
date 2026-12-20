@@ -206,6 +206,7 @@ export interface ReportPostResult {
 interface RawCommunityAuthor {
   id: string;
   username: string;
+  role?: string | null;
   bio?: string | null;
   avatarUrl?: string | null;
   followerCount?: number;
@@ -288,6 +289,7 @@ function normalizePost(raw: RawCommunityPost): CommunityPost {
       ? {
           id: raw.author.id,
           username: raw.author.username,
+          role: raw.author.role ?? null,
           bio: raw.author.bio ?? null,
           avatarUrl: raw.author.avatarUrl ?? null,
           followerCount: raw.author.followerCount ?? 0,

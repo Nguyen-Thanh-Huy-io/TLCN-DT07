@@ -1,4 +1,4 @@
-import { ContentStatus, CommunityTabKey, CommunitySortMode } from '@/constants/enums';
+import { ContentStatus, CommunityTabKey, CommunitySortMode, UserRole } from '@/constants/enums';
 import { sanitizeInternalHref } from '@/services/navigation/ecosystem-bridge.facade';
 import { CommunityApi } from './api';
 import { getInitials } from '@/utils/common';
@@ -27,11 +27,38 @@ export interface CommunityVideoItem {
 export interface CommunityAuthor {
   id: string;
   username: string;
+  role?: string | null;
   displayName?: string | null;
   bio: string | null;
   avatarUrl: string | null;
   followerCount: number;
   followedByMe: boolean;
+}
+
+const ADMIN_MODIFIABLE_AUTHOR_ROLES = new Set<string>([
+  UserRole.USER,
+  UserRole.MODERATOR,
+]);
+
+/**
+ * Chuẩn RBAC gỡ bài trên /cong-dong (khớp với backend assertCanModifyBlogPost):
+ * - Chủ bài viết: luôn được gỡ bài của mình.
+ * - SUPERADMIN: gỡ được mọi bài.
+ * - ADMIN (Reviewer): gỡ được bài của USER và MODERATOR (không gỡ bài của ADMIN khác hoặc SUPERADMIN).
+ * - MODERATOR (Biên tập viên) & USER: chỉ gỡ được bài của chính mình.
+ */
+export function canDeleteCommunityPost(
+  requester: { id?: string | null; role?: string | null } | null | undefined,
+  author: { id?: string | null; role?: string | null } | null | undefined,
+  isOwnPost = false,
+): boolean {
+  if (!requester?.id) return false;
+  if (isOwnPost || (author?.id && author.id === requester.id)) return true;
+  if (requester.role === UserRole.SUPERADMIN) return true;
+  if (requester.role === UserRole.ADMIN) {
+    return !author?.role || ADMIN_MODIFIABLE_AUTHOR_ROLES.has(author.role);
+  }
+  return false;
 }
 
 export interface CommunityPreviewComment {

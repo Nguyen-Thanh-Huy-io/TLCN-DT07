@@ -280,9 +280,7 @@ export function assertCanModifyBlogPost(
       'Người duyệt không có quyền sửa hoặc xóa bài viết của Quản trị viên.',
     );
   }
-  throw new ForbiddenException(
-    'Bạn không có quyền sửa hoặc xóa bài viết này.',
-  );
+  throw new ForbiddenException('Bạn không có quyền sửa hoặc xóa bài viết này.');
 }
 
 export function assertCanSetBlogPublication(

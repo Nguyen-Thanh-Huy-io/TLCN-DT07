@@ -187,12 +187,9 @@ jobs:
             ${{ steps.image_tags.outputs.frontend_tag }}
             ${{ steps.image_tags.outputs.frontend_latest }}
           build-args: |
-            NEXT_PUBLIC_API_URL=https://${{ secrets.HISGO_DOMAIN || 'hisgo.vn' }}
+            NEXT_PUBLIC_API_URL=https://${{ secrets.HISGO_DOMAIN || 'hisgo.io.vn' }}
           cache-from: type=gha,scope=gcp-frontend
           cache-to: type=gha,mode=max,scope=gcp-frontend
-            NEXT_PUBLIC_API_URL=https://${{ secrets.HISGO_DOMAIN || 'hisgo.io.vn' }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
   # ─────────────────────────────────────────────────────────────
   # JOB 3: Thực thi Prisma Database Migration qua Cloud Run Job (chỉ cần đợi Backend)
@@ -215,9 +212,6 @@ jobs:
 
       - name: Update Migration Job Image
         run: |
-          gcloud run jobs update ${{ env.MIGRATION_JOB }} \
-            --image=${{ needs.build-backend.outputs.backend_tag }} \
-            --region=${{ env.GCP_REGION }}
           BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
           gcloud run jobs update "${MIGRATION_JOB}" \
             --image="${BACKEND_IMAGE}" \
@@ -238,11 +232,10 @@ jobs:
   deploy:
     name: Deploy to Cloud Run Services
     needs: [build-backend, build-frontend, migrate]
-    if: always() && needs.build-backend.result == 'success' && needs.build-frontend.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
-    needs: [build-and-push, migrate]
     if: >-
       always() &&
-      needs.build-and-push.result == 'success' &&
+      needs.build-backend.result == 'success' &&
+      needs.build-frontend.result == 'success' &&
       (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
     env:
@@ -259,52 +252,39 @@ jobs:
       - name: Deploy Backend, Worker & Frontend Services in Parallel
         run: |
           set -euo pipefail
+          BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
+          FRONTEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/frontend:${GITHUB_SHA::8}"
+          PUBLIC_DOMAIN="${{ secrets.HISGO_DOMAIN || 'hisgo.io.vn' }}"
           echo "Triển khai song song Backend, Worker và Frontend lên Cloud Run..."
 
-          gcloud run services update ${{ env.BACKEND_SERVICE }} \
-            --image=${{ needs.build-backend.outputs.backend_tag }} \
-            --region=${{ env.GCP_REGION }} &
-          PID_BE=$!
-
-          gcloud run services update ${{ env.WORKER_SERVICE }} \
-            --image=${{ needs.build-backend.outputs.backend_tag }} \
-            --region=${{ env.GCP_REGION }} &
-          PID_WORKER=$!
-
-          gcloud run services update ${{ env.FRONTEND_SERVICE }} \
-            --image=${{ needs.build-frontend.outputs.frontend_tag }} \
-            --region=${{ env.GCP_REGION }} &
-          PID_FE=$!
-
-          wait "$PID_BE"
-          wait "$PID_WORKER"
-          wait "$PID_FE"
-          BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
-          PUBLIC_DOMAIN="${{ secrets.HISGO_DOMAIN || 'hisgo.io.vn' }}"
-          echo "Triển khai phiên bản mới cho ${BACKEND_SERVICE}..."
           gcloud run services update "${BACKEND_SERVICE}" \
             --image="${BACKEND_IMAGE}" \
             --update-env-vars="ENABLE_SWAGGER=false,GOOGLE_CLOUD_LOCATION=global,GOOGLE_REDIRECT_URI=https://${PUBLIC_DOMAIN}/auth/google/callback" \
-            --region="${GCP_REGION}"
+            --region="${GCP_REGION}" &
+          PID_BE=$!
 
-      - name: Deploy Frontend Next.js Web
-        run: |
-          FRONTEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/frontend:${GITHUB_SHA::8}"
-          echo "Triển khai phiên bản mới cho ${FRONTEND_SERVICE}..."
+          gcloud run services update "${WORKER_SERVICE}" \
+            --image="${BACKEND_IMAGE}" \
+            --region="${GCP_REGION}" &
+          PID_WORKER=$!
+
           gcloud run services update "${FRONTEND_SERVICE}" \
             --image="${FRONTEND_IMAGE}" \
             --network="hisgo-prod-vpc" \
             --subnet="hisgo-prod-vpc-subnet" \
             --vpc-egress="all-traffic" \
-            --region="${GCP_REGION}"
+            --region="${GCP_REGION}" &
+          PID_FE=$!
+
+          wait "$PID_BE"
+          wait "$PID_WORKER"
+          wait "$PID_FE"
 
       - name: Print Deployment Status
         run: |
           SHA_TAG="${GITHUB_SHA::8}"
           echo "=========================================================="
           echo "Triển khai thành công hệ thống HISGO lên Google Cloud Run!"
-          echo "Backend Image:  ${{ needs.build-backend.outputs.backend_tag }}"
-          echo "Frontend Image: ${{ needs.build-frontend.outputs.frontend_tag }}"
           echo "Backend Image Tag:  backend:${SHA_TAG}"
           echo "Frontend Image Tag: frontend:${SHA_TAG}"
           echo "=========================================================="

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CheckCircle2, Layers, Loader2, Sparkles, X } from 'lucide-react';
 import { FlashcardApiService } from '@/features/flashcards/services/flashcard.service';
 import { appToast } from '@/components/common/AppToastHost';
+import { AiGenerationLoadingOverlay } from '@/components/common/AiGenerationLoadingOverlay';
 import { extractErrorMessage } from '@/services/api';
 import { LEARNING_ROUTES } from '@/constants/routes';
 import type { MindmapGraph } from '../services/mindmap.service';
@@ -21,6 +22,12 @@ interface ExportMindmapFlashcardsModalProps {
   tree: MindmapTreeModel;
   onClose: () => void;
 }
+
+const AI_ENRICH_FLASHCARDS_STEPS: readonly string[] = [
+  'Đọc hệ thống nhánh kiến thức từ sơ đồ tư duy',
+  'Bổ sung bối cảnh, diễn biến & ý nghĩa lịch sử',
+  'Hoàn thiện mặt trước và mặt sau cho từng thẻ SM-2',
+];
 
 export function ExportMindmapFlashcardsModal({
   isOpen,
@@ -278,6 +285,14 @@ export function ExportMindmapFlashcardsModal({
           </>
         )}
       </div>
+
+      <AiGenerationLoadingOverlay
+        open={enriching}
+        badgeLabel="AI LÀM GIÀU THẺ GHI NHỚ"
+        title="AI đang bổ sung nội dung thẻ ghi nhớ"
+        subtitle="Hệ thống đang chuyển hóa các nhánh sơ đồ thành nội dung ôn tập đầy đủ, súc tích và dễ nhớ."
+        steps={AI_ENRICH_FLASHCARDS_STEPS}
+      />
     </div>
   );
 }

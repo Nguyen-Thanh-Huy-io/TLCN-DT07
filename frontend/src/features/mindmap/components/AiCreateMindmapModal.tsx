@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Database, Globe, Loader2, Lock, Sparkles, X } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
+import { AiGenerationLoadingOverlay } from '@/components/common/AiGenerationLoadingOverlay';
 import { AiSourcePickerPanel } from '@/features/ai-sources/components/AiSourcePickerPanel';
 import { AiSourceKind } from '@/features/ai-sources/constants/ai-source.constants';
 import { useAiSourcePicker } from '@/features/ai-sources/hooks/useAiSourcePicker';
@@ -22,6 +23,13 @@ const MINDMAP_ALLOWED_SOURCES: ReadonlyArray<AiSourceKind> = [
   AiSourceKind.ARTICLE,
   AiSourceKind.LESSON,
   AiSourceKind.NOTE,
+];
+
+const AI_CREATE_MINDMAP_STEPS: readonly string[] = [
+  'Phân tích chủ đề & tổng hợp sử liệu nguồn',
+  'Xác định cấu trúc nhánh chính và quan hệ nhân quả',
+  'Sắp xếp nút kiến thức, mốc niên đại & ghi chú chi tiết',
+  'Khởi tạo sơ đồ & mở không gian Mindmap Studio',
 ];
 
 const AUTO_STRUCTURE_VALUE = 'AUTO';
@@ -318,6 +326,14 @@ export function AiCreateMindmapModal({
           </button>
         </div>
       </form>
+
+      <AiGenerationLoadingOverlay
+        open={creating}
+        badgeLabel="AI MINDMAP STUDIO"
+        title="AI đang phân tích & dựng sơ đồ tư duy"
+        subtitle="Các nhánh kiến thức lịch sử đang được AI sắp xếp tự động theo cấu trúc trực quan để bạn dễ ghi nhớ."
+        steps={AI_CREATE_MINDMAP_STEPS}
+      />
     </div>
   );
 }

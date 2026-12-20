@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Check, Database, Loader2, Lock, Sparkles, X } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
+import { AiGenerationLoadingOverlay } from '@/components/common/AiGenerationLoadingOverlay';
 import { AiSourcePickerPanel } from '@/features/ai-sources/components/AiSourcePickerPanel';
 import {
   AiSourceKind,
@@ -30,6 +31,13 @@ const FLASHCARD_ALLOWED_SOURCES: ReadonlyArray<AiSourceKind> = [
   AiSourceKind.LESSON,
   AiSourceKind.NOTE,
   AiSourceKind.WRONG_QUIZ,
+];
+
+const AI_FLASHCARD_LOADING_STEPS: readonly string[] = [
+  'Đọc & phân tích chủ đề và nguồn sử liệu đã chọn',
+  'Trích xuất mốc thời gian, nhân vật & sự kiện trọng tâm',
+  'Soạn cặp câu hỏi — đáp án chuẩn ghi nhớ SM-2',
+  'Kiểm tra độ chính xác & hoàn thiện bản nháp thẻ',
 ];
 
 function AiFlashcardSourceStepPanel({
@@ -436,6 +444,14 @@ export function AiFlashcardGeneratorModal({
           )}
         </div>
       </div>
+
+      <AiGenerationLoadingOverlay
+        open={generating}
+        badgeLabel="AI FLASHCARDS SM-2"
+        title="AI đang soạn bộ thẻ ghi nhớ cho bạn"
+        subtitle="Nội dung thẻ đang được AI tổng hợp từ tài liệu lịch sử và tối ưu cho phương pháp lặp lại ngắt quãng SM-2."
+        steps={AI_FLASHCARD_LOADING_STEPS}
+      />
     </div>
   );
 }

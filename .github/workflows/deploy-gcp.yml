@@ -249,24 +249,19 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Deploy Backend, Worker & Frontend Services in Parallel
+      - name: Deploy Backend & Frontend Services in Parallel
         run: |
           set -euo pipefail
           BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
           FRONTEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/frontend:${GITHUB_SHA::8}"
           PUBLIC_DOMAIN="${{ secrets.HISGO_DOMAIN || 'hisgo.io.vn' }}"
-          echo "Triển khai song song Backend, Worker và Frontend lên Cloud Run..."
+          echo "Triển khai song song Backend và Frontend lên Cloud Run..."
 
           gcloud run services update "${BACKEND_SERVICE}" \
             --image="${BACKEND_IMAGE}" \
             --update-env-vars="ENABLE_SWAGGER=false,GOOGLE_CLOUD_LOCATION=global,GOOGLE_REDIRECT_URI=https://${PUBLIC_DOMAIN}/auth/google/callback" \
             --region="${GCP_REGION}" &
           PID_BE=$!
-
-          gcloud run services update "${WORKER_SERVICE}" \
-            --image="${BACKEND_IMAGE}" \
-            --region="${GCP_REGION}" &
-          PID_WORKER=$!
 
           gcloud run services update "${FRONTEND_SERVICE}" \
             --image="${FRONTEND_IMAGE}" \
@@ -277,7 +272,6 @@ jobs:
           PID_FE=$!
 
           wait "$PID_BE"
-          wait "$PID_WORKER"
           wait "$PID_FE"
 
       - name: Print Deployment Status

@@ -96,14 +96,60 @@ jobs:
           NODE_ENV: test
 
   # ─────────────────────────────────────────────────────────────
-  # JOB 2: Build & Push Docker Images lên Google Artifact Registry
+  # JOB 2A: Build & Push Backend Image (song song với Frontend)
   # ─────────────────────────────────────────────────────────────
-  build-and-push:
-    name: Build & Push Container Images
+  build-backend:
+    name: Build & Push Backend Image
     needs: test
     runs-on: ubuntu-latest
     outputs:
       backend_tag: ${{ steps.image_tags.outputs.backend_tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Generate Backend Image Tags
+        id: image_tags
+        run: |
+          REGISTRY="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REPO }}"
+          SHA_TAG="${GITHUB_SHA::8}"
+          echo "backend_tag=${REGISTRY}/backend:${SHA_TAG}" >> $GITHUB_OUTPUT
+          echo "backend_latest=${REGISTRY}/backend:latest" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and Push Backend Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.image_tags.outputs.backend_tag }}
+            ${{ steps.image_tags.outputs.backend_latest }}
+          cache-from: type=gha,scope=gcp-backend
+          cache-to: type=gha,mode=max,scope=gcp-backend
+
+  # ─────────────────────────────────────────────────────────────
+  # JOB 2B: Build & Push Frontend Image (song song với Backend)
+  # ─────────────────────────────────────────────────────────────
+  build-frontend:
+    name: Build & Push Frontend Image
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
       frontend_tag: ${{ steps.image_tags.outputs.frontend_tag }}
     steps:
       - name: Checkout code
@@ -118,33 +164,18 @@ jobs:
         uses: google-github-actions/setup-gcloud@v2
 
       - name: Configure Docker for Artifact Registry
-        run: |
-          gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
 
-      - name: Generate Image Tags
+      - name: Generate Frontend Image Tags
         id: image_tags
         run: |
           REGISTRY="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.ARTIFACT_REPO }}"
           SHA_TAG="${GITHUB_SHA::8}"
-          echo "backend_tag=${REGISTRY}/backend:${SHA_TAG}" >> $GITHUB_OUTPUT
-          echo "backend_latest=${REGISTRY}/backend:latest" >> $GITHUB_OUTPUT
           echo "frontend_tag=${REGISTRY}/frontend:${SHA_TAG}" >> $GITHUB_OUTPUT
           echo "frontend_latest=${REGISTRY}/frontend:latest" >> $GITHUB_OUTPUT
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-
-      - name: Build and Push Backend Image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          file: ./backend/Dockerfile
-          push: true
-          tags: |
-            ${{ steps.image_tags.outputs.backend_tag }}
-            ${{ steps.image_tags.outputs.backend_latest }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Build and Push Frontend Image
         uses: docker/build-push-action@v5
@@ -157,15 +188,15 @@ jobs:
             ${{ steps.image_tags.outputs.frontend_latest }}
           build-args: |
             NEXT_PUBLIC_API_URL=https://${{ secrets.HISGO_DOMAIN || 'hisgo.vn' }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=gcp-frontend
+          cache-to: type=gha,mode=max,scope=gcp-frontend
 
   # ─────────────────────────────────────────────────────────────
-  # JOB 3: Thực thi Prisma Database Migration qua Cloud Run Job
+  # JOB 3: Thực thi Prisma Database Migration qua Cloud Run Job (chỉ cần đợi Backend)
   # ─────────────────────────────────────────────────────────────
   migrate:
     name: Run Database Migrations
-    needs: build-and-push
+    needs: build-backend
     if: github.event_name != 'workflow_dispatch' || inputs.run_migration == true
     runs-on: ubuntu-latest
     steps:
@@ -180,7 +211,7 @@ jobs:
       - name: Update Migration Job Image
         run: |
           gcloud run jobs update ${{ env.MIGRATION_JOB }} \
-            --image=${{ needs.build-and-push.outputs.backend_tag }} \
+            --image=${{ needs.build-backend.outputs.backend_tag }} \
             --region=${{ env.GCP_REGION }}
 
       - name: Execute Prisma Migration Job in VPC
@@ -191,11 +222,12 @@ jobs:
             --wait
 
   # ─────────────────────────────────────────────────────────────
-  # JOB 4: Triển khai Rolling Update Zero-Downtime lên Cloud Run
+  # JOB 4: Triển khai Rolling Update Song Song lên Cloud Run
   # ─────────────────────────────────────────────────────────────
   deploy:
     name: Deploy to Cloud Run Services
-    needs: [build-and-push, migrate]
+    needs: [build-backend, build-frontend, migrate]
+    if: always() && needs.build-backend.result == 'success' && needs.build-frontend.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Authenticate to Google Cloud
@@ -206,31 +238,34 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Deploy Backend RESTful API
+      - name: Deploy Backend, Worker & Frontend Services in Parallel
         run: |
-          echo "Triển khai phiên bản mới cho ${{ env.BACKEND_SERVICE }}..."
+          set -euo pipefail
+          echo "Triển khai song song Backend, Worker và Frontend lên Cloud Run..."
+
           gcloud run services update ${{ env.BACKEND_SERVICE }} \
-            --image=${{ needs.build-and-push.outputs.backend_tag }} \
-            --region=${{ env.GCP_REGION }}
+            --image=${{ needs.build-backend.outputs.backend_tag }} \
+            --region=${{ env.GCP_REGION }} &
+          PID_BE=$!
 
-      - name: Deploy BullMQ Worker
-        run: |
-          echo "Triển khai phiên bản mới cho ${{ env.WORKER_SERVICE }}..."
           gcloud run services update ${{ env.WORKER_SERVICE }} \
-            --image=${{ needs.build-and-push.outputs.backend_tag }} \
-            --region=${{ env.GCP_REGION }}
+            --image=${{ needs.build-backend.outputs.backend_tag }} \
+            --region=${{ env.GCP_REGION }} &
+          PID_WORKER=$!
 
-      - name: Deploy Frontend Next.js Web
-        run: |
-          echo "Triển khai phiên bản mới cho ${{ env.FRONTEND_SERVICE }}..."
           gcloud run services update ${{ env.FRONTEND_SERVICE }} \
-            --image=${{ needs.build-and-push.outputs.frontend_tag }} \
-            --region=${{ env.GCP_REGION }}
+            --image=${{ needs.build-frontend.outputs.frontend_tag }} \
+            --region=${{ env.GCP_REGION }} &
+          PID_FE=$!
+
+          wait "$PID_BE"
+          wait "$PID_WORKER"
+          wait "$PID_FE"
 
       - name: Print Deployment Status
         run: |
           echo "=========================================================="
           echo "Triển khai thành công hệ thống HISGO lên Google Cloud Run!"
-          echo "Backend Image:  ${{ needs.build-and-push.outputs.backend_tag }}"
-          echo "Frontend Image: ${{ needs.build-and-push.outputs.frontend_tag }}"
+          echo "Backend Image:  ${{ needs.build-backend.outputs.backend_tag }}"
+          echo "Frontend Image: ${{ needs.build-frontend.outputs.frontend_tag }}"
           echo "=========================================================="

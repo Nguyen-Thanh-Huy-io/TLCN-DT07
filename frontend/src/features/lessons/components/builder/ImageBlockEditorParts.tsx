@@ -26,15 +26,6 @@ import {
 const DEFAULT_BEFORE_LABEL = 'Tư liệu xưa';
 const DEFAULT_AFTER_LABEL = 'Hiện nay';
 
-const QUICK_MODE_OPTIONS: ReadonlyArray<{
-  id: ImageInteractionMode;
-  label: string;
-}> = [
-  { id: ImageInteractionMode.STANDARD, label: 'Ảnh chuẩn' },
-  { id: ImageInteractionMode.HOTSPOTS, label: 'Ghim điểm nóng' },
-  { id: ImageInteractionMode.BEFORE_AFTER, label: 'Xưa ⇄ Nay' },
-];
-
 export interface ImageInteractiveStudioProps {
   data: ImageBlockData;
   onChange: (updates: Partial<ImageBlockData>) => void;
@@ -60,6 +51,7 @@ export function ImageInteractiveStudio({
 
   const handleImageClickAddHotspot = (e: React.MouseEvent<HTMLDivElement>) => {
     if (mode !== ImageInteractionMode.HOTSPOTS) return;
+    e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const xPercent = Math.min(
@@ -128,32 +120,14 @@ export function ImageInteractiveStudio({
   };
 
   return (
-    <div className="space-y-2.5" onClick={(e) => e.stopPropagation()}>
-      {/* Khung ảnh sạch sẽ + chuyển nhanh chế độ nhỏ gọn ở góc (cài đặt khung/niên đại/nguồn nằm ở Cột Thuộc tính) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-[11px] font-semibold">
-          {QUICK_MODE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onChange({ interactionMode: opt.id })}
-              className={`cursor-pointer rounded-md px-2.5 py-1 transition ${
-                mode === opt.id
-                  ? 'bg-[#7A1F24] text-white shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-
-        {(data.yearLabel || data.credit) && (
+    <div className="space-y-2.5">
+      {(data.yearLabel || data.credit) && (
+        <div className="flex justify-end">
           <span className="text-[11px] text-stone-400">
             {[data.yearLabel, data.credit].filter(Boolean).join(' · ')}
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Khung xem trước ảnh */}
       <div

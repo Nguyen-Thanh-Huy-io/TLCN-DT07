@@ -2,7 +2,7 @@ import { MediaType } from '@/constants/enums';
 import { LessonBlockType } from './editor.types';
 import type { QuizQuestion } from './editor.types';
 
-export type TimelineMediaKind = MediaType.IMAGE | MediaType.VIDEO | 'IMAGE' | 'VIDEO';
+export type TimelineMediaKind = MediaType.IMAGE | MediaType.VIDEO | 'IMAGE' | 'VIDEO' | 'AUDIO';
 
 export interface TimelineNodeMedia {
   id?: string;
@@ -39,6 +39,7 @@ export enum BlockWidthType {
 
 export enum TimelineOrientation {
   VERTICAL = 'VERTICAL',     // ↕ Trục dọc
+  HORIZONTAL = 'HORIZONTAL', // ↔ Trục ngang
 }
 
 export enum SplitSide {
@@ -133,6 +134,37 @@ export enum ImageFrameStyle {
   ARCHIVE = 'ARCHIVE',
 }
 
+export enum MediaAssetKind {
+  IMAGE = 'IMAGE',
+  VIDEO = 'VIDEO',
+  AUDIO = 'AUDIO',
+  DOCUMENT = 'DOCUMENT',
+}
+
+export enum MediaDisplayLayout {
+  SINGLE = 'SINGLE',
+  CAROUSEL = 'CAROUSEL',
+  STRIP = 'STRIP',
+  GRID = 'GRID',
+}
+
+export enum DocumentDisplayMode {
+  CARD = 'CARD',
+  EMBED = 'EMBED',
+}
+
+export interface MediaGalleryItem {
+  id: string;
+  kind: MediaAssetKind;
+  url: string;
+  title?: string;
+  caption?: string;
+  credit?: string;
+  yearLabel?: string;
+  posterUrl?: string;
+  fileName?: string;
+}
+
 export interface ImageHotspotItem {
   id: string;
   xPercent: number;
@@ -163,6 +195,12 @@ export interface ImageBlockData extends BaseBlockData {
   interactionMode?: ImageInteractionMode;
   hotspots?: ImageHotspotItem[];
   beforeAfter?: ImageBeforeAfterConfig;
+  mediaKind?: MediaAssetKind;
+  mediaLayout?: MediaDisplayLayout;
+  galleryTitle?: string;
+  mediaItems?: MediaGalleryItem[];
+  fileName?: string;
+  documentDisplayMode?: DocumentDisplayMode;
 }
 
 export enum VideoSourceKind {
@@ -343,6 +381,12 @@ export enum RowFrameStyle {
   TINTED = 'TINTED',
 }
 
+export enum RowLayoutMode {
+  GRID = 'GRID',
+  WRAP_RIGHT = 'WRAP_RIGHT',
+  WRAP_LEFT = 'WRAP_LEFT',
+}
+
 export enum RowLayoutPresetId {
   MAGAZINE_4_8 = 'MAGAZINE_4_8',
   SYMMETRIC_6_6 = 'SYMMETRIC_6_6',
@@ -358,10 +402,25 @@ export interface ColumnData {
   blocks: LessonBlockItem[]; // Khối con bên trong cột này (Composite Pattern)
 }
 
+export interface FaqQuestionItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface FaqBlockData extends BaseBlockData {
+  type: LessonBlockType.FAQ;
+  title?: string;
+  items: FaqQuestionItem[];
+  allowMultipleOpen?: boolean;
+  initialVisibleCount?: number;
+}
+
 export interface RowSectionBlockData extends BaseBlockData {
   type: LessonBlockType.SECTION_ROW;
   columnCount: number; // 1, 2, 3, 4
   columns: ColumnData[];
+  layoutMode?: RowLayoutMode;
   layoutPreset?: RowLayoutPresetId;
   gapSize?: RowGapSize;
   verticalAlign?: RowVerticalAlign;
@@ -380,6 +439,7 @@ export type LessonBlockItem =
   | VideoBlockData
   | ComparisonTableBlockData
   | QuizBlockData
+  | FaqBlockData
   | ResourceLinkBlockData
   | MapBlockData
   | RowSectionBlockData

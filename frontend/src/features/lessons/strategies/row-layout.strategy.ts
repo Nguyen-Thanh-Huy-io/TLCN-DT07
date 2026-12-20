@@ -1,7 +1,9 @@
 import {
+  ROW_FLOAT_WIDTH_LIMITS,
   ROW_LAYOUT_CONFIG,
   ROW_LAYOUT_PRESETS,
   resolveRowFrameOption,
+  resolveRowLayoutMode,
   type RowLayoutPresetDefinition,
 } from '../constants/lesson.constants';
 import { LessonBlockType } from '../types/editor.types';
@@ -24,6 +26,7 @@ import {
   QuoteBlockData,
   RowFrameStyle,
   RowGapSize,
+  RowLayoutMode,
   RowLayoutPresetId,
   RowSectionBlockData,
   RowVerticalAlign,
@@ -60,6 +63,85 @@ const COLUMN_DIVIDER_CLASS = 'md:border-l md:border-stone-200/80 md:pl-5';
 const ROW_WRAPPER_CLASS = 'hisgo-row-container';
 const ROW_SECTION_CLASS = 'hisgo-row-section';
 const ROW_COLUMN_CLASS = 'hisgo-column';
+const ROW_WRAP_RIGHT_CLASS = 'hisgo-row-section--wrap-right';
+const ROW_WRAP_LEFT_CLASS = 'hisgo-row-section--wrap-left';
+const COLUMN_FLOAT_RIGHT_CLASS = 'hisgo-column--float-right';
+const COLUMN_FLOAT_LEFT_CLASS = 'hisgo-column--float-left';
+const COLUMN_FLOW_BODY_CLASS = 'hisgo-column--flow-body';
+const EMPTY_COLUMN_FALLBACK_HTML = '<p class="text-slate-400 italic text-xs">Cột trống</p>';
+
+type RowRenderStrategy = (
+  row: RowSectionBlockData,
+  blockToHtmlFn: (b: LessonBlockItem) => string,
+) => string;
+
+function renderRowFrameOpen(row: RowSectionBlockData): { wrapperCls: string; frameIconHtml: string } {
+  const frame = resolveRowFrameOption(row.frameStyle);
+  const wrapperCls = [ROW_WRAPPER_CLASS, frame.cssModifier, 'my-6'].filter(Boolean).join(' ');
+  const frameIconHtml =
+    frame.value !== RowFrameStyle.NONE && row.frameIcon?.trim()
+      ? `<span class="hisgo-row-frame-icon" aria-hidden="true">${escapeHtml(row.frameIcon.trim())}</span>`
+      : '';
+  return { wrapperCls, frameIconHtml };
+}
+
+function compileGridRowHtml(
+  row: RowSectionBlockData,
+  blockToHtmlFn: (b: LessonBlockItem) => string,
+): string {
+  const colCount = row.columnCount || row.columns.length || 1;
+  const gridStyle = RowLayoutStrategy.getGridTemplateColumns(row.columns);
+  const containerClasses = RowLayoutStrategy.getRowContainerClasses(row);
+  const colWidthsAttr = row.columns.map((c) => Math.round(c.widthPercent)).join(',');
+  const gapAttr = row.gapSize ?? RowGapSize.MD;
+  const presetAttr = row.layoutPreset ? ` data-preset="${row.layoutPreset}"` : '';
+  const { wrapperCls, frameIconHtml } = renderRowFrameOpen(row);
+  const colsHtml = row.columns
+    .map((col, idx) => {
+      const innerBlocksHtml = col.blocks.map(blockToHtmlFn).join('\n');
+      const colClasses = RowLayoutStrategy.getColumnClasses(row, idx);
+      return `<div class="${ROW_COLUMN_CLASS} col-index-${idx} ${colClasses}">${innerBlocksHtml || EMPTY_COLUMN_FALLBACK_HTML}</div>`;
+    })
+    .join('\n');
+  return `<div class="${wrapperCls}">${frameIconHtml}<div class="${ROW_SECTION_CLASS} ${containerClasses}" style="grid-template-columns: ${gridStyle};" data-columns="${colCount}" data-column-widths="${colWidthsAttr}" data-gap="${gapAttr}" data-layout-mode="${RowLayoutMode.GRID}"${presetAttr}>${colsHtml}</div></div>`;
+}
+
+function compileFloatWrapRowHtml(
+  row: RowSectionBlockData,
+  blockToHtmlFn: (b: LessonBlockItem) => string,
+  mode: RowLayoutMode.WRAP_RIGHT | RowLayoutMode.WRAP_LEFT,
+): string {
+  if (!row.columns || row.columns.length < 2) {
+    return compileGridRowHtml(row, blockToHtmlFn);
+  }
+  const isRight = mode === RowLayoutMode.WRAP_RIGHT;
+  const floatCol = isRight ? row.columns[1] : row.columns[0];
+  const bodyCol = isRight ? row.columns[0] : row.columns[1];
+  const floatColIndex = isRight ? 1 : 0;
+  const bodyColIndex = isRight ? 0 : 1;
+  const extraBlocks = row.columns.slice(2).flatMap((c) => c.blocks);
+  const floatWidth = RowLayoutStrategy.clampFloatWidth(floatCol.widthPercent);
+  const colWidthsAttr = row.columns.map((c) => Math.round(c.widthPercent)).join(',');
+  const gapAttr = row.gapSize ?? RowGapSize.MD;
+  const wrapClass = isRight ? ROW_WRAP_RIGHT_CLASS : ROW_WRAP_LEFT_CLASS;
+  const floatClass = isRight ? COLUMN_FLOAT_RIGHT_CLASS : COLUMN_FLOAT_LEFT_CLASS;
+  const { wrapperCls, frameIconHtml } = renderRowFrameOpen(row);
+
+  const floatInnerHtml = floatCol.blocks.map(blockToHtmlFn).join('\n');
+  const bodyInnerHtml = [...bodyCol.blocks, ...extraBlocks].map(blockToHtmlFn).join('\n');
+
+  // Đặt khối float trước khối văn bản trong DOM để trình duyệt cho chữ chảy bao quanh tự nhiên
+  const floatHtml = `<div class="${ROW_COLUMN_CLASS} ${floatClass} col-index-${floatColIndex}" style="width: ${floatWidth}%;">${floatInnerHtml || EMPTY_COLUMN_FALLBACK_HTML}</div>`;
+  const bodyHtml = `<div class="${ROW_COLUMN_CLASS} ${COLUMN_FLOW_BODY_CLASS} col-index-${bodyColIndex}">${bodyInnerHtml || EMPTY_COLUMN_FALLBACK_HTML}</div>`;
+
+  return `<div class="${wrapperCls}">${frameIconHtml}<div class="${ROW_SECTION_CLASS} ${wrapClass}" data-columns="${row.columns.length}" data-column-widths="${colWidthsAttr}" data-gap="${gapAttr}" data-layout-mode="${mode}">${floatHtml}\n${bodyHtml}</div></div>`;
+}
+
+const ROW_RENDER_STRATEGIES: Record<RowLayoutMode, RowRenderStrategy> = {
+  [RowLayoutMode.GRID]: compileGridRowHtml,
+  [RowLayoutMode.WRAP_RIGHT]: (row, fn) => compileFloatWrapRowHtml(row, fn, RowLayoutMode.WRAP_RIGHT),
+  [RowLayoutMode.WRAP_LEFT]: (row, fn) => compileFloatWrapRowHtml(row, fn, RowLayoutMode.WRAP_LEFT),
+};
 
 /** Sinh ID duy nhất chuẩn UUID v4 (crypto.randomUUID), tuyệt đối không dùng Date.now() */
 export function createBlockUUID(prefix?: string): string {
@@ -162,31 +244,30 @@ export class RowLayoutStrategy {
     }));
   }
 
-  /** Xuất mã HTML responsive cho Hàng nhiều cột */
+  /** Giới hạn độ rộng khối nổi trong chế độ bao chữ (20%–60%, mặc định 35%) */
+  public static clampFloatWidth(rawPercent?: number): number {
+    const { MIN, MAX, DEFAULT } = ROW_FLOAT_WIDTH_LIMITS;
+    if (typeof rawPercent !== 'number' || Number.isNaN(rawPercent)) return DEFAULT;
+    return Math.round(Math.max(MIN, Math.min(MAX, rawPercent)));
+  }
+
+  /** Tính tỷ lệ 2 cột [cột 1, cột 2] tương ứng với chế độ bao chữ quanh khối nổi */
+  public static resolveWrapModeWidths(mode: RowLayoutMode, floatWidth: number): [number, number] {
+    const clamped = this.clampFloatWidth(floatWidth);
+    if (mode === RowLayoutMode.WRAP_LEFT) {
+      return [clamped, 100 - clamped];
+    }
+    return [100 - clamped, clamped];
+  }
+
+  /** Xuất mã HTML responsive cho Hàng nhiều cột (điều phối theo Strategy Map `layoutMode`) */
   public static compileRowToHtml(
     row: RowSectionBlockData,
     blockToHtmlFn: (b: LessonBlockItem) => string
   ): string {
-    const colCount = row.columnCount || row.columns.length || 1;
-    const gridStyle = this.getGridTemplateColumns(row.columns);
-    const containerClasses = this.getRowContainerClasses(row);
-    const colWidthsAttr = row.columns.map((c) => Math.round(c.widthPercent)).join(',');
-    const gapAttr = row.gapSize ?? RowGapSize.MD;
-    const presetAttr = row.layoutPreset ? ` data-preset="${row.layoutPreset}"` : '';
-    const frame = resolveRowFrameOption(row.frameStyle);
-    const wrapperCls = [ROW_WRAPPER_CLASS, frame.cssModifier, 'my-6'].filter(Boolean).join(' ');
-    const frameIconHtml =
-      frame.value !== RowFrameStyle.NONE && row.frameIcon?.trim()
-        ? `<span class="hisgo-row-frame-icon" aria-hidden="true">${escapeHtml(row.frameIcon.trim())}</span>`
-        : '';
-    const colsHtml = row.columns
-      .map((col, idx) => {
-        const innerBlocksHtml = col.blocks.map(blockToHtmlFn).join('\n');
-        const colClasses = this.getColumnClasses(row, idx);
-        return `<div class="${ROW_COLUMN_CLASS} col-index-${idx} ${colClasses}">${innerBlocksHtml || '<p class="text-slate-400 italic text-xs">Cột trống</p>'}</div>`;
-      })
-      .join('\n');
-    return `<div class="${wrapperCls}">${frameIconHtml}<div class="${ROW_SECTION_CLASS} ${containerClasses}" style="grid-template-columns: ${gridStyle};" data-columns="${colCount}" data-column-widths="${colWidthsAttr}" data-gap="${gapAttr}"${presetAttr}>${colsHtml}</div></div>`;
+    const mode = resolveRowLayoutMode(row.layoutMode);
+    const strategy = ROW_RENDER_STRATEGIES[mode] ?? ROW_RENDER_STRATEGIES[RowLayoutMode.GRID];
+    return strategy(row, blockToHtmlFn);
   }
 }
 
@@ -223,6 +304,7 @@ export class RowLayoutPresetRegistry {
       ...row,
       columnCount: preset.columnCount,
       columns: RowLayoutStrategy.resizeColumnsImmutably(row.columns, preset.columnCount, preset.widths),
+      layoutMode: RowLayoutMode.GRID,
       layoutPreset: preset.id,
       gapSize: preset.gapSize,
       showColumnDivider: preset.showColumnDivider,
@@ -492,4 +574,108 @@ export class BlockPlacementRuleEngine {
     }
     return { allowed: true };
   }
+}
+
+export interface BlockSelectionLocation {
+  block: LessonBlockItem;
+  topLevelIndex: number;
+  parentRowId?: string;
+  parentRowIndex?: number;
+  columnId?: string;
+  columnIndex?: number;
+}
+
+/** Tìm vị trí của một khối theo ID ở cấp ngoài cùng hoặc bên trong cột của SECTION_ROW. */
+export function findBlockLocation(
+  blocks: readonly LessonBlockItem[],
+  blockId: string | null,
+): BlockSelectionLocation | null {
+  if (!blockId) return null;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    if (block.id === blockId) {
+      return { block, topLevelIndex: i };
+    }
+    if (block.type === LessonBlockType.SECTION_ROW) {
+      const row = block as RowSectionBlockData;
+      for (let colIdx = 0; colIdx < row.columns.length; colIdx += 1) {
+        const col = row.columns[colIdx];
+        const found = col.blocks.find((child) => child.id === blockId);
+        if (found) {
+          return {
+            block: found,
+            topLevelIndex: i,
+            parentRowId: row.id,
+            parentRowIndex: i,
+            columnId: col.id,
+            columnIndex: colIdx,
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Cập nhật bất biến một khối theo ID ở cả cấp ngoài cùng lẫn khối con trong SECTION_ROW. */
+export function updateBlockRecursive(
+  blocks: readonly LessonBlockItem[],
+  id: string,
+  updates: Partial<LessonBlockItem>,
+): LessonBlockItem[] {
+  return blocks.map((block) => {
+    if (block.id === id) {
+      return { ...block, ...updates } as LessonBlockItem;
+    }
+    if (block.type === LessonBlockType.SECTION_ROW) {
+      const row = block as RowSectionBlockData;
+      let changed = false;
+      const nextColumns = row.columns.map((col) => {
+        let colChanged = false;
+        const nextBlocks = col.blocks.map((child) => {
+          if (child.id !== id) return child;
+          colChanged = true;
+          changed = true;
+          return { ...child, ...updates } as LessonBlockItem;
+        });
+        return colChanged ? { ...col, blocks: nextBlocks } : col;
+      });
+      if (changed) {
+        return { ...row, columns: nextColumns };
+      }
+    }
+    return block;
+  });
+}
+
+/** Xóa bất biến một khối ở cấp ngoài cùng (chặn nếu còn <= 1 khối) hoặc trong cột của SECTION_ROW. */
+export function removeBlockRecursive(
+  blocks: readonly LessonBlockItem[],
+  id: string,
+): { blocks: LessonBlockItem[]; removedFromRowId?: string; blockedLastTopLevel?: boolean } {
+  const location = findBlockLocation(blocks, id);
+  if (!location) {
+    return { blocks: [...blocks] };
+  }
+  if (location.parentRowId && location.columnId) {
+    const nextBlocks = blocks.map((block) => {
+      if (block.id !== location.parentRowId || block.type !== LessonBlockType.SECTION_ROW) {
+        return block;
+      }
+      const row = block as RowSectionBlockData;
+      return {
+        ...row,
+        columns: row.columns.map((col) =>
+          col.id === location.columnId
+            ? { ...col, blocks: col.blocks.filter((child) => child.id !== id) }
+            : col,
+        ),
+      };
+    });
+    return { blocks: nextBlocks, removedFromRowId: location.parentRowId };
+  }
+  if (blocks.length <= 1) {
+    return { blocks: [...blocks], blockedLastTopLevel: true };
+  }
+  return { blocks: blocks.filter((b) => b.id !== id) };
 }

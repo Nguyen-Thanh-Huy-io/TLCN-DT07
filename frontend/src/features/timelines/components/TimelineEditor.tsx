@@ -430,7 +430,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
             <input className={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nhà Trần và ba lần kháng chiến chống Nguyên Mông" />
           </div>
           <div className="sm:col-span-2">
-            <label className={label}>Chủ đề / Thời kỳ lịch sử (Topic)</label>
+            <label className={label}>Chủ đề / Thời kỳ lịch sử</label>
             <TopicPicker value={topic} onChange={setTopic} placeholder="Gắn dòng thời gian vào Chủ đề / Thời kỳ (vd. Thời Nhà Trần)..." />
           </div>
           <div className="sm:col-span-2">

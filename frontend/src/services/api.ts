@@ -194,6 +194,10 @@ export class UploadApiService {
     return uploadMultipart('/upload/video', file);
   }
 
+  static uploadAudio(file: File): Promise<UploadImageResult> {
+    return uploadMultipart('/upload/audio', file);
+  }
+
   static uploadDocument(file: File): Promise<UploadImageResult> {
     return uploadMultipart('/upload/document', file);
   }

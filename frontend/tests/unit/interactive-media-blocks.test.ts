@@ -2,16 +2,21 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { LessonBlockType, QuizQuestionType } from '@/features/lessons/types/editor.types';
 import {
   BlockWidthType,
+  DocumentDisplayMode,
   ImageFrameStyle,
   ImageInteractionMode,
   ImageSourceKind,
+  MediaAssetKind,
+  MediaDisplayLayout,
   RowGapSize,
   RowLayoutPresetId,
   RowVerticalAlign,
+  TimelineOrientation,
   VideoCheckpointKind,
   VideoSourceKind,
   type ImageBlockData,
   type LessonBlockItem,
+  type TimelineBlockData,
   type VideoBlockData,
   type VideoCheckpointItem,
 } from '@/features/lessons/types/block-builder.types';
@@ -21,9 +26,11 @@ import {
   INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
   clearCompletedVideoCheckpoints,
   collectInteractiveBlocks,
+  detectMediaAssetKind,
   findBlockingRequiredCheckpoint,
   findTriggeredCheckpoint,
   formatMediaTimestamp,
+  isMediaGalleryBlock,
   isUploadedOrInteractiveImageBlock,
   isUploadedVideoBlock,
   parseMediaTimestamp,
@@ -199,5 +206,90 @@ describe('Interactive Media Blocks Strategy & Plugins (JSONB)', () => {
 
     const collected = collectInteractiveBlocks(blocks);
     expect(collected.map((b) => b.id)).toEqual(['nested-vid', 'nested-img']);
+  });
+
+  it('5. detectMediaAssetKind, Bộ sưu tập đa phương tiện (STRIP), Audio/Document đơn và Timeline trục ngang', () => {
+    expect(detectMediaAssetKind('/uploads/pic.webp')).toBe(MediaAssetKind.IMAGE);
+    expect(detectMediaAssetKind('https://www.youtube.com/watch?v=abc123')).toBe(MediaAssetKind.VIDEO);
+    expect(detectMediaAssetKind('/uploads/clip.mp4')).toBe(MediaAssetKind.VIDEO);
+    expect(detectMediaAssetKind('/uploads/tuyen-ngon.mp3')).toBe(MediaAssetKind.AUDIO);
+    expect(detectMediaAssetKind('/uploads/su-lieu.pdf')).toBe(MediaAssetKind.DOCUMENT);
+    expect(detectMediaAssetKind('report.bin', 'audio/mpeg')).toBe(MediaAssetKind.AUDIO);
+
+    const galleryBlock: ImageBlockData = {
+      id: 'gal-1',
+      type: LessonBlockType.IMAGE,
+      src: '',
+      mediaLayout: MediaDisplayLayout.STRIP,
+      galleryTitle: 'Ảnh & Video tư liệu',
+      mediaItems: [
+        { id: 'm1', kind: MediaAssetKind.IMAGE, url: '/uploads/a.jpg', caption: 'Ảnh 1' },
+        { id: 'm2', kind: MediaAssetKind.VIDEO, url: 'https://youtu.be/xyz', title: 'Video 1' },
+      ],
+    };
+    expect(isMediaGalleryBlock(galleryBlock)).toBe(true);
+    expect(isUploadedOrInteractiveImageBlock(galleryBlock)).toBe(true);
+    const galleryHtml = LessonBlockRegistry.blockToHtml(galleryBlock);
+    expect(galleryHtml).toContain(`${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="gal-1"`);
+    expect(galleryHtml).toContain('Ảnh &amp; Video tư liệu');
+
+    const audioBlock: ImageBlockData = {
+      id: 'aud-1',
+      type: LessonBlockType.IMAGE,
+      src: '/uploads/tuyen-ngon-1945.mp3',
+      mediaKind: MediaAssetKind.AUDIO,
+      caption: 'Lời đọc Tuyên ngôn Độc lập',
+    };
+    expect(isUploadedOrInteractiveImageBlock(audioBlock)).toBe(true);
+    expect(LessonBlockRegistry.blockToHtml(audioBlock)).toContain('<audio');
+
+    const docBlock: ImageBlockData = {
+      id: 'doc-1',
+      type: LessonBlockType.IMAGE,
+      src: '/uploads/ban-do.pdf',
+      mediaKind: MediaAssetKind.DOCUMENT,
+      fileName: 'ban-do.pdf',
+    };
+    expect(LessonBlockRegistry.blockToHtml(docBlock)).toContain('hisgo-media-document');
+    expect(
+      LessonBlockRegistry.blockToHtml({
+        ...docBlock,
+        documentDisplayMode: DocumentDisplayMode.EMBED,
+      }),
+    ).toContain('hisgo-media-document-embed');
+    expect(collectInteractiveBlocks([galleryBlock, audioBlock, docBlock]).map((b) => b.id)).toEqual([
+      'gal-1',
+      'aud-1',
+      'doc-1',
+    ]);
+
+    const hTimeline: TimelineBlockData = {
+      id: 'tl-h',
+      type: LessonBlockType.TIMELINE,
+      title: 'Trục ngang',
+      subtitle: '',
+      orientation: TimelineOrientation.HORIZONTAL,
+      nodes: [
+        { id: 'n1', year: '938', title: 'Bạch Đằng', description: 'Ngô Quyền đại thắng' },
+        { id: 'n2', year: '1010', title: 'Dời đô', description: 'Chiếu dời đô' },
+      ],
+    };
+    const tlHtml = LessonBlockRegistry.blockToHtml(hTimeline);
+    expect(tlHtml).toContain('hisgo-timeline-block--horizontal');
+    expect(tlHtml).toContain('data-orientation="HORIZONTAL"');
+
+    const carouselBlock: ImageBlockData = {
+      id: 'gal-carousel',
+      type: LessonBlockType.IMAGE,
+      src: '',
+      mediaLayout: MediaDisplayLayout.CAROUSEL,
+      mediaItems: [
+        { id: 'c1', kind: MediaAssetKind.IMAGE, url: '/uploads/1.jpg', caption: 'Chân dung' },
+        { id: 'c2', kind: MediaAssetKind.IMAGE, url: '/uploads/2.jpg', caption: 'Lược đồ' },
+      ],
+    };
+    expect(isMediaGalleryBlock(carouselBlock)).toBe(true);
+    expect(isUploadedOrInteractiveImageBlock(carouselBlock)).toBe(true);
+    expect(collectInteractiveBlocks([carouselBlock]).map((b) => b.id)).toEqual(['gal-carousel']);
   });
 });

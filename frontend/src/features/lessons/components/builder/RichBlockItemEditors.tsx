@@ -1,19 +1,45 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Upload, Link2, Image as ImageIcon, Loader2, X, UserSquare2, Database, Sparkles, Search } from 'lucide-react';
-import { UploadApiService } from '@/services/api';
-import { extractErrorMessage } from '@/services/api';
 import {
+  Database,
+  FileText,
+  Headphones,
+  Image as ImageIcon,
+  Link2,
+  Loader2,
+  Search,
+  Sparkles,
+  Upload,
+  UserSquare2,
+  X,
+} from 'lucide-react';
+import { resolveBackendAssetUrl } from '@/constants/api-url';
+import { extractErrorMessage } from '@/services/api';
+import { CompactRichTextField } from './CompactRichTextField';
+import {
+  DocumentDisplayMode,
   ImageSourceKind,
-  type ImageBlockData,
+  MediaAssetKind,
   type CharacterBlockData,
+  type ImageBlockData,
 } from '../../types/block-builder.types';
-import { isUploadedOrInteractiveImageBlock } from '../../utils/interactive-media.strategy';
+import {
+  detectMediaAssetKind,
+  isInlinePreviewableDocument,
+  isMediaGalleryBlock,
+  isUploadedOrInteractiveImageBlock,
+  resolveMediaAssetKind,
+  uploadMediaAssetFile,
+} from '../../utils/interactive-media.strategy';
 import { ImageInteractiveStudio } from './ImageBlockEditorParts';
+import { MediaGalleryBlockEditor } from './MediaGalleryBlockEditor';
 import { ArticleApiService, ArticleItem } from '@/services/entities/article.service';
 import { dateLabelOf } from '@/utils/common';
-import { CHARACTER_BLOCK_CONSTANTS } from '../../constants/lesson.constants';
+import {
+  CHARACTER_BLOCK_CONSTANTS,
+  MEDIA_FILE_ACCEPT_ATTR,
+} from '../../constants/lesson.constants';
 
 function HisgoArticlePickerModal({
   isOpen,
@@ -119,45 +145,137 @@ interface ImageBlockItemEditorProps {
   onChange: (updates: Partial<ImageBlockData>) => void;
 }
 
+function SingleMediaPreview({
+  data,
+  mediaKind,
+  isInteractiveUploaded,
+  onChange,
+  onClickEmpty,
+  onRequestPickArticle,
+}: {
+  data: ImageBlockData;
+  mediaKind: MediaAssetKind;
+  isInteractiveUploaded: boolean;
+  onChange: (updates: Partial<ImageBlockData>) => void;
+  onClickEmpty: () => void;
+  onRequestPickArticle: (hotspotId: string) => void;
+}) {
+  if (!data.src) {
+    return (
+      <div
+        onClick={onClickEmpty}
+        className="border-2 border-dashed border-stone-200 hover:border-amber-500/50 rounded-xl p-6 text-center cursor-pointer transition bg-stone-50/50 hover:bg-amber-50/20"
+      >
+        <ImageIcon className="w-8 h-8 mx-auto text-stone-400 mb-2" />
+        <p className="text-sm text-stone-600 font-medium">Chọn tệp tư liệu</p>
+        <p className="text-xs text-stone-400 mt-1">Ảnh · Video · Âm thanh · PDF</p>
+      </div>
+    );
+  }
+  const resolvedSrc = resolveBackendAssetUrl(data.src) || data.src;
+  if (mediaKind === MediaAssetKind.AUDIO) {
+    return (
+      <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 flex items-center gap-3">
+        <Headphones className="w-5 h-5 text-[#7A1F24] shrink-0" />
+        <audio controls preload="metadata" src={resolvedSrc} className="w-full" />
+      </div>
+    );
+  }
+  if (mediaKind === MediaAssetKind.DOCUMENT) {
+    const isEmbed = data.documentDisplayMode === DocumentDisplayMode.EMBED;
+    const canInlinePreview = isInlinePreviewableDocument(data.fileName || data.src);
+    return (
+      <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
+        <div className="flex items-center gap-3 text-xs font-semibold text-stone-700">
+          <FileText className="w-5 h-5 text-[#7A1F24] shrink-0" />
+          <span className="truncate flex-1">{data.fileName || data.src}</span>
+          {isEmbed && (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+              Nhúng xem trực tiếp
+            </span>
+          )}
+        </div>
+        {isEmbed &&
+          (canInlinePreview ? (
+            <iframe
+              src={resolvedSrc}
+              title={data.fileName || data.caption || 'Xem trước tài liệu'}
+              className="h-64 w-full rounded-lg border border-stone-200 bg-white"
+            />
+          ) : (
+            <p className="m-0 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900">
+              Trình duyệt chỉ xem trực tiếp PDF/TXT; hãy bấm Mở tài liệu với tệp Office.
+            </p>
+          ))}
+      </div>
+    );
+  }
+  if (mediaKind === MediaAssetKind.VIDEO) {
+    return (
+      <div className="rounded-xl border border-stone-200 bg-stone-900 p-2">
+        <video controls preload="metadata" src={resolvedSrc} className="max-h-64 w-full rounded-lg" />
+      </div>
+    );
+  }
+  if (isInteractiveUploaded) {
+    return (
+      <ImageInteractiveStudio
+        data={data}
+        onChange={onChange}
+        onRequestPickArticle={onRequestPickArticle}
+      />
+    );
+  }
+  return (
+    <div className="relative group border border-stone-200 rounded-xl overflow-hidden bg-stone-50 p-2 text-center">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={data.src}
+        alt={data.alt || 'Ảnh bài học'}
+        className="max-h-64 rounded-lg object-contain mx-auto shadow-xs"
+      />
+    </div>
+  );
+}
+
 export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pickingHotspotId, setPickingHotspotId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const isInteractiveUploaded = isUploadedOrInteractiveImageBlock(data);
+  if (isMediaGalleryBlock(data)) {
+    return <MediaGalleryBlockEditor data={data} onChange={onChange} />;
+  }
+
+  const mediaKind = resolveMediaAssetKind(data);
+  const isImageAsset = mediaKind === MediaAssetKind.IMAGE;
+  const isInteractiveUploaded = isImageAsset && isUploadedOrInteractiveImageBlock(data);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP, JPEG).');
-      return;
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('Dung lượng tệp vượt quá 10MB cho phép.');
-      return;
-    }
-
     setUploadError(null);
     setIsUploading(true);
 
     try {
-      const res = await UploadApiService.uploadImage(file);
-      if (res?.url) {
+      const uploaded = await uploadMediaAssetFile(file);
+      if (uploaded.url) {
         onChange({
-          src: res.url,
+          src: uploaded.url,
+          mediaKind: uploaded.kind,
+          fileName: uploaded.fileName,
           sourceType: ImageSourceKind.UPLOAD,
-          enableLightbox: data.enableLightbox ?? true,
+          enableLightbox:
+            uploaded.kind === MediaAssetKind.IMAGE ? (data.enableLightbox ?? true) : false,
           alt: data.alt || file.name.replace(/\.[^/.]+$/, ''),
         });
       } else {
-        setUploadError('Tải ảnh lên thất bại, vui lòng thử lại.');
+        setUploadError('Tải tệp lên thất bại, vui lòng thử lại.');
       }
     } catch (err) {
-      setUploadError(extractErrorMessage(err, 'Lỗi kết nối khi tải ảnh lên.'));
+      setUploadError(extractErrorMessage(err, 'Lỗi kết nối khi tải tệp lên.'));
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) {
@@ -172,8 +290,8 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
         <input
           type="file"
           ref={fileInputRef}
-          onChange={handleFileChange}
-          accept="image/*"
+          onChange={(e) => void handleFileChange(e)}
+          accept={MEDIA_FILE_ACCEPT_ATTR}
           className="hidden"
         />
 
@@ -181,7 +299,7 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
           type="button"
           disabled={isUploading}
           onClick={() => fileInputRef.current?.click()}
-          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#7A1F24] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#5E161A] disabled:opacity-50 shrink-0"
+          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#7A1F24] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#5E161A] disabled:opacity-50 shrink-0"
         >
           {isUploading ? (
             <>
@@ -191,7 +309,7 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
           ) : (
             <>
               <Upload className="w-4 h-4" />
-              <span>Tải ảnh từ máy (bật tương tác)</span>
+              <span>Tải tệp lên</span>
             </>
           )}
         </button>
@@ -201,13 +319,15 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
           <input
             type="text"
             value={data.src || ''}
-            onChange={(e) =>
+            onChange={(e) => {
+              const nextUrl = e.target.value;
               onChange({
-                src: e.target.value,
+                src: nextUrl,
                 sourceType: ImageSourceKind.URL,
-              })
-            }
-            placeholder="Hoặc dán URL ảnh ngoài (tĩnh)..."
+                mediaKind: nextUrl.trim() ? detectMediaAssetKind(nextUrl) : MediaAssetKind.IMAGE,
+              });
+            }}
+            placeholder="Hoặc dán URL..."
             className="w-full text-sm pl-9 pr-3 py-2 border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 bg-white"
           />
         </div>
@@ -220,13 +340,15 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
                 src: '',
                 caption: '',
                 alt: '',
+                fileName: undefined,
+                mediaKind: MediaAssetKind.IMAGE,
                 sourceType: ImageSourceKind.UPLOAD,
                 hotspots: [],
                 beforeAfter: undefined,
               })
             }
             className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 shrink-0"
-            title="Xóa ảnh"
+            title="Xóa tư liệu"
           >
             <X className="w-4 h-4" />
           </button>
@@ -235,50 +357,24 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
 
       {uploadError && <p className="text-xs text-red-600 font-medium">{uploadError}</p>}
 
-      {!data.src ? (
-        <div
-          onClick={() => fileInputRef.current?.click()}
-          className="border-2 border-dashed border-stone-200 hover:border-amber-500/50 rounded-xl p-6 text-center cursor-pointer transition bg-stone-50/50 hover:bg-amber-50/20"
-        >
-          <ImageIcon className="w-8 h-8 mx-auto text-stone-400 mb-2" />
-          <p className="text-sm text-stone-600 font-medium">
-            Bấm để chọn ảnh tư liệu tải lên (mở Ghim điểm nóng Hotspots &amp; Xưa ⇄ Nay)
-          </p>
-          <p className="text-xs text-stone-400 mt-1">Hỗ trợ JPG, PNG, WEBP tối đa 10MB</p>
-        </div>
-      ) : isInteractiveUploaded ? (
-        <ImageInteractiveStudio
-          data={data}
-          onChange={onChange}
-          onRequestPickArticle={(hotspotId) => setPickingHotspotId(hotspotId)}
-        />
-      ) : (
-        <div className="relative group border border-stone-200 rounded-xl overflow-hidden bg-stone-50 p-2 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={data.src}
-            alt={data.alt || 'Ảnh bài học'}
-            className="max-h-64 rounded-lg object-contain mx-auto shadow-xs"
-          />
-        </div>
-      )}
+      <SingleMediaPreview
+        data={data}
+        mediaKind={mediaKind}
+        isInteractiveUploaded={isInteractiveUploaded}
+        onChange={onChange}
+        onClickEmpty={() => fileInputRef.current?.click()}
+        onRequestPickArticle={(hotspotId) => setPickingHotspotId(hotspotId)}
+      />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      {data.src && (
         <input
           type="text"
           value={data.caption || ''}
-          onChange={(e) => onChange({ caption: e.target.value })}
-          placeholder="Nhập chú thích lịch sử (caption)..."
+          onChange={(e) => onChange({ caption: e.target.value, alt: e.target.value })}
+          placeholder="Chú thích (tùy chọn)..."
           className="w-full text-xs italic text-stone-700 bg-white border border-stone-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-stone-400"
         />
-        <input
-          type="text"
-          value={data.alt || ''}
-          onChange={(e) => onChange({ alt: e.target.value })}
-          placeholder="Văn bản thay thế (alt text cho SEO)..."
-          className="w-full text-xs text-stone-700 bg-white border border-stone-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-stone-400"
-        />
-      </div>
+      )}
 
       <HisgoArticlePickerModal
         isOpen={Boolean(pickingHotspotId)}
@@ -328,7 +424,7 @@ export function CharacterBlockItemEditor({ data, onChange }: CharacterBlockItemE
             data-testid="block-character-title"
             className="text-xs font-bold tracking-wider text-stone-700 uppercase"
           >
-            Hồ sơ thực thể
+            Hồ sơ lịch sử
           </span>
           {data.entityId && (
             <span className="text-xs font-semibold bg-emerald-50 text-emerald-900 px-2 py-0.5 rounded-md flex items-center gap-1">
@@ -398,14 +494,12 @@ export function CharacterBlockItemEditor({ data, onChange }: CharacterBlockItemE
         </div>
       </div>
 
-      <textarea
-        rows={3}
+      <CompactRichTextField
         value={data.summary}
-        maxLength={500}
-        onChange={(e) => onChange({ summary: e.target.value })}
+        onChange={(val) => onChange({ summary: val })}
         placeholder={CHARACTER_BLOCK_CONSTANTS.SUMMARY_PLACEHOLDER}
-        data-testid="input-character-summary"
-        className="w-full text-sm text-stone-700 bg-transparent border border-stone-200/70 hover:border-stone-300 focus:border-stone-900 focus:bg-white focus:outline-none p-2 rounded-lg transition-colors leading-relaxed resize-y"
+        testId="input-character-summary"
+        className="text-sm"
       />
 
       <HisgoArticlePickerModal

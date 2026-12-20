@@ -40,7 +40,9 @@ const CMS_NON_EMPTY_PREDICATES: Partial<
     Boolean((block as HeadingBlockData).text?.trim()),
   [LessonBlockType.IMAGE]: (block) => {
     const img = block as ImageBlockData;
-    return Boolean(img.src?.trim() || img.caption?.trim());
+    const hasGalleryItem = Array.isArray(img.mediaItems)
+      && img.mediaItems.some((item) => Boolean(item?.url?.trim()));
+    return Boolean(img.src?.trim() || img.caption?.trim() || hasGalleryItem);
   },
   [LessonBlockType.VIDEO]: (block) => {
     const vid = block as VideoBlockData;

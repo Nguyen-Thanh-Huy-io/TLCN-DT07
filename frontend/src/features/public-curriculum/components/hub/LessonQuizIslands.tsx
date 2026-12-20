@@ -9,10 +9,12 @@ import { useAuthSession } from '@/services/auth/use-auth-session';
 import type { LessonInteractiveIslandsSlotProps } from '@/components/common/CmsFeatureSlots';
 import { MoveDirection } from '@/features/lessons/components/quiz/QuizQuestionEditors';
 import { InteractiveComparisonTableView } from '@/features/lessons/components/islands/InteractiveComparisonTableView';
+import { InteractiveFaqBlockView } from '@/features/lessons/components/islands/InteractiveFaqBlockView';
 import { InteractiveImageBlockView } from '@/features/lessons/components/islands/InteractiveImageBlockView';
 import { InteractiveVideoBlockView } from './InteractiveVideoBlockView';
 import type {
   ComparisonTableBlockData,
+  FaqBlockData,
   ImageBlockData,
   QuizBlockData,
   VideoBlockData,
@@ -23,6 +25,7 @@ import {
   type QuizQuestion,
 } from '@/features/lessons/types/editor.types';
 import { INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR } from '@/features/lessons/utils/comparison-table.strategy';
+import { INTERACTIVE_FAQ_PLACEHOLDER_ATTR } from '@/features/lessons/utils/faq-block.strategy';
 import {
   INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
   INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
@@ -161,6 +164,7 @@ interface BlockIslandDescriptor {
 
 type RegisteredIslandBlockType =
   | LessonBlockType.QUIZ
+  | LessonBlockType.FAQ
   | LessonBlockType.VIDEO
   | LessonBlockType.IMAGE
   | LessonBlockType.COMPARISON_TABLE;
@@ -169,6 +173,10 @@ const BLOCK_ISLAND_REGISTRY: Record<RegisteredIslandBlockType, BlockIslandDescri
   [LessonBlockType.QUIZ]: {
     attr: LESSON_QUIZ_PLACEHOLDER_ATTR,
     render: (block) => <LessonQuizBlockView block={block as QuizBlockData} />,
+  },
+  [LessonBlockType.FAQ]: {
+    attr: INTERACTIVE_FAQ_PLACEHOLDER_ATTR,
+    render: (block) => <InteractiveFaqBlockView block={block as FaqBlockData} />,
   },
   [LessonBlockType.VIDEO]: {
     attr: INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,

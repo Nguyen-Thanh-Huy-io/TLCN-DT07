@@ -15,6 +15,7 @@ import {
   Table2,
   Columns3,
   HelpCircle,
+  MessageSquareText,
   Link2,
   Search,
   X,
@@ -49,6 +50,7 @@ export const BLOCK_TYPE_ICONS: Record<string, LucideIcon> = {
   [LessonBlockType.MAP]: MapPin,
   [LessonBlockType.COMPARISON_TABLE]: Table2,
   [LessonBlockType.QUIZ]: HelpCircle,
+  [LessonBlockType.FAQ]: MessageSquareText,
   [LessonBlockType.SECTION_ROW]: Columns3,
 };
 

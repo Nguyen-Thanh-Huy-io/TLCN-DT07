@@ -160,7 +160,7 @@ test.describe('CMS All Blocks Comprehensive Audit (Zero Console Errors)', () => 
     expect(errors, `Phát hiện lỗi console/pageerror trên /lessons/create: ${errors.join('\n')}`).toEqual([]);
   });
 
-  test('CMS02. /articles/create: Khối Phim tư liệu (đổi radio câu hỏi + Ngân hàng) & Bảng so sánh không có lỗi controlled/uncontrolled', async ({
+  test('CMS02. /articles/create: Khối Hình ảnh & Tư liệu (chế độ Video — đổi radio câu hỏi + Ngân hàng) & Bảng so sánh không có lỗi controlled/uncontrolled', async ({
     page,
     request,
   }) => {

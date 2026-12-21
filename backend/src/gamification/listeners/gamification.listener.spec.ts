@@ -1,5 +1,4 @@
 import { GamificationActivityType } from '@prisma/client';
-import { QUIZ_XP_BY_RESULT } from '../gamification.constant';
 import type { GamificationFacadeService } from '../services/gamification-facade.service';
 import { GamificationEventListener } from './gamification.listener';
 
@@ -30,7 +29,7 @@ describe('GamificationEventListener', () => {
     });
   });
 
-  it('cấp đúng XP khi nộp bài kiểm tra đạt và chưa đạt', async () => {
+  it('chuyển tiếp đúng trạng thái đạt/chưa đạt và điểm số khi nộp bài kiểm tra', async () => {
     await listener.onQuizSubmitted({
       userId: 'u1',
       attemptId: 'att-pass',
@@ -40,8 +39,10 @@ describe('GamificationEventListener', () => {
     });
     expect(mockFacade.processLearningActivity).toHaveBeenCalledWith(
       expect.objectContaining({
-        xpOverride: QUIZ_XP_BY_RESULT.PASSED,
+        activityType: GamificationActivityType.QUIZ_SUBMITTED,
+        isPassed: true,
         dedupKey: 'QUIZ_ATTEMPT:att-pass',
+        metadata: { isPassed: true, scorePercent: 90 },
       }),
     );
 
@@ -54,8 +55,10 @@ describe('GamificationEventListener', () => {
     });
     expect(mockFacade.processLearningActivity).toHaveBeenCalledWith(
       expect.objectContaining({
-        xpOverride: QUIZ_XP_BY_RESULT.FAILED,
+        activityType: GamificationActivityType.QUIZ_SUBMITTED,
+        isPassed: false,
         dedupKey: 'QUIZ_ATTEMPT:att-fail',
+        metadata: { isPassed: false, scorePercent: 30 },
       }),
     );
   });

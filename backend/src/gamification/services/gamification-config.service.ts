@@ -99,20 +99,17 @@ export class GamificationConfigService implements OnModuleInit {
   }
 
   async ensureDefaultSeeded(): Promise<void> {
-    for (const rule of DEFAULT_XP_RULES) {
-      await this.prisma.gamificationXpRule.upsert({
-        where: { activityType: rule.activityType },
-        update: {},
-        create: {
-          activityType: rule.activityType,
-          label: rule.label,
-          description: rule.description,
-          xpAmount: rule.xpAmount,
-          failedXpAmount: rule.failedXpAmount,
-          isActive: true,
-        },
-      });
-    }
+    await this.prisma.gamificationXpRule.createMany({
+      data: DEFAULT_XP_RULES.map((rule) => ({
+        activityType: rule.activityType,
+        label: rule.label,
+        description: rule.description,
+        xpAmount: rule.xpAmount,
+        failedXpAmount: rule.failedXpAmount,
+        isActive: true,
+      })),
+      skipDuplicates: true,
+    });
 
     const rankCount = await this.prisma.scholarRank.count();
     if (rankCount === 0) {

@@ -52,7 +52,7 @@ const SCENARIOS = [
   {
     name: 'Public Learning Paths Read',
     method: 'GET',
-    path: '/public/learning-paths',
+    path: '/learning-paths',
     totalRequests: REQUESTS_PER_READ_SCENARIO,
     concurrency: CONCURRENCY,
     expectedStatuses: new Set([200]),

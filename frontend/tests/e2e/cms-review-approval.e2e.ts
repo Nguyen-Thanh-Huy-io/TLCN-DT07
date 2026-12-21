@@ -179,7 +179,7 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
     await blogRow.click();
 
     const publishBtn = page
-      .getByRole('button', { name: /Duyệt xuất bản|Phê duyệt|Duyệt bài/i })
+      .getByRole('button', { name: /Duyệt\s*&?\s*Xuất bản|Phê duyệt|Duyệt bài/i })
       .first();
     await expect(publishBtn).toBeVisible({ timeout: 10000 });
     await publishBtn.click();

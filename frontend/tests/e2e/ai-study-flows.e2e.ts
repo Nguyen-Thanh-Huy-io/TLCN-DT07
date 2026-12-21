@@ -207,8 +207,17 @@ test.describe('AI Study Flows E2E (Flashcards AI, Mindmap AI, Sử Gia AI Chat &
           body: JSON.stringify({
             statusCode: 200,
             data: {
-              reply: `Hai Bà Trưng khởi nghĩa năm 40 SCN. Xem chi tiết tại [Khởi nghĩa Hai Bà Trưng](${ARTICLE_PATH}).`,
-              suggestedQuestions: ['Ý nghĩa cuộc khởi nghĩa?'],
+              reply: 'Hai Bà Trưng khởi nghĩa năm 40 SCN tại Hát Môn.',
+              engine: 'AI',
+              suggestedLinks: [
+                {
+                  kind: 'ARTICLE',
+                  title: E2E_SEED_ACCOUNTS.articleTitle,
+                  subtitle: 'Bài viết tư liệu lịch sử',
+                  href: ARTICLE_PATH,
+                },
+              ],
+              quickActions: [],
             },
           }),
         });

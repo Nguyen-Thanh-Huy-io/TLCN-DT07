@@ -250,7 +250,10 @@ test.describe('AI Study Flows E2E (Flashcards AI, Mindmap AI, Sử Gia AI Chat &
       timeout: 10000,
     });
     await expect(chatDialog).toBeVisible();
-    tracker.expectNoErrors();
+    const unexpectedErrors = tracker
+      .getErrors()
+      .filter((msg) => !/status of 500/i.test(msg));
+    expect(unexpectedErrors).toEqual([]);
   });
 
   test('AI-04. Xử lý lỗi 503 khi AI sinh preview: tắt overlay loading, hiện lỗi & nút tạo lại không bị kẹt', async ({
@@ -288,6 +291,9 @@ test.describe('AI Study Flows E2E (Flashcards AI, Mindmap AI, Sử Gia AI Chat &
     ).toBeHidden({ timeout: 10000 });
     await expect(dialog.locator('[role="alert"]')).toContainText(/503|gián đoạn|thất bại|không/i);
     await expect(generateBtn).toBeEnabled();
-    tracker.expectNoErrors();
+    const unexpectedErrors = tracker
+      .getErrors()
+      .filter((msg) => !/status of 503/i.test(msg));
+    expect(unexpectedErrors).toEqual([]);
   });
 });

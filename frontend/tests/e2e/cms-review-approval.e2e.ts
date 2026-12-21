@@ -44,13 +44,13 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
     await page.goto(E2eRoutes.CMS_ARTICLE_CREATE, { waitUntil: 'domcontentloaded' });
 
     const titleInput = page
-      .locator('input[placeholder*="tiêu đề" i], input[name="title"]')
+      .locator('input[placeholder="Trần Hưng Đạo"], input[placeholder*="tiêu đề" i], input[name="title"]')
       .first();
     await expect(titleInput).toBeVisible({ timeout: 20000 });
     await titleInput.fill(uniqueTitle);
 
     const summaryInput = page
-      .locator('textarea[placeholder*="tóm tắt" i], textarea[name="summary"]')
+      .locator('textarea[placeholder*="1-3 câu"], textarea[placeholder*="tóm tắt" i], textarea[name="summary"]')
       .first();
     if (await summaryInput.isVisible().catch(() => false)) {
       await summaryInput.fill('Tóm tắt kiểm thử luồng duyệt bài 2 người (4-eyes).');
@@ -109,7 +109,7 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
     });
 
     const editTitleInput = page
-      .locator('input[placeholder*="tiêu đề" i], input[name="title"]')
+      .locator('input[placeholder="Trần Hưng Đạo"], input[placeholder*="tiêu đề" i], input[name="title"]')
       .first();
     await editTitleInput.fill(updatedTitle);
     await page.getByRole('button', { name: /Gửi duyệt/i }).first().click();
@@ -176,10 +176,16 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
 
     const blogRow = page.locator('tbody tr', { hasText: uniqueBlogTitle }).first();
     await expect(blogRow).toBeVisible({ timeout: 15000 });
-    await blogRow.getByRole('button', { name: /Duyệt|Xem/i }).first().click();
+    await blogRow.click();
+
+    const publishBtn = page
+      .getByRole('button', { name: /Duyệt xuất bản|Phê duyệt|Duyệt bài/i })
+      .first();
+    await expect(publishBtn).toBeVisible({ timeout: 10000 });
+    await publishBtn.click();
 
     const confirmPublishBtn = page
-      .getByRole('button', { name: /Xác nhận duyệt|Duyệt xuất bản/i })
+      .getByRole('button', { name: /Xác nhận duyệt/i })
       .first();
     if (await confirmPublishBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
       await confirmPublishBtn.click();
@@ -227,8 +233,7 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
     const reportRes = await request.post(`${baseUrl}/posts/${createdPost.id}/report`, {
       headers: { Authorization: `Bearer ${learnerToken}` },
       data: {
-        reason: 'SPAM',
-        description: 'Báo cáo kiểm thử E2E xử lý 1-click tại Review Hub.',
+        reason: 'Báo cáo kiểm thử E2E xử lý 1-click tại Review Hub.',
       },
     });
     expect(reportRes.ok()).toBe(true);

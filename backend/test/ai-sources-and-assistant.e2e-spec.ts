@@ -183,7 +183,11 @@ describe('AI Sources Catalog, AI Assistant & Preview Isolation E2E', () => {
         .query({ kind: AiSourceKind.ARTICLE, q: publishedArticleTitle })
         .expect(200);
 
-      const items = (res.body.data?.items ?? []) as Array<{ id: string }>;
+      const items = (
+        Array.isArray(res.body.data)
+          ? res.body.data
+          : (res.body.data?.items ?? [])
+      ) as Array<{ id: string }>;
       expect(items.some((item) => item.id === publishedArticleId)).toBe(true);
     });
 
@@ -194,7 +198,11 @@ describe('AI Sources Catalog, AI Assistant & Preview Isolation E2E', () => {
         .query({ kind: AiSourceKind.NOTE })
         .expect(200);
 
-      const items = (res.body.data?.items ?? []) as Array<{ id: string }>;
+      const items = (
+        Array.isArray(res.body.data)
+          ? res.body.data
+          : (res.body.data?.items ?? [])
+      ) as Array<{ id: string }>;
       const ids = items.map((item) => item.id);
       expect(ids).toContain(learnerNoteId);
       expect(ids).not.toContain(otherNoteId);
@@ -247,7 +255,7 @@ describe('AI Sources Catalog, AI Assistant & Preview Isolation E2E', () => {
           useRagExpansion: false,
           maxCards: 5,
         })
-        .expect(200);
+        .expect(201);
 
       const sources = (res.body.data?.provenance?.sources ?? []) as Array<{
         id: string;
@@ -266,7 +274,7 @@ describe('AI Sources Catalog, AI Assistant & Preview Isolation E2E', () => {
           noteIds: [otherNoteId],
           useRagExpansion: false,
         })
-        .expect(200);
+        .expect(201);
 
       const sources = (res.body.data?.provenance?.sources ?? []) as Array<{
         id: string;

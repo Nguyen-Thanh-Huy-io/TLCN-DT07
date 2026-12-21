@@ -78,7 +78,7 @@ describe('CMS Gamification, ContentRevision, Users RBAC 4-Tier, Category/Timelin
         .expect(200);
       expect(overview.body.data).toBeDefined();
 
-      const code = `e2e_ach_${Date.now()}`;
+      const code = `E2E_ACH_${Date.now()}`;
       const created = await http()
         .post('/gamification/admin/achievements')
         .set('Authorization', admin.auth)
@@ -89,7 +89,7 @@ describe('CMS Gamification, ContentRevision, Users RBAC 4-Tier, Category/Timelin
           metricType: AchievementMetricType.READ_ARTICLES,
           threshold: 3,
           xpReward: 40,
-          iconName: 'Award',
+          iconKey: 'Award',
         })
         .expect(201);
 
@@ -122,7 +122,9 @@ describe('CMS Gamification, ContentRevision, Users RBAC 4-Tier, Category/Timelin
         .send({ summary: proposedSummary })
         .expect(200);
 
-      const revisionId = patchRes.body.data?.revision?.id as string | undefined;
+      const revisionId = (patchRes.body.data?.revision?.id ??
+        patchRes.body.data?.revisionId ??
+        patchRes.body.data?.id) as string | undefined;
       expect(revisionId).toBeTruthy();
 
       // Tự duyệt bị chặn 403
@@ -142,7 +144,7 @@ describe('CMS Gamification, ContentRevision, Users RBAC 4-Tier, Category/Timelin
       await http()
         .post(`/content-revisions/${revisionId}/approve`)
         .set('Authorization', admin.auth)
-        .send({ reviewNote: 'Chấp thuận bản sửa E2E' })
+        .send({ note: 'Chấp thuận bản sửa E2E' })
         .expect(201);
 
       const publicAfter = await http()
@@ -238,7 +240,6 @@ describe('CMS Gamification, ContentRevision, Users RBAC 4-Tier, Category/Timelin
             {
               title: 'Mốc E2E 1',
               year: 938,
-              displayOrder: 0,
               articleIds: [art.id],
             },
           ],

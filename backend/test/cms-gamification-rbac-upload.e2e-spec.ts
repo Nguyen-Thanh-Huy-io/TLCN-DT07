@@ -139,7 +139,7 @@ describe('CMS Gamification, ContentRevision, Users RBAC 4-Tier, Category/Timelin
         .get(`/content-revisions/${revisionId}`)
         .set('Authorization', admin.auth)
         .expect(200);
-      expect(revDetail.body.data?.id).toBe(revisionId);
+      expect(revDetail.body.data?.revision?.id).toBe(revisionId);
 
       await http()
         .post(`/content-revisions/${revisionId}/approve`)

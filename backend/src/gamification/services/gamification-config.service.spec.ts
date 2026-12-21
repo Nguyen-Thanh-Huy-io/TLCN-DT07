@@ -18,6 +18,7 @@ describe('GamificationConfigService', () => {
       delete: jest.fn(),
     },
     gamificationXpRule: {
+      createMany: jest.fn(),
       upsert: jest.fn(),
       findMany: jest.fn(),
     },
@@ -31,14 +32,16 @@ describe('GamificationConfigService', () => {
     service = new GamificationConfigService(prisma as any);
   });
 
-  it('ensureDefaultSeeded upsert các quy tắc XP và seed cấp bậc khi bảng trống', async () => {
-    prisma.gamificationXpRule.upsert.mockResolvedValue({});
+  it('ensureDefaultSeeded seed các quy tắc XP an toàn bằng createMany(skipDuplicates) và seed cấp bậc khi bảng trống', async () => {
+    prisma.gamificationXpRule.createMany.mockResolvedValue({ count: 6 });
     prisma.scholarRank.count.mockResolvedValue(0);
     prisma.scholarRank.createMany.mockResolvedValue({ count: 6 });
 
     await service.ensureDefaultSeeded();
 
-    expect(prisma.gamificationXpRule.upsert).toHaveBeenCalledTimes(6);
+    expect(prisma.gamificationXpRule.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skipDuplicates: true }),
+    );
     expect(prisma.scholarRank.createMany).toHaveBeenCalledTimes(1);
   });
 

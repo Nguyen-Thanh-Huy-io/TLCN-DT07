@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { E2eRoutes } from './e2e.config';
+import { E2E_SEED_ACCOUNTS, E2eRoutes } from './e2e.config';
 import { ConsoleErrorTracker } from './e2e.pages';
 import { resolveE2ePeriodPath } from './e2e.auth-helper';
 
 enum TimelineTestRoutes {
   PERIOD_CONTAINER = '/giai-doan/lich-su-can-hien-dai',
 }
+
+const E2E_EMPTY_PARENT_PERIOD_PATH = `/giai-doan/${E2E_SEED_ACCOUNTS.emptyParentPeriodSlug}`;
 
 enum UiSelectors {
   FILTER_BAR = '.sk-filter-bar',
@@ -242,16 +244,17 @@ test.describe('Unified Filters, CMS Hierarchy Timeline & Period Detail E2E', () 
     tracker.expectNoErrors();
   });
 
-  test('05. Thời kỳ cha 0-node (/giai-doan/lich-su-can-hien-dai): hiển thị danh sách giai đoạn con theo thứ tự CMS không lỗi runtime', async ({
+  test('05. Thời kỳ cha 0-node (/giai-doan/[slug]): hiển thị danh sách giai đoạn con theo thứ tự CMS không lỗi runtime', async ({
     page,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
-    const res = await page.goto(TimelineTestRoutes.PERIOD_CONTAINER, {
+    let res = await page.goto(E2E_EMPTY_PARENT_PERIOD_PATH, {
       waitUntil: 'networkidle',
     });
     if (res?.status() === 404 || (await page.locator('.pd-stages li').count()) === 0) {
-      test.skip(true, 'DB môi trường hiện tại không có thời kỳ cha lich-su-can-hien-dai');
-      return;
+      res = await page.goto(TimelineTestRoutes.PERIOD_CONTAINER, {
+        waitUntil: 'networkidle',
+      });
     }
     expect(res?.status()).toBe(200);
     await expect(page.locator('.pd-stages li').first()).toBeVisible();

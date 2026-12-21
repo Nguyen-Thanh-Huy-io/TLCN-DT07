@@ -80,14 +80,15 @@ module "database" {
   depends_on = [google_project_service.required]
 }
 
-# 3. Module Cloud Memorystore for Redis 7.2 (Caching & BullMQ)
+# 3. Module Redis 7 (Docker trên Compute Engine e2-micro nội bộ — tối ưu chi phí thay Memorystore)
 module "redis" {
-  source             = "../../modules/redis"
-  project_id         = var.project_id
-  region             = var.region
-  network_id         = module.vpc.network_id
-  peering_connection = module.vpc.private_vpc_connection
-  memory_size_gb     = 1
+  source       = "../../modules/redis"
+  project_id   = var.project_id
+  region       = var.region
+  network_id   = module.vpc.network_id
+  subnet_id    = module.vpc.subnet_id
+  machine_type = "e2-micro"
+  maxmemory_mb = 512
 
   depends_on = [google_project_service.required]
 }

@@ -21,10 +21,16 @@ const DEFAULT_PASSWORD = process.env.E2E_UI_PASSWORD || 'HisgoE2e@2026!';
 
 const SEED_CONSTANTS = {
   CATEGORY_SLUG: 'e2e-ui-nhan-vat',
+  PARENT_TOPIC_SLUG: 'e2e-ui-thoi-ky-cha-rong',
+  PARENT_TOPIC_NAME: 'Thời kỳ Cha Rỗng E2E',
+  PARENT_TIMELINE_SLUG: 'e2e-ui-thoi-ky-cha-rong',
+  PARENT_TIMELINE_TITLE: 'E2E Thời kỳ Cha (0 mốc trực tiếp)',
   TOPIC_SLUG: 'e2e-ui-thoi-ky-hai-ba-trung',
   ARTICLE_SLUG: 'e2e-ui-khoi-nghia-hai-ba-trung',
   ARTICLE_TITLE: 'E2E Khởi nghĩa Hai Bà Trưng',
   BLOG_SLUG: 'e2e-ui-bai-dang-hai-ba-trung',
+  BLOG_LONG_SLUG: 'e2e-ui-blog-chuyen-sau-hai-ba-trung',
+  BLOG_LONG_TITLE: 'Khảo cứu chuyên sâu Khởi nghĩa Hai Bà Trưng E2E',
   TIMELINE_SLUG: 'e2e-ui-dong-thoi-gian-hai-ba-trung',
   TIMELINE_TITLE: 'E2E Dòng thời gian Hai Bà Trưng',
   QUIZ_TITLE: 'E2E Đề luyện tập Hai Bà Trưng',
@@ -51,7 +57,7 @@ async function cleanUiE2eFixtures(prisma: PrismaClient): Promise<void> {
     where: { title: SEED_CONSTANTS.QUIZ_TITLE },
   });
   await prisma.timeline.deleteMany({
-    where: { slug: SEED_CONSTANTS.TIMELINE_SLUG },
+    where: { slug: { startsWith: 'e2e-ui-' } },
   });
   await prisma.question.deleteMany({
     where: { prompt: SEED_CONSTANTS.QUESTION_PROMPT },
@@ -60,10 +66,10 @@ async function cleanUiE2eFixtures(prisma: PrismaClient): Promise<void> {
     where: { slug: { startsWith: 'e2e-ui-' } },
   });
   await prisma.blogPost.deleteMany({
-    where: { slug: SEED_CONSTANTS.BLOG_SLUG },
+    where: { slug: { startsWith: 'e2e-ui-' } },
   });
   await prisma.topic.deleteMany({
-    where: { slug: SEED_CONSTANTS.TOPIC_SLUG },
+    where: { slug: { startsWith: 'e2e-ui-' } },
   });
   await prisma.category.deleteMany({
     where: { slug: { startsWith: 'e2e-ui-' } },
@@ -145,6 +151,14 @@ async function main(): Promise<void> {
         'Duyệt',
         'Quản Trị',
       ),
+      seedUser(
+        prisma,
+        `${UI_PREFIX}superadmin`,
+        UserRole.SUPERADMIN,
+        passwordHash,
+        'Tổng',
+        'Quản Trị',
+      ),
     ]);
 
     const category = await prisma.category.create({
@@ -156,10 +170,22 @@ async function main(): Promise<void> {
       },
     });
 
+    const parentTopic = await prisma.topic.create({
+      data: {
+        name: SEED_CONSTANTS.PARENT_TOPIC_NAME,
+        slug: SEED_CONSTANTS.PARENT_TOPIC_SLUG,
+        description:
+          'Thời kỳ cha không có mốc trực tiếp, chứa giai đoạn con E2E.',
+        status: ContentStatus.PUBLISHED,
+        displayOrder: 98,
+      },
+    });
+
     const topic = await prisma.topic.create({
       data: {
         name: 'Thời kỳ Bắc thuộc E2E',
         slug: SEED_CONSTANTS.TOPIC_SLUG,
+        parentId: parentTopic.id,
         status: ContentStatus.PUBLISHED,
         displayOrder: 99,
       },
@@ -198,6 +224,38 @@ async function main(): Promise<void> {
         status: ContentStatus.PUBLISHED,
         publishedAt: new Date(),
         contentBlocks: [],
+      },
+    });
+
+    await prisma.blogPost.create({
+      data: {
+        authorId: author.id,
+        postType: PostType.LONG_FORM,
+        title: SEED_CONSTANTS.BLOG_LONG_TITLE,
+        slug: SEED_CONSTANTS.BLOG_LONG_SLUG,
+        excerpt:
+          'Bài phân tích chuyên sâu về bối cảnh, diễn biến và ý nghĩa lịch sử cuộc khởi nghĩa Hai Bà Trưng năm 40 SCN.',
+        status: ContentStatus.PUBLISHED,
+        publishedAt: new Date(),
+        contentBlocks: [
+          {
+            id: 'e2e-blog-blk-1',
+            type: 'TEXT',
+            html: '<p>Mùa xuân năm 40 SCN, Hai Bà Trưng dựng cờ khởi nghĩa tại Hát Môn, mở đầu thời kỳ tự chủ rực rỡ.</p>',
+          },
+        ],
+      },
+    });
+
+    await prisma.timeline.create({
+      data: {
+        title: SEED_CONSTANTS.PARENT_TIMELINE_TITLE,
+        slug: SEED_CONSTANTS.PARENT_TIMELINE_SLUG,
+        description:
+          'Thời kỳ cha 0-node dùng để kiểm thử hiển thị danh sách giai đoạn con trên /giai-doan/[slug].',
+        topicId: parentTopic.id,
+        status: ContentStatus.PUBLISHED,
+        displayOrder: 0,
       },
     });
 

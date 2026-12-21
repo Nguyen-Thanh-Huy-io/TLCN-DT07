@@ -12,6 +12,7 @@ import { LessonBlockType } from '@/features/lessons/types/editor.types';
 import type { LessonBlockItem } from '@/features/lessons/types/block-builder.types';
 import { generateBlockId } from '@/features/lessons/plugins/block-plugin.registry';
 import { buildLessonTocAndHtml } from '@/features/lessons/utils/lesson-toc.util';
+import { findBlockLocation } from '@/features/lessons/strategies/row-layout.strategy';
 import { isCmsLessonBlockNonEmpty } from '@/features/blog/utils/blog-block.strategy';
 import {
   type StoryBlock,
@@ -381,16 +382,14 @@ export function useBlogCreateFacade() {
     [title, excerpt, previewHtml],
   );
 
-  const activeBlock = useMemo(() => {
-    if (!activeBlockId) return null;
-    return blocks.find((b) => b.id === activeBlockId) || null;
-  }, [blocks, activeBlockId]);
-
-  const activeBlockIndex = useMemo(() => {
-    if (!activeBlockId) return undefined;
-    const idx = blocks.findIndex((b) => b.id === activeBlockId);
-    return idx >= 0 ? idx : undefined;
-  }, [blocks, activeBlockId]);
+  const activeBlockLocation = useMemo(
+    () => findBlockLocation(blocks, activeBlockId),
+    [blocks, activeBlockId],
+  );
+  const activeBlock = activeBlockLocation?.block ?? null;
+  const activeBlockIndex = activeBlockLocation?.parentRowId
+    ? undefined
+    : activeBlockLocation?.topLevelIndex;
 
   const filledMetaCount = countFilledHistoricalMeta({
     period,

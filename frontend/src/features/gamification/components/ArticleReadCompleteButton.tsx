@@ -8,15 +8,22 @@ import { AccountTabKey, accountTabRoute } from '@/constants/routes';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import {
   GOAL_TARGET_UNIT,
+  GamificationActivityType,
   GoalPeriod,
   GoalStatus,
   formatGoalRemainingText,
 } from '../constants/gamification.constants';
-import { GamificationApiService, useGamificationOverview, type GamificationOverview } from '../services/gamification.service';
+import {
+  GamificationApiService,
+  useActivityXpReward,
+  useGamificationOverview,
+  type GamificationOverview,
+} from '../services/gamification.service';
 import { CircularProgressRing } from './GoalAimModal';
 
 export function ArticleReadCompleteButton({ articleId }: { articleId: string }) {
   const user = useAuthSession();
+  const articleXp = useActivityXpReward(GamificationActivityType.ARTICLE_READ_COMPLETED);
   const [completed, setCompleted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [xpBanner, setXpBanner] = useState<number | null>(null);
@@ -51,7 +58,11 @@ export function ArticleReadCompleteButton({ articleId }: { articleId: string }) 
   if (user === null) {
     return (
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] px-5 py-4 text-xs text-[#7A6B57]">
-        <span>Đăng nhập để ghi nhận hoàn thành đọc bài, tích luỹ chuỗi ngày học và +20 XP.</span>
+        <span>
+          {articleXp && articleXp > 0
+            ? `Đăng nhập để ghi nhận hoàn thành đọc bài, tích luỹ chuỗi ngày học và +${articleXp} XP.`
+            : 'Đăng nhập để ghi nhận hoàn thành đọc bài và tích luỹ chuỗi ngày học.'}
+        </span>
         <Link
           href="/login"
           className="rounded-xl bg-[#7A1F24] px-4 py-2 font-bold text-white hover:brightness-110"
@@ -92,7 +103,7 @@ export function ArticleReadCompleteButton({ articleId }: { articleId: string }) 
           className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-4 py-2 text-xs font-bold text-white shadow-xs hover:brightness-110 disabled:opacity-50 cursor-pointer"
         >
           {submitting && <Loader2 size={14} className="animate-spin" />}
-          Đánh dấu đã đọc xong (+20 XP)
+          Đánh dấu đã đọc xong{articleXp && articleXp > 0 ? ` (+${articleXp} XP)` : ''}
         </button>
       ) : (
         <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
@@ -189,8 +200,9 @@ export function GamificationKpiBar({
     ? Math.min(100, Math.round((primaryGoal.currentValue / Math.max(1, primaryGoal.targetValue)) * 100))
     : 0;
   const goalDone = primaryGoal?.status === GoalStatus.COMPLETED || goalPercent >= 100;
-  const badgePercent =
-    achievements.length > 0 ? Math.round((unlockedCount / achievements.length) * 100) : 0;
+  const totalLevels = rank?.totalLevels ?? Math.max(1, overview?.ranks?.length ?? 6);
+  const currentLevel = rank?.levelIndex ?? 1;
+  const rankProgressPercent = rank?.progressPercent ?? 0;
 
   return (
     <div className="mt-4 rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] p-4 sm:p-5 shadow-sm">
@@ -241,25 +253,36 @@ export function GamificationKpiBar({
         <button
           type="button"
           onClick={onOpenGamificationTab}
+          title="Xem lộ trình cấp bậc và huy hiệu"
           className="flex items-center gap-3.5 md:pl-4 text-left transition hover:opacity-90 cursor-pointer"
         >
-          <CircularProgressRing percent={badgePercent} size={56} strokeColor="#7A1F24">
+          <CircularProgressRing percent={rankProgressPercent} size={56} strokeColor="#7A1F24">
             <div className="flex flex-col items-center leading-none">
               <Award size={14} className="text-[#7A1F24]" />
               <span className="mt-0.5 text-[10px] font-extrabold text-[#2D1A10]">
-                {unlockedCount}/{achievements.length}
+                {currentLevel}/{totalLevels}
               </span>
             </div>
           </CircularProgressRing>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-extrabold text-[#2D1A10]">
-              {rank?.current.label ?? 'Mầm sử học'}{' '}
-              <span className="font-bold text-[#B8893F]">· {totalXp} XP</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm font-extrabold text-[#2D1A10]">
+                {rank?.current.label ?? 'Mầm sử học'}{' '}
+                <span className="font-bold text-[#B8893F]">· {totalXp} XP</span>
+              </span>
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
+              <span className="rounded-full bg-[#EFE3C7] px-2 py-0.5 text-[#7A1F24]">
+                Cấp {currentLevel}/{totalLevels}
+              </span>
+              <span className="rounded-full bg-white px-2 py-0.5 text-[#7A6B57] border border-[#E2D5B8]">
+                {unlockedCount}/{achievements.length} huy hiệu
+              </span>
             </div>
             <p className="mt-0.5 text-xs text-[#7A6B57] line-clamp-1">
               {rank?.next
                 ? `Còn ${Math.max(0, rank.next.minXp - totalXp)} XP lên ${rank.next.label}`
-                : 'Đã mở khóa cấp bậc sử học cao nhất!'}
+                : 'Đã đạt cấp bậc sử học cao nhất!'}
             </p>
           </div>
         </button>

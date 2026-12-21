@@ -8,7 +8,10 @@ import { GamificationAdminService } from './gamification-admin.service';
 
 describe('GamificationAdminService', () => {
   const prisma = {
-    userLearningStats: { count: jest.fn(), findMany: jest.fn() },
+    userLearningStats: {
+      count: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     learningActivity: { count: jest.fn() },
     learningGoal: { count: jest.fn() },
     userAchievement: { count: jest.fn() },
@@ -24,6 +27,28 @@ describe('GamificationAdminService', () => {
   const achievementService = {
     ensureDefaultSeeded: jest.fn().mockResolvedValue(undefined),
   };
+  const configService = {
+    ensureDefaultSeeded: jest.fn().mockResolvedValue(undefined),
+    listAllRanks: jest.fn().mockResolvedValue([
+      {
+        id: 'r-1',
+        code: 'SEEDLING',
+        label: 'Mầm sử học',
+        minXp: 0,
+        isActive: true,
+      },
+    ]),
+    listActiveRanks: jest
+      .fn()
+      .mockResolvedValue([
+        { id: 'r-1', code: 'SEEDLING', label: 'Mầm sử học', minXp: 0 },
+      ]),
+    listAllXpRules: jest.fn().mockResolvedValue([]),
+    createRank: jest.fn(),
+    updateRank: jest.fn(),
+    deleteRank: jest.fn(),
+    updateXpRules: jest.fn(),
+  };
 
   let service: GamificationAdminService;
 
@@ -32,6 +57,7 @@ describe('GamificationAdminService', () => {
     service = new GamificationAdminService(
       prisma as any,
       achievementService as any,
+      configService as any,
     );
   });
 
@@ -150,6 +176,7 @@ describe('GamificationAdminService', () => {
 
     const overview = await service.getAdminOverview();
     expect(achievementService.ensureDefaultSeeded).toHaveBeenCalled();
+    expect(configService.ensureDefaultSeeded).toHaveBeenCalled();
     expect(overview.summary).toEqual({
       activeStreakTodayCount: 10,
       weeklyActiveLearnersCount: 25,
@@ -159,6 +186,7 @@ describe('GamificationAdminService', () => {
       totalUnlockedBadgesCount: 18,
     });
     expect(overview.achievements[0].unlockedCount).toBe(7);
+    expect(overview.ranks[0].learnerCount).toBe(0);
   });
 
   it('listLearners lọc theo từ khoá và ánh xạ danh sách học viên', async () => {

@@ -52,7 +52,23 @@ export enum AdminLearnerSortField {
 
 export enum CmsGamificationTab {
   ACHIEVEMENTS = 'ACHIEVEMENTS',
+  RANKS_AND_XP = 'RANKS_AND_XP',
   LEARNERS = 'LEARNERS',
+}
+
+export enum GamificationActivityType {
+  LESSON_COMPLETED = 'LESSON_COMPLETED',
+  QUIZ_SUBMITTED = 'QUIZ_SUBMITTED',
+  FLASHCARD_REVIEWED = 'FLASHCARD_REVIEWED',
+  ARTICLE_READ_COMPLETED = 'ARTICLE_READ_COMPLETED',
+  MINDMAP_CREATED = 'MINDMAP_CREATED',
+  NOTE_CREATED = 'NOTE_CREATED',
+}
+
+export enum RankTierState {
+  REACHED = 'REACHED',
+  CURRENT = 'CURRENT',
+  LOCKED = 'LOCKED',
 }
 
 export const GAMIFICATION_ADMIN_API = {
@@ -60,7 +76,46 @@ export const GAMIFICATION_ADMIN_API = {
   LEARNERS: '/gamification/admin/learners',
   ACHIEVEMENTS: '/gamification/admin/achievements',
   ACHIEVEMENT_BY_ID: (id: string) => `/gamification/admin/achievements/${id}`,
+  RANKS: '/gamification/admin/ranks',
+  RANK_BY_ID: (id: string) => `/gamification/admin/ranks/${id}`,
+  XP_RULES: '/gamification/admin/xp-rules',
 } as const;
+
+export const ACTIVITY_TYPE_UI_META: Record<
+  GamificationActivityType,
+  { label: string; description: string; iconKey: string }
+> = {
+  [GamificationActivityType.LESSON_COMPLETED]: {
+    label: 'Hoàn thành bài học',
+    description: 'Cộng 1 lần cho mỗi bài học hoàn tất trong lộ trình.',
+    iconKey: 'BookOpen',
+  },
+  [GamificationActivityType.QUIZ_SUBMITTED]: {
+    label: 'Nộp bài kiểm tra Quiz',
+    description: 'Có thể thiết lập điểm riêng cho bài đạt và bài chưa đạt.',
+    iconKey: 'Trophy',
+  },
+  [GamificationActivityType.ARTICLE_READ_COMPLETED]: {
+    label: 'Đọc xong bài viết tư liệu',
+    description: 'Cộng 1 lần khi đánh dấu hoàn tất đọc bài viết lịch sử.',
+    iconKey: 'ScrollText',
+  },
+  [GamificationActivityType.MINDMAP_CREATED]: {
+    label: 'Tạo sơ đồ tư duy',
+    description: 'Cộng khi tạo mới một sơ đồ tư duy lịch sử.',
+    iconKey: 'Sparkles',
+  },
+  [GamificationActivityType.NOTE_CREATED]: {
+    label: 'Tạo ghi chú học tập',
+    description: 'Cộng khi lưu ghi chú cá nhân trong quá trình học.',
+    iconKey: 'Flame',
+  },
+  [GamificationActivityType.FLASHCARD_REVIEWED]: {
+    label: 'Ôn tập thẻ Flashcard',
+    description: 'Cộng tối đa 1 lần cho mỗi thẻ trong cùng một ngày.',
+    iconKey: 'Layers',
+  },
+};
 
 export const METRIC_TYPE_META: Record<
   AchievementMetricType,
@@ -115,6 +170,7 @@ export enum GoalStatus {
 }
 
 export const GAMIFICATION_API = {
+  PUBLIC_XP_RULES: '/gamification/public/xp-rules',
   OVERVIEW: '/gamification/overview',
   GOALS: '/gamification/goals',
   GOAL_BY_ID: (id: string) => `/gamification/goals/${id}`,

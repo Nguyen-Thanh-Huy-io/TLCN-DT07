@@ -17,8 +17,21 @@ import { AuthGuard } from '../common/guards/auth.guard';
 import { CreateGoalDto, UpdateGoalStatusDto } from './dto/gamification.dto';
 import { GAMIFICATION_ROUTES } from './gamification.constant';
 import { AchievementService } from './services/achievement.service';
+import { GamificationConfigService } from './services/gamification-config.service';
 import { GamificationFacadeService } from './services/gamification-facade.service';
 import { GoalService } from './services/goal.service';
+
+@ApiTags('Gamification - Công khai')
+@Controller(GAMIFICATION_ROUTES.ROOT)
+export class GamificationPublicController {
+  constructor(private readonly configService: GamificationConfigService) {}
+
+  @Get(GAMIFICATION_ROUTES.PUBLIC_XP_RULES)
+  @ApiOperation({ summary: 'Danh sách quy tắc điểm XP đang hoạt động' })
+  listPublicXpRules() {
+    return this.configService.listActiveXpRules();
+  }
+}
 
 interface AuthedRequest {
   user: { userId: string };

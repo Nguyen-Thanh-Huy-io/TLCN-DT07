@@ -18,7 +18,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { APP_ROUTES, LEARNING_ROUTES } from '@/constants/routes';
+import { APP_ROUTES, mindmapStudioRoute } from '@/constants/routes';
 import { extractErrorMessage } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { ReaderSourceKind } from '../constants/mindmap.constants';
@@ -50,7 +50,6 @@ import {
   type RequestedReaderSearch,
   type RequestedReaderSource,
 } from './MindmapReferenceDrawer';
-import { MINDMAP_OPEN_ID_PARAM } from './MindmapsSection';
 import {
   SpatialCanvasToolbar,
   SpatialDiscoveryHero,
@@ -362,9 +361,7 @@ function SpatialConceptCanvasInner({
     try {
       const payload = convertSpatialNodesToMindmapPayload(nodesRef.current);
       const created = await MindmapApiService.create(payload);
-      router.push(
-        `${LEARNING_ROUTES.MINDMAPS}?${MINDMAP_OPEN_ID_PARAM}=${encodeURIComponent(created.id)}`,
-      );
+      router.push(mindmapStudioRoute(created.id));
     } catch (err) {
       setBannerError(extractErrorMessage(err, 'Không thể lưu sang Mindmap Studio lúc này.'));
     } finally {

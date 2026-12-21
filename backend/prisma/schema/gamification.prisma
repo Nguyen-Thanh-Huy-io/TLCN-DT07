@@ -108,3 +108,32 @@ model UserAchievement {
   @@index([achievementId])
   @@map("user_achievements")
 }
+
+model ScholarRank {
+  id          String   @id @default(uuid())
+  code        String   @unique @db.VarChar(60)
+  label       String   @db.VarChar(100)
+  minXp       Int      @unique @map("min_xp")
+  description String?  @db.VarChar(250)
+  iconKey     String   @default("Award") @map("icon_key") @db.VarChar(50)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([isActive, minXp])
+  @@map("scholar_ranks")
+}
+
+model GamificationXpRule {
+  id             String                   @id @default(uuid())
+  activityType   GamificationActivityType @unique @map("activity_type")
+  label          String                   @db.VarChar(120)
+  description    String?                  @db.VarChar(300)
+  xpAmount       Int                      @default(0) @map("xp_amount")
+  failedXpAmount Int?                     @map("failed_xp_amount")
+  isActive       Boolean                  @default(true) @map("is_active")
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("gamification_xp_rules")
+}

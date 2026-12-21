@@ -8,6 +8,13 @@ import {
   saveRouteScroll,
 } from '@/utils/navigation-state.util';
 import {
+  LEARNING_ROUTES,
+  MINDMAP_OPEN_ID_PARAM,
+  PRACTICE_WORKSPACE_TAB_PARAM,
+  PracticeWorkspaceTab,
+  mindmapStudioRoute,
+} from '@/constants/routes';
+import {
   AppToastHost,
   AppToastVariant,
   appToast,
@@ -45,6 +52,16 @@ describe('navigation-state.util', () => {
 
     saveRouteScroll('/luyen-tap', -10);
     expect(consumeRouteScroll('/luyen-tap')).toBeNull();
+  });
+
+  it('mindmapStudioRoute ghép query hợp lệ với đúng 1 dấu ? cho tab và mindmapId', () => {
+    expect(mindmapStudioRoute()).toBe(LEARNING_ROUTES.MINDMAPS);
+    const url = mindmapStudioRoute('mm-123');
+    expect(url).toBe('/luyen-tap?tab=so-do-tu-duy&mindmapId=mm-123');
+    expect(url.split('?')).toHaveLength(2);
+    const query = new URLSearchParams(url.split('?')[1]);
+    expect(query.get(PRACTICE_WORKSPACE_TAB_PARAM)).toBe(PracticeWorkspaceTab.MINDMAPS);
+    expect(query.get(MINDMAP_OPEN_ID_PARAM)).toBe('mm-123');
   });
 });
 

@@ -18,6 +18,7 @@ import { UploadApiService, extractErrorMessage } from '@/services/api';
 import { LessonBlockType } from '../../types/editor.types';
 import {
   RowGapSize,
+  RowLayoutMode,
   type LessonBlockItem,
   type RowSectionBlockData,
   type TimelineBlockData,
@@ -33,8 +34,10 @@ import {
   LESSON_BLOCK_DRAG_MIME,
   LESSON_BLOCK_ITEMS,
   getBlockLabel,
+  resolveRowLayoutMode,
 } from '../../constants/lesson.constants';
 import { BLOCK_TYPE_ICONS } from '../LessonLeftToolSidebar';
+import { CompactRichTextField } from './CompactRichTextField';
 
 const ROW_GAP_CLASSES: Record<RowGapSize, string> = {
   [RowGapSize.SM]: 'gap-2',
@@ -344,12 +347,10 @@ export function TimelineBlockItemEditor({ data, onChange }: TimelineBlockItemEdi
                   </div>
                 )}
 
-                <textarea
-                  rows={2}
+                <CompactRichTextField
                   value={node.description || ''}
-                  onChange={(e) => updateNode(idx, { description: e.target.value })}
-                  placeholder="Diễn biến ngắn gọn của mốc này..."
-                  className="w-full rounded-md border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-700 focus:border-stone-600 focus:outline-none"
+                  onChange={(val) => updateNode(idx, { description: val })}
+                  placeholder="Diễn biến mốc sự kiện (hỗ trợ in đậm, Ctrl+K gắn hyperlink)..."
                 />
 
                 {mediaItems.length > 0 && (
@@ -403,6 +404,8 @@ export function TimelineBlockItemEditor({ data, onChange }: TimelineBlockItemEdi
 
 export interface RowSectionBlockEditorProps {
   data: RowSectionBlockData;
+  activeBlockId?: string | null;
+  onSelectBlock?: (id: string) => void;
   onAddBlockToColumn?: (columnId: string, type: LessonBlockType) => void;
   onUpdateBlockInColumn?: (
     columnId: string,
@@ -416,8 +419,29 @@ export interface RowSectionBlockEditorProps {
   ) => React.ReactNode;
 }
 
+function resolveColumnRoleMeta(
+  layoutMode: RowLayoutMode,
+  colIdx: number,
+  widthPercent: number,
+): { label: string; isFloatCol: boolean } {
+  const pct = Math.round(widthPercent);
+  if (layoutMode === RowLayoutMode.WRAP_RIGHT) {
+    return colIdx === 1
+      ? { label: `Khối nổi phải · ${pct}%`, isFloatCol: true }
+      : { label: 'Văn bản chính (bao quanh)', isFloatCol: false };
+  }
+  if (layoutMode === RowLayoutMode.WRAP_LEFT) {
+    return colIdx === 0
+      ? { label: `Khối nổi trái · ${pct}%`, isFloatCol: true }
+      : { label: 'Văn bản chính (bao quanh)', isFloatCol: false };
+  }
+  return { label: `Cột ${colIdx + 1}`, isFloatCol: false };
+}
+
 export function RowSectionBlockEditor({
   data,
+  activeBlockId,
+  onSelectBlock,
   onAddBlockToColumn,
   onUpdateBlockInColumn,
   onRemoveBlockFromColumn,
@@ -427,26 +451,40 @@ export function RowSectionBlockEditor({
   const [openPickerColId, setOpenPickerColId] = useState<string | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
   const gapClass = ROW_GAP_CLASSES[data.gapSize || RowGapSize.MD] || ROW_GAP_CLASSES[RowGapSize.MD];
+  const layoutMode = resolveRowLayoutMode(data.layoutMode);
+  const isWrapMode = layoutMode !== RowLayoutMode.GRID;
   const gridTemplate =
     columns.length > 1
       ? columns.map((c) => `${Math.max(15, c.widthPercent || Math.floor(100 / columns.length))}fr`).join(' ')
       : '1fr';
 
   return (
-    <div
-      className={`grid grid-cols-1 md:[grid-template-columns:var(--row-cols)] ${gapClass}`}
-      style={{ '--row-cols': gridTemplate } as React.CSSProperties}
-    >
-      {columns.map((col, colIdx) => {
-        const allowedItems = LESSON_BLOCK_ITEMS.filter(
-          (item) =>
-            BlockPlacementRuleEngine.validate(item.type, {
-              location: PlacementLocation.COLUMN,
-              columnWidthPercent: col.widthPercent,
-            }).allowed,
-        );
-        const isPickerOpen = openPickerColId === col.id;
-        const isDragOver = dragOverColId === col.id;
+    <div className="space-y-2">
+      {isWrapMode && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-[11px] font-medium text-amber-900">
+          {layoutMode === RowLayoutMode.WRAP_RIGHT
+            ? 'Chế độ chữ bao quanh khối nổi bên phải — Khi hiển thị, văn bản ở Cột 1 sẽ tự chảy tràn xuống dưới Cột 2.'
+            : 'Chế độ chữ bao quanh khối nổi bên trái — Khi hiển thị, văn bản ở Cột 2 sẽ tự chảy tràn xuống dưới Cột 1.'}
+        </div>
+      )}
+      <div
+        className={`grid grid-cols-1 md:[grid-template-columns:var(--row-cols)] ${gapClass}`}
+        style={{ '--row-cols': gridTemplate } as React.CSSProperties}
+      >
+        {columns.map((col, colIdx) => {
+          const allowedItems = LESSON_BLOCK_ITEMS.filter(
+            (item) =>
+              BlockPlacementRuleEngine.validate(item.type, {
+                location: PlacementLocation.COLUMN,
+                columnWidthPercent: col.widthPercent,
+              }).allowed,
+          );
+          const isPickerOpen = openPickerColId === col.id;
+          const isDragOver = dragOverColId === col.id;
+          const roleMeta = resolveColumnRoleMeta(layoutMode, colIdx, col.widthPercent);
+          const idleColClass = roleMeta.isFloatCol
+            ? 'border-amber-300/90 bg-amber-50/40'
+            : 'border-stone-200 bg-stone-50/50';
 
         return (
           <div
@@ -478,13 +516,13 @@ export function RowSectionBlockEditor({
             className={`relative flex flex-col gap-2.5 rounded-xl border p-2.5 min-w-0 transition ${
               isDragOver
                 ? 'border-indigo-400 bg-indigo-50/40 ring-2 ring-indigo-200'
-                : 'border-stone-200 bg-stone-50/50'
+                : idleColClass
             } ${
-              data.showColumnDivider && colIdx > 0 ? 'md:border-l-2 md:border-l-stone-300' : ''
+              !isWrapMode && data.showColumnDivider && colIdx > 0 ? 'md:border-l-2 md:border-l-stone-300' : ''
             }`}
           >
             <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-stone-500 px-1">
-              <span>Cột {colIdx + 1}</span>
+              <span className={roleMeta.isFloatCol ? 'text-amber-800' : ''}>{roleMeta.label}</span>
               <span>{col.blocks.length} khối</span>
             </div>
 
@@ -494,29 +532,54 @@ export function RowSectionBlockEditor({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {col.blocks.map((child) => (
-                  <div
-                    key={child.id}
-                    className="rounded-lg border border-stone-200 bg-white p-2.5 space-y-2 shadow-2xs"
-                  >
-                    <div className="flex items-center justify-between border-b border-stone-100 pb-1.5">
-                      <span className="text-[11px] font-semibold text-stone-600">
-                        {getBlockLabel(child.type)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveBlockFromColumn?.(col.id, child.id)}
-                        title="Xóa khối khỏi cột"
-                        className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                {col.blocks.map((child) => {
+                  const isChildSelected = activeBlockId === child.id;
+                  return (
+                    <div
+                      key={child.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectBlock?.(child.id);
+                      }}
+                      className={`rounded-lg border bg-white p-2.5 space-y-2 shadow-2xs transition cursor-pointer ${
+                        isChildSelected
+                          ? 'border-indigo-500 ring-2 ring-indigo-100'
+                          : 'border-stone-200 hover:border-indigo-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between border-b border-stone-100 pb-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`text-[11px] font-semibold truncate ${
+                              isChildSelected ? 'text-indigo-700' : 'text-stone-600'
+                            }`}
+                          >
+                            {getBlockLabel(child.type)}
+                          </span>
+                          {isChildSelected && (
+                            <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[9.5px] font-bold text-indigo-700">
+                              Đang chọn
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRemoveBlockFromColumn?.(col.id, child.id);
+                          }}
+                          title="Xóa khối khỏi cột"
+                          className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                      {renderChildBlock(child, (updates) =>
+                        onUpdateBlockInColumn?.(col.id, child.id, updates),
+                      )}
                     </div>
-                    {renderChildBlock(child, (updates) =>
-                      onUpdateBlockInColumn?.(col.id, child.id, updates),
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -567,6 +630,7 @@ export function RowSectionBlockEditor({
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

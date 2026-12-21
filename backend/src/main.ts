@@ -114,13 +114,22 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
-  // Phục vụ thư mục static uploads công khai cho frontend
+  // Phục vụ thư mục static uploads công khai cho frontend (cho phép nhúng xem trực tiếp PDF/tư liệu từ frontend origin)
+  const uploadFrameAncestors = ["'self'", ...CORS_ORIGINS].join(' ');
   app.use(
     '/uploads',
     express.static(join(process.cwd(), 'uploads'), {
-      setHeaders: (res) => {
+      setHeaders: (res, filePath) => {
+        res.removeHeader('X-Frame-Options');
+        res.setHeader(
+          'Content-Security-Policy',
+          `frame-ancestors ${uploadFrameAncestors}`,
+        );
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
         res.setHeader('Access-Control-Allow-Origin', '*');
+        if (filePath.toLowerCase().endsWith('.pdf')) {
+          res.setHeader('Content-Disposition', 'inline');
+        }
       },
     }),
   );

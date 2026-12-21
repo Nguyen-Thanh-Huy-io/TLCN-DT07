@@ -80,9 +80,28 @@ describe('StreakStats helpers', () => {
     expect(brokenAfter2Days.longestDayStreak).toBe(7);
   });
 
-  it('xếp cấp bậc sử học theo mốc XP', () => {
-    expect(resolveScholarRank(0).current.label).toBe('Mầm sử học');
-    expect(resolveScholarRank(350).current.label).toBe('Học giả');
-    expect(resolveScholarRank(3500).next).toBeNull();
+  it('xếp cấp bậc sử học theo mốc XP (hỗ trợ danh sách cấp động từ DB)', () => {
+    const low = resolveScholarRank(0);
+    expect(low.current.label).toBe('Mầm sử học');
+    expect(low.levelIndex).toBe(1);
+    expect(low.totalLevels).toBe(6);
+
+    const mid = resolveScholarRank(350);
+    expect(mid.current.label).toBe('Học giả');
+    expect(mid.levelIndex).toBe(3);
+
+    const max = resolveScholarRank(3500);
+    expect(max.next).toBeNull();
+    expect(max.levelIndex).toBe(6);
+
+    const custom = resolveScholarRank(250, [
+      { code: 'LV2', label: 'Độc giả', minXp: 200 },
+      { code: 'LV1', label: 'Tân binh', minXp: 0 },
+      { code: 'LV3', label: 'Cao thủ', minXp: 500 },
+    ]);
+    expect(custom.current.code).toBe('LV2');
+    expect(custom.next?.code).toBe('LV3');
+    expect(custom.levelIndex).toBe(2);
+    expect(custom.totalLevels).toBe(3);
   });
 });

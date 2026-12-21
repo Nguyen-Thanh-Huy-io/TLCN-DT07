@@ -13,6 +13,7 @@ import {
   BlockWidthType,
   CalloutBlockData,
   ComparisonTableBlockData,
+  FaqBlockData,
   HeadingBlockData,
   ImageBlockData,
   LessonBlockItem,
@@ -35,13 +36,22 @@ import {
 } from './inspectors/StructuredBlockInspectors';
 import {
   ComparisonTableBlockInspector,
+  FaqBlockInspector,
   ImageBlockInspector,
   VideoBlockInspector,
 } from './inspectors/InteractiveBlockInspectors';
 
+export interface ParentRowContext {
+  rowId: string;
+  rowIndex: number;
+  columnIndex: number;
+}
+
 export interface BlockPropertyInspectorProps {
   block: LessonBlockItem | null;
   blockIndex?: number;
+  parentRowInfo?: ParentRowContext;
+  onSelectParentRow?: (rowId: string) => void;
   onUpdateBlock: (id: string, updates: Partial<LessonBlockItem>) => void;
   onRemoveBlock: (id: string) => void;
   onChangeRowColumnCount?: (rowId: string, count: number) => void;
@@ -95,22 +105,40 @@ const BLOCK_INSPECTOR_STRATEGIES: BlockInspectorStrategyMap = {
       onUpdateRowRatio={onUpdateRowRatio}
     />
   ),
-  [LessonBlockType.TIMELINE]: ({ block, onUpdateBlock }) => (
-    <TimelineBlockInspector
-      block={block as TimelineBlockData}
-      onUpdateBlock={onUpdateBlock}
-    />
+  [LessonBlockType.TIMELINE]: ({ block, onUpdateBlock, compact, accentColor }) => (
+    <div className="space-y-3.5">
+      <TimelineBlockInspector
+        block={block as TimelineBlockData}
+        onUpdateBlock={onUpdateBlock}
+      />
+      <TypographyInspectorPanel
+        compact={compact}
+        accentColor={accentColor}
+        hideEditorialLayout
+      />
+    </div>
   ),
-  [LessonBlockType.VIDEO]: ({ block, onUpdateBlock }) => (
+  [LessonBlockType.CHARACTER]: ({ compact, accentColor }) => (
+    <TypographyInspectorPanel compact={compact} accentColor={accentColor} hideEditorialLayout />
+  ),
+  [LessonBlockType.MAP]: ({ compact, accentColor }) => (
+    <TypographyInspectorPanel compact={compact} accentColor={accentColor} hideEditorialLayout />
+  ),
+  [LessonBlockType.QUOTE]: ({ compact, accentColor }) => (
+    <TypographyInspectorPanel compact={compact} accentColor={accentColor} hideEditorialLayout />
+  ),
+  [LessonBlockType.VIDEO]: ({ block, onUpdateBlock, parentRowInfo }) => (
     <VideoBlockInspector
       block={block as VideoBlockData}
       onUpdateBlock={onUpdateBlock}
+      isNestedChild={Boolean(parentRowInfo)}
     />
   ),
-  [LessonBlockType.IMAGE]: ({ block, onUpdateBlock }) => (
+  [LessonBlockType.IMAGE]: ({ block, onUpdateBlock, parentRowInfo }) => (
     <ImageBlockInspector
       block={block as ImageBlockData}
       onUpdateBlock={onUpdateBlock}
+      isNestedChild={Boolean(parentRowInfo)}
     />
   ),
   [LessonBlockType.COMPARISON_TABLE]: ({ block, onUpdateBlock }) => (
@@ -119,12 +147,27 @@ const BLOCK_INSPECTOR_STRATEGIES: BlockInspectorStrategyMap = {
       onUpdateBlock={onUpdateBlock}
     />
   ),
+  [LessonBlockType.FAQ]: ({ block, onUpdateBlock, compact, accentColor }) => (
+    <div className="space-y-3.5">
+      <FaqBlockInspector
+        block={block as FaqBlockData}
+        onUpdateBlock={onUpdateBlock}
+      />
+      <TypographyInspectorPanel
+        compact={compact}
+        accentColor={accentColor}
+        hideEditorialLayout
+      />
+    </div>
+  ),
 };
 
 export function BlockPropertyInspector(props: BlockPropertyInspectorProps) {
   const {
     block,
     blockIndex,
+    parentRowInfo,
+    onSelectParentRow,
     onUpdateBlock,
     onRemoveBlock,
     className,
@@ -156,6 +199,19 @@ export function BlockPropertyInspector(props: BlockPropertyInspectorProps) {
   return (
     <aside className={className || 'w-full bg-white border-l border-slate-200 flex flex-col justify-between shrink-0 h-full overflow-y-auto select-none'}>
       <div className="p-4 space-y-3.5 text-xs text-slate-700">
+        {parentRowInfo && (
+          <button
+            type="button"
+            onClick={() => onSelectParentRow?.(parentRowInfo.rowId)}
+            className="w-full inline-flex items-center gap-1.5 rounded-lg border border-indigo-100 bg-indigo-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/80 transition cursor-pointer"
+          >
+            <ArrowLeft className="w-3 h-3 shrink-0" />
+            <span className="truncate">
+              Bố cục nhiều cột #{parentRowInfo.rowIndex + 1} · Cột {parentRowInfo.columnIndex + 1}
+            </span>
+          </button>
+        )}
+
         <div className="pb-3 border-b border-slate-100 flex items-center gap-2.5">
           <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
             <BlockIcon className="w-4 h-4" strokeWidth={1.85} />
@@ -165,17 +221,21 @@ export function BlockPropertyInspector(props: BlockPropertyInspectorProps) {
               {getBlockLabel(block.type)}
             </div>
             <div className="text-[11px] font-medium text-slate-400">
-              {blockIndex !== undefined
-                ? `Khối #${blockIndex + 1}`
-                : `Mã: ${block.id.slice(0, 8)}`}
+              {parentRowInfo
+                ? `Trong Bố cục #${parentRowInfo.rowIndex + 1} · Cột ${parentRowInfo.columnIndex + 1}`
+                : blockIndex !== undefined
+                  ? `Khối #${blockIndex + 1}`
+                  : `Mã: ${block.id.slice(0, 8)}`}
             </div>
           </div>
         </div>
 
-        {availableWidths.length > 1 && (
+        {!parentRowInfo && availableWidths.length > 1 && (
           <div className="pb-3 border-b border-slate-100">
             <InspectorFieldRow label="Độ rộng thẻ">
-              <div className={`grid w-36 grid-cols-3 ${INSPECTOR_SEG_GROUP_CLS}`}>
+              <div
+                className={`grid w-36 ${availableWidths.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} ${INSPECTOR_SEG_GROUP_CLS}`}
+              >
                 {availableWidths.map((w: BlockWidthType) => {
                   const opt = BlockWidthStrategy.getWidthOption(w);
                   const active = currentWidth === w;
@@ -243,6 +303,8 @@ export interface LessonPropertiesPanelProps {
   onOpenInfoTab?: () => void;
   activeBlock: LessonBlockItem | null;
   activeBlockIndex?: number;
+  parentRowInfo?: ParentRowContext;
+  onSelectParentRow?: (rowId: string) => void;
   onUpdateBlock: (id: string, updates: Partial<LessonBlockItem>) => void;
   onRemoveBlock: (id: string) => void;
   onChangeRowColumnCount?: (rowId: string, count: number) => void;
@@ -254,6 +316,8 @@ export function LessonPropertiesPanel({
   onOpenInfoTab,
   activeBlock,
   activeBlockIndex,
+  parentRowInfo,
+  onSelectParentRow,
   onUpdateBlock,
   onRemoveBlock,
   onChangeRowColumnCount,
@@ -294,6 +358,8 @@ export function LessonPropertiesPanel({
         <BlockPropertyInspector
           block={activeBlock}
           blockIndex={activeBlockIndex}
+          parentRowInfo={parentRowInfo}
+          onSelectParentRow={onSelectParentRow}
           onUpdateBlock={onUpdateBlock}
           onRemoveBlock={onRemoveBlock}
           onChangeRowColumnCount={onChangeRowColumnCount}

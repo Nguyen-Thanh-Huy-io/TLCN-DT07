@@ -42,12 +42,31 @@ describe('GamificationFacadeService', () => {
   const notificationService = {
     notify: jest.fn().mockResolvedValue({}),
   };
+  const configService = {
+    listActiveRanks: jest.fn().mockResolvedValue([
+      { code: 'SEEDLING', label: 'Mầm sử học', minXp: 0 },
+      { code: 'SEEKER', label: 'Người tầm sử', minXp: 100 },
+    ]),
+    listActiveXpRules: jest.fn().mockResolvedValue([
+      {
+        activityType: GamificationActivityType.ARTICLE_READ_COMPLETED,
+        label: 'Đọc xong bài viết tư liệu',
+        xpAmount: 20,
+        isActive: true,
+      },
+    ]),
+    resolveXpForActivity: jest.fn().mockResolvedValue(20),
+  };
 
   let facade: GamificationFacadeService;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    const tracker = new ActivityTrackerService(prisma as any);
+    configService.resolveXpForActivity.mockResolvedValue(20);
+    const tracker = new ActivityTrackerService(
+      prisma as any,
+      configService as any,
+    );
     const streakStats = new StreakStatsService(prisma as any);
     const goalService = new GoalService(
       prisma as any,
@@ -66,6 +85,7 @@ describe('GamificationFacadeService', () => {
       goalService,
       achievementService,
       notificationService as any,
+      configService as any,
     );
   });
 
@@ -131,6 +151,8 @@ describe('GamificationFacadeService', () => {
 
     expect(out.alreadyCompleted).toBe(false);
     expect(out.xpEarned).toBe(20);
+    expect(out.overview.ranks).toHaveLength(2);
+    expect(out.overview.xpRules).toHaveLength(1);
     expect(prisma.userAchievement.create).toHaveBeenCalled();
     expect(notificationService.notify).toHaveBeenCalledWith(
       'u-1',

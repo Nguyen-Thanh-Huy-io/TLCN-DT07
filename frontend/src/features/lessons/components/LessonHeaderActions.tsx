@@ -374,7 +374,7 @@ export function LessonHeaderActions({
               <strong>Tab Thông tin:</strong> nhập tiêu đề, tóm tắt, chọn Chủ đề, ảnh bìa và nguồn tư liệu.
             </li>
             <li>
-              <strong>Tab Nội dung:</strong> soạn khối (Văn bản, Tiêu đề, Hình ảnh, Hồ sơ thực thể, Sự kiện liên quan, Bảng so sánh...). Bấm vào khối để chỉnh thuộc tính ở cột phải.
+              <strong>Tab Nội dung:</strong> soạn khối (Văn bản, Tiêu đề, Hình ảnh &amp; Tư liệu, Hồ sơ lịch sử, Sự kiện liên quan, Bảng so sánh...). Bấm vào khối để chỉnh thuộc tính ở cột phải.
             </li>
             <li>
               <strong>Kiểm duyệt:</strong> cần có Tiêu đề + Chủ đề trước khi bấm Gửi duyệt.

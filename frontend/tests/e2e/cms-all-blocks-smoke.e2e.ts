@@ -37,6 +37,21 @@ async function mockMediaUploads(page: Page): Promise<void> {
   );
 }
 
+async function ensureImageInspectorVisible(page: Page) {
+  const imgInspector = page.getByTestId('image-inspector-panel');
+  if (!(await imgInspector.isVisible())) {
+    await page.getByRole('button', { name: /Thuộc tính/i }).first().click();
+  }
+  await expect(imgInspector).toBeVisible();
+  return imgInspector;
+}
+
+async function insertInteractiveVideoViaUnifiedMedia(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Hình ảnh & Tư liệu', exact: true }).click();
+  const imgInspector = await ensureImageInspectorVisible(page);
+  await imgInspector.getByRole('button', { name: 'Video', exact: true }).click();
+}
+
 function attachConsoleErrorCollector(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (msg) => {
@@ -70,8 +85,8 @@ test.describe('CMS All Blocks Comprehensive Audit (Zero Console Errors)', () => 
     await expect(lessonContentTab).toBeVisible({ timeout: 30000 });
     await lessonContentTab.click();
 
-    // 1. Khối Phim tư liệu (VIDEO): kiểm tra radio, đổi đủ 4 loại mốc & Cột Thuộc tính
-    await page.getByRole('button', { name: 'Phim tư liệu', exact: true }).click();
+    // 1. Khối Phim tư liệu (VIDEO): mở từ khối Hình ảnh & Tư liệu -> Thuộc tính -> Video
+    await insertInteractiveVideoViaUnifiedMedia(page);
     const videoEditor = page.getByTestId('video-block-editor').first();
     await expect(videoEditor).toBeVisible();
 
@@ -114,14 +129,15 @@ test.describe('CMS All Blocks Comprehensive Audit (Zero Console Errors)', () => 
     await expect(videoInspector).toBeVisible();
     await videoInspector.getByRole('button', { name: /Thêm/i }).click();
 
-    // 2. Khối Hình ảnh (IMAGE): upload + Hotspots + Cột Thuộc tính
-    await page.getByRole('button', { name: 'Hình ảnh', exact: true }).click();
-    await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles({
+    // 2. Khối Hình ảnh & Tư liệu (IMAGE): upload + Hotspots + Cột Thuộc tính
+    await page.getByRole('button', { name: 'Hình ảnh & Tư liệu', exact: true }).click();
+    await page.locator('input[type="file"][accept*="image/"]').first().setInputFiles({
       name: 'ban-do.png',
       mimeType: 'image/png',
       buffer: TINY_PNG_BUFFER,
     });
-    await page.getByRole('button', { name: 'Ghim điểm nóng', exact: true }).click();
+    const imgInspector = await ensureImageInspectorVisible(page);
+    await imgInspector.getByRole('button', { name: 'Điểm nóng', exact: true }).click();
     await page
       .locator('[title*="Bấm trực tiếp lên ảnh để đặt điểm ghim"]')
       .click({ position: { x: 35, y: 35 } });
@@ -143,6 +159,7 @@ test.describe('CMS All Blocks Comprehensive Audit (Zero Console Errors)', () => 
       'CHARACTER',
       'MAP',
       'QUIZ',
+      'FAQ',
       'DIVIDER',
       'SECTION_ROW',
     ];
@@ -174,7 +191,7 @@ test.describe('CMS All Blocks Comprehensive Audit (Zero Console Errors)', () => 
     await expect(contentTab).toBeVisible({ timeout: 30000 });
     await contentTab.click();
 
-    await page.getByRole('button', { name: 'Phim tư liệu', exact: true }).click();
+    await insertInteractiveVideoViaUnifiedMedia(page);
     const videoEditor = page.getByTestId('video-block-editor').first();
     await expect(videoEditor).toBeVisible({ timeout: 10000 });
 

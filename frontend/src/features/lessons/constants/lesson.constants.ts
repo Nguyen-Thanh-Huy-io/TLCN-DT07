@@ -3,9 +3,14 @@ import {
   CalloutBoxStyle,
   CalloutMediaAlign,
   CalloutVariant,
+  DocumentDisplayMode,
+  MediaAssetKind,
+  MediaDisplayLayout,
   RowFrameStyle,
   RowGapSize,
+  RowLayoutMode,
   RowLayoutPresetId,
+  TimelineOrientation,
 } from '../types/block-builder.types';
 
 const ADD_BLOCK_BELOW_LABEL = '+ Thêm khối bên dưới';
@@ -74,17 +79,17 @@ export const BLOCK_CATALOG: Record<LessonBlockType, BlockCatalogEntry> = {
   },
   [LessonBlockType.IMAGE]: {
     type: LessonBlockType.IMAGE,
-    label: 'Hình ảnh',
-    description: 'Hình ảnh tư liệu lịch sử',
+    label: 'Hình ảnh & Tư liệu',
+    description: 'Ảnh, video, âm thanh, tài liệu PDF hoặc bộ sưu tập cuộn ngang',
     group: LessonBlockGroup.BASIC,
     showInPalette: true,
   },
   [LessonBlockType.VIDEO]: {
     type: LessonBlockType.VIDEO,
-    label: 'Phim tư liệu',
-    description: 'Phim tài liệu, băng ghi hình lịch sử',
+    label: 'Video tương tác',
+    description: 'Video gắn mốc câu hỏi theo giây (mở từ khối Hình ảnh & Tư liệu)',
     group: LessonBlockGroup.BASIC,
-    showInPalette: true,
+    showInPalette: false,
   },
   [LessonBlockType.QUOTE]: {
     type: LessonBlockType.QUOTE,
@@ -107,11 +112,11 @@ export const BLOCK_CATALOG: Record<LessonBlockType, BlockCatalogEntry> = {
     group: LessonBlockGroup.BASIC,
     showInPalette: true,
   },
-  // Gộp "Nhân vật liên quan" vào "Hồ sơ thực thể" và gộp "Thẻ sự kiện" vào "Sự kiện liên quan"
+  // Gộp "Nhân vật liên quan" vào "Hồ sơ lịch sử" và gộp "Thẻ sự kiện" vào "Sự kiện liên quan"
   // trên bảng chọn khối mới; plugin/renderer cũ vẫn giữ trong Registry để tương thích dữ liệu đã lưu.
   [LessonBlockType.CHARACTER]: {
     type: LessonBlockType.CHARACTER,
-    label: 'Hồ sơ thực thể',
+    label: 'Hồ sơ lịch sử',
     description: 'Hồ sơ nhân vật, tổ chức, triều đại, địa danh liên quan',
     group: LessonBlockGroup.SPECIALIZED,
     showInPalette: true,
@@ -134,6 +139,13 @@ export const BLOCK_CATALOG: Record<LessonBlockType, BlockCatalogEntry> = {
     type: LessonBlockType.COMPARISON_TABLE,
     label: 'Bảng so sánh',
     description: 'Bảng so sánh tương quan lực lượng',
+    group: LessonBlockGroup.SPECIALIZED,
+    showInPalette: true,
+  },
+  [LessonBlockType.FAQ]: {
+    type: LessonBlockType.FAQ,
+    label: 'Hỏi – Đáp nhanh',
+    description: 'Câu hỏi trọng tâm dạng gấp gọn, bấm để xem đáp án',
     group: LessonBlockGroup.SPECIALIZED,
     showInPalette: true,
   },
@@ -403,3 +415,104 @@ export function resolveRowFrameOption(style?: RowFrameStyle): RowFrameStyleOptio
   const target = style || RowFrameStyle.NONE;
   return ROW_FRAME_STYLE_OPTIONS.find((opt) => opt.value === target) ?? ROW_FRAME_STYLE_OPTIONS[0];
 }
+
+export interface RowLayoutModeOption {
+  value: RowLayoutMode;
+  label: string;
+  description: string;
+  cssModifier: string;
+}
+
+export const ROW_LAYOUT_MODE_OPTIONS: ReadonlyArray<RowLayoutModeOption> = [
+  {
+    value: RowLayoutMode.GRID,
+    label: 'Cột đều',
+    description: 'Chia cột song song dạng lưới',
+    cssModifier: '',
+  },
+  {
+    value: RowLayoutMode.WRAP_RIGHT,
+    label: 'Bao phải',
+    description: 'Khối nổi bên phải, chữ chảy bao quanh xuống dưới',
+    cssModifier: 'hisgo-row-section--wrap-right',
+  },
+  {
+    value: RowLayoutMode.WRAP_LEFT,
+    label: 'Bao trái',
+    description: 'Khối nổi bên trái, chữ chảy bao quanh xuống dưới',
+    cssModifier: 'hisgo-row-section--wrap-left',
+  },
+];
+
+export const ROW_FLOAT_WIDTH_OPTIONS: ReadonlyArray<number> = [30, 35, 40, 45];
+
+export const ROW_FLOAT_WIDTH_LIMITS = {
+  MIN: 20,
+  MAX: 60,
+  DEFAULT: 35,
+} as const;
+
+export function resolveRowLayoutMode(mode?: RowLayoutMode): RowLayoutMode {
+  if (mode === RowLayoutMode.WRAP_RIGHT || mode === RowLayoutMode.WRAP_LEFT) {
+    return mode;
+  }
+  return RowLayoutMode.GRID;
+}
+
+export const MEDIA_FILE_ACCEPT_ATTR =
+  'image/*,video/mp4,video/webm,video/quicktime,.m4v,audio/*,.pdf,.doc,.docx,.txt,.ppt,.pptx,.epub';
+
+export const MEDIA_ASSET_KIND_LABEL: Record<MediaAssetKind, string> = {
+  [MediaAssetKind.IMAGE]: 'Hình ảnh',
+  [MediaAssetKind.VIDEO]: 'Video',
+  [MediaAssetKind.AUDIO]: 'Âm thanh',
+  [MediaAssetKind.DOCUMENT]: 'Tài liệu',
+};
+
+export const MEDIA_DISPLAY_LAYOUT_OPTIONS: ReadonlyArray<{
+  value: MediaDisplayLayout;
+  label: string;
+}> = [
+  { value: MediaDisplayLayout.CAROUSEL, label: 'Trình chiếu' },
+  { value: MediaDisplayLayout.STRIP, label: 'Dải ngang' },
+  { value: MediaDisplayLayout.GRID, label: 'Lưới' },
+];
+
+export const MEDIA_ASSET_KIND_OPTIONS: ReadonlyArray<{
+  value: MediaAssetKind;
+  label: string;
+}> = [
+  { value: MediaAssetKind.IMAGE, label: 'Ảnh' },
+  { value: MediaAssetKind.VIDEO, label: 'Video' },
+  { value: MediaAssetKind.AUDIO, label: 'Âm thanh' },
+  { value: MediaAssetKind.DOCUMENT, label: 'Tài liệu' },
+];
+
+export const DOCUMENT_DISPLAY_MODE_OPTIONS: ReadonlyArray<{
+  value: DocumentDisplayMode;
+  label: string;
+}> = [
+  { value: DocumentDisplayMode.CARD, label: 'Thẻ tải' },
+  { value: DocumentDisplayMode.EMBED, label: 'Nhúng xem' },
+];
+
+export const TIMELINE_ORIENTATION_OPTIONS: ReadonlyArray<{
+  value: TimelineOrientation;
+  label: string;
+}> = [
+  { value: TimelineOrientation.VERTICAL, label: 'Trục dọc' },
+  { value: TimelineOrientation.HORIZONTAL, label: 'Trục ngang' },
+];
+
+export const FAQ_DEFAULT_TITLE = 'Câu hỏi trọng tâm';
+export const FAQ_INITIAL_VISIBLE_DEFAULT = 4;
+
+export const FAQ_INITIAL_VISIBLE_OPTIONS: ReadonlyArray<{
+  value: number;
+  label: string;
+}> = [
+  { value: 3, label: '3' },
+  { value: 4, label: '4' },
+  { value: 6, label: '6' },
+  { value: 0, label: 'Tất cả' },
+];

@@ -24,6 +24,8 @@ import { AuthorFollowButton } from '@/components/common/AuthorFollowButton';
 import type { ReadingPreferences } from '@/features/reading-aids/components/ReadingAidsPanel';
 import { READER_RIGHT_SIDEBAR_ATTR } from '@/features/notes/utils/note-cluster.util';
 import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
+import { GamificationActivityType } from '@/features/gamification/constants/gamification.constants';
+import { useActivityXpReward } from '@/features/gamification/services/gamification.service';
 
 interface LessonReaderMainLayoutProps {
   readerColumns: string;
@@ -554,6 +556,9 @@ export function LessonReaderNavigationFooter({
   onCompleteAndContinue,
   onMarkCompleted,
 }: LessonReaderNavigationFooterProps) {
+  const lessonXp = useActivityXpReward(GamificationActivityType.LESSON_COMPLETED);
+  const xpSuffix = !done && lessonXp && lessonXp > 0 ? ` (+${lessonXp} XP)` : '';
+
   return (
     <div className="mt-8 flex flex-col-reverse justify-between gap-3 border-t border-lh-line pt-5 sm:flex-row">
       {prevLessonHref ? (
@@ -569,12 +574,12 @@ export function LessonReaderNavigationFooter({
 
       {nextLesson ? (
         <HubButton onClick={onCompleteAndContinue}>
-          {done ? 'Sang bài tiếp theo' : 'Đánh dấu hoàn thành & tiếp tục'}
+          {done ? 'Sang bài tiếp theo' : `Đánh dấu hoàn thành & tiếp tục${xpSuffix}`}
           {done ? <ArrowRight className="size-4" /> : <CheckCircle2 className="size-4" />}
         </HubButton>
       ) : (
         <HubButton onClick={onMarkCompleted} disabled={done}>
-          {done ? 'Đã hoàn thành bài học' : 'Đánh dấu hoàn thành'} <CheckCircle2 className="size-4" />
+          {done ? 'Đã hoàn thành bài học' : `Đánh dấu hoàn thành${xpSuffix}`} <CheckCircle2 className="size-4" />
         </HubButton>
       )}
     </div>

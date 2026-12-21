@@ -91,7 +91,7 @@ export function TopicParentModalPicker({
   topics,
   selectedParentId,
   currentTopicId,
-  title = 'Chọn Chủ đề (Topic)',
+  title = 'Chọn Chủ đề',
   subtitle = 'Chọn trực tiếp chủ đề cha hoặc chủ đề con trong cây phân loại kiến thức lịch sử',
   allowRootSelect = true,
   rootLabel = 'Không gắn Chủ đề',

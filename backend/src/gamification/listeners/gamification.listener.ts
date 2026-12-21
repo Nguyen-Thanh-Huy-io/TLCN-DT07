@@ -1,10 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { GamificationActivityType } from '@prisma/client';
-import {
-  GamificationEventName,
-  QUIZ_XP_BY_RESULT,
-} from '../gamification.constant';
+import { GamificationEventName } from '../gamification.constant';
 import { GamificationActivityInput } from '../services/activity-tracker.service';
 import { GamificationFacadeService } from '../services/gamification-facade.service';
 import { toVnDateKey } from '../utils/vn-date.util';
@@ -67,9 +64,6 @@ export class GamificationEventListener {
       entityId: payload.quizId,
       dedupKey: `QUIZ_ATTEMPT:${payload.attemptId}`,
       isPassed: payload.isPassed,
-      xpOverride: payload.isPassed
-        ? QUIZ_XP_BY_RESULT.PASSED
-        : QUIZ_XP_BY_RESULT.FAILED,
       metadata: {
         isPassed: payload.isPassed,
         scorePercent: payload.scorePercent,

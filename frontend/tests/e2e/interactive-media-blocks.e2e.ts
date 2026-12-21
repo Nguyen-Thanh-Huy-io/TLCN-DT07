@@ -55,8 +55,14 @@ test.describe('Interactive Media Blocks (VIDEO Checkpoints & IMAGE Hotspots / Be
     await expect(contentTabBtn).toBeVisible({ timeout: 15000 });
     await contentTabBtn.click();
 
-    // 1. Thêm khối VIDEO ("Phim tư liệu") và tải tệp MP4 -> mở thanh gắn mốc câu hỏi tại giây hiện tại
-    await page.getByRole('button', { name: 'Phim tư liệu', exact: true }).click();
+    // 1. Thêm khối VIDEO từ Hình ảnh & Tư liệu -> Thuộc tính -> Video rồi tải tệp MP4
+    await page.getByRole('button', { name: 'Hình ảnh & Tư liệu', exact: true }).click();
+    const imgInspector = page.getByTestId('image-inspector-panel');
+    if (!(await imgInspector.isVisible())) {
+      await page.getByRole('button', { name: /Thuộc tính/i }).first().click();
+    }
+    await expect(imgInspector).toBeVisible();
+    await imgInspector.getByRole('button', { name: 'Video', exact: true }).click();
     const videoEditor = page.getByTestId('video-block-editor');
     await expect(videoEditor).toBeVisible();
 
@@ -75,16 +81,23 @@ test.describe('Interactive Media Blocks (VIDEO Checkpoints & IMAGE Hotspots / Be
     await expect(cpEditor.getByText(/Bắt buộc trả lời đúng để xem tiếp/i)).toBeVisible();
     await cpEditor.locator('textarea').first().fill('Ai lãnh đạo chiến thắng Bạch Đằng năm 938?');
 
-    // 2. Thêm khối IMAGE ("Hình ảnh") và tải tệp PNG -> mở Studio 3 chế độ (Hotspots & Xưa ⇄ Nay)
-    await page.getByRole('button', { name: 'Hình ảnh', exact: true }).click();
-    const imgFileInputs = page.locator('input[type="file"][accept="image/*"]');
+    // 2. Thêm khối IMAGE ("Hình ảnh & Tư liệu") và tải tệp PNG -> mở Studio (Hotspots & Xưa ⇄ Nay) từ cột Thuộc tính
+    await page.getByRole('button', { name: 'Hình ảnh & Tư liệu', exact: true }).click();
+    const imgFileInputs = page.locator('input[type="file"][accept*="image/"]');
     await imgFileInputs.first().setInputFiles({
       name: 'luoc-do-bach-dang.png',
       mimeType: 'image/png',
       buffer: TINY_PNG_BUFFER,
     });
 
-    const hotspotModeBtn = page.getByRole('button', { name: 'Ghim điểm nóng', exact: true });
+    const imgInspectorForHotspot = page.getByTestId('image-inspector-panel');
+    if (!(await imgInspectorForHotspot.isVisible())) {
+      await page.getByRole('button', { name: /Thuộc tính/i }).first().click();
+    }
+    const hotspotModeBtn = imgInspectorForHotspot.getByRole('button', {
+      name: 'Điểm nóng',
+      exact: true,
+    });
     await expect(hotspotModeBtn).toBeVisible();
     await hotspotModeBtn.click();
 

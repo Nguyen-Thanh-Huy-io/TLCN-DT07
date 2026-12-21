@@ -8,6 +8,7 @@ import {
   GAMIFICATION_ADMIN_API,
   GAMIFICATION_API,
   GAMIFICATION_CHANGE_EVENT,
+  GamificationActivityType,
   GoalPeriod,
   GoalPresetKey,
   GoalStatus,
@@ -34,10 +35,31 @@ export interface GamificationStats {
   totalActivitiesCount: number;
 }
 
+export interface ScholarRankItem {
+  id?: string;
+  code: string;
+  label: string;
+  minXp: number;
+  description?: string | null;
+  iconKey?: string;
+}
+
+export interface GamificationXpRuleItem {
+  id?: string;
+  activityType: GamificationActivityType;
+  label: string;
+  description?: string | null;
+  xpAmount: number;
+  failedXpAmount?: number | null;
+  isActive: boolean;
+}
+
 export interface GamificationRankSummary {
-  current: { code: string; label: string; minXp: number };
-  next: { code: string; label: string; minXp: number } | null;
+  current: ScholarRankItem;
+  next: ScholarRankItem | null;
   progressPercent: number;
+  levelIndex?: number;
+  totalLevels?: number;
 }
 
 export interface LearningGoalItem {
@@ -79,6 +101,8 @@ export interface GamificationOverview {
   streak: GamificationStreak;
   stats: GamificationStats;
   rank: GamificationRankSummary;
+  ranks?: ScholarRankItem[];
+  xpRules?: GamificationXpRuleItem[];
   primaryGoal: LearningGoalItem | null;
   secondaryGoals: LearningGoalItem[];
   recentDays: RecentDayActivity[];
@@ -95,12 +119,33 @@ export interface CreateGoalPayload {
   title?: string;
 }
 
+let cachedPublicXpRules: GamificationXpRuleItem[] | null = null;
+let pendingPublicXpRulesRequest: Promise<GamificationXpRuleItem[]> | null = null;
+
 export function emitGamificationRefresh(): void {
+  cachedPublicXpRules = null;
+  pendingPublicXpRulesRequest = null;
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(GAMIFICATION_CHANGE_EVENT));
 }
 
 export const GamificationApiService = {
+  async getPublicXpRules(): Promise<GamificationXpRuleItem[]> {
+    if (cachedPublicXpRules) return cachedPublicXpRules;
+    if (pendingPublicXpRulesRequest) return pendingPublicXpRulesRequest;
+    pendingPublicXpRulesRequest = api
+      .get<{ data: GamificationXpRuleItem[] }>(GAMIFICATION_API.PUBLIC_XP_RULES)
+      .then((res) => {
+        const list = Array.isArray(res.data.data) ? res.data.data : [];
+        cachedPublicXpRules = list;
+        return list;
+      })
+      .finally(() => {
+        pendingPublicXpRulesRequest = null;
+      });
+    return pendingPublicXpRulesRequest;
+  },
+
   async getOverview(): Promise<GamificationOverview> {
     const res = await api.get<{ data: GamificationOverview }>(GAMIFICATION_API.OVERVIEW);
     return res.data.data;
@@ -183,6 +228,33 @@ export function useGamificationOverview(enabled: boolean) {
   return { overview, loading, reload };
 }
 
+export function useActivityXpReward(activityType: GamificationActivityType): number | null {
+  const [xpAmount, setXpAmount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const sync = () => {
+      GamificationApiService.getPublicXpRules()
+        .then((rules) => {
+          if (!alive) return;
+          const matched = rules.find((r) => r.activityType === activityType);
+          setXpAmount(matched && matched.isActive ? matched.xpAmount : 0);
+        })
+        .catch(() => {
+          if (alive) setXpAmount(null);
+        });
+    };
+    sync();
+    window.addEventListener(GAMIFICATION_CHANGE_EVENT, sync);
+    return () => {
+      alive = false;
+      window.removeEventListener(GAMIFICATION_CHANGE_EVENT, sync);
+    };
+  }, [activityType]);
+
+  return xpAmount;
+}
+
 // --- Merged from gamification-admin.service.ts ---
 export interface AdminAchievementItem {
   id: string;
@@ -208,9 +280,37 @@ export interface AdminGamificationSummary {
   totalUnlockedBadgesCount: number;
 }
 
+export interface AdminScholarRankItem extends ScholarRankItem {
+  id: string;
+  isActive: boolean;
+  learnerCount: number;
+}
+
 export interface AdminGamificationOverview {
   summary: AdminGamificationSummary;
   achievements: AdminAchievementItem[];
+  ranks?: AdminScholarRankItem[];
+  xpRules?: GamificationXpRuleItem[];
+}
+
+export interface CreateAdminRankPayload {
+  code?: string;
+  label: string;
+  minXp: number;
+  description?: string | null;
+  iconKey?: string;
+  isActive?: boolean;
+}
+
+export type UpdateAdminRankPayload = Partial<Omit<CreateAdminRankPayload, 'code'>>;
+
+export interface UpdateXpRulePayload {
+  activityType: GamificationActivityType;
+  label?: string;
+  description?: string | null;
+  xpAmount: number;
+  failedXpAmount?: number | null;
+  isActive?: boolean;
 }
 
 export interface AdminLearnerRow {
@@ -277,5 +377,36 @@ export const GamificationAdminApiService = {
   async deleteAchievement(id: string): Promise<{ deleted: true }> {
     const res = await api.delete<{ data: { deleted: true } }>(GAMIFICATION_ADMIN_API.ACHIEVEMENT_BY_ID(id));
     return res.data.data;
+  },
+
+  async createRank(payload: CreateAdminRankPayload): Promise<AdminScholarRankItem> {
+    const res = await api.post<{ data: AdminScholarRankItem }>(GAMIFICATION_ADMIN_API.RANKS, payload);
+    return res.data.data;
+  },
+
+  async updateRank(
+    id: string,
+    payload: UpdateAdminRankPayload,
+  ): Promise<AdminScholarRankItem> {
+    const res = await api.patch<{ data: AdminScholarRankItem }>(
+      GAMIFICATION_ADMIN_API.RANK_BY_ID(id),
+      payload,
+    );
+    return res.data.data;
+  },
+
+  async deleteRank(id: string): Promise<{ deleted: true }> {
+    const res = await api.delete<{ data: { deleted: true } }>(
+      GAMIFICATION_ADMIN_API.RANK_BY_ID(id),
+    );
+    return res.data.data;
+  },
+
+  async updateXpRules(rules: UpdateXpRulePayload[]): Promise<GamificationXpRuleItem[]> {
+    const res = await api.patch<{ data: GamificationXpRuleItem[] }>(
+      GAMIFICATION_ADMIN_API.XP_RULES,
+      { rules },
+    );
+    return Array.isArray(res.data.data) ? res.data.data : [];
   },
 };

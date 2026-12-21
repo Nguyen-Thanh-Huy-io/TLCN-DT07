@@ -1,12 +1,21 @@
 import { LessonBlockType, createDefaultQuestion, QuizQuestionType } from '../types/editor.types';
 import {
-  CharacterBlockData, ComparisonTableBlockData, DividerBlockData,
-  HeadingBlockData, ImageBlockData, LessonBlockItem, MapBlockData, QuizBlockData,
+  CharacterBlockData, ComparisonTableBlockData, DividerBlockData, DocumentDisplayMode,
+  FaqBlockData,
+  HeadingBlockData, ImageBlockData, LessonBlockItem, MapBlockData, MediaAssetKind, QuizBlockData,
   QuoteBlockData, ResourceLinkBlockData,
-  RowGapSize, RowLayoutPresetId, RowSectionBlockData, RowVerticalAlign, TextBlockData,
+  RowGapSize, RowLayoutMode, RowLayoutPresetId, RowSectionBlockData, RowVerticalAlign, TextBlockData,
   VideoBlockData,
 } from '../types/block-builder.types';
-import { BlockPlugin, BlockWidth, escapeHtml, safeUrl, normalizeVideoEmbedUrl, renderCollapsibleDetail } from './block-plugin.registry';
+import {
+  FAQ_DEFAULT_TITLE,
+  FAQ_INITIAL_VISIBLE_DEFAULT,
+} from '../constants/lesson.constants';
+import {
+  INTERACTIVE_FAQ_PLACEHOLDER_ATTR,
+  getValidFaqItems,
+} from '../utils/faq-block.strategy';
+import { BlockPlugin, BlockWidth, escapeHtml, renderSafeRichTextHtml, safeUrl, normalizeVideoEmbedUrl, renderCollapsibleDetail } from './block-plugin.registry';
 import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
 import { sanitizeRichHtml } from '@/utils/common';
@@ -17,8 +26,12 @@ import {
 import {
   INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
   INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
+  getValidMediaGalleryItems,
+  isExternalEmbedVideoUrl,
+  isMediaGalleryBlock,
   isUploadedOrInteractiveImageBlock,
   isUploadedVideoBlock,
+  resolveMediaAssetKind,
 } from '../utils/interactive-media.strategy';
 import {
   LESSON_QUIZ_DEFAULT_TITLE,
@@ -49,12 +62,12 @@ export const characterBlockPlugin: BlockPlugin<CharacterBlockData> = {
   toHtml: (block: CharacterBlockData): string => {
     const safeName = escapeHtml(block.name);
     const safeYears = escapeHtml(block.years);
-    const safeSummary = escapeHtml(block.summary);
+    const safeSummary = renderSafeRichTextHtml(block.summary);
     const avatarHtml = block.avatarUrl ? `<img src="${safeUrl(block.avatarUrl)}" alt="${safeName}" />` : '👤';
     const bodyHtml =
       safeSummary || block.detailContent
         ? `<div class="${CHARACTER_CARD_CLASSES.BODY}">
-            ${safeSummary ? `<p class="hisgo-character-summary">${safeSummary}</p>` : ''}
+            ${safeSummary ? `<div class="hisgo-character-summary hisgo-rich-inline">${safeSummary}</div>` : ''}
             ${renderCollapsibleDetail(block.detailContent)}
           </div>`
         : '';
@@ -151,6 +164,45 @@ export const headingBlockPlugin: BlockPlugin<HeadingBlockData> = {
   },
 };
 
+function compileSingleNonImageHtml(block: ImageBlockData, kind: MediaAssetKind): string {
+  const safeCaption = escapeHtml(block.caption || block.fileName || '');
+  const src = safeUrl(block.src);
+  if (kind === MediaAssetKind.AUDIO) {
+    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><figure class="hisgo-media-audio"><audio controls preload="metadata" src="${src}"></audio>${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}</figure></div>`;
+  }
+  if (kind === MediaAssetKind.DOCUMENT) {
+    const label = safeCaption || 'Tài liệu đính kèm';
+    const embedHtml =
+      block.documentDisplayMode === DocumentDisplayMode.EMBED
+        ? `<iframe src="${src}" title="${label}" class="hisgo-media-document-embed" style="width:100%;height:520px;border:0;border-radius:10px;margin-top:10px;"></iframe>`
+        : '';
+    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><div class="hisgo-media-document"><a href="${src}" target="_blank" rel="noopener noreferrer">${label}</a>${embedHtml}</div></div>`;
+  }
+  if (isExternalEmbedVideoUrl(block.src)) {
+    const embedUrl = normalizeVideoEmbedUrl(block.src);
+    if (!embedUrl) return '';
+    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><div class="hisgo-video-wrap"><iframe src="${safeUrl(embedUrl)}" class="hisgo-video-iframe" allowfullscreen></iframe></div></div>`;
+  }
+  return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><figure class="hisgo-video-figure"><video controls preload="metadata" src="${src}" class="hisgo-video-native"></video>${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}</figure></div>`;
+}
+
+function compileMediaGalleryFallbackHtml(block: ImageBlockData): string {
+  const items = getValidMediaGalleryItems(block);
+  if (items.length === 0) return '';
+  const heading = block.galleryTitle?.trim()
+    ? `<h4 class="hisgo-media-gallery-title">${escapeHtml(block.galleryTitle.trim())}</h4>`
+    : '';
+  const thumbs = items
+    .map((item) => {
+      if (item.kind === MediaAssetKind.IMAGE) {
+        return `<img src="${safeUrl(item.url)}" alt="${escapeHtml(item.caption || item.title || '')}" class="hisgo-media-gallery-thumb" />`;
+      }
+      return `<a href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer" class="hisgo-media-gallery-link">${escapeHtml(item.title || item.caption || item.fileName || item.kind)}</a>`;
+    })
+    .join('');
+  return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><div class="hisgo-media-gallery-fallback">${heading}<div class="hisgo-media-gallery-strip">${thumbs}</div></div></div>`;
+}
+
 // --- image-block.plugin.ts ---
 export const imageBlockPlugin: BlockPlugin<ImageBlockData> = {
   type: LessonBlockType.IMAGE,
@@ -163,7 +215,14 @@ export const imageBlockPlugin: BlockPlugin<ImageBlockData> = {
     caption: '',
   }),
   toHtml: (block: ImageBlockData): string => {
+    if (isMediaGalleryBlock(block)) {
+      return compileMediaGalleryFallbackHtml(block);
+    }
     if (!block.src) return '';
+    const kind = resolveMediaAssetKind(block);
+    if (kind !== MediaAssetKind.IMAGE) {
+      return compileSingleNonImageHtml(block, kind);
+    }
     const safeCaption = escapeHtml(block.caption);
     const figureHtml = `
       <figure class="hisgo-image-figure">
@@ -190,7 +249,7 @@ export const mapBlockPlugin: BlockPlugin<MapBlockData> = {
   toHtml: (block: MapBlockData): string => `
     <blockquote class="hisgo-map-block">
       <strong>🗺️ Địa bàn tác chiến:</strong> ${escapeHtml(block.locationName)}
-      <p class="hisgo-map-desc">${escapeHtml(block.description)}</p>
+      <div class="hisgo-map-desc hisgo-rich-inline">${renderSafeRichTextHtml(block.description)}</div>
     </blockquote>`,
 };
 
@@ -251,7 +310,7 @@ export const quoteBlockPlugin: BlockPlugin<QuoteBlockData> = {
       : '';
     return `
       <blockquote class="hisgo-quote-block">
-        <p class="hisgo-quote-text">“${escapeHtml(normalized.quoteText)}”</p>
+        <div class="hisgo-quote-text hisgo-rich-inline">${renderSafeRichTextHtml(normalized.quoteText)}</div>
         <div class="hisgo-quote-footer">
           — <span>${escapeHtml(normalized.author)}</span>
           ${safeSource ? `<span class="hisgo-quote-source"> (${safeSource})</span>` : ''}
@@ -296,6 +355,7 @@ export const sectionRowBlockPlugin: BlockPlugin<RowSectionBlockData> = {
     type: LessonBlockType.SECTION_ROW,
     width: defaultWidth,
     columnCount: 2,
+    layoutMode: RowLayoutMode.GRID,
     layoutPreset: RowLayoutPresetId.SYMMETRIC_6_6,
     gapSize: RowGapSize.MD,
     verticalAlign: RowVerticalAlign.TOP,
@@ -356,5 +416,39 @@ export const videoBlockPlugin: BlockPlugin<VideoBlockData> = {
       <div class="hisgo-video-wrap">
         <iframe src="${safeUrl(embedUrl)}" class="hisgo-video-iframe" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
       </div>`;
+  },
+};
+
+// --- faq-block.plugin.ts ---
+export const faqBlockPlugin: BlockPlugin<FaqBlockData> = {
+  type: LessonBlockType.FAQ,
+  createDefault: (id: string, defaultWidth: BlockWidth): FaqBlockData => ({
+    id,
+    type: LessonBlockType.FAQ,
+    width: defaultWidth,
+    title: FAQ_DEFAULT_TITLE,
+    allowMultipleOpen: false,
+    initialVisibleCount: FAQ_INITIAL_VISIBLE_DEFAULT,
+    items: [
+      {
+        id: createBlockUUID('faq'),
+        question: '',
+        answer: '',
+      },
+    ],
+  }),
+  toHtml: (block: FaqBlockData): string => {
+    const validItems = getValidFaqItems(block);
+    if (validItems.length === 0) return '';
+    const safeTitle = block.title?.trim() ? escapeHtml(block.title.trim()) : '';
+    const itemsHtml = validItems
+      .map(
+        (item) =>
+          `<details class="hisgo-faq-fallback-item"><summary>${escapeHtml(item.question)}</summary><div class="hisgo-rich-inline">${renderSafeRichTextHtml(item.answer)}</div></details>`,
+      )
+      .join('');
+    return `<div ${INTERACTIVE_FAQ_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-faq-host">${
+      safeTitle ? `<h4 class="hisgo-faq-fallback-title">${safeTitle}</h4>` : ''
+    }${itemsHtml}</div>`;
   },
 };

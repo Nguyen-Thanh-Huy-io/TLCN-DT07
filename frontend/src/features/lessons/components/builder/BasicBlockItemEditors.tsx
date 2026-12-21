@@ -12,6 +12,7 @@ import {
   quizBlockQuestions,
 } from '../../utils/lesson-quiz.util';
 import { TipTapContent } from '../TipTapContent';
+import { CompactRichTextField } from './CompactRichTextField';
 import {
   MapBlockData,
   QuoteBlockData,
@@ -78,12 +79,10 @@ export function MapBlockItemEditor({ data, onChange }: MapBlockItemEditorProps) 
         <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide block mb-1">
           Mô tả địa bàn
         </label>
-        <textarea
-          rows={3}
+        <CompactRichTextField
           value={data.description}
-          onChange={(e) => onChange({ description: e.target.value })}
-          placeholder="Mô tả vị trí địa lý, vai trò chiến lược, đặc điểm địa hình..."
-          className="w-full text-xs p-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          onChange={(val) => onChange({ description: val })}
+          placeholder="Mô tả vị trí địa lý, vai trò chiến lược (hỗ trợ in đậm, hyperlink)..."
         />
       </div>
     </div>
@@ -113,12 +112,11 @@ export function QuoteBlockItemEditor({ data, onChange }: QuoteBlockItemEditorPro
 
       {/* Nội dung câu trích dẫn */}
       <div className="relative pl-3 border-l-4 border-amber-600">
-        <textarea
-          rows={3}
+        <CompactRichTextField
           value={data.quoteText}
-          onChange={(e) => onChange({ quoteText: e.target.value })}
-          placeholder="Nhập câu danh ngôn, lời thề, tuyên ngôn lịch sử... (Ví dụ: Đầu tôi chưa rơi xuống đất, xin bệ hạ đừng lo...)"
-          className="w-full text-xs sm:text-sm font-serif italic p-3 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500 text-slate-800 leading-relaxed shadow-2xs"
+          onChange={(val) => onChange({ quoteText: val })}
+          className="font-serif italic text-xs sm:text-sm"
+          placeholder="Nhập câu danh ngôn, lời thề, tuyên ngôn lịch sử (hỗ trợ in đậm, hyperlink)..."
         />
       </div>
 

@@ -9,6 +9,7 @@ import {
   CalloutVariant,
   LessonBlockItem,
   TimelineBlockData,
+  MediaAssetKind,
   TimelineDateFormat,
   TimelineNode,
   TimelineOrientation,
@@ -38,6 +39,7 @@ import {
   mapBlockPlugin,
   comparisonTableBlockPlugin,
   quizBlockPlugin,
+  faqBlockPlugin,
   dividerBlockPlugin,
   sectionRowBlockPlugin,
   setRowSectionCompiler,
@@ -45,6 +47,22 @@ import {
 } from './simple-block.plugins';
 
 export { escapeHtml };
+
+const HTML_TAG_DETECT_RE = /<[a-z][\s\S]*>/i;
+
+/**
+ * Xuất HTML an toàn cho các ô nội dung nâng cấp từ textarea -> Rich Text:
+ * - Nếu chứa thẻ HTML: lọc XSS qua sanitizeRichHtml (giữ <a>, <strong>, <em>, <ul>, <ol>, <p>...).
+ * - Nếu là văn bản thuần cũ: escape HTML và giữ xuống dòng bằng <br />.
+ */
+export function renderSafeRichTextHtml(raw?: string | null): string {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) return '';
+  if (HTML_TAG_DETECT_RE.test(trimmed)) {
+    return sanitizeRichHtml(trimmed);
+  }
+  return escapeHtml(trimmed).replace(/\n/g, '<br />');
+}
 
 export function safeUrl(url: string | null | undefined): string {
   if (!url) return '#';
@@ -191,40 +209,61 @@ function isDirectVideoFile(url: string): boolean {
   return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url.trim());
 }
 
-function renderTimelineMediaListHtml(n: TimelineNode, showImage: boolean): string {
-  if (!showImage) return '';
-  const items: Array<{ type: MediaType.IMAGE | MediaType.VIDEO; url: string; caption?: string }> = [];
+type TimelineRenderableMediaItem = {
+  type: MediaAssetKind.IMAGE | MediaAssetKind.VIDEO | MediaAssetKind.AUDIO;
+  url: string;
+  caption?: string;
+};
+
+function renderSingleTimelineMediaItem(
+  item: TimelineRenderableMediaItem,
+  fallbackTitle: string,
+): string {
+  const safeCaption = item.caption
+    ? `<figcaption class="hisgo-timeline-caption">${escapeHtml(item.caption)}</figcaption>`
+    : '';
+  if (item.type === MediaAssetKind.AUDIO) {
+    return `<figure class="hisgo-timeline-figure hisgo-timeline-figure--audio"><audio controls preload="metadata" src="${safeUrl(item.url)}" class="w-full"></audio>${safeCaption}</figure>`;
+  }
+  if (item.type === MediaAssetKind.VIDEO) {
+    if (isDirectVideoFile(item.url)) {
+      return `<figure class="hisgo-timeline-figure hisgo-timeline-figure--video"><video controls preload="metadata" src="${safeUrl(item.url)}" class="w-full rounded-lg"></video>${safeCaption}</figure>`;
+    }
+    const embedUrl = normalizeVideoEmbedUrl(item.url);
+    if (!embedUrl) return '';
+    return `<figure class="hisgo-timeline-figure hisgo-timeline-figure--video"><div class="hisgo-video-wrap"><iframe src="${safeUrl(embedUrl)}" class="hisgo-video-iframe" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe></div>${safeCaption}</figure>`;
+  }
+  return `<figure class="hisgo-timeline-figure hisgo-timeline-figure--vertical"><img src="${safeUrl(item.url)}" alt="${escapeHtml(item.caption || fallbackTitle)}" />${safeCaption}</figure>`;
+}
+
+function collectTimelineMediaItems(n: TimelineNode): TimelineRenderableMediaItem[] {
+  const items: TimelineRenderableMediaItem[] = [];
   if (Array.isArray(n.mediaList)) {
     for (const m of n.mediaList) {
-      if (m?.url?.trim()) {
-        items.push({
-          type: m.type === MediaType.VIDEO ? MediaType.VIDEO : MediaType.IMAGE,
-          url: m.url.trim(),
-          caption: m.caption,
-        });
-      }
+      if (!m?.url?.trim()) continue;
+      const mediaType =
+        m.type === MediaType.VIDEO
+          ? MediaAssetKind.VIDEO
+          : m.type === MediaAssetKind.AUDIO
+            ? MediaAssetKind.AUDIO
+            : MediaAssetKind.IMAGE;
+      items.push({ type: mediaType, url: m.url.trim(), caption: m.caption });
     }
   }
-  if (n.thumbnailUrl?.trim() && !items.some((i) => i.type === MediaType.IMAGE && i.url === n.thumbnailUrl?.trim())) {
-    items.unshift({ type: MediaType.IMAGE, url: n.thumbnailUrl.trim(), caption: n.mediaCaption });
+  const thumb = n.thumbnailUrl?.trim();
+  if (thumb && !items.some((i) => i.type === MediaAssetKind.IMAGE && i.url === thumb)) {
+    items.unshift({ type: MediaAssetKind.IMAGE, url: thumb, caption: n.mediaCaption });
   }
+  return items;
+}
+
+function renderTimelineMediaListHtml(n: TimelineNode, showImage: boolean): string {
+  if (!showImage) return '';
+  const items = collectTimelineMediaItems(n);
   if (items.length === 0) return '';
-
   const htmlParts = items
-    .map((item) => {
-      if (item.type === MediaType.VIDEO) {
-        const safeCaption = item.caption ? `<figcaption class="hisgo-timeline-caption">${escapeHtml(item.caption)}</figcaption>` : '';
-        if (isDirectVideoFile(item.url)) {
-          return `<figure class="hisgo-timeline-figure hisgo-timeline-figure--video"><video controls preload="metadata" src="${safeUrl(item.url)}" class="w-full rounded-lg"></video>${safeCaption}</figure>`;
-        }
-        const embedUrl = normalizeVideoEmbedUrl(item.url);
-        if (!embedUrl) return '';
-        return `<figure class="hisgo-timeline-figure hisgo-timeline-figure--video"><div class="hisgo-video-wrap"><iframe src="${safeUrl(embedUrl)}" class="hisgo-video-iframe" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe></div>${safeCaption}</figure>`;
-      }
-      return `<figure class="hisgo-timeline-figure hisgo-timeline-figure--vertical"><img src="${safeUrl(item.url)}" alt="${escapeHtml(item.caption || n.title || '')}" />${item.caption ? `<figcaption class="hisgo-timeline-caption">${escapeHtml(item.caption)}</figcaption>` : ''}</figure>`;
-    })
+    .map((item) => renderSingleTimelineMediaItem(item, n.title || ''))
     .filter(Boolean);
-
   return htmlParts.length > 0 ? `<div class="hisgo-timeline-media-list">${htmlParts.join('')}</div>` : '';
 }
 
@@ -249,7 +288,7 @@ function renderCinematicNode(n: TimelineNode, showImage: boolean, showLocation: 
         ${showLocation && n.locationName ? `<span class="hisgo-cinematic-location">📍 ${escapeHtml(n.locationName)}</span>` : ''}
       </div>
       <h5 class="hisgo-cinematic-title">${escapeHtml(n.title)}</h5>
-      <p class="hisgo-cinematic-desc">${escapeHtml(n.description)}</p>
+      <div class="hisgo-cinematic-desc hisgo-rich-inline">${renderSafeRichTextHtml(n.description)}</div>
       ${showImage && n.mediaCaption ? `<div class="hisgo-cinematic-caption">Tư liệu: ${escapeHtml(n.mediaCaption)}</div>` : ''}
       ${extraVideoHtml}
       ${detailHtml}
@@ -270,7 +309,7 @@ function renderMuseumSplitNode(n: TimelineNode, showImage: boolean, showLocation
       <div class="hisgo-timeline-split-body">
         <div class="hisgo-timeline-split-text">
           <h5 class="hisgo-timeline-node-title">${escapeHtml(n.title)}</h5>
-          <p class="hisgo-timeline-node-desc">${escapeHtml(n.description)}</p>
+          <div class="hisgo-timeline-node-desc hisgo-rich-inline">${renderSafeRichTextHtml(n.description)}</div>
           ${detailHtml}
         </div>
         ${splitMediaWrap}
@@ -289,7 +328,7 @@ function renderVerticalNode(n: TimelineNode, showImage: boolean, showLocation: b
         ${showLocation && n.locationName ? `<span class="hisgo-timeline-location">📍 ${escapeHtml(n.locationName)}</span>` : ''}
       </div>
       <div class="hisgo-timeline-node-title">${escapeHtml(n.title)}</div>
-      <p class="hisgo-timeline-node-desc">${escapeHtml(n.description)}</p>
+      <div class="hisgo-timeline-node-desc hisgo-rich-inline">${renderSafeRichTextHtml(n.description)}</div>
       ${mediaHtml}
       ${detailHtml}
     </div>`;
@@ -337,10 +376,18 @@ export const timelineBlockPlugin: BlockPlugin<TimelineBlockData> = {
     const renderNode =
       TIMELINE_SCENE_RENDERERS[sceneStyle] ?? TIMELINE_SCENE_RENDERERS[TimelineSceneStyle.CHRONO_MINIMAL];
     const nodesHtml = nodes.map((n) => renderNode(n, showImage, showLocation)).join('');
+    const orientation =
+      block.orientation === TimelineOrientation.HORIZONTAL
+        ? TimelineOrientation.HORIZONTAL
+        : TimelineOrientation.VERTICAL;
+    const isHorizontal = orientation === TimelineOrientation.HORIZONTAL;
+    const wrapperCls = isHorizontal
+      ? 'hisgo-timeline-block hisgo-timeline-block--horizontal'
+      : 'hisgo-timeline-block';
     const safeTitle = block.title?.trim() ? escapeHtml(block.title) : '';
     const safeSubtitle = block.subtitle?.trim() ? escapeHtml(block.subtitle) : '';
     return `
-      <div class="hisgo-timeline-block">
+      <div class="${wrapperCls}" data-orientation="${orientation}">
         ${safeTitle ? `<h4 class="hisgo-timeline-title">${safeTitle}</h4>` : ''}
         ${safeSubtitle ? `<p class="hisgo-timeline-subtitle">${safeSubtitle}</p>` : ''}
         <div class="hisgo-timeline-nodes">${nodesHtml}</div>
@@ -367,6 +414,7 @@ export class LessonBlockRegistry {
       mapBlockPlugin as BlockPlugin<LessonBlockItem>,
       comparisonTableBlockPlugin as BlockPlugin<LessonBlockItem>,
       quizBlockPlugin as BlockPlugin<LessonBlockItem>,
+      faqBlockPlugin as BlockPlugin<LessonBlockItem>,
       dividerBlockPlugin as BlockPlugin<LessonBlockItem>,
       sectionRowBlockPlugin as BlockPlugin<LessonBlockItem>,
       resourceLinkBlockPlugin as BlockPlugin<LessonBlockItem>,

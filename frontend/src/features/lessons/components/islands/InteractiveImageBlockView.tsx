@@ -20,13 +20,19 @@ import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import {
   ImageFrameStyle,
   ImageInteractionMode,
+  MediaAssetKind,
   type ImageBlockData,
   type ImageHotspotItem,
 } from '../../types/block-builder.types';
+import {
+  isMediaGalleryBlock,
+  resolveMediaAssetKind,
+} from '../../utils/interactive-media.strategy';
+import { InteractiveMediaGalleryView } from './InteractiveMediaGalleryView';
 
 const FRAME_STYLE_CLASSES: Record<ImageFrameStyle, string> = {
   [ImageFrameStyle.CLEAN]:
-    'rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] p-3 shadow-xs sm:p-4',
+    'rounded-2xl border border-[var(--hisgo-block-border)] bg-transparent p-3 sm:p-4',
   [ImageFrameStyle.MUSEUM]:
     'rounded-2xl border-2 border-[#C8A97E] bg-gradient-to-b from-[#2A1D15] to-[#1D140E] p-3.5 text-[#F5EFE6] shadow-md sm:p-5',
   [ImageFrameStyle.ARCHIVE]:
@@ -320,6 +326,10 @@ function BeforeAfterSliderCanvas({
 
 export function InteractiveImageBlockView({ block }: { block: ImageBlockData }) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  if (isMediaGalleryBlock(block) || resolveMediaAssetKind(block) !== MediaAssetKind.IMAGE) {
+    return <InteractiveMediaGalleryView block={block} />;
+  }
 
   const resolvedPrimarySrc = resolveBackendAssetUrl(block.src) || block.src;
   const resolvedCompareSrc = block.beforeAfter?.compareSrc

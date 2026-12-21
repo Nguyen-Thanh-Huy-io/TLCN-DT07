@@ -776,6 +776,107 @@
   margin: 16px 0;
 }
 
+/* Chế độ Timeline Trục ngang (cuộn mượt scroll-snap kèm đường trục nối) */
+.hisgo-timeline-block--horizontal .hisgo-timeline-nodes {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 18px;
+  overflow-x: auto;
+  padding: 20px 4px 14px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.hisgo-timeline-block--horizontal .hisgo-timeline-node,
+.hisgo-timeline-block--horizontal .hisgo-timeline-node--split,
+.hisgo-timeline-block--horizontal .hisgo-cinematic-card {
+  position: relative;
+  flex: 0 0 290px;
+  max-width: 320px;
+  margin-bottom: 0;
+  padding: 16px;
+  border: 1px solid var(--hisgo-block-border);
+  border-radius: 14px;
+  background: var(--hisgo-block-bg);
+  scroll-snap-align: start;
+}
+
+.hisgo-timeline-block--horizontal .hisgo-timeline-node::before,
+.hisgo-timeline-block--horizontal .hisgo-timeline-node--split::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 0;
+  right: -18px;
+  height: 2px;
+  background: var(--hisgo-block-border);
+}
+
+.hisgo-timeline-block--horizontal .hisgo-timeline-node:last-child::before,
+.hisgo-timeline-block--horizontal .hisgo-timeline-node--split:last-child::before {
+  right: 0;
+}
+
+.hisgo-timeline-block--horizontal .hisgo-timeline-node::after,
+.hisgo-timeline-block--horizontal .hisgo-timeline-node--split::after {
+  content: '';
+  position: absolute;
+  top: -16px;
+  left: 16px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--hisgo-block-ink);
+  border: 2px solid var(--hisgo-block-bg);
+  box-shadow: 0 0 0 1px var(--hisgo-block-border);
+}
+
+.hisgo-timeline-block--horizontal .hisgo-timeline-split-body {
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hisgo-timeline-block--horizontal .hisgo-timeline-split-media {
+  max-width: 100%;
+  width: 100%;
+}
+
+.hisgo-media-audio,
+.hisgo-media-document {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--hisgo-block-border);
+  border-radius: 12px;
+  background: var(--hisgo-block-bg-subtle);
+}
+
+.hisgo-media-audio audio {
+  width: 100%;
+}
+
+.hisgo-media-gallery-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 6px 0;
+}
+
+.hisgo-media-gallery-thumb {
+  height: 160px;
+  width: auto;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+@media (max-width: 640px) {
+  .hisgo-timeline-block--horizontal .hisgo-timeline-node,
+  .hisgo-timeline-block--horizontal .hisgo-timeline-node--split,
+  .hisgo-timeline-block--horizontal .hisgo-cinematic-card {
+    flex: 0 0 84%;
+  }
+}
+
 .hisgo-timeline-node {
   margin-bottom: 24px;
   padding-bottom: 20px;
@@ -1058,6 +1159,133 @@
   overflow-x: auto;
 }
 
+/* Chế độ bao chữ quanh khối nổi (Britannica-style editorial text wrap) */
+.hisgo-row-section--wrap-right,
+.hisgo-row-section--wrap-left {
+  display: block;
+  width: 100%;
+  --hisgo-wrap-gap: 24px;
+}
+
+.hisgo-row-section--wrap-right[data-gap="SM"],
+.hisgo-row-section--wrap-left[data-gap="SM"] {
+  --hisgo-wrap-gap: 16px;
+}
+
+.hisgo-row-section--wrap-right[data-gap="MD"],
+.hisgo-row-section--wrap-left[data-gap="MD"] {
+  --hisgo-wrap-gap: 24px;
+}
+
+.hisgo-row-section--wrap-right[data-gap="LG"],
+.hisgo-row-section--wrap-left[data-gap="LG"] {
+  --hisgo-wrap-gap: 32px;
+}
+
+.hisgo-row-section--wrap-right::after,
+.hisgo-row-section--wrap-left::after {
+  content: '';
+  display: table;
+  clear: both;
+}
+
+.hisgo-column--float-right {
+  float: right;
+  margin: 4px 0 14px var(--hisgo-wrap-gap, 24px);
+  max-width: 100%;
+}
+
+.hisgo-column--float-left {
+  float: left;
+  margin: 4px var(--hisgo-wrap-gap, 24px) 14px 0;
+  max-width: 100%;
+}
+
+.hisgo-column--float-right .hisgo-image-figure,
+.hisgo-column--float-left .hisgo-image-figure,
+.hisgo-column--float-right .hisgo-interactive-image-host,
+.hisgo-column--float-left .hisgo-interactive-image-host,
+.hisgo-column--float-right .hisgo-interactive-faq-host,
+.hisgo-column--float-left .hisgo-interactive-faq-host,
+.hisgo-column--float-right > :first-child,
+.hisgo-column--float-left > :first-child {
+  margin-top: 0;
+}
+
+.hisgo-interactive-faq-host {
+  margin: 20px 0;
+}
+
+.hisgo-faq-fallback-title {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--hisgo-block-ink);
+}
+
+.hisgo-faq-fallback-item {
+  margin-bottom: 8px;
+  border: 1px solid var(--hisgo-block-border);
+  border-radius: 12px;
+  background: var(--hisgo-block-bg-subtle);
+  overflow: hidden;
+}
+
+.hisgo-faq-fallback-item summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--hisgo-block-ink);
+}
+
+.hisgo-faq-fallback-item > div {
+  border-top: 1px solid var(--hisgo-block-border);
+  background: var(--hisgo-block-bg);
+  padding: 10px 14px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--hisgo-block-ink-secondary);
+}
+
+.hisgo-rich-inline > p {
+  margin: 0;
+}
+
+.hisgo-rich-inline > p + p {
+  margin-top: 0.45em;
+}
+
+.hisgo-rich-inline ul,
+.hisgo-rich-inline ol {
+  margin: 0.35em 0;
+  padding-left: 1.25em;
+}
+
+.hisgo-rich-inline a {
+  color: #1d4ed8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.hisgo-cinematic-desc.hisgo-rich-inline a {
+  color: #fde68a;
+}
+
+/* Ghi đè container-type: inline-size để tránh tạo BFC chặn chữ chảy quanh khối float */
+.hisgo-column--flow-body {
+  container-type: normal;
+  display: block;
+}
+
+.hisgo-column--flow-body > :first-child {
+  margin-top: 0;
+}
+
+.hisgo-column--flow-body > p + p {
+  margin-top: 0.85em;
+}
+
 @container hisgo-row (max-width: 720px) {
   .hisgo-row-section[data-columns="3"],
   .hisgo-row-section[data-columns="4"] {
@@ -1083,6 +1311,18 @@
     border-left: none;
     padding-left: 0;
     width: 100%;
+  }
+
+  .hisgo-row-section--wrap-right,
+  .hisgo-row-section--wrap-left {
+    display: block !important;
+  }
+
+  .hisgo-column--float-right,
+  .hisgo-column--float-left {
+    float: none !important;
+    width: 100% !important;
+    margin: 0 0 16px 0 !important;
   }
 }
 

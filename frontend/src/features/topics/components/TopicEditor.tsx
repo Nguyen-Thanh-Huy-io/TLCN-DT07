@@ -116,7 +116,7 @@ export function TopicPicker({
         }}
         topics={topics}
         selectedParentId={value?.id ?? null}
-        title="Chọn Chủ đề (Topic)"
+        title="Chọn Chủ đề"
         subtitle="Duyệt theo nhánh Chủ đề gốc › Chủ đề con hoặc tìm nhanh theo tên"
         allowRootSelect
         rootLabel="Không gắn Chủ đề"

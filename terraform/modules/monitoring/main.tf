@@ -62,15 +62,19 @@ resource "google_monitoring_alert_policy" "domain_down" {
   }
 
   conditions {
-    display_name = "Domain uptime check passed"
+    display_name = "Domain uptime check failed (>= 2 regions)"
 
-    condition_absent {
-      filter   = "resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.domain.uptime_check_id}\""
-      duration = "300s"
+    condition_threshold {
+      filter          = "resource.type=\"uptime_url\" AND metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.domain.uptime_check_id}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 1
+      duration        = "0s"
 
       aggregations {
-        alignment_period   = "60s"
-        per_series_aligner = "ALIGN_NEXT_OLDER"
+        alignment_period     = "900s"
+        per_series_aligner   = "ALIGN_NEXT_OLDER"
+        cross_series_reducer = "REDUCE_COUNT_FALSE"
+        group_by_fields      = ["resource.label.host"]
       }
 
       trigger {

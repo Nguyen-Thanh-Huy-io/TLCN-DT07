@@ -83,6 +83,44 @@ export async function injectE2eStaffSession(
 }
 
 /**
+ * Đăng nhập lấy phiên cho một tài khoản cụ thể (USER / MODERATOR / ADMIN) và nạp vào localStorage.
+ * Dùng được nhiều lần trong cùng test khi cần đổi vai trò (4-eyes review).
+ */
+export async function fetchE2eAccountSession(
+  request: APIRequestContext,
+  email: string,
+  password: string = E2E_SEED_ACCOUNTS.password,
+): Promise<E2eAuthSessionPayload> {
+  const baseUrl = resolveE2eBackendUrl();
+  const res = await request.post(`${baseUrl}/auth/login`, {
+    data: { email, password },
+  });
+  if (!res.ok()) {
+    throw new Error(
+      `Không thể đăng nhập tài khoản E2E "${email}" trên ${baseUrl} (HTTP ${res.status()}).`,
+    );
+  }
+  const payload = unwrapApiData<E2eAuthSessionPayload>(await res.json());
+  expect(payload?.accessToken).toBeTruthy();
+  return payload;
+}
+
+export async function injectE2eAccountSession(
+  page: Page,
+  request: APIRequestContext,
+  email: string,
+  password: string = E2E_SEED_ACCOUNTS.password,
+): Promise<E2eAuthSessionPayload> {
+  const session = await fetchE2eAccountSession(request, email, password);
+  await page.addInitScript((s) => {
+    window.localStorage.setItem('hisgo_reader_access_token', s.accessToken);
+    window.localStorage.setItem('hisgo_reader_refresh_token', s.refreshToken);
+    window.localStorage.setItem('hisgo_reader_user', JSON.stringify(s.user));
+  }, session);
+  return session;
+}
+
+/**
  * Tự động tìm 1 đường dẫn `/giai-doan/<timeline.slug>` thực sự tồn tại trên DB đang chạy
  * (CI dùng `e2e-ui-dong-thoi-gian-hai-ba-trung`, local dev dùng `khang-chien-chong-phap-1858-1896`).
  */

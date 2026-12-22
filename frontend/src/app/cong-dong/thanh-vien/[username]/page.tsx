@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import { AuthRequiredGate } from '@/components/auth/AuthRequiredGate';
 import { SSR_ME_IDENTIFIER, fetchCommunityProfileSSR } from '@/features/community/api';
 import { CommunityProfileView } from '@/features/community/components/CommunityProfileView';
 
@@ -32,11 +33,16 @@ export default async function CommunityMemberProfilePage({ params }: MemberProfi
     <div className="min-h-screen overflow-x-clip bg-[#F5EEDC] text-[#14233F] font-[family-name:var(--font-body)]">
       <Header activeTab="community" />
       <main>
-        <CommunityProfileView
-          initialProfile={initialProfile}
-          identifier={decoded}
-          isPersonalRoute={decoded === SSR_ME_IDENTIFIER}
-        />
+        <AuthRequiredGate
+          title="Đăng nhập để xem Hồ sơ Thành viên"
+          description="Đăng nhập để xem trang cá nhân, bài thảo luận và theo dõi các thành viên trên Cộng đồng HISGO."
+        >
+          <CommunityProfileView
+            initialProfile={initialProfile}
+            identifier={decoded}
+            isPersonalRoute={decoded === SSR_ME_IDENTIFIER}
+          />
+        </AuthRequiredGate>
       </main>
       <Footer />
     </div>

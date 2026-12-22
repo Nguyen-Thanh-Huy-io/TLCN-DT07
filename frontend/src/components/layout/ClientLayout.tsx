@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ScrollToTopButton, HeritageAmbientBackground } from "@/components/hisgo/Footer";
 import { HisgoAiChatWidget } from "@/features/ai-assistant/components/HisgoAiChatWidget";
 import { AppToastHost } from "@/components/common/AppToastHost";
+import { AuthModalHost } from "@/components/auth/AuthModalHost";
 import { ExternalLink } from "lucide-react";
 import { Icon } from "@/components/icons/Icon";
 import { IconName } from "@/constants/enums";
@@ -194,6 +195,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
         <HisgoAiChatWidget />
         <ScrollToTopButton />
         <AppToastHost />
+        <AuthModalHost />
       </>
     );
   }

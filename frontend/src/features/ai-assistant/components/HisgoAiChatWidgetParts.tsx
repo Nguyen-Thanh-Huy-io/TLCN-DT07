@@ -61,6 +61,9 @@ export function AssistantChatMessages({
     <>
       {messages.map((msg) => {
         const isUser = msg.role === AssistantChatRole.USER;
+        const citationIndex = isUser
+          ? null
+          : buildInlineCitationIndex(msg.inlineCitations);
         return (
           <div
             key={msg.id}
@@ -103,9 +106,11 @@ export function AssistantChatMessages({
                     msg.content,
                     msg.inlineCitations,
                     onNavigate,
+                    citationIndex ?? undefined,
                   )}
                   <AssistantMessageAttachments
                     links={msg.suggestedLinks}
+                    citationNumbers={citationIndex?.sourceNumbers}
                     citations={msg.sourceCitations}
                     webSources={msg.webSources}
                     webSearchQueries={msg.webSearchQueries}
@@ -131,25 +136,72 @@ const SECTION_LABEL_CLASS =
 const LINK_CARD_CLASS =
   'flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border,#E2D5B8)] bg-[#FFFCF5] px-3 py-2 text-left transition hover:border-[var(--gold,#B8893F)] hover:bg-[var(--bg-page,#F5EEDC)]';
 
-export function renderFormattedText(
-  text: string,
+export interface InlineCitationIndex {
+  sourceNumbers: Map<string, number>;
+  sourcesByLine: Map<number, Map<number, AssistantInlineCitation>>;
+}
+
+export function buildInlineCitationIndex(
   citations: readonly AssistantInlineCitation[] = [],
-  onNavigate?: () => void,
-): React.ReactNode {
-  const lines = text.split('\n');
+): InlineCitationIndex {
   const sourceNumbers = new Map<string, number>();
   const sourcesByLine = new Map<number, Map<number, AssistantInlineCitation>>();
   for (const citation of [...citations].sort((a, b) => a.lineIndex - b.lineIndex)) {
     const sourceKey = citation.href ?? citation.title;
     const number = sourceNumbers.get(sourceKey) ?? sourceNumbers.size + 1;
     sourceNumbers.set(sourceKey, number);
-    const lineSources = sourcesByLine.get(citation.lineIndex) ?? new Map<number, AssistantInlineCitation>();
+    const lineSources =
+      sourcesByLine.get(citation.lineIndex) ??
+      new Map<number, AssistantInlineCitation>();
     lineSources.set(number, citation);
     sourcesByLine.set(citation.lineIndex, lineSources);
   }
+  return { sourceNumbers, sourcesByLine };
+}
+
+function resolveCitationNumber(
+  link: AssistantSuggestedLink,
+  citationNumbers?: ReadonlyMap<string, number>,
+): number | undefined {
+  if (!citationNumbers || citationNumbers.size === 0) return undefined;
+  return citationNumbers.get(link.href) ?? citationNumbers.get(link.title);
+}
+
+function sortLinksByCitationNumber(
+  items: readonly AssistantSuggestedLink[],
+  citationNumbers?: ReadonlyMap<string, number>,
+): AssistantSuggestedLink[] {
+  if (!citationNumbers || citationNumbers.size === 0) return [...items];
+  return items
+    .map((link, originalIndex) => ({
+      link,
+      originalIndex,
+      citationNumber: resolveCitationNumber(link, citationNumbers),
+    }))
+    .sort((a, b) => {
+      if (a.citationNumber !== undefined && b.citationNumber !== undefined) {
+        return a.citationNumber - b.citationNumber;
+      }
+      if (a.citationNumber !== undefined) return -1;
+      if (b.citationNumber !== undefined) return 1;
+      return a.originalIndex - b.originalIndex;
+    })
+    .map(({ link }) => link);
+}
+
+export function renderFormattedText(
+  text: string,
+  citations: readonly AssistantInlineCitation[] = [],
+  onNavigate?: () => void,
+  precomputedIndex?: InlineCitationIndex,
+): React.ReactNode {
+  const lines = text.split('\n');
+  const { sourcesByLine } =
+    precomputedIndex ?? buildInlineCitationIndex(citations);
 
   return lines.map((line, lIdx) => {
-    const segments = line.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
+    const displayLine = line.replace(/^(\s*)\*\s+/, '$1• ');
+    const segments = displayLine.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
     return (
       <p key={lIdx} className={lIdx > 0 ? 'mt-1.5' : ''}>
         {segments.map((seg, sIdx) => {
@@ -264,9 +316,11 @@ function renderLinkKindIcon(kind: AssistantLinkKind, className: string) {
 
 function AssistantLinkCard({
   link,
+  citationNumber,
   onNavigate,
 }: {
   link: AssistantSuggestedLink;
+  citationNumber?: number;
   onNavigate: () => void;
 }) {
   const meta =
@@ -277,9 +331,18 @@ function AssistantLinkCard({
   const innerContent = (
     <>
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className={`shrink-0 ${meta.iconColorClass}`}>
-          {renderLinkKindIcon(link.kind, 'shrink-0')}
-        </span>
+        {citationNumber !== undefined ? (
+          <span
+            aria-label={`Nguồn trích dẫn số ${citationNumber}`}
+            className="grid size-6 shrink-0 place-items-center rounded-full bg-[#7A1F24] text-[11px] font-bold text-[#FFF6E3] shadow-2xs"
+          >
+            {citationNumber}
+          </span>
+        ) : (
+          <span className={`shrink-0 ${meta.iconColorClass}`}>
+            {renderLinkKindIcon(link.kind, 'shrink-0')}
+          </span>
+        )}
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span
@@ -328,6 +391,7 @@ function AssistantLinkCard({
 
 export function AssistantMessageAttachments({
   links,
+  citationNumbers,
   citations,
   webSources,
   webSearchQueries,
@@ -338,6 +402,7 @@ export function AssistantMessageAttachments({
   onNavigate,
 }: {
   links?: AssistantSuggestedLink[];
+  citationNumbers?: ReadonlyMap<string, number>;
   citations?: AssistantSourceCitation[];
   webSources?: AssistantWebSource[];
   webSearchQueries?: string[];
@@ -347,8 +412,14 @@ export function AssistantMessageAttachments({
   onRetryWithGoogle?: (prompt: string) => void;
   onNavigate: () => void;
 }) {
-  const internalLinks = (links ?? []).filter((l) => !isExternalUrl(l));
-  const externalLinks = (links ?? []).filter((l) => isExternalUrl(l));
+  const internalLinks = sortLinksByCitationNumber(
+    (links ?? []).filter((l) => !isExternalUrl(l)),
+    citationNumbers,
+  );
+  const externalLinks = sortLinksByCitationNumber(
+    (links ?? []).filter((l) => isExternalUrl(l)),
+    citationNumbers,
+  );
   const hasInternalLinks = internalLinks.length > 0;
   const hasExternalLinks = externalLinks.length > 0;
   const hasCitations = Boolean(citations && citations.length > 0);
@@ -392,6 +463,7 @@ export function AssistantMessageAttachments({
             <AssistantLinkCard
               key={link.href}
               link={link}
+              citationNumber={resolveCitationNumber(link, citationNumbers)}
               onNavigate={onNavigate}
             />
           ))}
@@ -407,6 +479,7 @@ export function AssistantMessageAttachments({
             <AssistantLinkCard
               key={link.href}
               link={link}
+              citationNumber={resolveCitationNumber(link, citationNumbers)}
               onNavigate={onNavigate}
             />
           ))}

@@ -75,10 +75,12 @@ const EDITOR_FULLSCREEN_PREFIXES = [
   '/timelines/create',
 ] as const;
 
+const EXAM_ACTIVE_SELECTOR = '[data-exam-active="true"]';
+
 const BLOCKING_OVERLAY_SELECTOR = [
   '[role="dialog"]:not([data-ai-chat-dialog="true"])',
   '[data-fullscreen-studio="true"]',
-  '[data-exam-active="true"]',
+  EXAM_ACTIVE_SELECTOR,
   'aside[aria-label="Ngăn đọc Bài viết và Bài học"]',
   'aside[aria-label="Bảng thiết kế Sơ đồ tư duy"]',
   '.sk-toc-drawer',
@@ -89,10 +91,12 @@ const MOBILE_BOTTOM_BAR_SELECTOR = '[data-exam-mobile-bar="true"]';
 function useOverlayLayoutState(pathname: string | null): {
   hasBlockingOverlay: boolean;
   hasMobileBottomBar: boolean;
+  isExamActive: boolean;
 } {
   const [state, setState] = useState({
     hasBlockingOverlay: false,
     hasMobileBottomBar: false,
+    isExamActive: false,
   });
 
   useEffect(() => {
@@ -104,11 +108,15 @@ function useOverlayLayoutState(pathname: string | null): {
       const hasMobileBottomBar = Boolean(
         document.querySelector(MOBILE_BOTTOM_BAR_SELECTOR),
       );
+      const isExamActive = Boolean(
+        document.querySelector(EXAM_ACTIVE_SELECTOR),
+      );
       setState((prev) =>
         prev.hasBlockingOverlay === hasBlockingOverlay &&
-        prev.hasMobileBottomBar === hasMobileBottomBar
+        prev.hasMobileBottomBar === hasMobileBottomBar &&
+        prev.isExamActive === isExamActive
           ? prev
-          : { hasBlockingOverlay, hasMobileBottomBar },
+          : { hasBlockingOverlay, hasMobileBottomBar, isExamActive },
       );
     };
     check();
@@ -138,11 +146,17 @@ export function useHisgoAiChatWidget() {
   const [useGoogleSearch, setUseGoogleSearch] = useState(false);
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { hasBlockingOverlay, hasMobileBottomBar } =
+  const { hasBlockingOverlay, hasMobileBottomBar, isExamActive } =
     useOverlayLayoutState(pathname);
   const isEditorRoute = EDITOR_FULLSCREEN_PREFIXES.some((prefix) =>
     pathname?.startsWith(prefix),
   );
+
+  useEffect(() => {
+    if (!isExamActive || !open) return undefined;
+    const timer = window.setTimeout(() => setOpen(false), 0);
+    return () => window.clearTimeout(timer);
+  }, [isExamActive, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -233,6 +247,9 @@ export function useHisgoAiChatWidget() {
   useEffect(() => {
     const onOpenAi = (event: Event) => {
       if (!(event instanceof CustomEvent)) return;
+      if (typeof document !== 'undefined' && document.querySelector(EXAM_ACTIVE_SELECTOR)) {
+        return;
+      }
       const detail: OpenAiAssistantDetail | undefined = event.detail;
       const promptText = detail?.prompt?.trim();
       if (!promptText) return;
@@ -254,10 +271,10 @@ export function useHisgoAiChatWidget() {
     handleReset,
     handleSend,
     hasMobileBottomBar,
-    hidden: !open && (isEditorRoute || hasBlockingOverlay),
+    hidden: isExamActive || (!open && (isEditorRoute || hasBlockingOverlay)),
     input,
     messages,
-    open,
+    open: isExamActive ? false : open,
     quickPrompts,
     scrollRef,
     sending,

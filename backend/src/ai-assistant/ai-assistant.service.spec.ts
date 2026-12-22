@@ -5,7 +5,12 @@ import {
   GoogleAiProviderMode,
   GoogleAiService,
 } from '../common/services/google-ai.service';
-import { AssistantEngine, AssistantLinkKind } from './ai-assistant.constant';
+import {
+  AssistantEngine,
+  AssistantLinkKind,
+  AI_ASSISTANT_LIMITS,
+  AI_ASSISTANT_MESSAGES,
+} from './ai-assistant.constant';
 import {
   extractGcsObjectPath,
   mergeAssistantSuggestedLinks,
@@ -13,7 +18,10 @@ import {
   resolveRagInlineCitations,
   selectStrictHisgoRagChunks,
 } from './ai-assistant.rag';
-import { shouldUseRagForMessage } from './ai-assistant.search';
+import {
+  isClearlyNonHistoricalQuery,
+  shouldUseRagForMessage,
+} from './ai-assistant.search';
 import { AiAssistantService } from './ai-assistant.service';
 
 const mockUrl = (host: string, path: string) =>
@@ -395,6 +403,9 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
       expect.objectContaining({
         ragCorpus,
         useLowRagThinking: false,
+        topK: AI_ASSISTANT_LIMITS.RAG_RETRY_TOP_K,
+        vectorDistanceThreshold:
+          AI_ASSISTANT_LIMITS.RAG_RETRY_DISTANCE_THRESHOLD,
         disableUngroundedFallback: true,
       }),
     );
@@ -402,6 +413,80 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     expect(result.inlineCitations).toEqual([
       { lineIndex: 0, title: 'custom history book' },
     ]);
+  });
+
+  it('fast-path HEURISTIC cho hướng dẫn tính năng kể cả khi GoogleAiService đã cấu hình', async () => {
+    const google = new GoogleAiService();
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    const generate = jest.spyOn(google, 'generateGroundedJson');
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+
+    const res = await assistant.chat(undefined, {
+      message: 'Hướng dẫn cách dùng Flashcard SM-2 trên HISGO',
+    });
+
+    expect(generate).not.toHaveBeenCalled();
+    expect(res.engine).toBe(AssistantEngine.HEURISTIC);
+    expect(
+      res.quickActions.some((a) => a.href === '/tai-khoan?tab=the-ghi-nho'),
+    ).toBe(true);
+  });
+
+  it('fast-reject yêu cầu phi lịch sử rõ ràng ở cả Google OFF/ON nhưng không chặn câu hỏi lịch sử công nghệ', async () => {
+    const google = new GoogleAiService();
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    const generate = jest.spyOn(google, 'generateGroundedJson');
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+
+    for (const msg of [
+      'Hãy viết code Python triển khai thuật toán QuickSort',
+      'Viết hàm JavaScript đảo ngược chuỗi không dùng reverse()',
+      'Dự báo thời tiết TP.HCM ngày mai',
+      'Giá vàng SJC hôm nay bao nhiêu?',
+    ]) {
+      const offRes = await assistant.chat(undefined, {
+        message: msg,
+        useGoogleSearch: false,
+      });
+      const onRes = await assistant.chat(undefined, {
+        message: msg,
+        useGoogleSearch: true,
+      });
+      expect(offRes.reply).toBe(AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED);
+      expect(onRes.reply).toBe(AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED);
+    }
+    expect(generate).not.toHaveBeenCalled();
+    expect(
+      isClearlyNonHistoricalQuery('Lịch sử ra đời ngôn ngữ Python năm 1991'),
+    ).toBe(false);
+  });
+
+  it('không retry lần 2 khi câu ngoài kho không có tín hiệu lịch sử và lần 1 trả 0 chunk', async () => {
+    const ragCorpus = 'projects/test/locations/us-central1/ragCorpora/123';
+    config.google_cloud_rag_corpus = ragCorpus;
+    config.gemini_model = 'gemini-3-flash-preview';
+    const google = new GoogleAiService();
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    const generate = jest
+      .spyOn(google, 'generateGroundedJson')
+      .mockResolvedValueOnce({
+        providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+        usedRag: true,
+        data: { groundedInCorpus: false, reply: '' },
+        groundingChunks: [],
+      });
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+
+    const res = await assistant.chat(undefined, {
+      message:
+        'CLB Manchester City vô địch Ngoại hạng Anh mùa giải 2023-2024 với bao nhiêu điểm?',
+      useGoogleSearch: false,
+    });
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(res.engine).toBe(AssistantEngine.HEURISTIC);
+    expect(res.suggestGoogleFallback).toBe(true);
+    expect(res.reply).toBe(AI_ASSISTANT_MESSAGES.NO_RAG_MATCH);
   });
 
   it('gắn từng ý với nguồn RAG được Gemini xác nhận, giữ đúng chỉ số chunk gốc', () => {
@@ -500,5 +585,119 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     ]);
     expect(wikiOnly.hisgoChunks).toHaveLength(0);
     expect(wikiOnly.relevantChunks).toHaveLength(0);
+  });
+
+  it('khớp manifest qua slug khi file trên Vertex GCS lệch tiền tố chuyên mục cũ và không đổ nguồn sách bài viết ra khung chat', () => {
+    const attachments = resolveRagGroundingAttachments([
+      {
+        uri: 'gs://hisgo-bucket/hisgo/articles/bai-viet--quoc-te-cong-san-thanh-lap-1919.md',
+        title: 'bai-viet--quoc-te-cong-san-thanh-lap-1919.md',
+        text: 'Quốc tế Cộng sản thành lập năm 1919.',
+      },
+      {
+        uri: 'gs://hisgo-bucket/hisgo/articles/su-kien--quan-he-viet-trung-viet-xo-1950-1954.md',
+        title: 'su-kien--quan-he-viet-trung-viet-xo-1950-1954.md',
+        text: 'Quan hệ Việt - Trung và Việt - Xô giai đoạn 1950-1954.',
+      },
+    ]);
+
+    expect(attachments.links).toHaveLength(2);
+    expect(attachments.links[0]).toEqual(
+      expect.objectContaining({
+        title: 'Quốc tế Cộng sản (Quốc tế thứ ba) được thành lập năm 1919',
+        href: '/bai-viet/quoc-te-cong-san-thanh-lap-1919',
+      }),
+    );
+    expect(attachments.links[0]?.subtitle).not.toBe(
+      'Tư liệu trong hệ thống HISGO',
+    );
+    expect(attachments.links[1]).toEqual(
+      expect.objectContaining({
+        title:
+          'Quan hệ Việt - Trung và Việt - Xô (1950-1954): Viện trợ và hợp tác',
+        href: '/bai-viet/quan-he-viet-trung-viet-xo-1950-1954',
+      }),
+    );
+    expect(attachments.links[1]?.subtitle).not.toBe(
+      'Tư liệu trong hệ thống HISGO',
+    );
+
+    expect(attachments.citations).toEqual([]);
+  });
+
+  it('cắt bỏ tiền tố chuyên mục mới khi bài viết chưa có trong manifest', () => {
+    const attachments = resolveRagGroundingAttachments([
+      {
+        uri: 'gs://hisgo-bucket/hisgo/articles/the-che-xa-hoi--bai-moi-chua-export.md',
+        title: 'the-che-xa-hoi--bai-moi-chua-export.md',
+        text: 'Nội dung bài viết mới chưa export manifest.',
+      },
+    ]);
+
+    expect(attachments.links).toEqual([
+      expect.objectContaining({
+        kind: AssistantLinkKind.ARTICLE,
+        href: '/bai-viet/bai-moi-chua-export',
+        title: 'bai moi chua export',
+      }),
+    ]);
+  });
+
+  it('gắn đủ inline citations khi groundingSupports vắt ngang \\n và câu trả lời dùng bullet * **...:**', () => {
+    const line1 =
+      '* **Chiến tranh đặc biệt (1961-1965):** Sử dụng quân đội Sài Gòn làm nòng cốt dưới sự chỉ huy của cố vấn Mỹ.';
+    const line2 =
+      '* **Chiến tranh cục bộ (1965-1968):** Mỹ trực tiếp đưa quân viễn chinh vào tham chiến quy mô lớn.';
+    const reply = `So sánh 3 chiến lược:\n${line1}\n${line2}`;
+
+    const { groundingChunks } = extractGroundingMetadata({
+      candidates: [
+        {
+          groundingMetadata: {
+            groundingChunks: [
+              {
+                retrievedContext: {
+                  uri: 'gs://hisgo-bucket/hisgo/articles/the-che-xa-hoi--chien-luoc-chien-tranh-cuc-bo-cua-my-1965-1968.md',
+                },
+              },
+            ],
+            groundingSupports: [
+              {
+                segment: {
+                  text: `${line1}\\n${line2}`,
+                },
+                groundingChunkIndices: [0],
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const verifiedLinks = [
+      {
+        kind: AssistantLinkKind.ARTICLE,
+        href: '/bai-viet/chien-luoc-chien-tranh-cuc-bo-cua-my-1965-1968',
+        title:
+          "Chiến lược 'Chiến tranh cục bộ' của Mỹ tại Việt Nam (1965-1968)",
+      },
+    ];
+
+    expect(
+      resolveRagInlineCitations(reply, groundingChunks, verifiedLinks),
+    ).toEqual([
+      {
+        lineIndex: 1,
+        title:
+          "Chiến lược 'Chiến tranh cục bộ' của Mỹ tại Việt Nam (1965-1968)",
+        href: '/bai-viet/chien-luoc-chien-tranh-cuc-bo-cua-my-1965-1968',
+      },
+      {
+        lineIndex: 2,
+        title:
+          "Chiến lược 'Chiến tranh cục bộ' của Mỹ tại Việt Nam (1965-1968)",
+        href: '/bai-viet/chien-luoc-chien-tranh-cuc-bo-cua-my-1965-1968',
+      },
+    ]);
   });
 });

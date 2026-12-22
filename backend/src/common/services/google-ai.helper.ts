@@ -1,3 +1,5 @@
+import * as http from 'node:http';
+import * as https from 'node:https';
 import {
   ExtractedGroundingMetadata,
   GenerateGroundedJsonOptions,
@@ -206,7 +208,7 @@ interface RawGroundingSupport {
   groundingChunkIndices?: unknown;
 }
 
-export function cleanGroundedSegmentSnippet(rawSegment: string): string {
+function stripGroundedJsonEnvelope(rawSegment: string): string {
   let s = rawSegment.trim();
   if (!s) return '';
 
@@ -221,6 +223,12 @@ export function cleanGroundedSegmentSnippet(rawSegment: string): string {
   if (tailFieldMatch) {
     s = s.slice(0, tailFieldMatch.index);
   }
+  return s;
+}
+
+export function cleanGroundedSegmentSnippet(rawSegment: string): string {
+  let s = stripGroundedJsonEnvelope(rawSegment);
+  if (!s) return '';
 
   s = s
     .replace(/\\n/g, ' ')
@@ -228,6 +236,8 @@ export function cleanGroundedSegmentSnippet(rawSegment: string): string {
     .replace(/\*\*\[([^\]]+)\]\([^)]*\)\*\*/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/^\s*[-*•]+\s+/, '')
+    .replace(/\*([^*\n]+)\*/g, '$1')
     .replace(/^[\s"{}[\],:]+/, '')
     .replace(/[\s"{}[\],]+$/, '')
     .replace(/\s+/g, ' ')
@@ -242,6 +252,18 @@ export function cleanGroundedSegmentSnippet(rawSegment: string): string {
   return s;
 }
 
+export function splitGroundedSegmentLines(rawSegment: string): string[] {
+  const unwrapped = stripGroundedJsonEnvelope(rawSegment);
+  if (!unwrapped) return [];
+  const pieces = unwrapped
+    .split(/\\n|\r?\n/)
+    .map(cleanGroundedSegmentSnippet)
+    .filter(Boolean);
+  if (pieces.length > 0) return [...new Set(pieces)];
+  const single = cleanGroundedSegmentSnippet(rawSegment);
+  return single ? [single] : [];
+}
+
 function attachSupportMetadata(
   chunks: (RagGroundingChunk | null)[],
   rawSupports: unknown,
@@ -251,6 +273,7 @@ function attachSupportMetadata(
     const rawSeg =
       typeof sup?.segment?.text === 'string' ? sup.segment.text : '';
     const cleanSeg = cleanGroundedSegmentSnippet(rawSeg);
+    const ragLines = splitGroundedSegmentLines(rawSeg);
     const indices = Array.isArray(sup?.groundingChunkIndices)
       ? sup.groundingChunkIndices
       : [];
@@ -262,8 +285,11 @@ function attachSupportMetadata(
       if (target.isWeb && !target.text && cleanSeg) {
         target.text = cleanSeg;
       }
-      if (!target.isWeb && cleanSeg) {
-        (target.supportedSegments ??= []).push(cleanSeg);
+      if (!target.isWeb && ragLines.length > 0) {
+        const list = (target.supportedSegments ??= []);
+        for (const line of ragLines) {
+          if (!list.includes(line)) list.push(line);
+        }
       }
     });
   }
@@ -311,4 +337,97 @@ export function extractGroundingMetadata(
 
 export function extractGroundingChunks(payload: unknown): RagGroundingChunk[] {
   return extractGroundingMetadata(payload).groundingChunks;
+}
+
+export interface GoogleEndpointResponse {
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+  text: () => Promise<string>;
+}
+
+export interface GoogleEndpointRequestInit {
+  method: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  body?: string;
+  timeoutMs: number;
+}
+
+function sendIpv4NodeRequest(
+  url: string,
+  init: GoogleEndpointRequestInit,
+): Promise<GoogleEndpointResponse> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const transport = parsed.protocol === 'https:' ? https : http;
+    const headers: Record<string, string> = { ...(init.headers ?? {}) };
+    if (init.body !== undefined && !headers['Content-Length']) {
+      headers['Content-Length'] = String(Buffer.byteLength(init.body));
+    }
+
+    const req = transport.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+        path: `${parsed.pathname}${parsed.search}`,
+        method: init.method,
+        family: 4,
+        timeout: init.timeoutMs,
+        headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const status = res.statusCode ?? 0;
+          const rawBody = Buffer.concat(chunks).toString('utf8');
+          resolve({
+            ok: status >= 200 && status < 300,
+            status,
+            text: () => Promise.resolve(rawBody),
+            json: () =>
+              Promise.resolve().then(() => JSON.parse(rawBody) as unknown),
+          });
+        });
+      },
+    );
+
+    req.on('timeout', () => {
+      req.destroy(new Error(`Google endpoint timeout (${init.timeoutMs}ms)`));
+    });
+    req.on('error', reject);
+    if (init.body !== undefined) {
+      req.write(init.body);
+    }
+    req.end();
+  });
+}
+
+/**
+ * Gọi endpoint Google AI / OAuth2 với `family: 4` (IPv4) ở runtime thật để tránh lỗi
+ * `UND_ERR_CONNECT_TIMEOUT` khi DNS trả IPv6 nhưng mạng Windows không định tuyến IPv6.
+ * Giữ nguyên `fetch()` khi `NODE_ENV === 'test'` hoặc khi gọi GCP Metadata Server.
+ */
+export async function fetchGoogleEndpoint(
+  url: string,
+  init: GoogleEndpointRequestInit,
+): Promise<GoogleEndpointResponse> {
+  const isTestEnv = process.env.NODE_ENV === 'test';
+  const isMetadataHost = url.startsWith(`http://${GCP_METADATA_HOST}`);
+  if (!isTestEnv && !isMetadataHost) {
+    return sendIpv4NodeRequest(url, init);
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), init.timeoutMs);
+  try {
+    return await fetch(url, {
+      method: init.method,
+      headers: init.headers,
+      body: init.body,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
 }

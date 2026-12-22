@@ -4,7 +4,7 @@ import React, { useRef } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { EntityReaderModel } from './entity-reader-adapter';
-import { EntityRelatedByTag } from './EntityReaderParts';
+import { EntityRelatedByTag, EntitySourcesSection } from './EntityReaderParts';
 import { useNoteFacade } from '@/features/notes/facades/useNoteFacade';
 import { NoteReaderLayer } from '@/features/notes/components/NoteReaderLayer';
 import { ReadingAidsPanel } from '@/features/reading-aids/components/ReadingAidsPanel';
@@ -112,6 +112,10 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
                   ))}
                 </div>
               </div>
+            )}
+
+            {!focusMode && model.sources.length > 0 && (
+              <EntitySourcesSection sources={model.sources} />
             )}
 
             {!focusMode && model.id && (

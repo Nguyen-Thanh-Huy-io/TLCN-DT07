@@ -263,6 +263,30 @@ export const EntityHero: React.FC<EntityHeroProps> = ({ model }) => {
 
 export const RELATED_BY_TAG_SECTION_ID = 'bai-viet-cung-chu-diem';
 
+export function EntitySourcesSection({ sources }: { sources: string[] }) {
+  if (sources.length === 0) return null;
+  return (
+    <section
+      aria-label="Tài liệu và nguồn tham khảo"
+      className="my-8 rounded-2xl border border-[#E2D5B8] bg-[#FAF5EC] p-5 sm:p-6"
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <ScrollText size={18} className="shrink-0 text-[#8C6239]" />
+        <h2 className="m-0 font-serif text-lg font-bold text-[#2D1A10]">
+          Tài liệu &amp; nguồn tham khảo
+        </h2>
+      </div>
+      <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#4A3828]">
+        {sources.map((src, idx) => (
+          <li key={`${idx}-${src.slice(0, 32)}`} className="pl-1">
+            {src}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function EntityRelatedByTag({ articles }: { articles: PublicEntityRelatedArticleDto[] }) {
   if (articles.length === 0) return null;
   return (

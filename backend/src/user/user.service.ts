@@ -145,12 +145,27 @@ export class UserService {
     return user;
   }
 
-  async update(id: string, updateUserDto: UpdateUserDto) {
+  async update(
+    id: string,
+    updateUserDto: UpdateUserDto,
+    requesterId?: string,
+  ) {
     this.customLogger.log(`Updating user with id: ${id}`, 'UserService');
     const before = await this.findOne(id);
 
     const { firstName, lastName, bio, avatarUrl, password, ...authData } =
       updateUserDto;
+
+    if (
+      requesterId &&
+      id === requesterId &&
+      authData.status !== undefined &&
+      authData.status !== UserStatus.ACTIVE
+    ) {
+      throw new ForbiddenException(
+        'Không thể tự khóa tài khoản đang đăng nhập.',
+      );
+    }
 
     const losesSuperadmin =
       before.role === UserRole.SUPERADMIN &&
@@ -207,6 +222,16 @@ export class UserService {
         updatedAt: true,
       },
     });
+
+    if (
+      before.status !== UserStatus.ACTIVE &&
+      authData.status === UserStatus.ACTIVE
+    ) {
+      await this.prisma.authSecurity?.updateMany({
+        where: { authId: id },
+        data: { failedAttempts: 0, lastFailedAt: null, lockExpiresAt: null },
+      });
+    }
 
     if (revokeSessions) {
       // AuthGuard cache tokenVersion trong Redis — xóa để lần gọi kế tiếp đọc bản mới.

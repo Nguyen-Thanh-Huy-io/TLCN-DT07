@@ -114,8 +114,12 @@ export class UserController {
     status: HttpStatus.NOT_FOUND,
     description: 'Không tìm thấy người dùng',
   })
-  async update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.userService.update(id, updateUserDto);
+  async update(
+    @Param('id') id: string,
+    @Body() updateUserDto: UpdateUserDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.userService.update(id, updateUserDto, currentUser(req)?.userId);
   }
 
   @Delete(':id')

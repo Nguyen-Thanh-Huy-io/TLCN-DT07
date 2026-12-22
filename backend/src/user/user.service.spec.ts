@@ -35,6 +35,9 @@ describe('UserService', () => {
       delete: jest.fn(),
       count: jest.fn(),
     },
+    authSecurity: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     $transaction: jest.fn((queries: Promise<unknown>[]) =>
       Promise.all(queries),
     ),
@@ -325,6 +328,42 @@ describe('UserService', () => {
       ).rejects.toThrow(ConflictException);
       await expect(service.remove('sa-1', 'admin-2')).rejects.toThrow(
         ConflictException,
+      );
+    });
+
+    it('không tự khoá tài khoản đang đăng nhập', async () => {
+      mockPrismaService.authUser.findUnique.mockResolvedValue({
+        id: 'sa-1',
+        role: UserRole.ADMIN,
+        status: UserStatus.ACTIVE,
+      });
+
+      await expect(
+        service.update('sa-1', { status: UserStatus.BLOCKED }, 'sa-1'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrismaService.authUser.update).not.toHaveBeenCalled();
+    });
+
+    it('mở khoá tài khoản BLOCKED -> ACTIVE sẽ reset authSecurity và xoá cache tokenVersion', async () => {
+      mockPrismaService.authUser.findUnique.mockResolvedValue({
+        id: 'user-locked',
+        role: UserRole.USER,
+        status: UserStatus.BLOCKED,
+      });
+      mockPrismaService.authUser.update.mockResolvedValue({
+        id: 'user-locked',
+        role: UserRole.USER,
+        status: UserStatus.ACTIVE,
+      });
+
+      await service.update('user-locked', { status: UserStatus.ACTIVE }, 'sa-1');
+
+      expect(mockPrismaService.authSecurity.updateMany).toHaveBeenCalledWith({
+        where: { authId: 'user-locked' },
+        data: { failedAttempts: 0, lastFailedAt: null, lockExpiresAt: null },
+      });
+      expect(mockRedisService.del).toHaveBeenCalledWith(
+        tokenVersionCacheKey('user-locked'),
       );
     });
 

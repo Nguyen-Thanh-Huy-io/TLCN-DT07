@@ -177,6 +177,10 @@ describe('UserController', () => {
   });
 
   describe('update', () => {
+    const adminRequest = {
+      user: { userId: 'admin-1', role: UserRole.SUPERADMIN },
+    } as AuthenticatedRequest;
+
     it('should update a user', async () => {
       const userId = 'uuid-update-1';
       const updateUserDto: UpdateUserDto = {};
@@ -184,12 +188,17 @@ describe('UserController', () => {
 
       mockUserService.update.mockResolvedValue(expectedResult);
 
-      const result = await controller.update(userId, updateUserDto);
+      const result = await controller.update(
+        userId,
+        updateUserDto,
+        adminRequest,
+      );
 
       expect(result).toBe(expectedResult);
       expect(mockUserService.update).toHaveBeenCalledWith(
         userId,
         updateUserDto,
+        'admin-1',
       );
       expect(mockUserService.update).toHaveBeenCalledTimes(1);
     });
@@ -200,11 +209,12 @@ describe('UserController', () => {
 
       mockUserService.update.mockResolvedValue({ id: userId });
 
-      await controller.update(userId, updateUserDto);
+      await controller.update(userId, updateUserDto, adminRequest);
 
       expect(mockUserService.update).toHaveBeenCalledWith(
         userId,
         updateUserDto,
+        'admin-1',
       );
     });
 
@@ -216,11 +226,12 @@ describe('UserController', () => {
 
       mockUserService.update.mockResolvedValue({ id: userId });
 
-      await controller.update(userId, updateUserDto);
+      await controller.update(userId, updateUserDto, adminRequest);
 
       expect(mockUserService.update).toHaveBeenCalledWith(
         userId,
         updateUserDto,
+        'admin-1',
       );
     });
 
@@ -234,7 +245,11 @@ describe('UserController', () => {
 
       mockUserService.update.mockResolvedValue(serviceResponse);
 
-      const result = await controller.update(userId, updateUserDto);
+      const result = await controller.update(
+        userId,
+        updateUserDto,
+        adminRequest,
+      );
 
       expect(result).toBe(serviceResponse);
     });

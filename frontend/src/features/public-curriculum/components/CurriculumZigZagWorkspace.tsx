@@ -828,7 +828,7 @@ export function CurriculumZigZagWorkspace({
                 className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFD1B8] bg-[#FAF5EA] px-3.5 py-2 text-xs font-bold text-[#2D1A10] transition hover:border-[#B8893F] hover:bg-[#F3E9D4]"
               >
                 <ListTree size={14} className="text-[#7A1F24]" />
-                <span>{showSyllabus ? 'Xem lộ trình Zig-Zag' : 'Xem đề cương'}</span>
+                <span>{showSyllabus ? 'Xem dạng lộ trình' : 'Xem mục lục chương'}</span>
               </button>
             </div>
           </div>

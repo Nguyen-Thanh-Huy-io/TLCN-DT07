@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { EntityReaderModel } from './entity-reader-adapter';
@@ -14,12 +14,19 @@ import {
   useInteractiveBlockIslands,
   useLessonMedia,
 } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
+import type { InteractiveBlockItem } from '@/features/lessons/utils/interactive-media.strategy';
 import { NOTE_TARGET_TYPE } from '@/features/notes/services/note.service';
 import { ArticleReadCompleteButton } from '@/features/gamification/components/ArticleReadCompleteButton';
-import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
+import {
+  StudyNextStepsCard,
+  StudyNextStepsVariant,
+} from '@/components/common/StudyNextStepsCard';
+import { READER_RIGHT_SIDEBAR_ATTR } from '@/features/notes/utils/note-cluster.util';
 import { SmartBackButton } from '@/components/common/SmartBackButton';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { sanitizeRichHtml } from '@/utils/common';
+
+const EMPTY_INTERACTIVE_BLOCKS: readonly InteractiveBlockItem[] = [];
 
 interface EntityReaderProps {
   model: EntityReaderModel;
@@ -28,12 +35,18 @@ interface EntityReaderProps {
 export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
   const noteFacade = useNoteFacade(NOTE_TARGET_TYPE.ARTICLE, model.id || model.slug);
   const contentRef = useRef<HTMLDivElement>(null);
+  const [rightRailOpen, setRightRailOpen] = useState(true);
   useLessonMedia(contentRef, model.html);
+  const interactiveBlocks = model.interactiveBlocks ?? EMPTY_INTERACTIVE_BLOCKS;
   const interactiveIslands = useInteractiveBlockIslands(
     contentRef,
     model.html,
-    model.interactiveBlocks ?? [],
+    interactiveBlocks,
     `article:${model.id || model.slug}`,
+  );
+  const sanitizedHtmlMarkup = useMemo(
+    () => ({ __html: sanitizeRichHtml(model.html) }),
+    [model.html],
   );
   const annotationTooltip = useLessonAnnotations(contentRef, model.html);
   const { prefs, focusMode, setFocusMode, readingControls } = useReadingControls();
@@ -48,7 +61,15 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
   return (
     <div className={`ue-reader-theme-wrap ue-theme-${prefs.theme} ${focusMode ? 'ue-focus-mode-active' : ''}`}>
       <div className="ue-container ue-container-focus pb-24">
-        <div className="ue-layout ue-layout-single">
+        <div
+          className={`ue-layout ${
+            focusMode
+              ? 'ue-layout-focus-mode'
+              : rightRailOpen
+                ? 'ue-layout-with-study-rail'
+                : 'ue-layout-study-rail-collapsed'
+          }`}
+        >
           <article
             className={`ue-article-col ue-text-size-${prefs.textSize} ue-line-spacing-${prefs.lineSpacing} ue-content-width-${prefs.contentWidth}`}
           >
@@ -84,7 +105,7 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
               <div
                 ref={contentRef}
                 className="ue-bio-blocks ue-article-content"
-                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(model.html) }}
+                dangerouslySetInnerHTML={sanitizedHtmlMarkup}
               />
             ) : (
               <div className="ue-bio-blocks ue-article-content">
@@ -160,18 +181,6 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
               </div>
             )}
 
-            {!focusMode && (
-              <StudyNextStepsCard
-                title={model.name}
-                currentPath={`/bai-viet/${model.slug}`}
-                topicId={model.topicId}
-                periodHref={model.periodHref}
-                periodName={model.periodName}
-                primaryTag={model.tags[0]?.name ?? null}
-                sourceKind="article"
-              />
-            )}
-
             {!focusMode && model.periodName && (
               <div className="my-10 flex items-center justify-center gap-3 text-center font-serif text-stone-400">
                 <span>✦</span>
@@ -191,6 +200,26 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
               </div>
             )}
           </article>
+
+          {!focusMode && (
+            <aside
+              {...{ [READER_RIGHT_SIDEBAR_ATTR]: '' }}
+              className="min-w-0 xl:sticky xl:top-24"
+            >
+              <StudyNextStepsCard
+                title={model.name}
+                currentPath={`/bai-viet/${model.slug}`}
+                topicId={model.topicId}
+                periodHref={model.periodHref}
+                periodName={model.periodName}
+                primaryTag={model.tags[0]?.name ?? null}
+                sourceKind="article"
+                variant={StudyNextStepsVariant.SIDEBAR}
+                collapsed={!rightRailOpen}
+                onToggleCollapse={() => setRightRailOpen((v) => !v)}
+              />
+            </aside>
+          )}
         </div>
 
         {interactiveIslands}

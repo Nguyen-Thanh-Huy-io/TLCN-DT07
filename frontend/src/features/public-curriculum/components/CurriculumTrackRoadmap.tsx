@@ -430,7 +430,7 @@ function TrackRoadmapStageItem({
 
                 <HubButton variant={isSelected ? 'secondary' : 'ghost'} onClick={() => onSelectPath(path)}>
                   <ListTree className="size-4" />
-                  {isSelected ? 'Đang xem đề cương' : 'Xem đề cương'}
+                  {isSelected ? 'Đang xem mục lục' : 'Xem mục lục'}
                 </HubButton>
               </div>
             </div>

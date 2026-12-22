@@ -207,6 +207,8 @@ interface MountedBlockIsland {
   block: InteractiveBlockItem;
 }
 
+const ISLAND_MOUNTED_ATTR = 'data-hisgo-island-mounted';
+
 /**
  * Gắn đồng bộ mọi khối tương tác (`QUIZ`, `VIDEO` tải lên, `IMAGE` Hotspots / Xưa-Nay / Lightbox)
  * vào đúng vị trí neo DOM trên cả Bài học, Bài viết bách khoa và Khung Xem trước CMS.
@@ -220,10 +222,15 @@ export function useInteractiveBlockIslands(
   const [islands, setIslands] = useState<MountedBlockIsland[]>([]);
 
   useEffect(() => {
+    let alive = true;
     const container = containerRef.current;
     if (!container || interactiveBlocks.length === 0) {
-      void Promise.resolve().then(() => setIslands([]));
-      return;
+      void Promise.resolve().then(() => {
+        if (alive) setIslands([]);
+      });
+      return () => {
+        alive = false;
+      };
     }
 
     const byId = new Map<string, InteractiveBlockItem>(
@@ -236,23 +243,34 @@ export function useInteractiveBlockIslands(
         const blockId = element.getAttribute(descriptor.attr) ?? '';
         const block = byId.get(blockId);
         if (!block) return;
-        element.replaceChildren();
+        // Chỉ dọn HTML tĩnh fallback đúng một lần trước khi tạo React portal.
+        // Tuyệt đối không gọi replaceChildren() trên container đang chứa portal.
+        if (!element.hasAttribute(ISLAND_MOUNTED_ATTR)) {
+          element.replaceChildren();
+          element.setAttribute(ISLAND_MOUNTED_ATTR, 'true');
+        }
         found.push({ element, block });
       });
     }
 
-    void Promise.resolve().then(() => setIslands(found));
+    void Promise.resolve().then(() => {
+      if (alive) setIslands(found);
+    });
+    return () => {
+      alive = false;
+    };
   }, [containerRef, html, interactiveBlocks]);
 
   return islands.map(({ element, block }) => {
+    if (!element.isConnected) return null;
     const descriptor =
       BLOCK_ISLAND_REGISTRY[block.type as RegisteredIslandBlockType];
     if (!descriptor) return null;
-    const contentKey = `${block.id}:${JSON.stringify(block)}`;
+    const portalKey = `${sessionScopeKey}:${block.id}`;
     return createPortal(
       descriptor.render(block, sessionScopeKey),
       element,
-      contentKey,
+      portalKey,
     );
   });
 }

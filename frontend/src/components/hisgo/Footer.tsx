@@ -13,7 +13,7 @@ export function Footer() {
     <footer className="relative z-10 w-full bg-[var(--bg-surface)] border-t border-[var(--border)] pt-12 pb-8 text-[var(--text-body)] font-[family-name:var(--font-body)]">
       <div className="max-w-[1280px] mx-auto px-6 lg:px-8">
         {/* 4 Columns Grid với đường kẻ dọc phân cách màu border-gold mảnh trên desktop */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-0 pb-10 border-b border-[var(--border)]">
+        <div className="grid grid-cols-1 items-start gap-8 pb-10 border-b border-[var(--border)] md:grid-cols-2 lg:grid-cols-4 lg:gap-0">
           {/* Cột 1: Logo & Slogan */}
           <div className="space-y-3 lg:pr-8">
             <div className="flex items-center gap-3">
@@ -65,21 +65,27 @@ export function Footer() {
               </span>
             </div>
             <p className="text-sm font-medium tracking-normal text-[var(--text-body)] leading-relaxed">
-              Lịch sử Việt Nam — Hành trình của dân tộc
+              Lịch sử Việt Nam &amp; Thế giới — Hành trình tri thức nhân loại
             </p>
           </div>
 
           {/* Cột 2: Mô tả */}
-          <div className="space-y-2 lg:px-8 lg:border-l lg:border-[var(--border-gold)]/30">
+          <div className="space-y-3 lg:px-8 lg:border-l lg:border-[var(--border-gold)]/30">
+            <h4 className="text-sm font-semibold font-[family-name:var(--font-heading)] text-[var(--ink)] tracking-wide">
+              Về HISGO
+            </h4>
             <p className="text-sm text-[var(--text-body)] leading-relaxed font-normal">
-              HISGO là nền tảng khám phá lịch sử Việt Nam dành cho mọi người,
-              giúp bạn hiểu hơn về cội nguồn, trân trọng hiện tại và hướng tới
-              tương lai.
+              HISGO là nền tảng khám phá lịch sử Việt Nam và thế giới dành cho
+              mọi người, giúp bạn hiểu hơn về cội nguồn, kết nối dòng chảy sự
+              kiện và hướng tới tương lai.
             </p>
           </div>
 
-          {/* Cột 3: Bỏ tiêu đề "Liên kết nhanh", chỉ còn 4 links khớp mẫu */}
-          <div className="space-y-2 lg:px-8 lg:border-l lg:border-[var(--border-gold)]/30 flex flex-col justify-center">
+          {/* Cột 3: Khám phá */}
+          <div className="space-y-3 lg:px-8 lg:border-l lg:border-[var(--border-gold)]/30">
+            <h4 className="text-sm font-semibold font-[family-name:var(--font-heading)] text-[var(--ink)] tracking-wide">
+              Khám phá
+            </h4>
             <ul className="space-y-2 text-sm font-medium">
               <li>
                 <Link
@@ -175,7 +181,7 @@ export function Footer() {
         </div>
 
         {/* Dòng dưới cùng */}
-        <div className="pt-6 flex flex-col md:flex-row items-center justify-between text-sm text-[var(--ink)] font-medium gap-3 text-center md:text-left">
+        <div className="pt-6 flex flex-col md:flex-row items-center justify-between text-sm text-[var(--ink)] font-medium gap-3 text-center md:text-left md:pr-16">
           <p>© {currentYear} HISGO. All rights reserved.</p>
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-6">
             <Link

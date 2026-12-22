@@ -356,7 +356,11 @@ describe('UserService', () => {
         status: UserStatus.ACTIVE,
       });
 
-      await service.update('user-locked', { status: UserStatus.ACTIVE }, 'sa-1');
+      await service.update(
+        'user-locked',
+        { status: UserStatus.ACTIVE },
+        'sa-1',
+      );
 
       expect(mockPrismaService.authSecurity.updateMany).toHaveBeenCalledWith({
         where: { authId: 'user-locked' },

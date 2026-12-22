@@ -14,8 +14,10 @@ import {
 import {
   extractGcsObjectPath,
   mergeAssistantSuggestedLinks,
+  resetRagManifestCacheForTests,
   resolveRagGroundingAttachments,
   resolveRagInlineCitations,
+  seedRagManifestCacheForTests,
   selectStrictHisgoRagChunks,
 } from './ai-assistant.rag';
 import {
@@ -588,41 +590,71 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
   });
 
   it('khớp manifest qua slug khi file trên Vertex GCS lệch tiền tố chuyên mục cũ và không đổ nguồn sách bài viết ra khung chat', () => {
-    const attachments = resolveRagGroundingAttachments([
+    seedRagManifestCacheForTests([
       {
-        uri: 'gs://hisgo-bucket/hisgo/articles/bai-viet--quoc-te-cong-san-thanh-lap-1919.md',
-        title: 'bai-viet--quoc-te-cong-san-thanh-lap-1919.md',
-        text: 'Quốc tế Cộng sản thành lập năm 1919.',
+        kind: 'ARTICLE',
+        slug: 'quoc-te-cong-san-thanh-lap-1919',
+        gcsDefaultPath:
+          'hisgo/articles/the-che-xa-hoi--quoc-te-cong-san-thanh-lap-1919.md',
+        relativePath:
+          'articles/the-che-xa-hoi--quoc-te-cong-san-thanh-lap-1919.md',
+        title: 'Quốc tế Cộng sản (Quốc tế thứ ba) được thành lập năm 1919',
+        subtitle: 'Thế chiến I · 1919',
+        href: '/bai-viet/quoc-te-cong-san-thanh-lap-1919',
       },
       {
-        uri: 'gs://hisgo-bucket/hisgo/articles/su-kien--quan-he-viet-trung-viet-xo-1950-1954.md',
-        title: 'su-kien--quan-he-viet-trung-viet-xo-1950-1954.md',
-        text: 'Quan hệ Việt - Trung và Việt - Xô giai đoạn 1950-1954.',
+        kind: 'ARTICLE',
+        slug: 'quan-he-viet-trung-viet-xo-1950-1954',
+        gcsDefaultPath:
+          'hisgo/articles/the-che-xa-hoi--quan-he-viet-trung-viet-xo-1950-1954.md',
+        relativePath:
+          'articles/the-che-xa-hoi--quan-he-viet-trung-viet-xo-1950-1954.md',
+        title:
+          'Quan hệ Việt - Trung và Việt - Xô (1950-1954): Viện trợ và hợp tác',
+        subtitle: 'Kháng chiến chống Pháp · 1950-1954',
+        href: '/bai-viet/quan-he-viet-trung-viet-xo-1950-1954',
       },
     ]);
 
-    expect(attachments.links).toHaveLength(2);
-    expect(attachments.links[0]).toEqual(
-      expect.objectContaining({
-        title: 'Quốc tế Cộng sản (Quốc tế thứ ba) được thành lập năm 1919',
-        href: '/bai-viet/quoc-te-cong-san-thanh-lap-1919',
-      }),
-    );
-    expect(attachments.links[0]?.subtitle).not.toBe(
-      'Tư liệu trong hệ thống HISGO',
-    );
-    expect(attachments.links[1]).toEqual(
-      expect.objectContaining({
-        title:
-          'Quan hệ Việt - Trung và Việt - Xô (1950-1954): Viện trợ và hợp tác',
-        href: '/bai-viet/quan-he-viet-trung-viet-xo-1950-1954',
-      }),
-    );
-    expect(attachments.links[1]?.subtitle).not.toBe(
-      'Tư liệu trong hệ thống HISGO',
-    );
+    try {
+      const attachments = resolveRagGroundingAttachments([
+        {
+          uri: 'gs://hisgo-bucket/hisgo/articles/bai-viet--quoc-te-cong-san-thanh-lap-1919.md',
+          title: 'bai-viet--quoc-te-cong-san-thanh-lap-1919.md',
+          text: 'Quốc tế Cộng sản thành lập năm 1919.',
+        },
+        {
+          uri: 'gs://hisgo-bucket/hisgo/articles/su-kien--quan-he-viet-trung-viet-xo-1950-1954.md',
+          title: 'su-kien--quan-he-viet-trung-viet-xo-1950-1954.md',
+          text: 'Quan hệ Việt - Trung và Việt - Xô giai đoạn 1950-1954.',
+        },
+      ]);
 
-    expect(attachments.citations).toEqual([]);
+      expect(attachments.links).toHaveLength(2);
+      expect(attachments.links[0]).toEqual(
+        expect.objectContaining({
+          title: 'Quốc tế Cộng sản (Quốc tế thứ ba) được thành lập năm 1919',
+          href: '/bai-viet/quoc-te-cong-san-thanh-lap-1919',
+        }),
+      );
+      expect(attachments.links[0]?.subtitle).not.toBe(
+        'Tư liệu trong hệ thống HISGO',
+      );
+      expect(attachments.links[1]).toEqual(
+        expect.objectContaining({
+          title:
+            'Quan hệ Việt - Trung và Việt - Xô (1950-1954): Viện trợ và hợp tác',
+          href: '/bai-viet/quan-he-viet-trung-viet-xo-1950-1954',
+        }),
+      );
+      expect(attachments.links[1]?.subtitle).not.toBe(
+        'Tư liệu trong hệ thống HISGO',
+      );
+
+      expect(attachments.citations).toEqual([]);
+    } finally {
+      resetRagManifestCacheForTests();
+    }
   });
 
   it('cắt bỏ tiền tố chuyên mục mới khi bài viết chưa có trong manifest', () => {

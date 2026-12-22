@@ -111,7 +111,7 @@ describe('CurriculumTrackRoadmap Component', () => {
       />,
     );
 
-    const buttons = screen.getAllByText('Xem đề cương');
+    const buttons = screen.getAllByText('Xem mục lục');
     fireEvent.click(buttons[0]);
 
     expect(handleSelectPath).toHaveBeenCalledWith(mockPaths[0]);

@@ -172,6 +172,27 @@ function indexManifestEntries<
   }
 }
 
+export function resetRagManifestCacheForTests(): void {
+  cachedIndex = null;
+}
+
+export function seedRagManifestCacheForTests(
+  entries: HisgoManifestItem[],
+): void {
+  const byGcsPath = new Map<string, HisgoManifestItem | WikiManifestItem>();
+  const byBasename = new Map<string, HisgoManifestItem | WikiManifestItem>();
+  const bySlug = new Map<string, HisgoManifestItem | WikiManifestItem>();
+  indexManifestEntries(entries, byGcsPath, byBasename, bySlug);
+  cachedIndex = {
+    byGcsPath,
+    byBasename,
+    bySlug,
+    booksByGcsPath: new Map(),
+    booksByBasename: new Map(),
+    loadedAtMs: Date.now(),
+  };
+}
+
 function loadManifestIndex(): ManifestIndexSnapshot {
   if (
     cachedIndex &&

@@ -145,11 +145,7 @@ export class UserService {
     return user;
   }
 
-  async update(
-    id: string,
-    updateUserDto: UpdateUserDto,
-    requesterId?: string,
-  ) {
+  async update(id: string, updateUserDto: UpdateUserDto, requesterId?: string) {
     this.customLogger.log(`Updating user with id: ${id}`, 'UserService');
     const before = await this.findOne(id);
 

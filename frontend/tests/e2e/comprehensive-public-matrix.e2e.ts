@@ -723,7 +723,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(E2eRoutes.COMMUNITY, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('main')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('main').first()).toBeVisible({ timeout: 15000 });
     await expectNoHorizontalOverflow(page);
 
     await page.goto(E2eRoutes.CONCEPT_CANVAS, { waitUntil: 'domcontentloaded' });

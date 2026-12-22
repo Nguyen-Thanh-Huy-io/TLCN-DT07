@@ -41,8 +41,14 @@ The GCP deployment workflow separately requires `GCP_PROJECT_ID`, `GCP_SA_KEY`, 
 | `BACKEND_HEALTH_PATH` | `/metrics` | Backend smoke/health endpoint |
 | `FRONTEND_HEALTH_PATH` | `/login` | Frontend smoke endpoint |
 | `FRONTEND_SMOKE_PORT` | `3099` | Host port for frontend Docker smoke |
+| `GOOGLE_CLOUD_AI_MODEL` | `gemini-3-flash-preview` | Vertex AI Gemini model for `hisgo-backend` deploy |
+| `GOOGLE_CLOUD_RAG_LOCATION` | `us-central1` | Vertex AI RAG Engine region for `hisgo-backend` deploy |
+| `GOOGLE_CLOUD_RAG_CORPUS` | _(none)_ | Full Vertex AI RAG Corpus resource name for `hisgo-backend` deploy (also supports secret fallback) |
+| `GOOGLE_CLOUD_RAG_BUCKET` | _(none)_ | GCS bucket storing RAG knowledge files for `hisgo-backend` deploy |
 
 Variables with defaults do not need to be created. Create a variable only when the project needs to override the default.
+
+> Note: `GOOGLE_CLOUD_AI_MODEL`, `GOOGLE_CLOUD_RAG_LOCATION`, `GOOGLE_CLOUD_RAG_CORPUS`, and `GOOGLE_CLOUD_RAG_BUCKET` are used by `.github/workflows/deploy-gcp.yml` when updating `hisgo-backend` on Cloud Run. If `GOOGLE_CLOUD_RAG_CORPUS` is omitted, the deploy workflow logs a warning and keeps the existing value on Cloud Run.
 
 ## Secret handling
 

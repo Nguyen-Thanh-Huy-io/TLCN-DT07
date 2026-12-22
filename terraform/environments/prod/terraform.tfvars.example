@@ -35,3 +35,9 @@ email_from = "HISGO <your-email@gmail.com>"
 
 # Nếu bạn muốn chỉ định mật khẩu DB cố định thay vì để Terraform tự sinh ngẫu nhiên:
 # db_password = "MatKhauDatabaseBaoMat2026!"
+
+# Vertex AI & RAG Engine (Sử Gia AI)
+# google_cloud_ai_model     = "gemini-3-flash-preview"
+# google_cloud_rag_location = "us-central1"
+# google_cloud_rag_corpus   = "projects/your-gcp-project-id/locations/us-central1/ragCorpora/your-rag-corpus-id"
+# google_cloud_rag_bucket   = "hisgo-rag-knowledge"

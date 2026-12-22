@@ -259,11 +259,24 @@ jobs:
           BACKEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/backend:${GITHUB_SHA::8}"
           FRONTEND_IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/frontend:${GITHUB_SHA::8}"
           PUBLIC_DOMAIN="${{ secrets.HISGO_DOMAIN || 'hisgo.io.vn' }}"
+          AI_MODEL="${{ vars.GOOGLE_CLOUD_AI_MODEL || 'gemini-3-flash-preview' }}"
+          RAG_LOCATION="${{ vars.GOOGLE_CLOUD_RAG_LOCATION || 'us-central1' }}"
+          RAG_CORPUS="${{ vars.GOOGLE_CLOUD_RAG_CORPUS || secrets.GOOGLE_CLOUD_RAG_CORPUS }}"
+          RAG_BUCKET="${{ vars.GOOGLE_CLOUD_RAG_BUCKET }}"
+          BACKEND_ENV_VARS="ENABLE_SWAGGER=false,GOOGLE_CLOUD_LOCATION=global,GOOGLE_CLOUD_AI_MODEL=${AI_MODEL},GOOGLE_CLOUD_RAG_LOCATION=${RAG_LOCATION},GOOGLE_REDIRECT_URI=https://${PUBLIC_DOMAIN}/auth/google/callback"
+          if [[ -n "${RAG_CORPUS}" ]]; then
+            BACKEND_ENV_VARS="${BACKEND_ENV_VARS},GOOGLE_CLOUD_RAG_CORPUS=${RAG_CORPUS}"
+          else
+            echo "::warning::Chưa cấu hình GOOGLE_CLOUD_RAG_CORPUS trong GitHub Actions Variables/Secrets — giữ nguyên giá trị hiện tại trên Cloud Run (nếu có)."
+          fi
+          if [[ -n "${RAG_BUCKET}" ]]; then
+            BACKEND_ENV_VARS="${BACKEND_ENV_VARS},GOOGLE_CLOUD_RAG_BUCKET=${RAG_BUCKET}"
+          fi
           echo "Triển khai song song Backend và Frontend lên Cloud Run..."
 
           gcloud run services update "${BACKEND_SERVICE}" \
             --image="${BACKEND_IMAGE}" \
-            --update-env-vars="ENABLE_SWAGGER=false,GOOGLE_CLOUD_LOCATION=global,GOOGLE_REDIRECT_URI=https://${PUBLIC_DOMAIN}/auth/google/callback" \
+            --update-env-vars="${BACKEND_ENV_VARS}" \
             --region="${GCP_REGION}" &
           PID_BE=$!
 

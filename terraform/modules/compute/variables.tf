@@ -51,3 +51,21 @@ variable "domain_name" {
   type        = string
   default     = "hisgo.io.vn"
 }
+
+variable "google_cloud_ai_model" {
+  description = "Tên model Vertex AI Gemini dùng cho Sử Gia AI"
+  type        = string
+  default     = "gemini-3-flash-preview"
+}
+
+variable "google_cloud_rag_location" {
+  description = "Region của Vertex AI RAG Engine"
+  type        = string
+  default     = "us-central1"
+}
+
+variable "google_cloud_rag_corpus" {
+  description = "Resource name đầy đủ của Vertex AI RAG Corpus (projects/<id>/locations/<loc>/ragCorpora/<corpus_id>)"
+  type        = string
+  default     = ""
+}

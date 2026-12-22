@@ -129,17 +129,20 @@ module "secrets" {
 
 # 6. Module Compute: Cloud Run Frontend, Backend API, Worker & Migration Job
 module "compute" {
-  source                 = "../../modules/compute"
-  project_id             = var.project_id
-  region                 = var.region
-  vpc_network_name       = module.vpc.network_name
-  vpc_subnet_id          = module.vpc.subnet_id
-  redis_host             = module.redis.host
-  redis_port             = module.redis.port
-  backend_image          = var.backend_image
-  frontend_image         = var.frontend_image
-  rag_corpus_bucket_name = module.storage.rag_corpus_bucket_name
-  domain_name            = var.domain_name
+  source                    = "../../modules/compute"
+  project_id                = var.project_id
+  region                    = var.region
+  vpc_network_name          = module.vpc.network_name
+  vpc_subnet_id             = module.vpc.subnet_id
+  redis_host                = module.redis.host
+  redis_port                = module.redis.port
+  backend_image             = var.backend_image
+  frontend_image            = var.frontend_image
+  rag_corpus_bucket_name    = trimspace(var.google_cloud_rag_bucket) != "" ? trimspace(var.google_cloud_rag_bucket) : module.storage.rag_corpus_bucket_name
+  google_cloud_ai_model     = var.google_cloud_ai_model
+  google_cloud_rag_location = var.google_cloud_rag_location
+  google_cloud_rag_corpus   = var.google_cloud_rag_corpus
+  domain_name               = var.domain_name
 
   # Đảm bảo Secret Manager đã nạp dữ liệu trước khi Cloud Run khởi tạo
   depends_on = [module.secrets]

@@ -188,3 +188,27 @@ variable "alert_email" {
     error_message = "alert_email phải là email hợp lệ hoặc để trống."
   }
 }
+
+variable "google_cloud_ai_model" {
+  description = "Tên model Vertex AI Gemini dùng cho Sử Gia AI"
+  type        = string
+  default     = "gemini-3-flash-preview"
+}
+
+variable "google_cloud_rag_location" {
+  description = "Region của Vertex AI RAG Engine"
+  type        = string
+  default     = "us-central1"
+}
+
+variable "google_cloud_rag_corpus" {
+  description = "Resource name đầy đủ của Vertex AI RAG Corpus (projects/<id>/locations/<loc>/ragCorpora/<corpus_id>)"
+  type        = string
+  default     = ""
+}
+
+variable "google_cloud_rag_bucket" {
+  description = "Tên bucket GCS chứa dữ liệu RAG (để trống sẽ dùng bucket do module storage tạo; điền nếu dùng bucket sẵn có như hisgo-rag-knowledge)"
+  type        = string
+  default     = ""
+}

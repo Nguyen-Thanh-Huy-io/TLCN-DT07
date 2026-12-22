@@ -91,6 +91,25 @@ resource "google_cloud_run_v2_service" "backend" {
         value = "global"
       }
       env {
+        name  = "GOOGLE_CLOUD_AI_MODEL"
+        value = var.google_cloud_ai_model
+      }
+      env {
+        name  = "GOOGLE_CLOUD_RAG_LOCATION"
+        value = var.google_cloud_rag_location
+      }
+      env {
+        name  = "GOOGLE_CLOUD_RAG_BUCKET"
+        value = var.rag_corpus_bucket_name
+      }
+      dynamic "env" {
+        for_each = trimspace(var.google_cloud_rag_corpus) != "" ? [trimspace(var.google_cloud_rag_corpus)] : []
+        content {
+          name  = "GOOGLE_CLOUD_RAG_CORPUS"
+          value = env.value
+        }
+      }
+      env {
         name  = "GOOGLE_REDIRECT_URI"
         value = "https://${var.domain_name}/auth/google/callback"
       }

@@ -30,6 +30,7 @@ import { BlogInteractionService } from './blog-interaction.service';
 import {
   assertCanModifyBlogPost,
   assertCanSetBlogPublication,
+  assertWithinCommunityEditWindow,
   ensureAuthUserExists,
   mapBlogPost,
   orderBlogPosts,
@@ -269,6 +270,12 @@ export class BlogService {
       requesterId,
       requesterRole,
       existing.author?.role,
+    );
+    assertWithinCommunityEditWindow(
+      existing.postType,
+      existing.status,
+      existing.createdAt,
+      requesterRole,
     );
     assertCanSetBlogPublication(
       dto.postType ?? existing.postType,

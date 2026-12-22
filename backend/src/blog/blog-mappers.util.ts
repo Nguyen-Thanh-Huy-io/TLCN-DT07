@@ -283,6 +283,28 @@ export function assertCanModifyBlogPost(
   throw new ForbiddenException('Bạn không có quyền sửa hoặc xóa bài viết này.');
 }
 
+export const COMMUNITY_POST_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function assertWithinCommunityEditWindow(
+  postType: PostType,
+  status: ContentStatus,
+  createdAt: Date,
+  requesterRole: string,
+): void {
+  if (requesterRole === (UserRole.SUPERADMIN as string)) {
+    return;
+  }
+  if (
+    postType === PostType.QUICK_POST &&
+    status === ContentStatus.PUBLISHED &&
+    Date.now() - createdAt.getTime() > COMMUNITY_POST_EDIT_WINDOW_MS
+  ) {
+    throw new ForbiddenException(
+      'Bài đăng Cộng đồng chỉ được chỉnh sửa trong vòng 24 giờ kể từ lúc đăng.',
+    );
+  }
+}
+
 export function assertCanSetBlogPublication(
   postType: PostType,
   dto: { status?: ContentStatus; isFeatured?: boolean },

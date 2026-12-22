@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import { AuthRequiredGate } from '@/components/auth/AuthRequiredGate';
 import { LessonLeftToolSidebar } from '@/features/lessons/components/LessonLeftToolSidebar';
 import { BlockBuilderCanvas } from '@/features/lessons/components/builder/BlockBuilderCanvas';
 import { ActiveEditorProvider } from '@/features/lessons/hooks/useLessonAnnotations';
@@ -93,6 +94,10 @@ export function BlogCreatePage() {
     <main className="min-h-screen bg-[#F6F1E7] text-[#1F2A2B]">
       <Header activeTab="blog" />
 
+      <AuthRequiredGate
+        title="Đăng nhập để viết bài Blog"
+        description="Vui lòng đăng nhập tài khoản HISGO để soạn thảo và gửi duyệt bài viết chuyên khảo lên Blog Cộng đồng."
+      >
       <BlogCreateTopBar
         formId={BLOG_CREATE_FORM_ID}
         draftSavedAt={draftSavedAt}
@@ -256,6 +261,7 @@ export function BlogCreatePage() {
           historicalContext,
         }}
       />
+      </AuthRequiredGate>
 
       <Footer />
     </main>

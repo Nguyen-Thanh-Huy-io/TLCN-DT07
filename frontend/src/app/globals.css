@@ -3490,3 +3490,42 @@ header .gs-trigger kbd {
   border: 1px solid rgba(212, 174, 103, 0.3);
   color: #F5EEDC;
 }
+
+/* ---------- HISGO Heritage Shimmer Skeleton ---------- */
+@keyframes hisgo-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.hisgo-skeleton {
+  background: linear-gradient(
+    110deg,
+    #e8dec9 25%,
+    #f6efe0 45%,
+    #e8dec9 65%
+  );
+  background-size: 220% 100%;
+  animation: hisgo-shimmer 1.55s ease-in-out infinite;
+}
+
+.hisgo-skeleton-dark {
+  background: linear-gradient(
+    110deg,
+    rgba(255, 246, 227, 0.1) 25%,
+    rgba(255, 246, 227, 0.22) 45%,
+    rgba(255, 246, 227, 0.1) 65%
+  );
+  background-size: 220% 100%;
+  animation: hisgo-shimmer 1.55s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hisgo-skeleton,
+  .hisgo-skeleton-dark {
+    animation: none;
+  }
+}

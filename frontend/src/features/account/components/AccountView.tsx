@@ -2,6 +2,11 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import {
+  GuidedTourButton,
+  TourButtonVariant,
+} from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   BadgeCheck,
@@ -221,7 +226,11 @@ export function AccountView() {
             </div>
 
             {/* Nút tác vụ nhanh */}
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <GuidedTourButton
+                tourId={TourId.ACCOUNT}
+                variant={TourButtonVariant.DARK_HERO}
+              />
               {profile && isStaffRole(profile.role) && (
                 <Link
                   href="/cms"

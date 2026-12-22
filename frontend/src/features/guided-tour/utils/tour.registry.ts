@@ -4,6 +4,11 @@ import {
 } from '@/constants/routes';
 
 export enum TourId {
+  HOME = 'home',
+  ARTICLES = 'articles',
+  ARTICLE_DETAIL = 'article_detail',
+  BLOG = 'blog',
+  ACCOUNT = 'account',
   CURRICULUM = 'curriculum',
   PRACTICE = 'practice',
   FLASHCARDS = 'flashcards',
@@ -57,6 +62,116 @@ const WORKSPACE_HERO_SELECTOR = '[data-tour="workspace-hero"]';
 const WORKSPACE_STAGE_SELECTOR = '[data-tour="workspace-stage"]';
 
 export const GUIDED_TOUR_REGISTRY: Record<TourId, TourDefinition> = {
+  [TourId.HOME]: {
+    id: TourId.HOME,
+    label: 'Trang chủ HISGO',
+    steps: [
+      {
+        id: 'home-hero',
+        selector: 'main section:first-of-type',
+        title: 'Khởi đầu hành trình lịch sử',
+        description:
+          'Khám phá các chặng sử Việt Nam & Thế giới, truy cập nhanh Lộ trình học hoặc Dòng thời gian tương tác ngay từ trang chủ.',
+        placement: TourPlacement.BOTTOM,
+      },
+      {
+        id: 'home-nav',
+        selector: 'header nav',
+        title: 'Thanh điều hướng hệ sinh thái',
+        description:
+          'Chuyển nhanh giữa Kho bài viết, Dòng thời gian, Chương trình học, Không gian ôn luyện AI, Blog và Cộng đồng.',
+        placement: TourPlacement.BOTTOM,
+      },
+    ],
+  },
+  [TourId.ARTICLES]: {
+    id: TourId.ARTICLES,
+    label: 'Kho tư liệu bài viết',
+    steps: [
+      {
+        id: 'articles-tabs',
+        selector: '[role="tablist"], .sk-category-tabs',
+        title: 'Lọc theo danh mục sử học',
+        description:
+          'Chọn nhanh Triều đại, Nhân vật, Sự kiện, Địa danh, Văn hóa, Thể chế hoặc Tác phẩm; di chuột để mở nhanh danh mục con.',
+        placement: TourPlacement.BOTTOM,
+      },
+      {
+        id: 'articles-toolbar',
+        selector: '.sk-filter-bar, input[placeholder*="Tìm"]',
+        title: 'Tìm kiếm, bộ lọc nâng cao & kiểu xem',
+        description:
+          'Tìm theo từ khóa, lọc thêm theo thời kỳ/tag, sắp xếp niên đại hoặc đổi giữa dạng lưới và danh sách.',
+        placement: TourPlacement.BOTTOM,
+      },
+    ],
+  },
+  [TourId.ARTICLE_DETAIL]: {
+    id: TourId.ARTICLE_DETAIL,
+    label: 'Trang đọc bài viết',
+    steps: [
+      {
+        id: 'article-detail-heading',
+        selector: 'article h1, main h1',
+        title: 'Tư liệu lịch sử chuyên sâu',
+        description:
+          'Đọc bài viết kèm mốc niên đại, hình ảnh tương tác, bảng đối chiếu và lưu lại tư liệu yêu thích vào tài khoản.',
+        placement: TourPlacement.BOTTOM,
+      },
+      {
+        id: 'article-detail-tools',
+        selector: 'button[aria-label*="Trợ lý" i], [data-tour="article-tools"]',
+        title: 'Ghi chú & Sử Gia AI hỗ trợ đọc hiểu',
+        description:
+          'Tạo ghi chú cá nhân gắn trực tiếp với bài viết hoặc mở Trợ lý Sử Gia AI để hỏi sâu thêm về bối cảnh lịch sử.',
+        placement: TourPlacement.LEFT,
+      },
+    ],
+  },
+  [TourId.BLOG]: {
+    id: TourId.BLOG,
+    label: 'Blog Sử học',
+    steps: [
+      {
+        id: 'blog-search',
+        selector: 'input[placeholder*="Tìm"]',
+        title: 'Tìm nhanh bài viết & tác giả',
+        description:
+          'Gõ từ khóa để xem gợi ý bài viết ngay bên dưới và bấm mở thẳng bài phân tích chuyên sâu.',
+        placement: TourPlacement.BOTTOM,
+      },
+      {
+        id: 'blog-create-cta',
+        selector: 'a[href="/blog/create"]',
+        title: 'Đóng góp bài phân tích của bạn',
+        description:
+          'Viết bài chuyên khảo mới bằng trình soạn thảo đa khối và gửi Ban biên tập duyệt xuất bản lên Blog.',
+        placement: TourPlacement.BOTTOM,
+      },
+    ],
+  },
+  [TourId.ACCOUNT]: {
+    id: TourId.ACCOUNT,
+    label: 'Không gian tài khoản',
+    steps: [
+      {
+        id: 'account-tabs',
+        selector: 'aside nav, [role="tablist"]',
+        title: 'Quản lý toàn bộ tiến độ học tập',
+        description:
+          'Theo dõi hồ sơ sử học, lộ trình đã ghi danh, lịch sử làm bài, mục tiêu XP/Streak, tư liệu đã lưu, Flashcards và Mindmap.',
+        placement: TourPlacement.RIGHT,
+      },
+      {
+        id: 'account-content',
+        selector: 'main section, main h1',
+        title: 'Đồng bộ xuyên suốt tài khoản',
+        description:
+          'Mọi thành tựu, thẻ ghi nhớ SM-2 và ghi chú học tập của bạn đều được lưu đồng bộ theo tài khoản.',
+        placement: TourPlacement.BOTTOM,
+      },
+    ],
+  },
   [TourId.CURRICULUM]: {
     id: TourId.CURRICULUM,
     label: 'Chương trình học',
@@ -404,19 +519,28 @@ export function resolveStudyHubTourId(
   return TourId.PRACTICE;
 }
 
-export function hasSeenTour(tourId: TourId): boolean {
+function buildTourStorageKey(tourId: TourId, userId?: string | null): string {
+  return userId
+    ? `${TOUR_STORAGE_PREFIX}${userId}:${tourId}`
+    : `${TOUR_STORAGE_PREFIX}${tourId}`;
+}
+
+export function hasSeenTour(tourId: TourId, userId?: string | null): boolean {
   if (typeof window === 'undefined') return true;
   try {
-    return Boolean(window.localStorage.getItem(`${TOUR_STORAGE_PREFIX}${tourId}`));
+    if (userId && window.localStorage.getItem(buildTourStorageKey(tourId, userId))) {
+      return true;
+    }
+    return Boolean(window.localStorage.getItem(buildTourStorageKey(tourId)));
   } catch {
     return true;
   }
 }
 
-export function markTourSeen(tourId: TourId): void {
+export function markTourSeen(tourId: TourId, userId?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(`${TOUR_STORAGE_PREFIX}${tourId}`, '1');
+    window.localStorage.setItem(buildTourStorageKey(tourId, userId), '1');
   } catch {
     // Ignore private mode / quota limits
   }

@@ -26,6 +26,8 @@ import { PERIOD_ROUTES, shortPeriodName, TimeRuler, EventStream } from './Period
 import '../period-detail.css';
 import { RemoteImage } from '@/components/common/CommonUi';
 
+const CHRONOLOGICAL_LABEL_RE = /(\d{3,}|TCN|thế kỷ|năm)/i;
+
 export enum PeriodSectionId {
   OVERVIEW = 'tong-quan',
   STAGES = 'giai-doan',
@@ -112,6 +114,7 @@ export function PeriodDetailView({
 
   const eventCategories = useEventCategories();
   const resolvedTimeLabel = period.timeLabel?.trim() ?? '';
+  const isChronologicalLabel = CHRONOLOGICAL_LABEL_RE.test(resolvedTimeLabel);
   const categoryCount = useMemo(() => {
     const leafIds = new Set(
       period.events.map((e) => resolvePeriodEventCategory(eventCategories, e).leafId),
@@ -123,7 +126,7 @@ export function PeriodDetailView({
     {
       icon: CalendarRange,
       value: resolvedTimeLabel,
-      label: 'Thời gian',
+      label: isChronologicalLabel ? 'Niên đại' : 'Phân mục',
       show: Boolean(resolvedTimeLabel),
     },
     {
@@ -277,7 +280,9 @@ export function PeriodDetailView({
               />
               <TimeRuler period={period} onPickStage={scrollToStage} />
               <p className="pd-hint">
-                Mỗi dải màu là một giai đoạn, mỗi chấm là cụm mốc &amp; bài viết — bấm để di chuyển nhanh.
+                {period.children.length > 0
+                  ? 'Mỗi dải màu là một giai đoạn, mỗi chấm là cụm mốc & bài viết — bấm để di chuyển nhanh.'
+                  : 'Mỗi chấm trên trục là một cụm mốc lịch sử tiêu biểu — bấm để di chuyển nhanh tới tư liệu tương ứng.'}
               </p>
             </section>
 
@@ -331,7 +336,11 @@ export function PeriodDetailView({
               <section id={PeriodSectionId.CONCURRENT} className="pd-section">
                 <SectionHead
                   id={PeriodSectionId.CONCURRENT}
-                  title={resolvedTimeLabel ? `Thời kỳ song song (${resolvedTimeLabel})` : 'Thời kỳ song song'}
+                  title={
+                    isChronologicalLabel
+                      ? `Thời kỳ song song (${resolvedTimeLabel})`
+                      : 'Thời kỳ song song'
+                  }
                   subtitle="Đối chiếu bối cảnh lịch sử cùng cấp độ diễn ra đồng thời"
                 />
                 <div className="pd-concurrent-grid">

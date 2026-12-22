@@ -39,7 +39,10 @@ import {
   ROUTE_TIMELINE,
 } from './ai-assistant.guide';
 import {
+  hasHistoricalQuerySignal,
   isAskingCurrentPageSummary,
+  isClearlyNonHistoricalQuery,
+  isDeterministicSystemQuery,
   resolveCurrentPageSnapshot,
   shouldUseRagForMessage,
 } from './ai-assistant.search';
@@ -132,6 +135,10 @@ export class AiAssistantService {
     const history = dto.history ?? [];
     const useGoogleSearch = Boolean(dto.useGoogleSearch);
 
+    if (isClearlyNonHistoricalQuery(message)) {
+      return this.buildNonHistoricalRejectedReply(null);
+    }
+
     const [pageSnapshot, userSnapshot] = await Promise.all([
       resolveCurrentPageSnapshot(this.prisma, currentPath, pageContext).catch(
         (err: unknown) => {
@@ -217,19 +224,7 @@ export class AiAssistantService {
     }
 
     if (grounded.data?.isHistoricalScope === false) {
-      return {
-        reply: AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED,
-        engine: AssistantEngine.HEURISTIC,
-        contextLabel: pageSnapshot?.title,
-        suggestedLinks: [],
-        sourceCitations: [],
-        webSources: [],
-        webSearchQueries: [],
-        quickActions: [
-          { label: 'Khám phá Bài viết', href: ROUTE_ARTICLES },
-          { label: 'Bản đồ Khái niệm AI', href: '/kham-pha-khai-niem' },
-        ],
-      };
+      return this.buildNonHistoricalRejectedReply(pageSnapshot);
     }
 
     const parsed = this.parseGeminiChatResponse(grounded.data);
@@ -277,38 +272,48 @@ export class AiAssistantService {
       message,
       Boolean(pageSnapshot?.summary),
     );
+    if (!useRagSearch && isDeterministicSystemQuery(message)) {
+      return this.buildDirectHeuristicResponse(
+        message,
+        pageSnapshot,
+        userSnapshot,
+      );
+    }
     const ragCorpus = useRagSearch
       ? config.google_cloud_rag_corpus?.trim()
       : '';
 
     if (this.googleAi.isConfigured() && (!useRagSearch || Boolean(ragCorpus))) {
-      const grounded = await this.generateAssistantGroundedReply({
-        systemPrompt: this.buildContextualSystemPrompt(
-          HISGO_SYSTEM_PROMPT,
-          message,
-          currentPath,
-          history,
-          pageSnapshot,
-          userSnapshot,
-          false,
-        ),
-        userPrompt: message,
-        temperature: 0.25,
-        timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
-        contextLabel: 'assistant-rag',
-        ...(ragCorpus
-          ? {
-              ragCorpus,
-              topK: Math.max(
-                config.google_cloud_rag_top_k,
-                AI_ASSISTANT_LIMITS.RAG_TOP_K,
-              ),
-              vectorDistanceThreshold:
-                AI_ASSISTANT_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
-              disableUngroundedFallback: true,
-            }
-          : {}),
-      });
+      const grounded = await this.generateAssistantGroundedReply(
+        {
+          systemPrompt: this.buildContextualSystemPrompt(
+            HISGO_SYSTEM_PROMPT,
+            message,
+            currentPath,
+            history,
+            pageSnapshot,
+            userSnapshot,
+            false,
+          ),
+          userPrompt: message,
+          temperature: 0.25,
+          timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
+          contextLabel: 'assistant-rag',
+          ...(ragCorpus
+            ? {
+                ragCorpus,
+                topK: Math.max(
+                  config.google_cloud_rag_top_k,
+                  AI_ASSISTANT_LIMITS.RAG_TOP_K,
+                ),
+                vectorDistanceThreshold:
+                  AI_ASSISTANT_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
+                disableUngroundedFallback: true,
+              }
+            : {}),
+        },
+        message,
+      );
 
       if (grounded) {
         const reply = await this.buildStrictGroundedReply(
@@ -337,6 +342,18 @@ export class AiAssistantService {
       return this.buildOutOfCorpusRagReply(pageSnapshot);
     }
 
+    return this.buildDirectHeuristicResponse(
+      message,
+      pageSnapshot,
+      userSnapshot,
+    );
+  }
+
+  private buildDirectHeuristicResponse(
+    message: string,
+    pageSnapshot: PageContentSnapshot | null,
+    userSnapshot: UserStudySnapshot | null,
+  ): AiAssistantChatResponse {
     const suggestedLinks = mergeAssistantSuggestedLinks(pageSnapshot, [], []);
     const fallback = this.buildHeuristicReply(
       message,
@@ -356,8 +373,27 @@ export class AiAssistantService {
     };
   }
 
+  private buildNonHistoricalRejectedReply(
+    pageSnapshot: PageContentSnapshot | null,
+  ): AiAssistantChatResponse {
+    return {
+      reply: AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED,
+      engine: AssistantEngine.HEURISTIC,
+      contextLabel: pageSnapshot?.title,
+      suggestedLinks: [],
+      sourceCitations: [],
+      webSources: [],
+      webSearchQueries: [],
+      quickActions: [
+        { label: 'Khám phá Bài viết', href: ROUTE_ARTICLES },
+        { label: 'Bản đồ Khái niệm AI', href: '/kham-pha-khai-niem' },
+      ],
+    };
+  }
+
   private async generateAssistantGroundedReply(
     options: GenerateGroundedJsonOptions,
+    message: string,
   ): Promise<GroundedJsonResult<RawGeminiAssistantPayload> | null> {
     const startedAt = performance.now();
     const grounded =
@@ -372,6 +408,13 @@ export class AiAssistantService {
       return grounded;
     }
 
+    if (
+      grounded.groundingChunks.length === 0 &&
+      !hasHistoricalQuerySignal(message)
+    ) {
+      return grounded;
+    }
+
     const remainingMs = Math.floor(
       AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS - (performance.now() - startedAt),
     );
@@ -382,6 +425,12 @@ export class AiAssistantService {
       await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>({
         ...options,
         useLowRagThinking: false,
+        topK: Math.max(
+          options.topK ?? AI_ASSISTANT_LIMITS.RAG_TOP_K,
+          AI_ASSISTANT_LIMITS.RAG_RETRY_TOP_K,
+        ),
+        vectorDistanceThreshold:
+          AI_ASSISTANT_LIMITS.RAG_RETRY_DISTANCE_THRESHOLD,
         timeoutMs: remainingMs,
       });
     return retry ?? grounded;

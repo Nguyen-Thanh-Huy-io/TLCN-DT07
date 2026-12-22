@@ -250,7 +250,7 @@ export function BlogBrowser({ posts, featuredSection }: BlogBrowserProps) {
       </div>
 
       {/* Khối bài nổi bật + Xu hướng tuần */}
-      {featuredSection ? featuredSection : null}
+      {featuredSection ? <div>{featuredSection}</div> : null}
 
       <section className="space-y-4">
         {isFiltering ? (

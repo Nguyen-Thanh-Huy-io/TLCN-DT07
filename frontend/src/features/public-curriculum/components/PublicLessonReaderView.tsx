@@ -52,18 +52,24 @@ function resolveReaderLayoutColumns(
   hasLearningPath: boolean,
   syllabusOpen: boolean,
   hasRightSidebar: boolean,
+  rightRailOpen: boolean,
 ): string {
   if (!hasLearningPath) {
-    return hasRightSidebar ? 'xl:grid-cols-[minmax(0,1fr)_17rem]' : 'grid-cols-1';
+    if (!hasRightSidebar) return 'grid-cols-1';
+    return rightRailOpen
+      ? 'xl:grid-cols-[minmax(0,1fr)_17rem]'
+      : 'xl:grid-cols-[minmax(0,1fr)_3rem]';
   }
   if (syllabusOpen) {
-    return hasRightSidebar
+    if (!hasRightSidebar) return 'lg:grid-cols-[17rem_minmax(0,1fr)]';
+    return rightRailOpen
       ? 'lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_17rem]'
-      : 'lg:grid-cols-[17rem_minmax(0,1fr)]';
+      : 'lg:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_3rem]';
   }
-  return hasRightSidebar
+  if (!hasRightSidebar) return 'lg:grid-cols-[3rem_minmax(0,1fr)]';
+  return rightRailOpen
     ? 'lg:grid-cols-[3rem_minmax(0,1fr)] xl:grid-cols-[3rem_minmax(0,1fr)_17rem]'
-    : 'lg:grid-cols-[3rem_minmax(0,1fr)]';
+    : 'lg:grid-cols-[3rem_minmax(0,1fr)] xl:grid-cols-[3rem_minmax(0,1fr)_3rem]';
 }
 
 function SyllabusColumn({
@@ -78,40 +84,33 @@ function SyllabusColumn({
   return (
     <aside className="hidden lg:block">
       <div className="sticky top-24">
-        <div className="mb-2 flex items-center justify-between">
-          {open && (
-            <span className="text-xs font-bold uppercase tracking-wider text-lh-gold">
-              Đề cương lộ trình
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={onToggle}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-lh-muted hover:bg-lh-surface-2 hover:text-lh-ink ${
-              !open ? 'mx-auto' : ''
-            }`}
-            title={open ? 'Thu gọn đề cương để bài đọc rộng hơn' : 'Mở rộng đề cương'}
-            aria-label={open ? 'Thu gọn đề cương' : 'Mở rộng đề cương'}
-          >
-            {open ? (
-              <>
-                <ChevronLeft className="size-3.5" /> Thu gọn
-              </>
-            ) : (
-              <ChevronRight className="size-4" />
-            )}
-          </button>
-        </div>
         {open ? (
-          <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto pr-1">
-            {children}
-          </div>
+          <>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-lh-gold">
+                Đề cương lộ trình
+              </span>
+              <button
+                type="button"
+                onClick={onToggle}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-lh-muted hover:bg-lh-surface-2 hover:text-lh-ink"
+                title="Thu gọn đề cương để bài đọc rộng hơn"
+                aria-label="Thu gọn đề cương"
+              >
+                <ChevronLeft className="size-3.5" /> Thu gọn
+              </button>
+            </div>
+            <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto pr-1">
+              {children}
+            </div>
+          </>
         ) : (
           <button
             type="button"
             onClick={onToggle}
-            className="flex h-72 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-lh-line bg-lh-surface text-xs font-bold text-lh-muted transition hover:border-lh-brand/40 hover:text-lh-brand"
-            title="Mở đề cương"
+            className="flex h-44 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-lh-line bg-lh-surface text-xs font-bold text-lh-muted transition hover:border-lh-brand/40 hover:text-lh-brand"
+            title="Mở rộng đề cương"
+            aria-label="Mở rộng đề cương"
           >
             <ChevronRight className="size-4" />
             <span className="[writing-mode:vertical-rl] tracking-wider">ĐỀ CƯƠNG</span>
@@ -179,11 +178,16 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
       return !open;
     });
 
-  const hasToc = Boolean(tocItems && tocItems.length >= 2);
+  const [rightRailOpen, setRightRailOpen] = useState(true);
   const { related, hasContent: hasRelated } = useLessonRelated(compiledHtml || '');
-  const hasRightSidebar = hasToc || hasRelated;
+  const hasRightSidebar = true;
   const readingEntities = useLessonReadingEntities(related);
-  const readerColumns = resolveReaderLayoutColumns(Boolean(learningPath), syllabusOpen, hasRightSidebar);
+  const readerColumns = resolveReaderLayoutColumns(
+    Boolean(learningPath),
+    syllabusOpen,
+    hasRightSidebar,
+    rightRailOpen,
+  );
 
   const { prevLesson, nextLesson, flatLessons, currentIndex, currentChapter } = navigationContext;
   const lessonHref = (s: string) => PUBLIC_CURRICULUM_ROUTES.LESSON_DETAIL(s, learningPath?.id);
@@ -238,7 +242,6 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
         flatLessonsCount={flatLessons.length}
         currentChapter={currentChapter}
         done={done}
-        tocItems={tocItems}
         contentRef={contentRef}
         compiledHtml={compiledHtml}
         resourceLinks={resourceLinks}
@@ -249,7 +252,8 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
         onCompleteAndContinue={completeAndContinue}
         onMarkCompleted={() => lesson && void markCompleted(lesson.id)}
         hasRightSidebar={hasRightSidebar}
-        hasToc={hasToc}
+        rightRailOpen={rightRailOpen}
+        onToggleRightRail={() => setRightRailOpen((v) => !v)}
         hasRelated={hasRelated}
         related={related}
         SyllabusColumnComponent={SyllabusColumn}
@@ -271,7 +275,7 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
       } min-h-screen transition-colors duration-200`}
     >
       <Header activeTab="curriculum" />
-      <main className="mx-auto w-full max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 xl:pl-[4.75rem]">
         {focusMode ? (
           <header
             data-focus-reader-header="true"

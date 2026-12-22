@@ -192,6 +192,11 @@ export function HisgoAiChatWidget() {
                 <ArrowUp size={16} />
               </button>
             </div>
+            <p className="text-center text-[10.5px] leading-snug text-stone-500">
+              {useGoogleSearch
+                ? 'Câu trả lời do Sử Gia AI tổng hợp từ Google Search. AI có thể sai sót — hãy đối chiếu qua các liên kết nguồn.'
+                : 'Câu trả lời do Sử Gia AI tổng hợp từ bài viết HISGO. AI có thể sai sót — hãy đối chiếu qua các bài viết đính kèm.'}
+            </p>
           </form>
         </div>
       )}

@@ -19,6 +19,7 @@ interface HisgoManifestItem {
   gcsDefaultPath: string;
   relativePath: string;
   kind: string;
+  slug?: string;
   title: string;
   subtitle?: string;
   href: string;
@@ -29,6 +30,7 @@ interface WikiManifestItem {
   gcsDefaultPath: string;
   relativePath: string;
   kind: string;
+  slug?: string;
   title: string;
   subtitle?: string;
   href: string;
@@ -44,12 +46,15 @@ interface ExternalBookSourceItem {
 interface ManifestIndexSnapshot {
   byGcsPath: Map<string, HisgoManifestItem | WikiManifestItem>;
   byBasename: Map<string, HisgoManifestItem | WikiManifestItem>;
+  bySlug: Map<string, HisgoManifestItem | WikiManifestItem>;
   booksByGcsPath: Map<string, ExternalBookSourceItem>;
   booksByBasename: Map<string, ExternalBookSourceItem>;
   loadedAtMs: number;
 }
 
 const MANIFEST_CACHE_TTL_MS = 60_000;
+const DEFAULT_HISGO_SUBTITLE = 'Tư liệu trong hệ thống HISGO';
+const CATEGORY_PREFIX_RE = /^[a-z0-9-]+--/;
 let cachedIndex: ManifestIndexSnapshot | null = null;
 
 const HISGO_KIND_MAP: Record<string, AssistantLinkKind> = {
@@ -63,6 +68,66 @@ const HISGO_KIND_MAP: Record<string, AssistantLinkKind> = {
   WIKIPEDIA: AssistantLinkKind.WIKIPEDIA,
 };
 
+function resolveManifestBucketFromKind(kind: string): string | null {
+  switch (kind) {
+    case 'EVENT':
+    case 'PERSON':
+    case 'LOCATION':
+    case 'ARTICLE':
+      return 'article';
+    case 'LESSON':
+      return 'lesson';
+    case 'BLOG':
+      return 'blog';
+    case 'TIMELINE_NODE':
+      return 'timeline';
+    default:
+      return null;
+  }
+}
+
+function extractSlugLookupKey(rawPath: string): string | null {
+  const lower = rawPath.replace(/\\/g, '/').toLowerCase().trim();
+  if (!lower || lower.startsWith('wikipedia/') || lower.startsWith('books/')) {
+    return null;
+  }
+
+  const base = path.basename(lower);
+  if (!base) return null;
+
+  let bucket: string | null = null;
+  if (lower.includes('hisgo/articles/') || lower.startsWith('articles/')) {
+    bucket = 'article';
+  } else if (lower.includes('hisgo/lessons/') || lower.startsWith('lessons/')) {
+    bucket = 'lesson';
+  } else if (lower.includes('hisgo/blogs/') || lower.startsWith('blogs/')) {
+    bucket = 'blog';
+  } else if (
+    lower.includes('hisgo/timelines/') ||
+    lower.startsWith('timelines/')
+  ) {
+    bucket = 'timeline';
+  } else if (base.startsWith('bai-hoc--')) {
+    bucket = 'lesson';
+  } else if (base.startsWith('blog--')) {
+    bucket = 'blog';
+  } else if (
+    base.startsWith('timeline--') ||
+    base.startsWith('dong-thoi-gian--')
+  ) {
+    bucket = 'timeline';
+  } else if (CATEGORY_PREFIX_RE.test(base)) {
+    bucket = 'article';
+  }
+
+  if (!bucket) return null;
+  const slug = base
+    .replace(/\.md$/i, '')
+    .replace(CATEGORY_PREFIX_RE, '')
+    .trim();
+  return slug ? `${bucket}:${slug}` : null;
+}
+
 function safeReadJson<T>(filePath: string): T | null {
   try {
     if (!fs.existsSync(filePath)) return null;
@@ -73,11 +138,17 @@ function safeReadJson<T>(filePath: string): T | null {
 }
 
 function indexManifestEntries<
-  T extends { gcsDefaultPath: string; relativePath?: string },
+  T extends {
+    gcsDefaultPath: string;
+    relativePath?: string;
+    kind?: string;
+    slug?: string;
+  },
 >(
   entries: T[] | undefined,
   byGcsPath: Map<string, T>,
   byBasename: Map<string, T>,
+  bySlug: Map<string, T>,
 ): void {
   if (!Array.isArray(entries)) return;
   for (const item of entries) {
@@ -88,7 +159,38 @@ function indexManifestEntries<
     if (item.relativePath) {
       byBasename.set(path.basename(item.relativePath).toLowerCase(), item);
     }
+    const bucket = resolveManifestBucketFromKind(item.kind ?? '');
+    if (bucket) {
+      const explicitSlug = item.slug?.trim().toLowerCase();
+      const slugKey = explicitSlug
+        ? `${bucket}:${explicitSlug}`
+        : extractSlugLookupKey(item.gcsDefaultPath || item.relativePath || '');
+      if (slugKey && !bySlug.has(slugKey)) {
+        bySlug.set(slugKey, item);
+      }
+    }
   }
+}
+
+export function resetRagManifestCacheForTests(): void {
+  cachedIndex = null;
+}
+
+export function seedRagManifestCacheForTests(
+  entries: HisgoManifestItem[],
+): void {
+  const byGcsPath = new Map<string, HisgoManifestItem | WikiManifestItem>();
+  const byBasename = new Map<string, HisgoManifestItem | WikiManifestItem>();
+  const bySlug = new Map<string, HisgoManifestItem | WikiManifestItem>();
+  indexManifestEntries(entries, byGcsPath, byBasename, bySlug);
+  cachedIndex = {
+    byGcsPath,
+    byBasename,
+    bySlug,
+    booksByGcsPath: new Map(),
+    booksByBasename: new Map(),
+    loadedAtMs: Date.now(),
+  };
 }
 
 function loadManifestIndex(): ManifestIndexSnapshot {
@@ -102,18 +204,19 @@ function loadManifestIndex(): ManifestIndexSnapshot {
   const root = process.cwd();
   const byGcsPath = new Map<string, HisgoManifestItem | WikiManifestItem>();
   const byBasename = new Map<string, HisgoManifestItem | WikiManifestItem>();
+  const bySlug = new Map<string, HisgoManifestItem | WikiManifestItem>();
   const booksByGcsPath = new Map<string, ExternalBookSourceItem>();
   const booksByBasename = new Map<string, ExternalBookSourceItem>();
 
   const hisgoManifest = safeReadJson<{ entries?: HisgoManifestItem[] }>(
     path.resolve(root, 'rag-export', 'hisgo-manifest.json'),
   );
-  indexManifestEntries(hisgoManifest?.entries, byGcsPath, byBasename);
+  indexManifestEntries(hisgoManifest?.entries, byGcsPath, byBasename, bySlug);
 
   const wikiManifest = safeReadJson<{ entries?: WikiManifestItem[] }>(
     path.resolve(root, 'rag-wiki', 'wiki-manifest.json'),
   );
-  indexManifestEntries(wikiManifest?.entries, byGcsPath, byBasename);
+  indexManifestEntries(wikiManifest?.entries, byGcsPath, byBasename, bySlug);
 
   const externalBooks = safeReadJson<{ sources?: ExternalBookSourceItem[] }>(
     path.resolve(root, 'rag-sources', 'external-sources.json'),
@@ -129,6 +232,7 @@ function loadManifestIndex(): ManifestIndexSnapshot {
   cachedIndex = {
     byGcsPath,
     byBasename,
+    bySlug,
     booksByGcsPath,
     booksByBasename,
     loadedAtMs: Date.now(),
@@ -192,19 +296,19 @@ function resolveFallbackFromFilename(
     return {
       kind,
       title: slug.replace(/-/g, ' '),
-      subtitle: 'Tư liệu trong hệ thống HISGO',
+      subtitle: DEFAULT_HISGO_SUBTITLE,
       href: `${routeBase}/${slug}`,
     };
   }
 
   const normalizedPath = rawObjectPath.toLowerCase();
   if (normalizedPath.startsWith('hisgo/articles/') && base.endsWith('.md')) {
-    const slug = base.replace(/\.md$/, '');
+    const slug = base.replace(/\.md$/, '').replace(CATEGORY_PREFIX_RE, '');
     if (slug) {
       return {
         kind: AssistantLinkKind.ARTICLE,
         title: slug.replace(/-/g, ' '),
-        subtitle: 'Tư liệu trong hệ thống HISGO',
+        subtitle: DEFAULT_HISGO_SUBTITLE,
         href: `/bai-viet/${slug}`,
       };
     }
@@ -219,27 +323,6 @@ function formatFallbackBookTitle(objectPath: string, rawTitle: string): string {
     .replace(/[-_]+/g, ' ')
     .trim();
   return name || rawTitle;
-}
-
-function appendManifestCitations(
-  manifestItem: HisgoManifestItem | WikiManifestItem,
-  citationMap: Map<string, AssistantSourceCitation>,
-): void {
-  if (!('sources' in manifestItem) || !Array.isArray(manifestItem.sources)) {
-    return;
-  }
-  for (const rawSource of manifestItem.sources) {
-    if (typeof rawSource !== 'string') continue;
-    const clean = rawSource.trim();
-    if (!clean) continue;
-    const key = clean.toLowerCase();
-    if (!citationMap.has(key)) {
-      citationMap.set(key, {
-        title: clean,
-        note: `Nguồn tham khảo của "${manifestItem.title}"`,
-      });
-    }
-  }
 }
 
 function applySingleGroundingChunk(
@@ -274,8 +357,11 @@ function applySingleGroundingChunk(
     return;
   }
 
+  const slugKey = extractSlugLookupKey(rawObjectPath || chunk.title);
   const manifestItem =
-    index.byGcsPath.get(objectPath) ?? index.byBasename.get(baseName);
+    index.byGcsPath.get(objectPath) ??
+    index.byBasename.get(baseName) ??
+    (slugKey ? index.bySlug.get(slugKey) : undefined);
   if (manifestItem) {
     const kind = HISGO_KIND_MAP[manifestItem.kind] ?? AssistantLinkKind.ARTICLE;
     const isExternal = kind === AssistantLinkKind.WIKIPEDIA;
@@ -288,7 +374,6 @@ function applySingleGroundingChunk(
         ...(isExternal ? { external: true } : {}),
       });
     }
-    appendManifestCitations(manifestItem, citationMap);
     return;
   }
 
@@ -352,6 +437,37 @@ export function resolveRagGroundingAttachments(chunks: RagGroundingChunk[]): {
   };
 }
 
+function resolveVerifiedLinkForHref(
+  linksByHref: ReadonlyMap<string, AssistantSuggestedLink>,
+  rawHref: string,
+): AssistantSuggestedLink | undefined {
+  const direct = linksByHref.get(rawHref);
+  if (direct) return direct;
+  const artMatch = ARTICLE_HREF_RE.exec(rawHref);
+  if (!artMatch?.[1]) return undefined;
+  return linksByHref.get(`/bai-viet/${decodeURIComponent(artMatch[1])}`);
+}
+
+function findUniqueMatchingLineIndex(
+  lines: readonly string[],
+  segment: string,
+): number {
+  const directMatches: number[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].includes(segment)) directMatches.push(i);
+  }
+  if (directMatches.length === 1) return directMatches[0];
+  if (directMatches.length > 1 || segment.length < 24) return -1;
+
+  const reverseMatches: number[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].length >= 24 && segment.includes(lines[i])) {
+      reverseMatches.push(i);
+    }
+  }
+  return reverseMatches.length === 1 ? reverseMatches[0] : -1;
+}
+
 export function resolveRagInlineCitations(
   reply: string,
   chunks: readonly RagGroundingChunk[],
@@ -367,7 +483,7 @@ export function resolveRagInlineCitations(
     const { links, citations: documents } = resolveRagGroundingAttachments([
       chunk,
     ]);
-    const link = linksByHref.get(links[0]?.href ?? '');
+    const link = resolveVerifiedLinkForHref(linksByHref, links[0]?.href ?? '');
     const book = extractGcsObjectPath(chunk.uri)
       .toLowerCase()
       .startsWith('books/');
@@ -375,13 +491,8 @@ export function resolveRagInlineCitations(
     if (!title) continue;
 
     for (const segment of chunk.supportedSegments) {
-      const lineIndex = lines.findIndex((line) => line.includes(segment));
-      if (
-        lineIndex < 0 ||
-        lines.slice(lineIndex + 1).some((line) => line.includes(segment))
-      ) {
-        continue;
-      }
+      const lineIndex = findUniqueMatchingLineIndex(lines, segment);
+      if (lineIndex < 0) continue;
 
       citations.set(`${lineIndex}:${link?.href ?? chunk.uri}`, {
         lineIndex,
@@ -435,7 +546,7 @@ function extractArticleSlugFromChunkUri(uri: string): string | null {
     return null;
   }
   const base = path.basename(objectPath).replace(/\.md$/, '');
-  const stripped = base.replace(/^(?:su-kien|nhan-vat|di-tich|bai-viet)--/, '');
+  const stripped = base.replace(CATEGORY_PREFIX_RE, '');
   return stripped || null;
 }
 
@@ -492,9 +603,23 @@ function collectInternalSlugsByKind(links: AssistantSuggestedLink[]): {
   };
 }
 
+interface VerifiedArticleRow {
+  slug: string;
+  title: string;
+  dateText?: string | null;
+  category?: { name: string } | null;
+  topic?: { name: string } | null;
+}
+
+function formatVerifiedArticleSubtitle(row: VerifiedArticleRow): string {
+  return [row.category?.name, row.dateText, row.topic?.name]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(' · ');
+}
+
 function matchVerifiedInternalLink(
   link: AssistantSuggestedLink,
-  artMap: ReadonlyMap<string, string>,
+  artMap: ReadonlyMap<string, VerifiedArticleRow>,
   lesMap: ReadonlyMap<string, string>,
   blgMap: ReadonlyMap<string, string>,
 ): AssistantSuggestedLink | null {
@@ -503,8 +628,19 @@ function matchVerifiedInternalLink(
   const artM = ARTICLE_HREF_RE.exec(link.href);
   if (artM?.[1]) {
     const slug = decodeURIComponent(artM[1]);
-    const title = artMap.get(slug);
-    return title ? { ...link, title, href: `/bai-viet/${slug}` } : null;
+    const row = artMap.get(slug);
+    if (!row) return null;
+    const shouldEnrichSubtitle =
+      !link.subtitle?.trim() || link.subtitle === DEFAULT_HISGO_SUBTITLE;
+    const enrichedSubtitle = shouldEnrichSubtitle
+      ? formatVerifiedArticleSubtitle(row)
+      : '';
+    return {
+      ...link,
+      title: row.title,
+      href: `/bai-viet/${slug}`,
+      ...(enrichedSubtitle ? { subtitle: enrichedSubtitle } : {}),
+    };
   }
 
   const lesM = LESSON_HREF_RE.exec(link.href);
@@ -531,6 +667,7 @@ export async function verifyRagSuggestedLinksInDb(
   const buckets = collectInternalSlugsByKind(links);
 
   const emptyRows: Array<{ slug: string; title: string }> = [];
+  const emptyArticleRows: VerifiedArticleRow[] = [];
   const [articles, lessons, blogs] = await Promise.all([
     buckets.articles.length > 0 && prisma.article?.findMany
       ? prisma.article.findMany({
@@ -538,9 +675,15 @@ export async function verifyRagSuggestedLinksInDb(
             slug: { in: buckets.articles },
             status: ContentStatus.PUBLISHED,
           },
-          select: { slug: true, title: true },
+          select: {
+            slug: true,
+            title: true,
+            dateText: true,
+            category: { select: { name: true } },
+            topic: { select: { name: true } },
+          },
         })
-      : Promise.resolve(emptyRows),
+      : Promise.resolve(emptyArticleRows),
     buckets.lessons.length > 0 && prisma.lesson?.findMany
       ? prisma.lesson.findMany({
           where: {
@@ -561,8 +704,8 @@ export async function verifyRagSuggestedLinksInDb(
       : Promise.resolve(emptyRows),
   ]);
 
-  const artMap = new Map<string, string>(
-    articles.map((a) => [a.slug, a.title]),
+  const artMap = new Map<string, VerifiedArticleRow>(
+    articles.map((a) => [a.slug, a]),
   );
   const lesMap = new Map<string, string>(lessons.map((l) => [l.slug, l.title]));
   const blgMap = new Map<string, string>(blogs.map((b) => [b.slug, b.title]));

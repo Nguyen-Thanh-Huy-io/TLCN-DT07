@@ -127,6 +127,7 @@ export interface EntityReaderModel {
   imageUrl: string | null;
   imageCaption: string | null;
   aliases: string[];
+  sources: string[];
   tags: Array<{ id: string; name: string; colorHex?: string | null }>;
   toc: LessonTocEntry[];
   html: string;
@@ -307,6 +308,7 @@ export function buildEntityReaderModel(entity: PublicEntityDetailDto): EntityRea
     imageUrl: entity.imageUrl,
     imageCaption: entity.imageCaption,
     aliases: entity.aliases ?? [],
+    sources: entity.sources ?? [],
     tags: entity.tags ?? [],
     toc: cleanToc,
     html: cleanHtml,

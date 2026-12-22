@@ -6,6 +6,7 @@
  */
 
 import { INTERNAL_API_BASE_URL } from '@/constants/api-url';
+import { SearchResultFilter } from '@/constants/enums';
 
 const API_URL = INTERNAL_API_BASE_URL;
 
@@ -119,6 +120,18 @@ export const PUBLIC_ROUTES = {
     const qs = new URLSearchParams({ q });
     if (articleSlug) qs.set('articleSlug', articleSlug);
     return `/kham-pha-khai-niem?${qs.toString()}`;
+  },
+  SEARCH: '/tim-kiem',
+  SEARCH_QUERY: (
+    q?: string,
+    filter?: SearchResultFilter | string,
+  ) => {
+    const qs = new URLSearchParams();
+    const trimmed = q?.trim();
+    if (trimmed) qs.set('q', trimmed);
+    if (filter && filter !== SearchResultFilter.ALL) qs.set('loai', filter);
+    const query = qs.toString();
+    return query ? `/tim-kiem?${query}` : '/tim-kiem';
   },
 } as const;
 

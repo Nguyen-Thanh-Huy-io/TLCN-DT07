@@ -229,10 +229,7 @@ export function computeConcurrentPeriods(
     if (overlapping.length > 0) return overlapping;
   }
 
-  return crossBranchCandidates
-    .filter((p) => Boolean(p.parentId) === Boolean(current.parentId))
-    .sort(comparePeriodOrder)
-    .slice(0, limit);
+  return [];
 }
 
 /**

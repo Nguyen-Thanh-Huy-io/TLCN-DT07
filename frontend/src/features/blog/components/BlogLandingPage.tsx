@@ -190,7 +190,10 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
         <BlogBrowser
           posts={posts}
           featuredSection={
-            <section className="grid gap-6 lg:grid-cols-[1.55fr_0.7fr] lg:items-stretch">
+            <section
+              key="blog-featured-section"
+              className="grid gap-6 lg:grid-cols-[1.55fr_0.7fr] lg:items-stretch"
+            >
               <BlogFeaturedSlider posts={featuredPosts} autoPlayInterval={10000} />
               <BlogTrendingAside posts={trendingPosts} />
             </section>

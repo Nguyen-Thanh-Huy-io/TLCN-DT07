@@ -316,7 +316,10 @@ function LuyenTapContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] flex flex-col font-[family-name:var(--font-body)] text-stone-800">
+    <div
+      data-exam-active={!exam.submitted ? 'true' : undefined}
+      className="min-h-screen bg-[#FAF7F2] flex flex-col font-[family-name:var(--font-body)] text-stone-800"
+    >
       <Header activeTab="quiz" />
 
       <main className="flex-1 max-w-6xl mx-auto px-4 pt-6 pb-28 lg:pb-10 w-full">

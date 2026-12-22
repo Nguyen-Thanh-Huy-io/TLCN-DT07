@@ -80,7 +80,13 @@ export function GuidedTourButton({
 
   // Tự động chạy hướng dẫn 1 lần đầu khi người dùng ĐÃ ĐĂNG NHẬP và di chuột (hover) vào trang
   useEffect(() => {
-    if (!autoStartOnFirstHover || !userId || isOpen || autoTriggeredRef.current) {
+    if (
+      !autoStartOnFirstHover ||
+      !userId ||
+      isOpen ||
+      autoTriggeredRef.current ||
+      (typeof navigator !== 'undefined' && navigator.webdriver)
+    ) {
       return;
     }
     if (hasSeenTour(tourId, userId)) {

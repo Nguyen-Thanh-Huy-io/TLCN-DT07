@@ -405,13 +405,13 @@ export function InteractiveImageBlockView({ block }: { block: ImageBlockData }) 
       {(block.caption?.trim() || block.yearLabel?.trim() || block.credit?.trim()) && (
         <figcaption className="mt-3 space-y-1">
           {block.caption?.trim() && (
-            <p
-              className={`m-0 text-center font-serif text-xs italic ${
-                isMuseumDark ? 'text-[#F3E5AB]' : 'text-stone-700'
+            <div
+              className={`m-0 text-center font-serif text-xs leading-relaxed italic ${
+                isMuseumDark ? '!text-[#F3E5AB]' : '!text-stone-700'
               }`}
             >
               {block.caption}
-            </p>
+            </div>
           )}
           {(block.yearLabel?.trim() || block.credit?.trim()) && (
             <div

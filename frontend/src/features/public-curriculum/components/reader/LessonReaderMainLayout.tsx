@@ -3,7 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { DEFAULT_COVER_IMAGES, PUBLIC_CURRICULUM_ROUTES, LessonAccessState } from '../../facades/usePublicCurriculumFacade';
+import { PUBLIC_CURRICULUM_ROUTES, LessonAccessState } from '../../facades/usePublicCurriculumFacade';
+import { LessonEditorialHero } from './LessonEditorialHero';
 import { LessonToc } from '../hub/HubReaderParts';
 import { LessonRelated, type RelatedEntities } from '../hub/HubReaderParts';
 import { DiscussionSection } from '@/features/discussions/components/DiscussionSection';
@@ -115,27 +116,22 @@ export function LessonReaderMainLayout({
           transition={{ duration: 0.25 }}
           className={sectionClass}
         >
-          <LessonReaderHeader
-            lesson={lesson}
-            currentIndex={currentIndex}
-            flatLessonsCount={flatLessonsCount}
-            currentChapter={currentChapter}
-            done={done}
-          />
-
-          {!focusMode && (
-            <div className="mb-7 overflow-hidden rounded-2xl">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={lesson.thumbnailUrl || DEFAULT_COVER_IMAGES[0]}
-                alt={lesson.title}
-                className="aspect-[2.2/1] w-full object-cover"
-                onError={(e) => {
-                  const img = e.currentTarget;
-                  if (!img.src.endsWith(DEFAULT_COVER_IMAGES[0])) img.src = DEFAULT_COVER_IMAGES[0];
-                }}
-              />
-            </div>
+          {focusMode ? (
+            <LessonReaderHeader
+              lesson={lesson}
+              currentIndex={currentIndex}
+              flatLessonsCount={flatLessonsCount}
+              currentChapter={currentChapter}
+              done={done}
+            />
+          ) : (
+            <LessonEditorialHero
+              lesson={lesson}
+              currentIndex={currentIndex}
+              flatLessonsCount={flatLessonsCount}
+              currentChapter={currentChapter}
+              done={done}
+            />
           )}
 
           {!focusMode && (

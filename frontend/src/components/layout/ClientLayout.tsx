@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ScrollToTopButton, HeritageAmbientBackground } from "@/components/hisgo/Footer";
 import { HisgoAiChatWidget } from "@/features/ai-assistant/components/HisgoAiChatWidget";
 import { AppToastHost } from "@/components/common/AppToastHost";
+import { AuthModalHost } from "@/components/auth/AuthModalHost";
 import { ExternalLink } from "lucide-react";
 import { Icon } from "@/components/icons/Icon";
 import { IconName } from "@/constants/enums";
@@ -144,6 +145,7 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/so-do-tu-duy',
   '/cong-dong',
   '/kham-pha-khai-niem',
+  '/tim-kiem',
 ];
 
 export function ClientLayout({ children }: { children: React.ReactNode }) {
@@ -194,6 +196,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
         <HisgoAiChatWidget />
         <ScrollToTopButton />
         <AppToastHost />
+        <AuthModalHost />
       </>
     );
   }

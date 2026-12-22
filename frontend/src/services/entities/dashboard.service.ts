@@ -243,4 +243,8 @@ export class UserApiService {
   static async changeRole(id: string, role: UserRole): Promise<void> {
     await api.patch(`/users/${id}`, { role });
   }
+
+  static async changeStatus(id: string, status: UserStatus): Promise<void> {
+    await api.patch(`/users/${id}`, { status });
+  }
 }

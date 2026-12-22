@@ -263,6 +263,7 @@ export interface PublicEntityDetailDto {
   imageUrl: string | null;
   imageCaption: string | null;
   aliases: string[];
+  sources?: string[];
   tags?: Array<{ id: string; name: string; colorHex?: string | null }>;
   dateText: string | null;
   startYear: number | null;

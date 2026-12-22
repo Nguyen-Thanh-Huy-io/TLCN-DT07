@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import { AuthRequiredGate } from '@/components/auth/AuthRequiredGate';
 import { COMMUNITY_FEED_PAGE_SIZE, fetchCommunityFeedSSR } from '@/features/community/api';
 import { CommunityFeed } from '@/features/community/components/CommunityFeed';
 
@@ -61,11 +62,16 @@ export default async function CongDongPage({ searchParams }: CongDongPageProps) 
     <div className="min-h-screen overflow-x-clip bg-[#F5EEDC] text-[#14233F] font-[family-name:var(--font-body)]">
       <Header activeTab="community" />
       <main>
-        <CommunityFeed
-          initialPosts={initialPosts}
-          initialShareBlogSlug={initialShareBlogSlug}
-          initialAskContext={initialAskContext}
-        />
+        <AuthRequiredGate
+          title="Đăng nhập để vào Cộng đồng HISGO"
+          description="Tham gia thảo luận lịch sử, đặt câu hỏi sử học, chia sẻ bài viết và kết nối cùng cộng đồng người học trên HISGO."
+        >
+          <CommunityFeed
+            initialPosts={initialPosts}
+            initialShareBlogSlug={initialShareBlogSlug}
+            initialAskContext={initialAskContext}
+          />
+        </AuthRequiredGate>
       </main>
       <Footer />
     </div>

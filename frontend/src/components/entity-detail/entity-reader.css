@@ -776,6 +776,27 @@
   }
 }
 
+/* Chế độ đọc bài viết kèm cột phải Bước học tiếp theo sticky */
+.ue-layout.ue-layout-with-study-rail,
+.ue-layout.ue-layout-study-rail-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 1280px) {
+  .ue-layout.ue-layout-with-study-rail {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 2.5rem;
+  }
+  .ue-layout.ue-layout-study-rail-collapsed {
+    grid-template-columns: minmax(0, 1fr) 3rem;
+    gap: 1.5rem;
+  }
+  .ue-layout.ue-layout-study-rail-collapsed .ue-article-col.ue-content-width-medium {
+    max-width: 1020px;
+  }
+}
+
 /* FIXED EDGE DOCK TABS KHI Ở FOCUS MODE */
 .ue-edge-dock-tab {
   position: fixed;
@@ -1184,6 +1205,173 @@ body[data-reading-theme="dark"] .ue-stat-value {
   color: #E0D7C9;
 }
 
+/* ---------- BLOG READER: DISPLAY CONTROLS & THEMES (LIGHT / SEPIA / DARK) ---------- */
+.blog-reader-prose a {
+  color: #7A1F24;
+  text-decoration: underline;
+  text-decoration-color: #C9A66B;
+  text-underline-offset: 3px;
+}
+
+.blog-reader-prose a:hover {
+  color: #5E161A;
+  text-decoration-color: #7A1F24;
+}
+
+.ue-text-size-sm .blog-reader-prose,
+.ue-text-size-sm .blog-reader-prose p,
+.ue-text-size-sm .blog-reader-prose li {
+  font-size: 0.95rem;
+}
+
+.ue-text-size-md .blog-reader-prose,
+.ue-text-size-md .blog-reader-prose p,
+.ue-text-size-md .blog-reader-prose li {
+  font-size: 1.08rem;
+}
+
+.ue-text-size-lg .blog-reader-prose,
+.ue-text-size-lg .blog-reader-prose p,
+.ue-text-size-lg .blog-reader-prose li {
+  font-size: 1.24rem;
+}
+
+.ue-line-spacing-tight .blog-reader-prose,
+.ue-line-spacing-tight .blog-reader-prose p,
+.ue-line-spacing-tight .blog-reader-prose li {
+  line-height: 1.55;
+}
+
+.ue-line-spacing-normal .blog-reader-prose,
+.ue-line-spacing-normal .blog-reader-prose p,
+.ue-line-spacing-normal .blog-reader-prose li {
+  line-height: 1.85;
+}
+
+.ue-line-spacing-relaxed .blog-reader-prose,
+.ue-line-spacing-relaxed .blog-reader-prose p,
+.ue-line-spacing-relaxed .blog-reader-prose li {
+  line-height: 2.2;
+}
+
+.blog-paper {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  transition: max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.blog-paper.ue-content-width-narrow {
+  max-width: 680px;
+}
+
+.blog-paper.ue-content-width-medium {
+  max-width: 860px;
+}
+
+.blog-paper.ue-content-width-wide {
+  max-width: 1120px;
+}
+
+.ue-reader-theme-wrap.ue-theme-light .blog-paper,
+.ue-reader-theme-wrap.ue-theme-light .blog-side-card,
+.ue-reader-theme-wrap.ue-theme-light .blog-related-card {
+  background-color: #FFFFFF;
+}
+
+.ue-reader-theme-wrap.ue-theme-sepia .blog-paper,
+.ue-reader-theme-wrap.ue-theme-sepia .blog-side-card,
+.ue-reader-theme-wrap.ue-theme-sepia .blog-related-card {
+  background-color: #FFFDF8;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-paper,
+.ue-reader-theme-wrap.ue-theme-dark .blog-side-card,
+.ue-reader-theme-wrap.ue-theme-dark .blog-related-card {
+  background-color: #221E1A !important;
+  border-color: #3A332C !important;
+  color: #E7E0D6 !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-paper {
+  border-top-color: #B4454B !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-paper header,
+.ue-reader-theme-wrap.ue-theme-dark .blog-paper .border-t,
+.ue-reader-theme-wrap.ue-theme-dark .blog-side-card li {
+  border-color: #3A332C !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-excerpt,
+.ue-reader-theme-wrap.ue-theme-dark .blog-discussion {
+  background-color: #2B251F !important;
+  border-color: #463C32 !important;
+  color: #E7E0D6 !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-heading {
+  color: #FAF4EB !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-muted {
+  color: #B8AA98 !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-side-link {
+  color: #E2D8C9 !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-side-link:hover {
+  color: #F0C97A !important;
+  background-color: #302922 !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-chip,
+.ue-reader-theme-wrap.ue-theme-dark .blog-share-pill,
+.ue-reader-theme-wrap.ue-theme-dark .blog-secondary-btn {
+  background-color: #2E2720 !important;
+  border-color: #4D4236 !important;
+  color: #ECC985 !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-eyebrow-pill {
+  background-color: #3B2022 !important;
+  border-color: #6B3236 !important;
+  color: #F5B8BC !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-reader-prose a {
+  color: #ECC57A !important;
+  text-decoration-color: rgba(236, 197, 122, 0.55) !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-reader-prose a:hover {
+  color: #F8DFAA !important;
+  text-decoration-color: #F8DFAA !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-reader-prose blockquote {
+  background-color: #2A241E !important;
+  border-left-color: #C99C48 !important;
+  color: #E2D8C9 !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-reader-prose figure {
+  background-color: #2A241E !important;
+  border-color: #41382F !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-reader-prose figcaption {
+  color: #BDB09E !important;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .blog-reader-prose .d-flex,
+.ue-reader-theme-wrap.ue-theme-dark .blog-reader-prose .font-weight-bold,
+.ue-reader-theme-wrap.ue-theme-dark .blog-reader-prose .md-assembly-title {
+  color: #E2D8C9 !important;
+}
+
 .ue-bio-blocks {
   color: #2D231A;
   font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
@@ -1433,6 +1621,38 @@ body[data-reading-theme="dark"] .ue-stat-value {
   font-size: 0.85rem;
   color: #6A5645;
   line-height: 1.45;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-section {
+  border-top-color: #3A3229;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-title,
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-target {
+  color: #F5EFE6;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-desc,
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-note {
+  color: #C4B7A5;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-card,
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-nav-btn {
+  background: #231F1B;
+  border-color: #3B342C;
+  color: #F5EFE6;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-card:hover,
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-nav-btn:hover:not(:disabled) {
+  border-color: #C89F5D;
+  background: #2D2721;
+}
+
+.ue-reader-theme-wrap.ue-theme-dark .ue-kg-badge {
+  background: #332920;
+  color: #E7C77E;
 }
 
 /* ==========================================================================

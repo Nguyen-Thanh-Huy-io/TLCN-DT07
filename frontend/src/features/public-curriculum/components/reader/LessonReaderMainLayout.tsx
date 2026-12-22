@@ -1,16 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { DEFAULT_COVER_IMAGES, PUBLIC_CURRICULUM_ROUTES, LessonAccessState } from '../../facades/usePublicCurriculumFacade';
-import { LessonToc } from '../hub/HubReaderParts';
+import { PUBLIC_CURRICULUM_ROUTES, LessonAccessState } from '../../facades/usePublicCurriculumFacade';
+import { LessonEditorialHero } from './LessonEditorialHero';
 import { LessonRelated, type RelatedEntities } from '../hub/HubReaderParts';
 import { DiscussionSection } from '@/features/discussions/components/DiscussionSection';
 import { HubSyllabus, chapterLabel } from '../hub/HubReaderParts';
 import { LessonItem } from '@/types/models';
 import { LearningPathItem } from '@/services/entities/learner.service';
-import { LessonTocEntry } from '@/features/lessons/utils/lesson-toc.util';
 import type { QuizBlockData, ResourceLinkBlockData } from '@/features/lessons/types/block-builder.types';
 import type { InteractiveBlockItem } from '@/features/lessons/utils/interactive-media.strategy';
 import { useInteractiveBlockIslands } from '../hub/LessonQuizIslands';
@@ -23,7 +22,10 @@ import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { AuthorFollowButton } from '@/components/common/AuthorFollowButton';
 import type { ReadingPreferences } from '@/features/reading-aids/components/ReadingAidsPanel';
 import { READER_RIGHT_SIDEBAR_ATTR } from '@/features/notes/utils/note-cluster.util';
-import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
+import {
+  StudyNextStepsCard,
+  StudyNextStepsVariant,
+} from '@/components/common/StudyNextStepsCard';
 import { GamificationActivityType } from '@/features/gamification/constants/gamification.constants';
 import { useActivityXpReward } from '@/features/gamification/services/gamification.service';
 
@@ -38,7 +40,6 @@ interface LessonReaderMainLayoutProps {
   flatLessonsCount: number;
   currentChapter: { index: number; title: string } | null;
   done: boolean;
-  tocItems: LessonTocEntry[];
   contentRef: React.RefObject<HTMLDivElement | null>;
   compiledHtml: string;
   resourceLinks: ResourceLinkBlockData[];
@@ -49,7 +50,8 @@ interface LessonReaderMainLayoutProps {
   onCompleteAndContinue: () => void;
   onMarkCompleted: () => void;
   hasRightSidebar: boolean;
-  hasToc: boolean;
+  rightRailOpen: boolean;
+  onToggleRightRail: () => void;
   hasRelated: boolean;
   related: RelatedEntities;
   SyllabusColumnComponent: React.ComponentType<{
@@ -72,7 +74,6 @@ export function LessonReaderMainLayout({
   flatLessonsCount,
   currentChapter,
   done,
-  tocItems,
   contentRef,
   compiledHtml,
   resourceLinks,
@@ -83,7 +84,8 @@ export function LessonReaderMainLayout({
   onCompleteAndContinue,
   onMarkCompleted,
   hasRightSidebar,
-  hasToc,
+  rightRailOpen,
+  onToggleRightRail,
   hasRelated,
   related,
   SyllabusColumnComponent,
@@ -115,33 +117,22 @@ export function LessonReaderMainLayout({
           transition={{ duration: 0.25 }}
           className={sectionClass}
         >
-          <LessonReaderHeader
-            lesson={lesson}
-            currentIndex={currentIndex}
-            flatLessonsCount={flatLessonsCount}
-            currentChapter={currentChapter}
-            done={done}
-          />
-
-          {!focusMode && (
-            <div className="mb-7 overflow-hidden rounded-2xl">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={lesson.thumbnailUrl || DEFAULT_COVER_IMAGES[0]}
-                alt={lesson.title}
-                className="aspect-[2.2/1] w-full object-cover"
-                onError={(e) => {
-                  const img = e.currentTarget;
-                  if (!img.src.endsWith(DEFAULT_COVER_IMAGES[0])) img.src = DEFAULT_COVER_IMAGES[0];
-                }}
-              />
-            </div>
-          )}
-
-          {!focusMode && (
-            <div className="xl:hidden">
-              <LessonToc items={tocItems} />
-            </div>
+          {focusMode ? (
+            <LessonReaderHeader
+              lesson={lesson}
+              currentIndex={currentIndex}
+              flatLessonsCount={flatLessonsCount}
+              currentChapter={currentChapter}
+              done={done}
+            />
+          ) : (
+            <LessonEditorialHero
+              lesson={lesson}
+              currentIndex={currentIndex}
+              flatLessonsCount={flatLessonsCount}
+              currentChapter={currentChapter}
+              done={done}
+            />
           )}
 
           <div
@@ -161,21 +152,6 @@ export function LessonReaderMainLayout({
             />
           </div>
 
-          {!focusMode && (
-            <div className="xl:hidden">
-              <LessonRelated html={compiledHtml} />
-            </div>
-          )}
-
-          {!focusMode && (
-            <StudyNextStepsCard
-              title={lesson.title}
-              currentPath={`/bai-hoc/${lesson.slug}`}
-              topicId={lesson.topicId}
-              sourceKind="lesson"
-            />
-          )}
-
           <LessonReaderNavigationFooter
             prevLessonHref={prevLessonHref}
             nextLesson={Boolean(nextLesson)}
@@ -191,9 +167,11 @@ export function LessonReaderMainLayout({
       {!focusMode && (
         <LessonReaderDesktopSidebar
           hasRightSidebar={hasRightSidebar}
-          hasToc={hasToc}
+          rightRailOpen={rightRailOpen}
+          onToggleRightRail={onToggleRightRail}
+          hasLearningPath={Boolean(learningPath)}
+          lesson={lesson}
           hasRelated={hasRelated}
-          tocItems={tocItems}
           compiledHtml={compiledHtml}
           related={related}
         />
@@ -346,7 +324,19 @@ export function LessonReaderArticle({
   interactiveBlocks,
   lessonId,
 }: LessonReaderArticleProps) {
-  const resolvedInteractive = interactiveBlocks ?? [...quizBlocks.values()];
+  const resolvedInteractive = useMemo(
+    () => interactiveBlocks ?? [...quizBlocks.values()],
+    [interactiveBlocks, quizBlocks],
+  );
+  const sanitizedHtmlMarkup = useMemo(
+    () => ({
+      __html: sanitizeRichHtml(
+        compiledHtml ||
+          '<p class="italic">Nội dung bài học đang được biên tập viên cập nhật.</p>',
+      ),
+    }),
+    [compiledHtml],
+  );
   const quizIslands = useInteractiveBlockIslands(
     contentRef,
     compiledHtml,
@@ -359,12 +349,7 @@ export function LessonReaderArticle({
       <div
         ref={contentRef}
         className="tiptap-content-box !p-0 leading-relaxed text-lh-ink"
-        dangerouslySetInnerHTML={{
-          __html: sanitizeRichHtml(
-            compiledHtml ||
-              '<p class="italic">Nội dung bài học đang được biên tập viên cập nhật.</p>',
-          ),
-        }}
+        dangerouslySetInnerHTML={sanitizedHtmlMarkup}
       />
       {quizIslands}
       {annotationTooltip}
@@ -398,28 +383,45 @@ export function LessonReaderArticle({
 // --- LessonReaderDesktopSidebar.tsx ---
 interface LessonReaderDesktopSidebarProps {
   hasRightSidebar: boolean;
-  hasToc: boolean;
+  rightRailOpen: boolean;
+  onToggleRightRail: () => void;
+  hasLearningPath: boolean;
+  lesson: LessonItem;
   hasRelated: boolean;
-  tocItems: LessonTocEntry[];
   compiledHtml: string;
   related: RelatedEntities;
 }
 
 export function LessonReaderDesktopSidebar({
   hasRightSidebar,
-  hasToc,
+  rightRailOpen,
+  onToggleRightRail,
+  hasLearningPath,
+  lesson,
   hasRelated,
-  tocItems,
   compiledHtml,
   related,
 }: LessonReaderDesktopSidebarProps) {
   if (!hasRightSidebar) return null;
 
   return (
-    <aside {...{ [READER_RIGHT_SIDEBAR_ATTR]: '' }} className="hidden xl:block">
-      <div className="sticky top-24 grid max-h-[calc(100vh-7rem)] gap-6 overflow-y-auto pb-4 pr-1">
-        {hasToc && <LessonToc items={tocItems} compact />}
-        {hasRelated && <LessonRelated html={compiledHtml} compact precomputed={related} />}
+    <aside
+      {...{ [READER_RIGHT_SIDEBAR_ATTR]: '' }}
+      className={hasLearningPath ? 'min-w-0 lg:col-start-2 xl:col-start-auto' : 'min-w-0'}
+    >
+      <div className="grid gap-5 xl:sticky xl:top-24 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto xl:pb-4 xl:pr-1">
+        <StudyNextStepsCard
+          title={lesson.title}
+          currentPath={`/bai-hoc/${lesson.slug}`}
+          topicId={lesson.topicId}
+          sourceKind="lesson"
+          variant={StudyNextStepsVariant.SIDEBAR}
+          collapsed={!rightRailOpen}
+          onToggleCollapse={onToggleRightRail}
+        />
+        {rightRailOpen && hasRelated && (
+          <LessonRelated html={compiledHtml} compact precomputed={related} />
+        )}
       </div>
     </aside>
   );

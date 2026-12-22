@@ -525,6 +525,20 @@ export const AUTHOR_TINTS = [
   { bg: '#F4E1DF', ink: '#7A1F24' },
 ] as const;
 
+export const COMMUNITY_POST_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Chủ bài viết chỉ được sửa bài đăng Cộng đồng trong vòng 24 giờ kể từ lúc đăng. */
+export function canEditCommunityPost(
+  isOwnPost: boolean,
+  createdAt?: string | null,
+): boolean {
+  if (!isOwnPost) return false;
+  if (!createdAt) return true;
+  const createdMs = new Date(createdAt).getTime();
+  if (!Number.isFinite(createdMs)) return true;
+  return Date.now() - createdMs <= COMMUNITY_POST_EDIT_WINDOW_MS;
+}
+
 export function getAuthorTint(name: string): { bg: string; ink: string } {
   let hash = 0;
   for (let i = 0; i < name.length; i += 1) {

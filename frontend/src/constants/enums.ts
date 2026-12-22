@@ -405,3 +405,14 @@ export enum LearnerHistoryKindEnum {
   READ_ARTICLES = 'READ_ARTICLES',
 }
 
+/**
+ * Bộ lọc loại nội dung trên trang tìm kiếm `/tim-kiem`
+ */
+export enum SearchResultFilter {
+  ALL = 'ALL',
+  ARTICLE = 'ARTICLE',
+  LESSON = 'LESSON',
+  TIMELINE = 'TIMELINE',
+  QUIZ = 'QUIZ',
+}
+

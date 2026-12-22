@@ -8,6 +8,7 @@ import {
   buildVertexGenerateEndpoint,
   extractCandidateText,
   extractGroundingMetadata,
+  fetchGoogleEndpoint,
   GCP_METADATA_HEADERS,
   GOOGLE_AI_ENDPOINTS,
   isCloudRunMetadataRuntime,
@@ -229,16 +230,14 @@ export class GoogleAiService {
     groundingChunks: RagGroundingChunk[];
     webSearchQueries: string[];
   } | null> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
     const label = options.contextLabel || 'google-ai';
 
     try {
-      const response = await fetch(request.url, {
+      const response = await fetchGoogleEndpoint(request.url, {
         method: 'POST',
         headers: request.headers,
-        signal: controller.signal,
         body: JSON.stringify(this.buildRequestPayload(options)),
+        timeoutMs: options.timeoutMs,
       });
 
       if (!response.ok) {
@@ -278,8 +277,6 @@ export class GoogleAiService {
         `[${label}] ${request.mode} fallback: ${error instanceof Error ? error.message : String(error)}`,
       );
       return null;
-    } finally {
-      clearTimeout(timeout);
     }
   }
 
@@ -460,17 +457,18 @@ export class GoogleAiService {
   private async fetchMetadataServerToken(
     cacheKey: string,
   ): Promise<string | null> {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), OAUTH_TIMEOUT_MS);
-
     try {
-      const response = await fetch(GOOGLE_AI_ENDPOINTS.METADATA_TOKEN_URL, {
-        method: 'GET',
-        headers: {
-          [GCP_METADATA_HEADERS.FLAVOR_KEY]: GCP_METADATA_HEADERS.FLAVOR_VALUE,
+      const response = await fetchGoogleEndpoint(
+        GOOGLE_AI_ENDPOINTS.METADATA_TOKEN_URL,
+        {
+          method: 'GET',
+          headers: {
+            [GCP_METADATA_HEADERS.FLAVOR_KEY]:
+              GCP_METADATA_HEADERS.FLAVOR_VALUE,
+          },
+          timeoutMs: OAUTH_TIMEOUT_MS,
         },
-        signal: controller.signal,
-      });
+      );
 
       if (!response.ok) {
         const errBody =
@@ -493,8 +491,6 @@ export class GoogleAiService {
         `GCP Metadata Server token fetch failed: ${error instanceof Error ? error.message : String(error)}`,
       );
       return null;
-    } finally {
-      clearTimeout(timeout);
     }
   }
 
@@ -523,14 +519,11 @@ export class GoogleAiService {
       },
     );
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), OAUTH_TIMEOUT_MS);
-
     try {
-      const response = await fetch(tokenUri, {
+      const response = await fetchGoogleEndpoint(tokenUri, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        signal: controller.signal,
+        timeoutMs: OAUTH_TIMEOUT_MS,
         body: new URLSearchParams({
           grant_type: JWT_GRANT_TYPE,
           assertion,
@@ -558,8 +551,6 @@ export class GoogleAiService {
         `Vertex OAuth2 token exchange failed: ${error instanceof Error ? error.message : String(error)}`,
       );
       return null;
-    } finally {
-      clearTimeout(timeout);
     }
   }
 }

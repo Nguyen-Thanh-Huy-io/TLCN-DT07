@@ -15,6 +15,9 @@ locals {
     "hisgo-google-oauth-client-id"     = var.google_oauth_client_id
     "hisgo-google-oauth-client-secret" = var.google_oauth_client_secret
     "hisgo-google-sa-json"             = var.google_cloud_service_account_json
+    "hisgo-email-user"                 = var.email_user
+    "hisgo-email-pass"                 = var.email_pass
+    "hisgo-email-from"                 = var.email_from
   }
 }
 

@@ -19,6 +19,7 @@ import { useNavigationCategories } from './category-navigation.facade';
 import { HeaderDesktopNav } from './HeaderDesktopNav';
 import { HeaderMobileDrawer } from './HeaderMobileDrawer';
 import { ScrollProgressBar } from '@/components/common/ScrollProgressBar';
+import { AuthModalTab, openAuthModal } from '@/components/auth/auth-modal.store';
 import type { PublicCategory } from '@/services/public/public-content.service';
 import { KeyboardKey } from '@/constants/enums';
 
@@ -257,8 +258,17 @@ export function Header({
     router.refresh();
   };
 
-  const isAuthPage = pathname === '/login' || pathname === '/dang-ky';
+  const isAuthPage =
+    pathname === '/login' || pathname === '/dang-ky' || pathname === '/quen-mat-khau';
   const loginHref = isAuthPage ? '/login' : `/login?redirect=${encodeURIComponent(pathname || '/')}`;
+
+  const handleOpenLoginModal = () => {
+    setMobileMenuOpen(false);
+    openAuthModal({
+      tab: AuthModalTab.LOGIN,
+      redirectTo: pathname || '/',
+    });
+  };
 
   useMobileDrawerAccessibility(
     mobileMenuOpen,
@@ -345,7 +355,7 @@ export function Header({
               onLogout={handleLogout}
               reducedMotion={shouldReduceMotion}
             />
-          ) : (
+          ) : isAuthPage ? (
             <Link
               href={loginHref}
               className="hidden xl:flex items-center gap-2 px-4 py-2 rounded-full text-xs md:text-sm font-semibold font-[family-name:var(--font-body)] bg-gradient-to-r from-[#C99C48] via-[#B8893F] to-[#A67832] text-[#3D0A0E] hover:brightness-105 active:scale-[0.98] shadow-[0_2px_8px_rgba(0,0,0,0.2)] border border-[#F3DEAB]/60 transition-[transform,filter,box-shadow] duration-200"
@@ -366,6 +376,28 @@ export function Header({
               </svg>
               <span>Đăng nhập</span>
             </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={handleOpenLoginModal}
+              className="hidden xl:flex items-center gap-2 px-4 py-2 rounded-full text-xs md:text-sm font-semibold font-[family-name:var(--font-body)] bg-gradient-to-r from-[#C99C48] via-[#B8893F] to-[#A67832] text-[#3D0A0E] hover:brightness-105 active:scale-[0.98] shadow-[0_2px_8px_rgba(0,0,0,0.2)] border border-[#F3DEAB]/60 transition-[transform,filter,box-shadow] duration-200 cursor-pointer"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <span>Đăng nhập</span>
+            </button>
           )}
 
           {/* Mobile Menu Button */}
@@ -407,6 +439,7 @@ export function Header({
             dynamicCategories={dynamicCategories}
             onClose={() => setMobileMenuOpen(false)}
             onLogout={handleLogout}
+            onOpenAuthModal={isAuthPage ? undefined : handleOpenLoginModal}
             loginHref={loginHref}
             drawerRef={menuRef}
           />

@@ -1,12 +1,16 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { GuidedTourButton } from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import {
   ArrowUpRight,
   BookOpen,
   Building2,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Crown,
   Landmark,
@@ -140,6 +144,7 @@ export const EntityHero: React.FC<EntityHeroProps> = ({ model }) => {
                 <Clock size={16} className="text-[#8C6239]" />
                 <span>{model.readMinutes} phút khảo cứu</span>
               </span>
+              <GuidedTourButton tourId={TourId.ARTICLE_DETAIL} />
               <Link
                 href={PUBLIC_ROUTES.CONCEPT_CANVAS_EXPLORE(model.name, model.slug)}
                 className="inline-flex items-center gap-1 rounded-full border border-[#D4BE94] bg-[#FAF5E6] px-2.5 py-0.5 text-xs font-semibold text-[#7A1F24] transition hover:border-[#7A1F24] hover:bg-[#F3E6C8]"
@@ -263,28 +268,178 @@ export const EntityHero: React.FC<EntityHeroProps> = ({ model }) => {
 
 export const RELATED_BY_TAG_SECTION_ID = 'bai-viet-cung-chu-diem';
 
+export function EntitySourcesSection({ sources }: { sources: string[] }) {
+  if (sources.length === 0) return null;
+  return (
+    <section
+      aria-label="Tài liệu và nguồn tham khảo"
+      className="my-8 rounded-2xl border border-[#E2D5B8] bg-[#FAF5EC] p-5 sm:p-6"
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <ScrollText size={18} className="shrink-0 text-[#8C6239]" />
+        <h2 className="m-0 font-serif text-lg font-bold text-[#2D1A10]">
+          Tài liệu &amp; nguồn tham khảo
+        </h2>
+      </div>
+      <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#4A3828]">
+        {sources.map((src, idx) => (
+          <li key={`${idx}-${src.slice(0, 32)}`} className="pl-1">
+            {src}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+const RELATED_DRAG_THRESHOLD_PX = 6;
+const RELATED_SCROLL_FALLBACK_PX = 386;
+
 export function EntityRelatedByTag({ articles }: { articles: PublicEntityRelatedArticleDto[] }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef({ active: false, moved: false, startX: 0, startScrollLeft: 0 });
+  const [navState, setNavState] = useState({ canPrev: false, canNext: false });
+
+  const updateNavState = useCallback(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const canPrev = el.scrollLeft > 4;
+    const canNext = el.scrollLeft < maxScroll - 4;
+    setNavState((prev) =>
+      prev.canPrev === canPrev && prev.canNext === canNext ? prev : { canPrev, canNext },
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return undefined;
+    const rafId = window.requestAnimationFrame(updateNavState);
+    el.addEventListener('scroll', updateNavState, { passive: true });
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateNavState) : null;
+    observer?.observe(el);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      el.removeEventListener('scroll', updateNavState);
+      observer?.disconnect();
+    };
+  }, [articles.length, updateNavState]);
+
+  const scrollByStep = (direction: -1 | 1) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const firstCard = el.querySelector<HTMLElement>('.ue-kg-card');
+    const step = firstCard ? firstCard.offsetWidth + 16 : RELATED_SCROLL_FALLBACK_PX;
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = trackRef.current;
+    if (!el || e.button !== 0) return;
+    dragRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startScrollLeft: el.scrollLeft,
+    };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = trackRef.current;
+    if (!el || !dragRef.current.active) return;
+    const dx = e.clientX - dragRef.current.startX;
+    if (Math.abs(dx) > RELATED_DRAG_THRESHOLD_PX) {
+      dragRef.current.moved = true;
+    }
+    if (dragRef.current.moved) {
+      el.scrollLeft = dragRef.current.startScrollLeft - dx;
+    }
+  };
+
+  const handleMouseUpOrLeave = () => {
+    dragRef.current.active = false;
+    window.setTimeout(() => {
+      dragRef.current.moved = false;
+    }, 0);
+  };
+
+  const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (dragRef.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   if (articles.length === 0) return null;
   return (
     <section className="ue-kg-section" id={RELATED_BY_TAG_SECTION_ID}>
-      <div className="flex items-center gap-2 mb-2">
-        <BookOpen size={20} className="text-[#8C6239]" />
-        <h2 className="ue-kg-title m-0">Bài viết cùng chủ điểm</h2>
+      <div className="mb-4 flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <BookOpen size={20} className="shrink-0 text-[#8C6239]" />
+            <h2 className="ue-kg-title m-0">Bài viết cùng chủ điểm</h2>
+            <span className="rounded-full border border-[#E2D5B8] bg-[#FAF5EC] px-2 py-0.5 text-xs font-bold text-[#8C6239]">
+              {articles.length} bài
+            </span>
+          </div>
+          <p className="ue-kg-desc m-0">
+            Kéo ngang hoặc dùng mũi tên để đọc mở rộng các bài viết cùng chủ đề, chuyên mục hoặc thẻ lịch sử:
+          </p>
+        </div>
+        {articles.length > 1 && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => scrollByStep(-1)}
+              disabled={!navState.canPrev}
+              aria-label="Bài viết trước"
+              className="ue-kg-nav-btn grid size-9 cursor-pointer place-items-center rounded-full border border-[#E2D5B8] bg-white text-[#7A1F24] shadow-2xs transition hover:border-[#8C2D19] hover:bg-[#FAF5EC] disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollByStep(1)}
+              disabled={!navState.canNext}
+              aria-label="Bài viết tiếp theo"
+              className="ue-kg-nav-btn grid size-9 cursor-pointer place-items-center rounded-full border border-[#E2D5B8] bg-white text-[#7A1F24] shadow-2xs transition hover:border-[#8C2D19] hover:bg-[#FAF5EC] disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
       </div>
-      <p className="ue-kg-desc">Các bài viết cùng chủ đề, chuyên mục hoặc thẻ lịch sử để đọc mở rộng:</p>
-      <div className="ue-kg-grid">
+
+      <div
+        ref={trackRef}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUpOrLeave}
+        onMouseLeave={handleMouseUpOrLeave}
+        onClickCapture={handleClickCapture}
+        className="ue-kg-slider flex gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden cursor-grab active:cursor-grabbing"
+      >
         {articles.map((item) => (
-          <Link key={item.id} href={item.slug ? PUBLIC_ROUTES.ARTICLE(item.slug) : '#'} className="ue-kg-card group">
+          <Link
+            key={item.id}
+            href={item.slug ? PUBLIC_ROUTES.ARTICLE(item.slug) : '#'}
+            draggable={false}
+            className="ue-kg-card group w-[84%] shrink-0 snap-start sm:w-[340px] md:w-[370px]"
+          >
             <div>
               {item.categoryName && <span className="ue-kg-badge">{item.categoryName}</span>}
-              <h3 className="ue-kg-target group-hover:text-[#8C2D19] transition-colors flex items-center justify-between">
-                <span>{item.name}</span>
-                <ArrowUpRight size={16} className="text-stone-400 group-hover:text-[#8C2D19] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              <h3 className="ue-kg-target flex items-start justify-between gap-2 transition-colors group-hover:text-[#8C2D19]">
+                <span className="line-clamp-2">{item.name}</span>
+                <ArrowUpRight
+                  size={16}
+                  className="mt-0.5 shrink-0 text-stone-400 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#8C2D19]"
+                />
               </h3>
-              {item.summary && <p className="ue-kg-note line-clamp-3">{item.summary}</p>}
+              {item.summary && <p className="ue-kg-note line-clamp-2">{item.summary}</p>}
             </div>
             {item.dateLabel && (
-              <div className="text-xs text-stone-500 font-semibold mt-3 pt-2 border-t border-stone-200">
+              <div className="mt-3 border-t border-stone-200 pt-2 text-xs font-semibold text-stone-500">
                 Niên đại: {item.dateLabel}
               </div>
             )}

@@ -524,6 +524,7 @@ export async function fetchEntityBySlug(slug: string): Promise<PublicEntityDetai
     imageUrl: article.coverImageUrl,
     imageCaption: article.coverCaption,
     aliases: meta.aliases ?? [],
+    sources: meta.sources ?? [],
     tags: article.tags ?? [],
     dateText: article.dateText,
     startYear: article.startYear,

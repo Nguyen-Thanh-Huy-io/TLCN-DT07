@@ -15,6 +15,12 @@ import {
 } from '../constants/ai-assistant.constants';
 import { AiAssistantApiService } from '../services/ai-assistant.service';
 import type { ChatMessageItem } from '../components/HisgoAiChatWidgetParts';
+import {
+  buildAiChatCacheKey,
+  clearAiChatCache,
+  loadAiChatCache,
+  saveAiChatCache,
+} from '../utils/ai-chat-cache.util';
 
 let chatMsgSeq = 0;
 function nextMessageId(prefix: string): string {
@@ -75,10 +81,12 @@ const EDITOR_FULLSCREEN_PREFIXES = [
   '/timelines/create',
 ] as const;
 
+const EXAM_ACTIVE_SELECTOR = '[data-exam-active="true"]';
+
 const BLOCKING_OVERLAY_SELECTOR = [
   '[role="dialog"]:not([data-ai-chat-dialog="true"])',
   '[data-fullscreen-studio="true"]',
-  '[data-exam-active="true"]',
+  EXAM_ACTIVE_SELECTOR,
   'aside[aria-label="Ngăn đọc Bài viết và Bài học"]',
   'aside[aria-label="Bảng thiết kế Sơ đồ tư duy"]',
   '.sk-toc-drawer',
@@ -89,10 +97,12 @@ const MOBILE_BOTTOM_BAR_SELECTOR = '[data-exam-mobile-bar="true"]';
 function useOverlayLayoutState(pathname: string | null): {
   hasBlockingOverlay: boolean;
   hasMobileBottomBar: boolean;
+  isExamActive: boolean;
 } {
   const [state, setState] = useState({
     hasBlockingOverlay: false,
     hasMobileBottomBar: false,
+    isExamActive: false,
   });
 
   useEffect(() => {
@@ -104,11 +114,15 @@ function useOverlayLayoutState(pathname: string | null): {
       const hasMobileBottomBar = Boolean(
         document.querySelector(MOBILE_BOTTOM_BAR_SELECTOR),
       );
+      const isExamActive = Boolean(
+        document.querySelector(EXAM_ACTIVE_SELECTOR),
+      );
       setState((prev) =>
         prev.hasBlockingOverlay === hasBlockingOverlay &&
-        prev.hasMobileBottomBar === hasMobileBottomBar
+        prev.hasMobileBottomBar === hasMobileBottomBar &&
+        prev.isExamActive === isExamActive
           ? prev
-          : { hasBlockingOverlay, hasMobileBottomBar },
+          : { hasBlockingOverlay, hasMobileBottomBar, isExamActive },
       );
     };
     check();
@@ -138,11 +152,42 @@ export function useHisgoAiChatWidget() {
   const [useGoogleSearch, setUseGoogleSearch] = useState(false);
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { hasBlockingOverlay, hasMobileBottomBar } =
+  const cacheUserId = user?.id ?? null;
+  const cacheKey = buildAiChatCacheKey(cacheUserId);
+  const hydratedKeyRef = useRef<string | null>(null);
+  const { hasBlockingOverlay, hasMobileBottomBar, isExamActive } =
     useOverlayLayoutState(pathname);
   const isEditorRoute = EDITOR_FULLSCREEN_PREFIXES.some((prefix) =>
     pathname?.startsWith(prefix),
   );
+
+  useEffect(() => {
+    if (user === undefined) return;
+    if (hydratedKeyRef.current === cacheKey) return;
+    hydratedKeyRef.current = cacheKey;
+
+    const cached = loadAiChatCache(cacheUserId);
+    void Promise.resolve().then(() => {
+      if (cached && cached.messages.length > 0) {
+        setMessages(cached.messages);
+        setUseGoogleSearch(cached.useGoogleSearch);
+        return;
+      }
+      setMessages(createInitialMessages());
+      setUseGoogleSearch(false);
+    });
+  }, [cacheKey, cacheUserId, user]);
+
+  useEffect(() => {
+    if (hydratedKeyRef.current !== cacheKey) return;
+    saveAiChatCache({ messages, useGoogleSearch }, cacheUserId);
+  }, [cacheKey, cacheUserId, messages, useGoogleSearch]);
+
+  useEffect(() => {
+    if (!isExamActive || !open) return undefined;
+    const timer = window.setTimeout(() => setOpen(false), 0);
+    return () => window.clearTimeout(timer);
+  }, [isExamActive, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -222,6 +267,7 @@ export function useHisgoAiChatWidget() {
   };
 
   const handleReset = () => {
+    clearAiChatCache(cacheUserId);
     setMessages(createInitialMessages());
   };
 
@@ -233,6 +279,9 @@ export function useHisgoAiChatWidget() {
   useEffect(() => {
     const onOpenAi = (event: Event) => {
       if (!(event instanceof CustomEvent)) return;
+      if (typeof document !== 'undefined' && document.querySelector(EXAM_ACTIVE_SELECTOR)) {
+        return;
+      }
       const detail: OpenAiAssistantDetail | undefined = event.detail;
       const promptText = detail?.prompt?.trim();
       if (!promptText) return;
@@ -254,10 +303,10 @@ export function useHisgoAiChatWidget() {
     handleReset,
     handleSend,
     hasMobileBottomBar,
-    hidden: !open && (isEditorRoute || hasBlockingOverlay),
+    hidden: isExamActive || (!open && (isEditorRoute || hasBlockingOverlay)),
     input,
     messages,
-    open,
+    open: isExamActive ? false : open,
     quickPrompts,
     scrollRef,
     sending,

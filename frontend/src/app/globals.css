@@ -3422,14 +3422,18 @@ figure.wiki-media-block figcaption {
   font-family: var(--font-merriweather), 'Noto Serif', Georgia, serif;
 }
 
-.gs-trigger { display: inline-flex; align-items: center; gap: 8px; height: 38px; width: 196px; padding: 0 10px; border: 1px solid var(--border, #dcded8); border-radius: 10px; background: var(--bg-surface, #fff); color: var(--text-body, #5f6a65); font-size: 13px; cursor: pointer; transition: border-color 0.2s; flex-shrink: 0; }
-@media (max-width: 1535px) { .gs-trigger { width: 176px; } }
+.gs-trigger { display: inline-flex; align-items: center; gap: 8px; height: 38px; width: 212px; padding: 0 12px; border: 1px solid var(--border, #dcded8); border-radius: 10px; background: var(--bg-surface, #fff); color: var(--text-body, #5f6a65); font-size: 13px; cursor: pointer; transition: border-color 0.2s; flex-shrink: 0; }
+.gs-trigger svg { flex-shrink: 0; }
+@media (max-width: 1535px) {
+  .gs-trigger { width: 164px; min-width: 164px; }
+  .gs-trigger kbd { display: none; }
+}
 .gs-trigger:hover { border-color: var(--primary, #8d2f2c); }
-.gs-trigger span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-trigger span { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gs-trigger kbd, .gs-dialog kbd { flex-shrink: 0; white-space: nowrap; border: 1px solid #dcded8; background: #f8f7f3; color: #5f6a65; border-radius: 4px; padding: 1px 5px; font-size: 10px; font-family: inherit; }
 @media (max-width: 1379px) {
-  .gs-trigger { width: 38px; padding: 0; justify-content: center; }
-  .gs-trigger span, .gs-trigger kbd { display: none; }
+  .gs-trigger { width: 38px; min-width: 38px; padding: 0; justify-content: center; }
+  .gs-trigger span, .gs-trigger kbd { display: none !important; }
 }
 .gs-backdrop { position: fixed; inset: 0; z-index: 200; display: flex; align-items: flex-start; justify-content: center; padding: 10vh 16px 16px; background: rgba(2, 8, 6, 0.6); backdrop-filter: blur(6px); }
 .gs-dialog { width: min(680px, 100%); max-height: 78vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #dcded8; border-radius: 14px; background: #fff; color: #18231f; box-shadow: 0 30px 100px rgba(0, 0, 0, 0.35); font-family: var(--font-be-vietnam-pro), system-ui, sans-serif; }
@@ -3489,4 +3493,43 @@ header .gs-trigger kbd {
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(212, 174, 103, 0.3);
   color: #F5EEDC;
+}
+
+/* ---------- HISGO Heritage Shimmer Skeleton ---------- */
+@keyframes hisgo-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.hisgo-skeleton {
+  background: linear-gradient(
+    110deg,
+    #e8dec9 25%,
+    #f6efe0 45%,
+    #e8dec9 65%
+  );
+  background-size: 220% 100%;
+  animation: hisgo-shimmer 1.55s ease-in-out infinite;
+}
+
+.hisgo-skeleton-dark {
+  background: linear-gradient(
+    110deg,
+    rgba(255, 246, 227, 0.1) 25%,
+    rgba(255, 246, 227, 0.22) 45%,
+    rgba(255, 246, 227, 0.1) 65%
+  );
+  background-size: 220% 100%;
+  animation: hisgo-shimmer 1.55s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hisgo-skeleton,
+  .hisgo-skeleton-dark {
+    animation: none;
+  }
 }

@@ -25,12 +25,21 @@ import {
   isChapterQuizPassedByContext,
   readBestQuizScore,
   type EvaluatedJourneyLesson,
+  type EvaluatedJourneyQuiz,
 } from '../utils/chapter-progression.util';
 import type { CurriculumTrackGroup } from '../utils/curriculum-track.util';
 import { CurriculumTrackCarouselSelector } from './CurriculumTrackCarouselSelector';
+import { ZigZagChapterQuizNode } from './CurriculumZigZagQuizNode';
 import { HubSyllabus, pathLessons } from './hub/HubReaderParts';
 
+enum StageNodeKind {
+  LESSON = 'LESSON',
+  CHAPTER_QUIZ = 'CHAPTER_QUIZ',
+}
+
 interface FlattenedStageLesson {
+  readonly kind: StageNodeKind.LESSON;
+  readonly lessonOrder: number;
   readonly lesson: {
     readonly id: string;
     readonly title: string;
@@ -40,6 +49,14 @@ interface FlattenedStageLesson {
   readonly chapterTitle: string;
   readonly status: EvaluatedJourneyLesson;
 }
+
+interface FlattenedStageQuiz {
+  readonly kind: StageNodeKind.CHAPTER_QUIZ;
+  readonly quiz: EvaluatedJourneyQuiz;
+  readonly chapterTitle: string;
+}
+
+type FlattenedStageNode = FlattenedStageLesson | FlattenedStageQuiz;
 
 function isStageExamPassedForPath(
   path: LearningPathItem,
@@ -84,22 +101,26 @@ function isStageLockedByPrereq(
   return !(completedRegularly || passedSkipExam);
 }
 
-function flattenStageLessons(
+function flattenStageNodes(
   path: LearningPathItem,
   isCompleted: (id: string) => boolean,
   isQuizPassed: (id: string) => boolean,
   bestQuizScores: Record<string, number>,
-): FlattenedStageLesson[] {
+): FlattenedStageNode[] {
   const journeyMap = evaluatePathJourney(path, {
     isCompleted,
     isQuizPassed,
     bestQuizScores,
   });
-  const items: FlattenedStageLesson[] = [];
+  const items: FlattenedStageNode[] = [];
+  let lessonOrder = 0;
   for (const ch of path.chapters || []) {
     const chEval = journeyMap.get(ch.id);
     for (const cl of publishedChapterLessons(ch)) {
+      lessonOrder += 1;
       items.push({
+        kind: StageNodeKind.LESSON,
+        lessonOrder,
         lesson: cl.lesson,
         chapterTitle: ch.title,
         status: chEval?.lessons.get(cl.lesson.id) ?? {
@@ -108,8 +129,53 @@ function flattenStageLessons(
         },
       });
     }
+    for (const quiz of chEval?.quizzes ?? []) {
+      items.push({
+        kind: StageNodeKind.CHAPTER_QUIZ,
+        quiz,
+        chapterTitle: ch.title,
+      });
+    }
   }
   return items;
+}
+
+function LessonStatusCaption({
+  isLocked,
+  isCompleted,
+  stageLocked,
+  lockedReason,
+}: {
+  readonly isLocked: boolean;
+  readonly isCompleted: boolean;
+  readonly stageLocked: boolean;
+  readonly lockedReason?: string;
+}) {
+  if (isLocked) {
+    const reason = stageLocked
+      ? 'Hoàn thành chặng trước để mở'
+      : lockedReason || 'Hoàn thành bài trước để mở';
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[#7A6B57]">
+        <Lock size={13} className="shrink-0" />
+        <span className="line-clamp-2">{reason}</span>
+      </span>
+    );
+  }
+  if (isCompleted) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-emerald-700">
+        <CheckCircle2 size={14} />
+        <span>Đã hoàn thành · Xem lại →</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[#7A1F24]">
+      <span>Xem thông tin bài học</span>
+      <ArrowRight size={14} />
+    </span>
+  );
 }
 
 function ZigZagLessonNode({
@@ -130,7 +196,7 @@ function ZigZagLessonNode({
   readonly unlockedBySkipExam: boolean;
 }) {
   const isLeftCircle = index % 2 === 0;
-  const numLabel = String(index + 1).padStart(2, '0');
+  const numLabel = String(item.lessonOrder).padStart(2, '0');
   const isCompleted = item.status.state === LessonProgressionStateEnum.COMPLETED;
   const isLocked =
     stageLocked ||
@@ -220,22 +286,12 @@ function ZigZagLessonNode({
           </h4>
         </div>
         <div className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold">
-          {isLocked ? (
-            <span className="inline-flex items-center gap-1.5 text-[#7A6B57]">
-              <Lock size={13} />
-              <span>Hoàn thành bài trước để mở</span>
-            </span>
-          ) : isCompleted ? (
-            <span className="inline-flex items-center gap-1.5 text-emerald-700">
-              <CheckCircle2 size={14} />
-              <span>Đã hoàn thành · Xem lại →</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 text-[#7A1F24]">
-              <span>Xem thông tin bài học</span>
-              <ArrowRight size={14} />
-            </span>
-          )}
+          <LessonStatusCaption
+            isLocked={isLocked}
+            isCompleted={isCompleted}
+            stageLocked={stageLocked}
+            lockedReason={item.status.lockedReason}
+          />
         </div>
       </div>
     </div>
@@ -578,12 +634,19 @@ export function CurriculumZigZagWorkspace({
   );
   const activeStageIndex = activePath ? paths.findIndex((p) => p.id === activePath.id) : 0;
 
-  const flattenedLessons = useMemo(
+  const flattenedNodes = useMemo(
     () =>
       activePath
-        ? flattenStageLessons(activePath, isCompleted, isQuizPassed, bestQuizScores)
+        ? flattenStageNodes(activePath, isCompleted, isQuizPassed, bestQuizScores)
         : [],
     [activePath, isCompleted, isQuizPassed, bestQuizScores],
+  );
+  const flattenedLessons = useMemo(
+    () =>
+      flattenedNodes.filter(
+        (node): node is FlattenedStageLesson => node.kind === StageNodeKind.LESSON,
+      ),
+    [flattenedNodes],
   );
 
   if (!paths.length || !activePath) {
@@ -765,7 +828,7 @@ export function CurriculumZigZagWorkspace({
                 className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#DFD1B8] bg-[#FAF5EA] px-3.5 py-2 text-xs font-bold text-[#2D1A10] transition hover:border-[#B8893F] hover:bg-[#F3E9D4]"
               >
                 <ListTree size={14} className="text-[#7A1F24]" />
-                <span>{showSyllabus ? 'Xem lộ trình Zig-Zag' : 'Xem đề cương'}</span>
+                <span>{showSyllabus ? 'Xem dạng lộ trình' : 'Xem mục lục chương'}</span>
               </button>
             </div>
           </div>
@@ -786,24 +849,37 @@ export function CurriculumZigZagWorkspace({
           <div className="mt-7">
             {showSyllabus ? (
               <HubSyllabus path={activePath} isCompleted={isCompleted} />
-            ) : flattenedLessons.length === 0 ? (
+            ) : flattenedNodes.length === 0 ? (
               <p className="py-10 text-center text-sm text-[#6E5D4C]">
                 Chặng học này chưa có bài học nào được xuất bản.
               </p>
             ) : (
               <div className="w-full space-y-4 md:space-y-0">
-                {flattenedLessons.map((item, idx) => (
-                  <ZigZagLessonNode
-                    key={item.lesson.id}
-                    item={item}
-                    index={idx}
-                    isLast={idx === flattenedLessons.length - 1}
-                    pathId={activePath.id}
-                    stageCoverUrl={activePath.coverImageUrl}
-                    stageLocked={activeStageLocked}
-                    unlockedBySkipExam={activeStageExamPassed}
-                  />
-                ))}
+                {flattenedNodes.map((node, idx) =>
+                  node.kind === StageNodeKind.CHAPTER_QUIZ ? (
+                    <ZigZagChapterQuizNode
+                      key={`quiz-${node.quiz.id || node.quiz.quizId}`}
+                      quiz={node.quiz}
+                      chapterTitle={node.chapterTitle}
+                      index={idx}
+                      isLast={idx === flattenedNodes.length - 1}
+                      pathId={activePath.id}
+                      stageLocked={activeStageLocked}
+                      unlockedBySkipExam={activeStageExamPassed}
+                    />
+                  ) : (
+                    <ZigZagLessonNode
+                      key={node.lesson.id}
+                      item={node}
+                      index={idx}
+                      isLast={idx === flattenedNodes.length - 1}
+                      pathId={activePath.id}
+                      stageCoverUrl={activePath.coverImageUrl}
+                      stageLocked={activeStageLocked}
+                      unlockedBySkipExam={activeStageExamPassed}
+                    />
+                  ),
+                )}
               </div>
             )}
           </div>

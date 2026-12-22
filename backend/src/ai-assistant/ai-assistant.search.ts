@@ -48,6 +48,43 @@ export function isAskingCurrentPageSummary(message: string): boolean {
   );
 }
 
+const ACCOUNT_PROGRESS_INTENT_RE =
+  /tiến độ|hôm nay|cần ôn|tài khoản của tôi|thành tích/i;
+
+const HISTORY_SIGNAL_RE =
+  /năm|thế kỷ|chiến|trận|triều|vua|tướng|lịch sử|cách mạng|đế quốc|khởi nghĩa|nhân vật|sự kiện|di tích|tài liệu|tư liệu|link|đường dẫn|độc lập|tự chủ|đổi mới|cải cách|tuyên ngôn|hiệp định|asean|liên hợp quốc|đại hội|bạch đằng|điện biên phủ|lam sơn|quang trung|hùng vương|hồ chí minh/i;
+
+const HISTORY_ORIGIN_EXEMPT_RE =
+  /lịch sử|nguồn gốc|ra đời|hình thành|phát minh|thế kỷ|năm\s+\d{3,4}/i;
+
+const NON_HISTORICAL_REQUEST_RE =
+  /(viết\s+(code|mã|hàm|chương trình|script)|triển khai\s+thuật toán|quicksort|bubblesort|python|javascript|typescript|java|c\+\+|html|css|sql|dự báo\s+thời tiết|thời tiết\s+.{0,25}(hôm nay|ngày mai)|giải\s+(giúp\s+)?(tôi\s+)?(phương trình|bài toán|hệ phương trình|tích phân|đạo hàm)|giá\s+(vàng|xăng|điện|chứng khoán|cổ phiếu|bitcoin|tỷ giá)\s+.{0,20}hôm nay|công thức\s+(nấu|làm\s+món|pha\s+chế))/i;
+
+const GREETING_SMALL_TALK_RE =
+  /^(xin\s+chào|chào(\s+bạn)?|hello|hi|hey|cảm ơn|thank|tạm biệt|bye|ok|oke|ăn cơm chưa|nay ăn cơm chưa|bạn là ai|khỏe không)[?!.\s]*$/i;
+
+export function hasHistoricalQuerySignal(message: string): boolean {
+  return HISTORY_SIGNAL_RE.test(message.trim());
+}
+
+export function isDeterministicSystemQuery(message: string): boolean {
+  const clean = message.trim();
+  if (!clean) return false;
+  return (
+    ACCOUNT_PROGRESS_INTENT_RE.test(clean) ||
+    Boolean(matchFeatureGuideRule(clean))
+  );
+}
+
+export function isClearlyNonHistoricalQuery(message: string): boolean {
+  const clean = message.trim();
+  if (!clean) return false;
+  if (HISTORY_ORIGIN_EXEMPT_RE.test(clean) || matchFeatureGuideRule(clean)) {
+    return false;
+  }
+  return NON_HISTORICAL_REQUEST_RE.test(clean);
+}
+
 /** Intent Gate: chỉ kích hoạt RAG với câu hỏi tra cứu lịch sử; bỏ qua tóm tắt trang đang mở, tiến độ, hướng dẫn tính năng & tán gẫu. */
 export function shouldUseRagForMessage(
   message: string,
@@ -58,23 +95,12 @@ export function shouldUseRagForMessage(
   if (isAskingCurrentPageSummary(clean)) {
     return !hasPageContext;
   }
-  if (/tiến độ|hôm nay|cần ôn|tài khoản của tôi|thành tích/i.test(clean)) {
+  if (isDeterministicSystemQuery(clean)) {
     return false;
   }
-  if (matchFeatureGuideRule(clean)) {
-    return false;
-  }
-  const hasHistorySignal =
-    /năm|thế kỷ|chiến|trận|triều|vua|tướng|lịch sử|cách mạng|đế quốc|khởi nghĩa|nhân vật|sự kiện|di tích|tài liệu|tư liệu|link|đường dẫn/i.test(
-      clean,
-    );
-  if (hasHistorySignal) return true;
+  if (hasHistoricalQuerySignal(clean)) return true;
 
-  const isGreetingOrSmallTalk =
-    /^(xin\s+chào|chào(\s+bạn)?|hello|hi|hey|cảm ơn|thank|tạm biệt|bye|ok|oke|ăn cơm chưa|nay ăn cơm chưa|bạn là ai|khỏe không)[?!.\s]*$/i.test(
-      clean,
-    );
-  if (isGreetingOrSmallTalk) return false;
+  if (GREETING_SMALL_TALK_RE.test(clean)) return false;
 
   return clean.split(/\s+/).length >= 3;
 }

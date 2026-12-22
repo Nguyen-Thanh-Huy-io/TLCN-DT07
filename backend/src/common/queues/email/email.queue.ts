@@ -1,6 +1,24 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { EmailStatus, EmailType } from '@prisma/client';
 import { Queue } from 'bullmq';
+import config from '../../config/app.config';
+import { EmailService } from '../../services/email.service';
+import { PrismaService } from '../../services/prisma.service';
+
+const SMTP_PLACEHOLDER = 'placeholder';
+
+function isSmtpConfiguredForDirectSend(): boolean {
+  if (process.env.NODE_ENV === 'test') return false;
+  const user = String(config.email_user || '').trim();
+  const pass = String(config.email_pass || '').trim();
+  return (
+    Boolean(user) &&
+    Boolean(pass) &&
+    user !== SMTP_PLACEHOLDER &&
+    pass !== SMTP_PLACEHOLDER
+  );
+}
 
 export interface VerificationEmailJob {
   type: 'verification';
@@ -51,7 +69,32 @@ const DEFAULT_EMAIL_JOB_OPTIONS = {
 
 @Injectable()
 export class EmailQueueService {
-  constructor(@InjectQueue('email') private emailQueue: Queue) {}
+  private readonly logger = new Logger(EmailQueueService.name);
+
+  constructor(
+    @InjectQueue('email') private emailQueue: Queue,
+    @Optional() private readonly emailService?: EmailService,
+    @Optional() private readonly prismaService?: PrismaService,
+  ) {}
+
+  private async markEmailHistorySent(
+    authId: string,
+    emailType: EmailType,
+  ): Promise<void> {
+    if (!this.prismaService) return;
+    await this.prismaService.emailHistory
+      .updateMany({
+        where: {
+          authId,
+          emailType,
+          emailStatus: EmailStatus.pending,
+        },
+        data: {
+          emailStatus: EmailStatus.sent,
+        },
+      })
+      .catch(() => undefined);
+  }
 
   async sendVerificationEmail(
     email: string,
@@ -59,6 +102,22 @@ export class EmailQueueService {
     verificationCode: string,
     authId: string,
   ): Promise<void> {
+    if (this.emailService && isSmtpConfiguredForDirectSend()) {
+      try {
+        await this.emailService.sendVerificationEmail(
+          email,
+          username,
+          verificationCode,
+        );
+        await this.markEmailHistorySent(authId, EmailType.verification);
+        return;
+      } catch (error) {
+        this.logger.warn(
+          `Direct verification OTP email failed for ${email}, falling back to BullMQ queue: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
     await this.emailQueue.add(
       'send-verification',
       {
@@ -78,6 +137,22 @@ export class EmailQueueService {
     resetCode: string,
     authId: string,
   ): Promise<void> {
+    if (this.emailService && isSmtpConfiguredForDirectSend()) {
+      try {
+        await this.emailService.sendPasswordResetEmail(
+          email,
+          username,
+          resetCode,
+        );
+        await this.markEmailHistorySent(authId, EmailType.password_reset);
+        return;
+      } catch (error) {
+        this.logger.warn(
+          `Direct password-reset OTP email failed for ${email}, falling back to BullMQ queue: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
     await this.emailQueue.add(
       'send-password-reset',
       {

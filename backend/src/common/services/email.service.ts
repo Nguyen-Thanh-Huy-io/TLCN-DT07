@@ -23,6 +23,9 @@ export class EmailService {
       host: String(config.email_host),
       port: Number(config.email_port),
       secure: config.email_port === 465, // true for 465, false for other ports
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
       auth: {
         user: String(config.email_user),
         pass: String(config.email_pass),

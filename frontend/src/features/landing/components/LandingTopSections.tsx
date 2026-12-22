@@ -476,6 +476,11 @@ import { Footer } from '@/components/hisgo/Footer';
 import type { LandingData } from '../landing.adapter';
 import { CorePillars, EraBento, CategoryShowcaseSection, LearningQuiz, JoinBanner, StatsStrip } from './LandingBottomSections';
 import { LandingTimelineOverview } from './LandingTimelineOverview';
+import {
+  GuidedTourButton,
+  TourButtonVariant,
+} from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import '../landing.css';
 
 export function LandingView({ data }: { data: LandingData }) {
@@ -491,7 +496,13 @@ export function LandingView({ data }: { data: LandingData }) {
   return (
     <div className="hl-app">
       <Header activeSectionId="explore" />
-      <main>
+      <main className="relative">
+        <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-5">
+          <GuidedTourButton
+            tourId={TourId.HOME}
+            variant={TourButtonVariant.DARK_HERO}
+          />
+        </div>
         <LandingHero
           spotlights={data.spotlights}
           stats={data.stats}

@@ -42,10 +42,15 @@ async function resolveFirstPracticeQuizId(
 }
 
 test.describe('P0 Flows: Blog, Community Interactions, Registration & Quiz ReturnTo E2E', () => {
-  test('P0-01. Blog công khai (/blog): hiển thị danh sách bài viết (hoặc trạng thái rỗng), tìm kiếm biên 0 kết quả & đặt lại không lỗi console', async ({
+  test('P0-01. Blog (/blog): chặn khách chưa đăng nhập và hiển thị danh sách bài viết, tìm kiếm biên 0 kết quả khi đã đăng nhập', async ({
     page,
+    request,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
+    await page.goto(E2eRoutes.BLOG, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('h1').first()).toContainText(/Đăng nhập để đọc Blog HISGO/i);
+
+    await injectE2eStaffSession(page, request);
     await page.goto(E2eRoutes.BLOG, { waitUntil: 'domcontentloaded' });
 
     const heading = page.locator('h1').first();
@@ -78,8 +83,10 @@ test.describe('P0 Flows: Blog, Community Interactions, Registration & Quiz Retur
 
   test('P0-02. Chi tiết bài Blog (/blog/[slug]): mở từ danh sách và hiển thị đầy đủ tiêu đề + tác giả không lỗi console', async ({
     page,
+    request,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
+    await injectE2eStaffSession(page, request);
     await page.goto(E2eRoutes.BLOG, { waitUntil: 'domcontentloaded' });
 
     const blogLinks = page.locator('a[href^="/blog/"]:not([href="/blog/create"])');

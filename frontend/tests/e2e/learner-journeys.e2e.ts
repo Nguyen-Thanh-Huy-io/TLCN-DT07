@@ -151,6 +151,11 @@ test.describe('Learner Journeys, Curriculum, Quiz & Study Tools E2E (10 scenario
     page,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
+    const loginPage = new LoginPage(page);
+    await loginPage.loginAndWaitRedirect(
+      E2E_SEED_ACCOUNTS.learnerEmail,
+      E2E_SEED_ACCOUNTS.password,
+    );
     await page.goto(E2eRoutes.COMMUNITY, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.blogTitle,

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, BookOpen, FileText, GitCommitVertical, Loader2, Search, Tag } from 'lucide-react';
+import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import {
   loadSearchIndex,
   normalizeSearch,
@@ -187,7 +188,12 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
       setCursor((c) => Math.max(c - 1, 0));
     } else if (e.key === KeyboardKey.ENTER) {
       e.preventDefault();
-      go(results[cursor]);
+      if ((e.shiftKey || results.length === 0) && trimmedQuery.length >= 2) {
+        onClose();
+        router.push(PUBLIC_ROUTES.SEARCH_QUERY(trimmedQuery));
+      } else {
+        go(results[cursor]);
+      }
     }
   };
 
@@ -257,6 +263,24 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
           </button>
         ))}
       </div>
+      {trimmedQuery.length >= 2 && (
+        <div className="border-b border-[#ecebe5] bg-[#FAF6EC] px-4 py-2">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              router.push(PUBLIC_ROUTES.SEARCH_QUERY(trimmedQuery));
+            }}
+            className="inline-flex max-w-full items-center gap-1.5 text-xs font-bold text-[#7A1F24] transition hover:underline cursor-pointer"
+          >
+            <Search size={13} className="shrink-0" />
+            <span className="truncate">
+              Xem tất cả kết quả cho “{trimmedQuery}”
+            </span>
+            <ArrowRight size={13} className="shrink-0" />
+          </button>
+        </div>
+      )}
       <div className="gs-body">
         {!entries ? (
           <div className="gs-empty">
@@ -326,6 +350,9 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
         </span>
         <span>
           <kbd>↵</kbd> mở
+        </span>
+        <span>
+          <kbd>Shift</kbd>+<kbd>↵</kbd> trang tìm kiếm
         </span>
         <span>Gõ không dấu cũng được</span>
       </div>

@@ -59,7 +59,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     await expect(page).toHaveURL(/\/login\?redirect=/, { timeout: 15000 });
   });
 
-  test('M02. Guest gõ thẳng /cong-dong?askTitle=... hiện QuickComposer kèm thông báo nhắc đăng nhập không lỗi Hydration', async ({
+  test('M02. Guest gõ thẳng /cong-dong?askTitle=... bị chặn bởi AuthRequiredGate và mở được Modal Đăng nhập không lỗi Hydration', async ({
     page,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
@@ -67,28 +67,19 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
       '/cong-dong?askTitle=H%E1%BB%8Fi+v%E1%BB%81+Nh%C3%A0+Tr%E1%BA%A7n&refTitle=Nh%C3%A0+Tr%E1%BA%A7n&refHref=%2Fbai-viet%2Fnha-tran&tag=NhaTran',
       { waitUntil: 'domcontentloaded' },
     );
-    const dialog = page.locator('[role="dialog"][aria-labelledby="quick-composer-title"]');
-    await expect(dialog).toBeVisible({ timeout: 15000 });
-    await expect(dialog.locator('#qc-title')).toHaveValue(/Hỏi về Nhà Trần/i);
-    await dialog.locator('#qc-content').fill('Nội dung câu hỏi từ khách');
-    await dialog.locator('button[type="submit"]').click();
-    await expect
-      .poll(
-        async () => {
-          if (/\/login/.test(page.url())) return true;
-          if (await dialog.isVisible()) {
-            return /đăng nhập/i.test((await dialog.textContent()) || '');
-          }
-          return false;
-        },
-        { timeout: 15000 },
-      )
-      .toBe(true);
+    await expect(page.getByRole('heading', { name: /Đăng nhập để vào Cộng đồng HISGO/i })).toBeVisible({
+      timeout: 15000,
+    });
+    await page.getByRole('button', { name: /Đăng nhập ngay/i }).click();
+    await expect(page.getByRole('dialog', { name: /Đăng nhập HISGO/i })).toBeVisible({
+      timeout: 10000,
+    });
     tracker.expectNoErrors();
   });
 
   test('M03. Chống Open Redirect & javascript: XSS trên query returnTo / refHref', async ({
     page,
+    request,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
     await page.goto('/luyen-tap?returnTo=//evil.example.com/phish', {
@@ -101,6 +92,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     });
     await expect(page.locator('a[href*="evil.example.com"]')).toHaveCount(0);
 
+    await injectEditorSession(page, request);
     await page.goto(
       '/cong-dong?askTitle=TestXSS&refTitle=EvilLink&refHref=javascript:alert(1)',
       { waitUntil: 'domcontentloaded' },
@@ -731,7 +723,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(E2eRoutes.COMMUNITY, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('main')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('main').first()).toBeVisible({ timeout: 15000 });
     await expectNoHorizontalOverflow(page);
 
     await page.goto(E2eRoutes.CONCEPT_CANVAS, { waitUntil: 'domcontentloaded' });

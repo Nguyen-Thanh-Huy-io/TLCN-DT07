@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, LayoutGrid, List, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Layers, LayoutGrid, List, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import {
   type PublicPeriodDetailDto,
   type PublicEventSummaryDto,
@@ -41,10 +41,56 @@ export const PERIOD_ROUTES = {
 
 const INITIAL_EVENTS_VISIBLE = 20;
 const EVENTS_PAGE_STEP = 20;
+const INITIAL_CARDS_PER_YEAR = 2;
+const STEP_CARDS_PER_YEAR = 3;
+const CHRONOLOGICAL_NOTE_RE = /(\d|TCN|thế\s*kỷ|năm|khoảng)/i;
 
 export function eventYearLabel(event: PublicEventSummaryDto): string {
   const note = event.eventDateNote?.trim();
-  return note && note.length <= 24 ? note : formatYear(event.startYear);
+  if (note && note.length <= 24 && CHRONOLOGICAL_NOTE_RE.test(note)) {
+    return note;
+  }
+  if (event.endYear !== null && event.endYear !== undefined && event.endYear !== event.startYear) {
+    return `${formatYear(event.startYear)} – ${formatYear(event.endYear)}`;
+  }
+  return formatYear(event.startYear);
+}
+
+export interface YearEventBucket {
+  key: string;
+  startYear: number;
+  yearLabel: string;
+  events: PublicEventSummaryDto[];
+}
+
+export function groupEventsByYearBucket(events: PublicEventSummaryDto[]): YearEventBucket[] {
+  const buckets = new Map<string, YearEventBucket>();
+  for (const event of events) {
+    const key = String(event.startYear);
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.events.push(event);
+    } else {
+      buckets.set(key, {
+        key,
+        startYear: event.startYear,
+        yearLabel: event.startYear ? formatYear(event.startYear) : eventYearLabel(event),
+        events: [event],
+      });
+    }
+  }
+  return [...buckets.values()];
+}
+
+function resolveCardDatePill(event: PublicEventSummaryDto, bucketYearLabel: string): string | null {
+  const note = event.eventDateNote?.trim();
+  if (note && note !== bucketYearLabel) {
+    return note;
+  }
+  if (event.endYear !== null && event.endYear !== undefined && event.endYear !== event.startYear) {
+    return `${formatYear(event.startYear)} – ${formatYear(event.endYear)}`;
+  }
+  return null;
 }
 
 export interface EventGroup {
@@ -400,9 +446,13 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
                 ))}
               </ol>
             ) : (
-              <ol>
-                {g.events.map((e) => (
-                  <PeriodEventCardItem key={e.id} event={e} categories={eventCategories} />
+              <ol className="pd-year-stream">
+                {groupEventsByYearBucket(g.events).map((bucket) => (
+                  <PeriodYearBucketGroup
+                    key={`${g.id}-${bucket.key}`}
+                    bucket={bucket}
+                    categories={eventCategories}
+                  />
                 ))}
               </ol>
             )}
@@ -464,40 +514,140 @@ function PeriodEventListItem({
   );
 }
 
-function PeriodEventCardItem({
+function PeriodEventCardArticle({
   event: e,
   categories,
+  bucketYearLabel,
+  siblingCount,
 }: {
   event: PublicEventSummaryDto;
   categories: EventCategoryItem[];
+  bucketYearLabel: string;
+  siblingCount: number;
 }) {
   const related = e.relatedArticles ?? [];
   const catLabel = resolvePeriodEventCategory(categories, e).leafLabel;
+  const datePill = resolveCardDatePill(e, bucketYearLabel);
+
   return (
-    <li id={`ev-${e.id}`} className="pd-event">
-      <div className="pd-event-year">{eventYearLabel(e)}</div>
-      <article>
-        {e.imageUrl && <RemoteImage src={e.imageUrl} alt="" />}
-        <div>
+    <article id={`ev-${e.id}`}>
+      {e.imageUrl && <RemoteImage src={e.imageUrl} alt="" />}
+      <div>
+        <div className="pd-card-meta-row">
           <span className="pd-tag">{catLabel}</span>
-          <h4>{e.slug ? <Link href={PERIOD_ROUTES.EVENT(e.slug)}>{e.title}</Link> : e.title}</h4>
-          {e.description && <p>{e.description}</p>}
-          {related.length > 0 && (
-            <div className="pd-event-meta">
-              <span>
-                <BookOpen size={13} />
-                {related.slice(0, 3).map((r, i) => (
-                  <span key={r.id}>
-                    {i > 0 && ', '}
-                    <Link href={PERIOD_ROUTES.ARTICLE(r.slug)}>{r.title}</Link>
-                  </span>
-                ))}
-                {related.length > 3 && ` +${related.length - 3}`}
-              </span>
-            </div>
+          {datePill && <span className="pd-card-date-pill">{datePill}</span>}
+        </div>
+        <h4>{e.slug ? <Link href={PERIOD_ROUTES.EVENT(e.slug)}>{e.title}</Link> : e.title}</h4>
+        {e.description && <p>{e.description}</p>}
+        {related.length > 0 && (
+          <div className="pd-event-meta">
+            <span>
+              <BookOpen size={13} />
+              {related.slice(0, 3).map((r, i) => (
+                <span key={r.id}>
+                  {i > 0 && ', '}
+                  <Link href={PERIOD_ROUTES.ARTICLE(r.slug)}>{r.title}</Link>
+                </span>
+              ))}
+              {related.length > 3 && ` +${related.length - 3}`}
+            </span>
+          </div>
+        )}
+        <div className="pd-card-footer">
+          <span className="pd-card-siblings">
+            {siblingCount > 1 && (
+              <>
+                <Layers size={13} />
+                <span>{siblingCount} sự kiện cùng mốc</span>
+              </>
+            )}
+          </span>
+          {e.slug && (
+            <Link href={PERIOD_ROUTES.EVENT(e.slug)} className="pd-card-open">
+              <span>Mở hồ sơ</span>
+              <ArrowRight size={13} />
+            </Link>
           )}
         </div>
-      </article>
+      </div>
+    </article>
+  );
+}
+
+function YearGroupMoreBar({
+  total,
+  visibleCount,
+  onExpandStep,
+  onExpandAll,
+  onCollapse,
+}: {
+  total: number;
+  visibleCount: number;
+  onExpandStep: () => void;
+  onExpandAll: () => void;
+  onCollapse: () => void;
+}) {
+  if (total <= INITIAL_CARDS_PER_YEAR) return null;
+  const remaining = total - visibleCount;
+
+  return (
+    <div className="pd-year-more-bar">
+      {remaining > 0 ? (
+        <>
+          <button type="button" className="pd-year-more-btn" onClick={onExpandStep}>
+            <Plus size={14} />
+            <span>Xem thêm {Math.min(STEP_CARDS_PER_YEAR, remaining)} bài viết</span>
+          </button>
+          {remaining > STEP_CARDS_PER_YEAR && (
+            <button type="button" className="pd-year-more-btn is-solid" onClick={onExpandAll}>
+              Xem tất cả ({total})
+            </button>
+          )}
+        </>
+      ) : (
+        <button type="button" className="pd-year-more-btn" onClick={onCollapse}>
+          Thu gọn bớt bài viết
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PeriodYearBucketGroup({
+  bucket,
+  categories,
+}: {
+  bucket: YearEventBucket;
+  categories: EventCategoryItem[];
+}) {
+  const [visibleCount, setVisibleCount] = useState(INITIAL_CARDS_PER_YEAR);
+  const total = bucket.events.length;
+
+  return (
+    <li className="pd-event pd-year-group">
+      <div className="pd-event-year">
+        <span className="pd-year-eyebrow">Niên đại</span>
+        <strong className="pd-year-value">{bucket.yearLabel}</strong>
+        <span className="pd-year-count">{total} bài viết</span>
+      </div>
+      <div className="pd-year-cards">
+        {bucket.events.slice(0, visibleCount).map((e) => (
+          <PeriodEventCardArticle
+            key={e.id}
+            event={e}
+            categories={categories}
+            bucketYearLabel={bucket.yearLabel}
+            siblingCount={total}
+          />
+        ))}
+        <YearGroupMoreBar
+          total={total}
+          visibleCount={visibleCount}
+          onExpandStep={() => setVisibleCount((prev) => Math.min(prev + STEP_CARDS_PER_YEAR, total))}
+          onExpandAll={() => setVisibleCount(total)}
+          onCollapse={() => setVisibleCount(INITIAL_CARDS_PER_YEAR)}
+        />
+      </div>
     </li>
   );
 }
@@ -505,7 +655,9 @@ function PeriodEventCardItem({
 // === TimeRuler.tsx ===
 const CLUSTER_GAP_PERCENT = 15;
 const TICK_EDGE_PERCENT = 12;
-const EDGE_DOT_PERCENT = 5;
+const TICK_DOT_CLEARANCE_PERCENT = 10;
+const LABEL_STAGGER_GAP_PERCENT = 18;
+const EDGE_DOT_PERCENT = 8;
 const TARGET_TICKS = 3;
 const PREHISTORIC_THRESHOLD_YEAR = -3000;
 const PREHISTORIC_ZONE_PERCENT = 14;
@@ -592,7 +744,12 @@ function buildTimeRulerClustersAndTicks(
   for (let t = Math.ceil(tickBaseStart / step) * step; t < end; t += step) {
     if (t !== 0) {
       const p = pos(t);
-      if (p > TICK_EDGE_PERCENT && p < 100 - TICK_EDGE_PERCENT) ticks.push(t);
+      const nearAnyCluster = clusters.some(
+        (c) => Math.abs(c.pos - p) < TICK_DOT_CLEARANCE_PERCENT,
+      );
+      if (p > TICK_EDGE_PERCENT && p < 100 - TICK_EDGE_PERCENT && !nearAnyCluster) {
+        ticks.push(t);
+      }
     }
   }
   return { pos, clusters, ticks };
@@ -603,6 +760,58 @@ function parseHistoricalBoundYear(numRaw: string, bceRaw?: string): number {
   return bceRaw ? -value : value;
 }
 
+const ROMAN_VALUES: Record<string, number> = {
+  I: 1,
+  V: 5,
+  X: 10,
+  L: 50,
+  C: 100,
+  D: 500,
+  M: 1000,
+};
+
+function parseRomanOrArabicCentury(token: string): number | null {
+  const upper = token.trim().toUpperCase();
+  if (/^\d{1,2}$/.test(upper)) {
+    const val = Number.parseInt(upper, 10);
+    return val >= 1 && val <= 21 ? val : null;
+  }
+  if (!/^[IVXLCDM]+$/.test(upper)) return null;
+  let total = 0;
+  for (let i = 0; i < upper.length; i += 1) {
+    const cur = ROMAN_VALUES[upper[i]] ?? 0;
+    const next = ROMAN_VALUES[upper[i + 1]] ?? 0;
+    total += cur < next ? -cur : cur;
+  }
+  return total >= 1 && total <= 21 ? total : null;
+}
+
+function centuryToYearRange(century: number, isBce: boolean): [number, number] {
+  if (isBce) {
+    return [-century * 100, -(century - 1) * 100];
+  }
+  return [(century - 1) * 100, century * 100];
+}
+
+function extractDeclaredCenturyBounds(source: string): { minYear: number; maxYear: number } | null {
+  const match = source.match(
+    /thế\s*kỷ\s+([IVXLCDM]+|\d{1,2})\s*(TCN)?\s*[–-]\s*(?:thế\s*kỷ\s+)?([IVXLCDM]+|\d{1,2})\s*(TCN)?/i,
+  );
+  if (!match) return null;
+  const [, startTok, startBceRaw, endTok, endBceRaw] = match;
+  const startCentury = parseRomanOrArabicCentury(startTok);
+  const endCentury = parseRomanOrArabicCentury(endTok);
+  if (!startCentury || !endCentury) return null;
+
+  const isStartBce = Boolean(startBceRaw);
+  const isEndBce = Boolean(endBceRaw);
+  const [sMin, sMax] = centuryToYearRange(startCentury, isStartBce);
+  const [eMin, eMax] = centuryToYearRange(endCentury, isEndBce);
+  const minYear = Math.min(sMin, eMin);
+  const maxYear = Math.max(sMax, eMax);
+  return maxYear > minYear ? { minYear, maxYear } : null;
+}
+
 function extractDeclaredYearBounds(
   timeLabel: string,
   periodName: string,
@@ -611,16 +820,17 @@ function extractDeclaredYearBounds(
   const rangeMatch = source.match(
     /(\d{2,7})\s*(TCN)?\s*[–-]\s*(?:(\d{2,7})\s*(TCN)?|(nay|hiện nay))/i,
   );
-  if (!rangeMatch) return null;
-  const [, startDigits, startBce, endDigits, endBce, isPresent] = rangeMatch;
-  const minYear = parseHistoricalBoundYear(startDigits, startBce);
-  const maxYear = isPresent
-    ? new Date().getFullYear()
-    : parseHistoricalBoundYear(endDigits, endBce);
-  if (!Number.isFinite(minYear) || !Number.isFinite(maxYear) || maxYear <= minYear) {
-    return null;
+  if (rangeMatch) {
+    const [, startDigits, startBce, endDigits, endBce, isPresent] = rangeMatch;
+    const minYear = parseHistoricalBoundYear(startDigits, startBce);
+    const maxYear = isPresent
+      ? new Date().getFullYear()
+      : parseHistoricalBoundYear(endDigits, endBce);
+    if (Number.isFinite(minYear) && Number.isFinite(maxYear) && maxYear > minYear) {
+      return { minYear, maxYear };
+    }
   }
-  return { minYear, maxYear };
+  return extractDeclaredCenturyBounds(source);
 }
 
 function selectRulerEvents(period: PublicPeriodDetailDto): PublicEventSummaryDto[] {
@@ -675,19 +885,23 @@ export function TimeRuler({ period, onPickStage }: { period: PublicPeriodDetailD
         </div>
       )}
       <div className="pd-ruler-track">
-        {clusters.map((c, i) => (
-          <a
-            key={c.events[0].id}
-            href={`#ev-${c.events[0].id}`}
-            className={`pd-ruler-dot ${c.events.length > 1 ? 'is-group' : ''} ${i % 2 ? 'label-low' : ''} ${resolveDotAlignClass(c.pos)}`}
-            style={{ left: `${c.pos}%` }}
-            title={c.events.map((e) => `${formatYear(e.startYear)} · ${e.title}`).join('\n')}
-            aria-label={`${yearRange(c.events)}: ${c.events.length} sự kiện`}
-          >
-            {c.events.length > 1 && <b>{c.events.length}</b>}
-            <span className="pd-ruler-dot-label">{yearRange(c.events)}</span>
-          </a>
-        ))}
+        {clusters.map((c, i) => {
+          const prevPos = i > 0 ? clusters[i - 1].pos : -Infinity;
+          const isStaggered = c.pos - prevPos < LABEL_STAGGER_GAP_PERCENT && i % 2 === 1;
+          return (
+            <a
+              key={c.events[0].id}
+              href={`#ev-${c.events[0].id}`}
+              className={`pd-ruler-dot ${c.events.length > 1 ? 'is-group' : ''} ${isStaggered ? 'label-low' : ''} ${resolveDotAlignClass(c.pos)}`}
+              style={{ left: `${c.pos}%` }}
+              title={c.events.map((e) => `${formatYear(e.startYear)} · ${e.title}`).join('\n')}
+              aria-label={`${yearRange(c.events)}: ${c.events.length} sự kiện`}
+            >
+              {c.events.length > 1 && <b>{c.events.length}</b>}
+              <span className="pd-ruler-dot-label">{yearRange(c.events)}</span>
+            </a>
+          );
+        })}
       </div>
       <div className="pd-ruler-ticks">
         {firstPos >= EDGE_DOT_PERCENT && <span className="edge-start">{formatYear(start)}</span>}

@@ -28,5 +28,10 @@ cloudinary_api_secret = ""
 google_oauth_client_id     = "your-client-id.apps.googleusercontent.com"
 google_oauth_client_secret = "your-oauth-secret"
 
+# Gmail SMTP gửi mã OTP (dùng App Password 16 ký tự của Google)
+email_user = "your-email@gmail.com"
+email_pass = "your-16-char-app-password"
+email_from = "HISGO <your-email@gmail.com>"
+
 # Nếu bạn muốn chỉ định mật khẩu DB cố định thay vì để Terraform tự sinh ngẫu nhiên:
 # db_password = "MatKhauDatabaseBaoMat2026!"

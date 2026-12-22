@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
+import { useAuthSession } from '@/services/auth/use-auth-session';
 import {
   GUIDED_TOUR_REGISTRY,
   hasSeenTour,
@@ -17,6 +18,9 @@ export enum TourButtonVariant {
   LIGHT_TOOLBAR = 'LIGHT_TOOLBAR',
 }
 
+const MOUSE_POINTER_TYPE = 'mouse';
+const AUTO_HOVER_READY_DELAY_MS = 450;
+
 const VARIANT_CLASSES: Record<TourButtonVariant, string> = {
   [TourButtonVariant.DARK_HERO]:
     'inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#F5EEDC]/25 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#FFF8EC] transition hover:bg-white/20',
@@ -29,6 +33,8 @@ interface GuidedTourButtonProps {
   readonly variant?: TourButtonVariant;
   readonly label?: string;
   readonly className?: string;
+  /** Cho phép tự động chạy hướng dẫn 1 lần đầu khi người dùng đã đăng nhập di chuột vào trang. */
+  readonly autoStartOnFirstHover?: boolean;
 }
 
 export function GuidedTourButton({
@@ -36,41 +42,89 @@ export function GuidedTourButton({
   variant = TourButtonVariant.LIGHT_TOOLBAR,
   label = 'Hướng dẫn',
   className = '',
+  autoStartOnFirstHover = true,
 }: GuidedTourButtonProps) {
+  const user = useAuthSession();
+  const userId = user?.id ?? null;
+
   const [hasSeen, setHasSeen] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
   const [activeSteps, setActiveSteps] = useState<TourStep[]>(() => [
     ...GUIDED_TOUR_REGISTRY[tourId].steps,
   ]);
+  const autoTriggeredRef = useRef(false);
+
+  const openTour = useCallback(() => {
+    const allSteps = GUIDED_TOUR_REGISTRY[tourId].steps;
+    const visibleSteps = resolveVisibleTourSteps(allSteps);
+    setActiveSteps(visibleSteps.length > 0 ? visibleSteps : [...allSteps]);
+    markTourSeen(tourId, userId);
+    setHasSeen(true);
+    setSessionKey((prev) => prev + 1);
+    setIsOpen(true);
+  }, [tourId, userId]);
 
   useEffect(() => {
+    autoTriggeredRef.current = false;
     let active = true;
     void Promise.resolve().then(() => {
       if (active) {
-        setHasSeen(hasSeenTour(tourId));
+        setHasSeen(hasSeenTour(tourId, userId));
       }
     });
     return () => {
       active = false;
     };
-  }, [tourId]);
+  }, [tourId, userId]);
 
-  const handleOpenTour = () => {
-    const allSteps = GUIDED_TOUR_REGISTRY[tourId].steps;
-    const visibleSteps = resolveVisibleTourSteps(allSteps);
-    setActiveSteps(visibleSteps.length > 0 ? visibleSteps : [...allSteps]);
-    markTourSeen(tourId);
-    setHasSeen(true);
-    setSessionKey((prev) => prev + 1);
-    setIsOpen(true);
-  };
+  // Tự động chạy hướng dẫn 1 lần đầu khi người dùng ĐÃ ĐĂNG NHẬP và di chuột (hover) vào trang
+  useEffect(() => {
+    if (
+      !autoStartOnFirstHover ||
+      !userId ||
+      isOpen ||
+      autoTriggeredRef.current ||
+      (typeof navigator !== 'undefined' && navigator.webdriver)
+    ) {
+      return;
+    }
+    if (hasSeenTour(tourId, userId)) {
+      return;
+    }
+
+    let listenerAttached = false;
+    const handleFirstHover = (event: PointerEvent) => {
+      if (event.pointerType !== MOUSE_POINTER_TYPE || autoTriggeredRef.current) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      autoTriggeredRef.current = true;
+      window.removeEventListener('pointermove', handleFirstHover);
+      openTour();
+    };
+
+    const readyTimer = window.setTimeout(() => {
+      if (hasSeenTour(tourId, userId) || autoTriggeredRef.current) return;
+      listenerAttached = true;
+      window.addEventListener('pointermove', handleFirstHover, { passive: true });
+    }, AUTO_HOVER_READY_DELAY_MS);
+
+    return () => {
+      window.clearTimeout(readyTimer);
+      if (listenerAttached) {
+        window.removeEventListener('pointermove', handleFirstHover);
+      }
+    };
+  }, [autoStartOnFirstHover, isOpen, openTour, tourId, userId]);
 
   return (
     <>
       <button
         type="button"
-        onClick={handleOpenTour}
+        onClick={openTour}
         data-testid={`btn-guided-tour-${tourId}`}
         className={`${VARIANT_CLASSES[variant]} relative ${className}`}
       >

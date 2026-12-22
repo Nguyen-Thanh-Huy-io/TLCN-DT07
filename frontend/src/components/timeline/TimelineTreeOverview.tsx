@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Compass, Loader2, Plus } from 'lucide-react';
 import api from '@/services/api';
 import {
@@ -28,6 +28,8 @@ import {
 } from './timeline-tree.strategy';
 
 const CARD_STRIDE_PX = 340;
+const PROGRAMMATIC_SCROLL_LOCK_MS = 600;
+const EDGE_SCROLL_TOLERANCE_PX = 8;
 const CATALOG_PAGE_SIZE = 24;
 const CATALOG_SORT_YEAR_ASC = PublicArticleCatalogSort.YEAR_ASC;
 const AXIS_SEGMENT_BASE_CLASS =
@@ -287,6 +289,7 @@ export function TimelineTreeOverview({
   );
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const programmaticScrollUntilRef = useRef(0);
 
   const { trackRef, handleMouseDown, handleMouseMove, stopDragging } = useHorizontalDragTrack({
     dragMultiplier: 1.15,
@@ -348,6 +351,7 @@ export function TimelineTreeOverview({
       setActiveIndex(clamped);
       const track = trackRef.current;
       if (!track) return;
+      programmaticScrollUntilRef.current = Date.now() + PROGRAMMATIC_SCROLL_LOCK_MS;
       const cardEl = track.querySelector<HTMLElement>(`[data-editorial-index="${clamped}"]`);
       if (cardEl) {
         const targetLeft =
@@ -363,9 +367,32 @@ export function TimelineTreeOverview({
   const handleTrackScroll = useCallback(() => {
     const track = trackRef.current;
     if (!track || totalCards <= 1) return;
-    const center = track.scrollLeft + track.clientWidth / 2;
-    const estimated = Math.round((center - 160) / CARD_STRIDE_PX);
-    const clamped = Math.min(Math.max(0, estimated), totalCards - 1);
+    if (Date.now() < programmaticScrollUntilRef.current) return;
+
+    if (track.scrollLeft <= EDGE_SCROLL_TOLERANCE_PX) {
+      setActiveIndex((prev) => (prev === 0 ? prev : 0));
+      return;
+    }
+    if (track.scrollLeft + track.clientWidth >= track.scrollWidth - EDGE_SCROLL_TOLERANCE_PX) {
+      const lastIdx = totalCards - 1;
+      setActiveIndex((prev) => (prev === lastIdx ? prev : lastIdx));
+      return;
+    }
+
+    const viewportCenter = track.scrollLeft + track.clientWidth / 2;
+    const cards = track.querySelectorAll<HTMLElement>('[data-editorial-index]');
+    let closestIdx = 0;
+    let minDistance = Number.POSITIVE_INFINITY;
+    cards.forEach((el) => {
+      const cardCenter = el.offsetLeft + el.offsetWidth / 2;
+      const distance = Math.abs(cardCenter - viewportCenter);
+      if (distance < minDistance) {
+        minDistance = distance;
+        closestIdx = Number(el.dataset.editorialIndex ?? 0);
+      }
+    });
+
+    const clamped = Math.min(Math.max(0, closestIdx), totalCards - 1);
     setActiveIndex((prev) => (prev === clamped ? prev : clamped));
   }, [totalCards, trackRef]);
 
@@ -373,6 +400,7 @@ export function TimelineTreeOverview({
     (nextFocusedId: string | null) => {
       setFocusedNodeId(nextFocusedId);
       setActiveIndex(0);
+      programmaticScrollUntilRef.current = Date.now() + PROGRAMMATIC_SCROLL_LOCK_MS;
       trackRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
     },
     [trackRef],

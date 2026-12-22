@@ -130,4 +130,33 @@ describe('PublicAuthService & useAuthSession', () => {
     expect(fetchLogout).toHaveBeenCalledTimes(1);
     expect(PublicAuthService.isLoggedIn()).toBe(false);
   });
+
+  it('refresh trả null ngay khi không có refresh token hoặc lỗi mạng, và requestPasswordReset xử lý đủ ca thành công/thất bại', async () => {
+    expect(await PublicAuthService.refresh()).toBeNull();
+
+    window.localStorage.setItem('hisgo_reader_refresh_token', 'ref-net');
+    window.localStorage.setItem(SESSION_USER_STORAGE_KEY, JSON.stringify(MOCK_USER));
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    expect(await PublicAuthService.refresh()).toBeNull();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ message: 'Đã gửi mã OTP' }),
+      }),
+    );
+    const resetOk = await PublicAuthService.requestPasswordReset('hocvien@hisgo.vn');
+    expect(resetOk.success).toBe(true);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => ({ message: 'Email không tồn tại' }),
+      }),
+    );
+    const resetFail = await PublicAuthService.requestPasswordReset('none@hisgo.vn');
+    expect(resetFail).toEqual({ success: false, message: 'Email không tồn tại' });
+  });
 });

@@ -33,14 +33,14 @@ describe('guided-tour registry & positioning', () => {
     window.localStorage.clear();
   });
 
-  it('định nghĩa đầy đủ 9 tour chuẩn với 3–4 bước có nội dung rõ ràng', () => {
+  it('định nghĩa đầy đủ 14 tour chuẩn với 2–4 bước có nội dung rõ ràng', () => {
     const allIds = Object.values(TourId);
-    expect(allIds).toHaveLength(9);
+    expect(allIds).toHaveLength(14);
 
     for (const id of allIds) {
       const def = GUIDED_TOUR_REGISTRY[id];
       expect(def).toBeDefined();
-      expect(def.steps.length).toBeGreaterThanOrEqual(3);
+      expect(def.steps.length).toBeGreaterThanOrEqual(2);
       expect(def.steps.length).toBeLessThanOrEqual(4);
       for (const step of def.steps) {
         expect(step.selector.length).toBeGreaterThan(0);

@@ -1,6 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
+import { GuidedTourButton } from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import {
   AlertCircle,
   ArrowDownUp,
@@ -125,7 +127,10 @@ export function ArticleBrowser({
   return (
     <div className="sk-app el-app">
       <section className="el-intro">
-        <span className="sk-section-eyebrow">THƯ VIỆN TRI THỨC LỊCH SỬ</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="sk-section-eyebrow">THƯ VIỆN TRI THỨC LỊCH SỬ</span>
+          <GuidedTourButton tourId={TourId.ARTICLES} />
+        </div>
         <h1>{hero.title}</h1>
         <p className="!text-[#635343]">{hero.subtitle}</p>
       </section>
@@ -462,13 +467,9 @@ function ArticleCatalogBody({
       }}
     >
       {viewMode === ArticleViewMode.GRID ? (
-        <div className="el-grid el-grid-bento">
-          {rows.map((row, index) => (
-            <ArticleGridCard
-              key={row.item.id}
-              row={row}
-              featured={index === 0 && rows.length >= 3}
-            />
+        <div className="el-grid">
+          {rows.map((row) => (
+            <ArticleGridCard key={row.item.id} row={row} />
           ))}
         </div>
       ) : (

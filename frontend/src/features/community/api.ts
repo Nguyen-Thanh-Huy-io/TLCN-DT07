@@ -7,7 +7,10 @@
 
 import api, { extractErrorMessage } from '@/services/api';
 import { ContentStatus } from '@/constants/enums';
-import { CONTENT_BLOCK_META_TYPE } from './community-content.util';
+import {
+  CONTENT_BLOCK_META_TYPE,
+  extractCommunityContent,
+} from './community-content.util';
 import type {
   CommunityImageItem,
   CommunityPost,
@@ -511,6 +514,42 @@ export const CommunityApi = {
 
   async deletePost(postId: string): Promise<void> {
     await api.delete(postPath(postId));
+  },
+
+  async updatePost(
+    postId: string,
+    payload: {
+      title: string;
+      content: string;
+      tags: string[];
+      period?: string | null;
+      existingPost: CommunityPost;
+    },
+  ): Promise<CommunityPost> {
+    const parsed = extractCommunityContent(payload.existingPost);
+    const trimmedContent = payload.content.trim();
+    const paragraphs = trimmedContent
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    const res = await api.patch(postPath(postId), {
+      title: payload.title.trim(),
+      excerpt: trimmedContent,
+      contentBlocks: [
+        {
+          type: CONTENT_BLOCK_META_TYPE,
+          tags: payload.tags,
+          period: payload.period?.trim() || null,
+          images: parsed.images,
+          videos: parsed.videos,
+          paragraphs: paragraphs.length > 0 ? paragraphs : [trimmedContent],
+          references: parsed.references,
+          sharedBlog: parsed.sharedBlog ?? null,
+        },
+      ],
+    });
+    return normalizePost(unwrapData<RawCommunityPost>(res));
   },
 
   async incrementView(postId: string): Promise<void> {

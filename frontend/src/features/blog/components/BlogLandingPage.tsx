@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import { AuthRequiredGate } from '@/components/auth/AuthRequiredGate';
 import { BlogComposerBar } from '@/features/blog/components/BlogLandingParts';
 import { BlogFeaturedSlider } from '@/features/blog/components/BlogLandingParts';
 import { BlogBrowser } from '@/features/blog/components/BlogBrowser';
@@ -73,6 +74,10 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
       <div className="hisgo-theme min-h-screen bg-[#f7f1e7] text-[#1f2a2b]">
         <Header activeTab="blog" />
 
+        <AuthRequiredGate
+          title="Đăng nhập để đọc Blog HISGO"
+          description="Đăng nhập tài khoản để khám phá các bài chuyên khảo lịch sử, theo dõi tác giả và đóng góp bài viết của riêng bạn."
+        >
         <main className="mx-auto max-w-[1280px] px-4 py-8 md:px-6 lg:px-8 lg:py-10 font-[family-name:var(--font-body)]">
           <div className="mb-8 flex flex-col gap-4 border-b border-[#d7c7b2] pb-6 md:flex-row md:items-end md:justify-between">
             <div>
@@ -120,6 +125,7 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
             <BlogBrowser posts={authorPosts} />
           )}
         </main>
+        </AuthRequiredGate>
         <Footer />
       </div>
     );
@@ -137,6 +143,10 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
     return (
       <div className="hisgo-theme flex min-h-screen flex-col bg-[#f7f1e7] text-[#2D1A10]">
         <Header activeTab="blog" />
+        <AuthRequiredGate
+          title="Đăng nhập để đọc Blog HISGO"
+          description="Đăng nhập tài khoản để khám phá các bài chuyên khảo lịch sử, theo dõi tác giả và đóng góp bài viết của riêng bạn."
+        >
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-20 md:px-6 lg:px-8 font-[family-name:var(--font-body)]">
           <div className="rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] p-10 text-center shadow-sm">
             <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.24em] text-[#7A1F24]">HISGO</p>
@@ -150,6 +160,7 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
             </Link>
           </div>
         </main>
+        </AuthRequiredGate>
         <Footer />
       </div>
     );
@@ -159,6 +170,10 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
     <div className="hisgo-theme flex min-h-screen flex-col bg-[#f7f1e7] text-[#2D1A10]">
       <Header activeTab="blog" />
 
+      <AuthRequiredGate
+        title="Đăng nhập để đọc Blog HISGO"
+        description="Đăng nhập tài khoản để khám phá các bài chuyên khảo lịch sử, theo dõi tác giả và đóng góp bài viết của riêng bạn."
+      >
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 md:px-6 lg:px-8 lg:py-10 font-[family-name:var(--font-body)]">
         <div className="mb-8 flex flex-col gap-4 border-b border-[#d7c7b2] pb-6 md:flex-row md:items-end md:justify-between">
           <div>
@@ -185,6 +200,7 @@ export async function BlogLandingPage({ author }: { author?: string } = {}) {
           }
         />
       </main>
+      </AuthRequiredGate>
       <Footer />
     </div>
   );

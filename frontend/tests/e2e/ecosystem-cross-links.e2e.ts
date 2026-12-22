@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { E2eRoutes } from './e2e.config';
 import { ConsoleErrorTracker } from './e2e.pages';
-import { resolveE2ePeriodPath } from './e2e.auth-helper';
+import { injectE2eStaffSession, resolveE2ePeriodPath } from './e2e.auth-helper';
 
 enum EcosystemRoutes {
   COMMUNITY_ASK_PREFILL = '/cong-dong?askTitle=Th%E1%BA%A3o+lu%E1%BA%ADn+Kh%E1%BB%9Fi+ngh%C4%A9a+C%E1%BA%A7n+V%C6%B0%C6%A1ng&refTitle=Phong+tr%C3%A0o+C%E1%BA%A7n+V%C6%B0%C6%A1ng&refHref=%2Fgiai-doan%2Fkhang-chien-chong-phap-1858-1896&tag=CanVuong',
@@ -101,8 +101,10 @@ test.describe('Cross-Feature Ecosystem Bridges E2E (6 Pillars)', () => {
 
   test('03. Cộng đồng (/cong-dong?askTitle=...&refHref=...): tự mở QuickComposer điền sẵn câu hỏi, thẻ #tag & dẫn chiếu sử liệu nội bộ', async ({
     page,
+    request,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
+    await injectE2eStaffSession(page, request);
     const res = await page.goto(EcosystemRoutes.COMMUNITY_ASK_PREFILL, {
       waitUntil: 'networkidle',
     });

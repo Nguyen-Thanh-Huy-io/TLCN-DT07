@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import { CommunityApi, extractCommunityContent, extractErrorMessage, type CommunityPost } from '../api';
 import { useRouter } from 'next/navigation';
-import { Bookmark, Eye, Flag, Heart, MessageSquare, Trash2 } from 'lucide-react';
+import { Bookmark, Eye, Flag, Heart, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import { canDeleteCommunityPost } from '../community-content.util';
+import { canDeleteCommunityPost, canEditCommunityPost } from '../community-content.util';
 import { appToast } from '@/components/common/AppToastHost';
 import { ReportDialog } from './PostSummaryPane';
 import { CommunityPostMediaGallery } from './CommunityPostMediaGallery';
+import { EditPostModal } from './EditPostModal';
 import { PostCommentModal } from './PostCommentModal';
 import { PostAuthorHeader, PostPreviewCommentBox, PostQuestionContent, PostReferencesAndTags, PostSharedBlogCard } from './PostCardParts';
 
@@ -104,6 +105,8 @@ export interface PostActionBarProps {
   onToggleComments: () => void;
   onLikeUpdate?: (postId: string, liked: boolean, likeCount: number) => void;
   onBookmarkUpdate?: (postId: string, bookmarked: boolean) => void;
+  canEdit?: boolean;
+  onRequestEdit?: () => void;
   canDelete?: boolean;
   onRequestDelete?: () => void;
 }
@@ -120,6 +123,8 @@ export function PostActionBar({
   onToggleComments,
   onLikeUpdate,
   onBookmarkUpdate,
+  canEdit = false,
+  onRequestEdit,
   canDelete = false,
   onRequestDelete,
 }: PostActionBarProps) {
@@ -278,6 +283,17 @@ export function PostActionBar({
             <span>{viewCount.toLocaleString('vi-VN')} lượt xem</span>
           </span>
 
+          {canEdit && onRequestEdit ? (
+            <button
+              type="button"
+              onClick={onRequestEdit}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[6px] border border-transparent px-3 text-[13px] font-semibold text-[#5C4E3C] transition-colors hover:border-[#D8C8AA] hover:bg-[#F3EAD8] hover:text-[#7A1F24]"
+            >
+              <Pencil size={14} />
+              <span>Sửa bài</span>
+            </button>
+          ) : null}
+
           {canDelete && onRequestDelete ? (
             <button
               type="button"
@@ -324,6 +340,7 @@ export interface PostCardProps {
   showFollowButton?: boolean;
   priorityLcp?: boolean;
   onFollowUpdate?: (authorIdentifier: string, following: boolean, followerCount?: number) => void;
+  onPostUpdated?: (updated: CommunityPost) => void;
   onPostDeleted?: (postId: string) => void;
 }
 
@@ -338,9 +355,12 @@ export function PostCard({
   showFollowButton = true,
   priorityLcp = false,
   onFollowUpdate,
+  onPostUpdated,
   onPostDeleted,
 }: PostCardProps) {
   const user = useAuthSession();
+  const [editedPost, setEditedPost] = useState<CommunityPost | null>(null);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [expandedText, setExpandedText] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [viewTracked, setViewTracked] = useState(false);
@@ -350,8 +370,13 @@ export function PostCard({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isRemoved, setIsRemoved] = useState(false);
 
-  const effectiveIsOwnPost = isOwnPost || Boolean(user?.id && post.author?.id === user.id);
-  const canDeletePost = canDeleteCommunityPost(user, post.author, effectiveIsOwnPost);
+  const activePost = editedPost && editedPost.id === post.id ? editedPost : post;
+  const effectiveIsOwnPost = isOwnPost || Boolean(user?.id && activePost.author?.id === user.id);
+  const canEditPost = canEditCommunityPost(
+    effectiveIsOwnPost,
+    activePost.createdAt || activePost.publishedAt,
+  );
+  const canDeletePost = canDeleteCommunityPost(user, activePost.author, effectiveIsOwnPost);
 
   const [localCommentCount, setLocalCommentCount] = useState(post.commentCount);
   const [localPreviewComment, setLocalPreviewComment] = useState<{
@@ -361,22 +386,22 @@ export function PostCard({
     createdAt: string;
   } | null>(() => post.previewComment || null);
 
-  const authorName = post.author?.username || 'Thành viên HISGO';
-  const parsed = extractCommunityContent(post);
+  const authorName = activePost.author?.username || 'Thành viên HISGO';
+  const parsed = extractCommunityContent(activePost);
   const sharedBlog = parsed.sharedBlog ?? null;
 
   const galleryImages = !sharedBlog
     ? parsed.images.length > 0
       ? parsed.images
-      : post.coverImageUrl
-        ? [{ url: post.coverImageUrl, caption: null }]
+      : activePost.coverImageUrl
+        ? [{ url: activePost.coverImageUrl, caption: null }]
         : []
     : [];
   const postVideos = !sharedBlog ? parsed.videos : [];
   const isMediaPost = Boolean(!sharedBlog && (galleryImages.length > 0 || postVideos.length > 0));
 
   const fullParagraphText = parsed.paragraphs.join('\n\n');
-  const summaryText = post.excerpt || parsed.paragraphs[0] || '';
+  const summaryText = activePost.excerpt || parsed.paragraphs[0] || '';
   const hasMoreContent = fullParagraphText.length > summaryText.length + 40;
 
   const trackViewOnce = () => {
@@ -440,19 +465,29 @@ export function PostCard({
     <article className="rounded-[8px] border border-[#E5DAC4] bg-[#FDF9F0] p-6 transition-colors hover:border-[#D8C8AA] md:p-8">
       <PostAuthorHeader authorName={authorName} authorProfileHref={authorProfileHref} publishedAt={post.publishedAt || post.createdAt} showFollowButton={showFollowButton} isOwnPost={effectiveIsOwnPost} effectiveFollowed={effectiveFollowed} followLoading={followLoading} onToggleFollow={() => void handleToggleFollowAuthor()} isSharedBlog={Boolean(sharedBlog)} isMediaPost={isMediaPost} period={parsed.period} locations={parsed.locations} />
 
-      <PostQuestionContent title={post.title} isDirectLongForm={false} summaryText={summaryText} expandedText={expandedText} paragraphs={parsed.paragraphs} fullParagraphText={fullParagraphText} hasMoreContent={hasMoreContent} onExpandContent={handleExpandContent} />
+      <PostQuestionContent title={activePost.title} isDirectLongForm={false} summaryText={summaryText} expandedText={expandedText} paragraphs={parsed.paragraphs} fullParagraphText={fullParagraphText} hasMoreContent={hasMoreContent} onExpandContent={handleExpandContent} />
 
       {sharedBlog ? <PostSharedBlogCard sharedBlog={sharedBlog} authorName={authorName} onTrackView={trackViewOnce} priorityLcp={priorityLcp} /> : null}
 
-      <CommunityPostMediaGallery images={galleryImages} videos={postVideos} postTitle={post.title} priorityLcp={priorityLcp} />
+      <CommunityPostMediaGallery images={galleryImages} videos={postVideos} postTitle={activePost.title} priorityLcp={priorityLcp} />
 
       <PostReferencesAndTags references={parsed.references} tags={parsed.tags} activeTag={activeTag} onSelectTag={onSelectTag} />
 
-      <PostActionBar postId={post.id} postTitle={post.title} likeCount={post.likeCount} commentCount={localCommentCount} viewCount={post.viewCount} likedByMe={post.likedByMe} bookmarkedByMe={post.bookmarkedByMe} commentsOpen={commentsOpen} onToggleComments={handleToggleComments} onLikeUpdate={onLikeUpdate} onBookmarkUpdate={onBookmarkUpdate} canDelete={canDeletePost} onRequestDelete={() => { setDeleteError(null); setDeleteDialogOpen(true); }} />
+      <PostActionBar postId={activePost.id} postTitle={activePost.title} likeCount={activePost.likeCount} commentCount={localCommentCount} viewCount={activePost.viewCount} likedByMe={activePost.likedByMe} bookmarkedByMe={activePost.bookmarkedByMe} commentsOpen={commentsOpen} onToggleComments={handleToggleComments} onLikeUpdate={onLikeUpdate} onBookmarkUpdate={onBookmarkUpdate} canEdit={canEditPost} onRequestEdit={() => setEditDialogOpen(true)} canDelete={canDeletePost} onRequestDelete={() => { setDeleteError(null); setDeleteDialogOpen(true); }} />
 
       {localPreviewComment ? <PostPreviewCommentBox previewComment={localPreviewComment} commentCount={localCommentCount} onOpenComments={handleToggleComments} /> : null}
 
-      <PostCommentModal isOpen={commentsOpen} onClose={() => setCommentsOpen(false)} post={{ ...post, commentCount: localCommentCount }} onLikeUpdate={onLikeUpdate} onBookmarkUpdate={onBookmarkUpdate} onCommentAdded={(_postId, updatedTotal, latestComment) => { setLocalCommentCount(updatedTotal); if (latestComment) setLocalPreviewComment(latestComment); }} />
+      <PostCommentModal isOpen={commentsOpen} onClose={() => setCommentsOpen(false)} post={{ ...activePost, commentCount: localCommentCount }} onLikeUpdate={onLikeUpdate} onBookmarkUpdate={onBookmarkUpdate} onCommentAdded={(_postId, updatedTotal, latestComment) => { setLocalCommentCount(updatedTotal); if (latestComment) setLocalPreviewComment(latestComment); }} />
+
+      <EditPostModal
+        isOpen={editDialogOpen}
+        post={activePost}
+        onClose={() => setEditDialogOpen(false)}
+        onSaved={(updated) => {
+          setEditedPost(updated);
+          onPostUpdated?.(updated);
+        }}
+      />
 
       <DeletePostConfirmDialog isOpen={deleteDialogOpen} postTitle={post.title} isDeleting={isDeleting} errorMsg={deleteError} onCancel={() => setDeleteDialogOpen(false)} onConfirm={() => void handleConfirmDeletePost()} />
     </article>

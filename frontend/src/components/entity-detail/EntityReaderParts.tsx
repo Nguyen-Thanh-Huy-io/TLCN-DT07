@@ -2,6 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { GuidedTourButton } from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import {
   ArrowUpRight,
   BookOpen,
@@ -140,6 +142,7 @@ export const EntityHero: React.FC<EntityHeroProps> = ({ model }) => {
                 <Clock size={16} className="text-[#8C6239]" />
                 <span>{model.readMinutes} phút khảo cứu</span>
               </span>
+              <GuidedTourButton tourId={TourId.ARTICLE_DETAIL} />
               <Link
                 href={PUBLIC_ROUTES.CONCEPT_CANVAS_EXPLORE(model.name, model.slug)}
                 className="inline-flex items-center gap-1 rounded-full border border-[#D4BE94] bg-[#FAF5E6] px-2.5 py-0.5 text-xs font-semibold text-[#7A1F24] transition hover:border-[#7A1F24] hover:bg-[#F3E6C8]"

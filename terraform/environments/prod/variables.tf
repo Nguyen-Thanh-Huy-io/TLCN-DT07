@@ -119,6 +119,25 @@ variable "google_cloud_service_account_json" {
   sensitive   = true
 }
 
+variable "email_user" {
+  description = "Địa chỉ Gmail/SMTP dùng để gửi OTP"
+  type        = string
+  default     = "placeholder"
+}
+
+variable "email_pass" {
+  description = "Gmail App Password (16 ký tự) hoặc mật khẩu SMTP"
+  type        = string
+  default     = "placeholder"
+  sensitive   = true
+}
+
+variable "email_from" {
+  description = "Tên hiển thị và địa chỉ người gửi email (VD: HISGO <your@gmail.com>)"
+  type        = string
+  default     = "placeholder"
+}
+
 variable "db_instance_tier" {
   description = "Cloud SQL machine tier"
   type        = string

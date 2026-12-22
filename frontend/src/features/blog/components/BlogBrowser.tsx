@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, RotateCcw, Search, X } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
 import { useInfiniteScrollObserver } from '@/features/community/hooks/useCommunityFeedHooks';
+import { GuidedTourButton } from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import {
   BlogComposerBar,
   BlogPostRow,
@@ -240,6 +242,10 @@ export function BlogBrowser({ posts, featuredSection }: BlogBrowserProps) {
           posts={posts}
           query={query}
           onQueryChange={setQuery}
+        />
+        <GuidedTourButton
+          tourId={TourId.BLOG}
+          className="shrink-0 self-start md:self-center"
         />
       </div>
 

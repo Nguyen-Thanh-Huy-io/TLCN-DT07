@@ -27,6 +27,7 @@ interface HeaderMobileDrawerProps {
   dynamicCategories: ResolvedExploreCategory[];
   onClose: () => void;
   onLogout: () => void;
+  onOpenAuthModal?: () => void;
   loginHref: string;
   drawerRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -37,6 +38,7 @@ export function HeaderMobileDrawer({
   dynamicCategories,
   onClose,
   onLogout,
+  onOpenAuthModal,
   loginHref,
   drawerRef,
 }: HeaderMobileDrawerProps) {
@@ -239,6 +241,15 @@ export function HeaderMobileDrawer({
                 Đăng xuất
               </button>
             </div>
+          ) : onOpenAuthModal ? (
+            <button
+              type="button"
+              onClick={onOpenAuthModal}
+              className="w-full py-2.5 px-3 bg-gradient-to-r from-[#C99C48] via-[#B8893F] to-[#A67832] text-[#3D0A0E] text-center rounded-xl font-bold text-xs flex items-center justify-center gap-2 shadow-md cursor-pointer"
+            >
+              <span>Đăng nhập tài khoản</span>
+              <span aria-hidden="true">→</span>
+            </button>
           ) : (
             <Link
               href={loginHref}

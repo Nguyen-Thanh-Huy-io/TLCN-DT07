@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { CalendarDays, MessageSquare, Share2, Users } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
+import { AuthRequiredGate } from '@/components/auth/AuthRequiredGate';
 import { AuthorFollowButton, AuthorFollowVariant } from '@/components/common/AuthorFollowButton';
 import { SmartBackButton } from '@/components/common/SmartBackButton';
 import { fetchBlogPost, fetchBlogPosts, type PublicBlogPostSummary } from '@/services/public/public-content.service';
@@ -97,6 +98,10 @@ export async function BlogDetailPage({ slug }: { slug: string }) {
     <main className="min-h-screen bg-[var(--bg-page)] text-[var(--ink)]">
       <Header activeTab="blog" />
 
+      <AuthRequiredGate
+        title="Đăng nhập để đọc bài Blog"
+        description="Các bài viết chuyên khảo và chia sẻ từ thành viên chỉ dành cho người dùng đã đăng nhập HISGO."
+      >
       <div className="mx-auto max-w-[1280px] px-5 py-8 md:px-8 md:py-12">
         <div className="mb-8">
           <SmartBackButton
@@ -335,6 +340,7 @@ export async function BlogDetailPage({ slug }: { slug: string }) {
           ) : null}
         </div>
       </div>
+      </AuthRequiredGate>
 
       <Footer />
     </main>

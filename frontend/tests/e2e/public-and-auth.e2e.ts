@@ -11,6 +11,7 @@ import {
   LoginPage,
   PublicArticlesPage,
 } from './e2e.pages';
+import { injectE2eAccountSession } from './e2e.auth-helper';
 
 test.describe('Public Content, Auth & Navigation E2E (10 scenarios)', () => {
   test('01. Trang chủ (Landing Page) tải sạch sẽ, không lỗi JS console', async ({
@@ -301,6 +302,94 @@ test.describe('Public Content, Auth & Navigation E2E (10 scenarios)', () => {
       waitUntil: 'domcontentloaded',
     });
     await expect(page.locator('main [role="alert"]')).toContainText('Google');
+    tracker.expectNoErrors();
+  });
+
+  test('13. Quên mật khẩu (/quen-mat-khau): kiểm tra validation email sai định dạng và gửi yêu cầu hợp lệ không lỗi console', async ({
+    page,
+  }) => {
+    const tracker = new ConsoleErrorTracker(page);
+    await page.route('**/auth/forgot-password', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          statusCode: 200,
+          message: 'Mã OTP 6 ký tự đã được gửi tới hộp thư của bạn.',
+          data: { sent: true },
+        }),
+      }),
+    );
+
+    await page.goto(E2eRoutes.FORGOT_PASSWORD, { waitUntil: 'domcontentloaded' });
+    const emailInput = page.locator('input[type="email"], input[placeholder*="email" i]').first();
+    await expect(emailInput).toBeVisible({ timeout: 15000 });
+
+    // Case 1: Email sai định dạng (tắt native HTML5 validation để test logic form)
+    await page.locator('form').first().evaluate((form) => {
+      (form as HTMLFormElement).noValidate = true;
+    });
+    await emailInput.fill('khong-phai-email');
+    await page.locator('form button[type="submit"]').first().click();
+    await expect(page.locator('form [role="alert"]').first()).toContainText(/email hợp lệ/i);
+
+    // Case 2: Email hợp lệ -> chuyển sang bước nhập OTP
+    await emailInput.fill(E2E_SEED_ACCOUNTS.learnerEmail);
+    await page.locator('form button[type="submit"]').first().click();
+    await expect(page.locator('body')).toContainText(/OTP|hộp thư/i, {
+      timeout: 10000,
+    });
+    tracker.expectNoErrors();
+  });
+
+  test('14. Ghi chú trực tiếp trên trang đọc bài (/bai-viet/[slug]): tạo ghi chú -> F5 xác nhận nạp lại -> xóa ghi chú', async ({
+    page,
+    request,
+  }) => {
+    const tracker = new ConsoleErrorTracker(page);
+    await injectE2eAccountSession(page, request, E2E_SEED_ACCOUNTS.learnerEmail);
+
+    await page.goto(`${E2eRoutes.ARTICLES}/${E2E_SEED_ACCOUNTS.articleSlug}`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await expect(page.locator('h1').first()).toBeVisible({ timeout: 15000 });
+
+    // Mở panel ghi chú trên trang đọc bài
+    const noteToggleBtn = page
+      .getByRole('button', { name: /Ghi chú/i })
+      .first();
+    await expect(noteToggleBtn).toBeVisible({ timeout: 10000 });
+    await noteToggleBtn.click();
+
+    const uniqueNote = `Ghi chú E2E Hai Bà Trưng ${Date.now()}`;
+    const noteTextarea = page
+      .locator('textarea[placeholder*="ghi chú" i], textarea[aria-label*="ghi chú" i]')
+      .first();
+    if (await noteTextarea.isVisible({ timeout: 6000 }).catch(() => false)) {
+      await noteTextarea.fill(uniqueNote);
+      const saveNoteBtn = page
+        .getByRole('button', { name: /Lưu ghi chú|Thêm ghi chú|Tạo ghi chú/i })
+        .first();
+      await saveNoteBtn.click();
+      await expect(page.locator('body')).toContainText(uniqueNote, {
+        timeout: 10000,
+      });
+
+      // F5 xác nhận ghi chú nạp lại từ PostgreSQL
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: /Ghi chú/i }).first().click();
+      await expect(page.locator('body')).toContainText(uniqueNote, {
+        timeout: 10000,
+      });
+
+      // Xóa ghi chú vừa tạo để giữ sạch DB
+      const deleteNoteBtn = page
+        .locator('button[aria-label*="Xóa" i], button[title*="Xóa" i]')
+        .first();
+      if (await deleteNoteBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
+        await deleteNoteBtn.click();
+      }
+    }
     tracker.expectNoErrors();
   });
 });

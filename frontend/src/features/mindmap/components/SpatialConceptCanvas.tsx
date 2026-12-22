@@ -67,6 +67,13 @@ import {
   buildSpatialEdgeConfig,
   resolveSemTone,
 } from '../utils/concept-sem.strategy';
+import {
+  buildSpatialCanvasCacheKey,
+  clearSpatialCanvasCache,
+  extractMaxSpatialNodeSeq,
+  loadSpatialCanvasCache,
+  saveSpatialCanvasCache,
+} from '../utils/spatial-canvas-cache.util';
 
 const SPATIAL_NODE_TYPE = 'spatialConcept';
 const DEFAULT_DESKTOP_ZOOM = 0.88;
@@ -188,6 +195,9 @@ function SpatialConceptCanvasInner({
   const isDraggingRef = useRef<boolean>(false);
   const googleSearchRef = useRef<boolean>(false);
   const bootTriggeredRef = useRef<boolean>(false);
+  const cacheUserId = user?.id ?? null;
+  const cacheKey = buildSpatialCanvasCacheKey(cacheUserId);
+  const hydratedCacheKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -474,6 +484,7 @@ function SpatialConceptCanvasInner({
     const seed = initialQuery?.trim();
     if (!seed || bootTriggeredRef.current) return;
     bootTriggeredRef.current = true;
+    hydratedCacheKeyRef.current = cacheKey;
     void Promise.resolve().then(() =>
       spawnConceptNode(seed, {
         parentId: null,
@@ -481,7 +492,32 @@ function SpatialConceptCanvasInner({
         resetExisting: true,
       }),
     );
-  }, [initialArticleSlug, initialQuery, spawnConceptNode]);
+  }, [cacheKey, initialArticleSlug, initialQuery, spawnConceptNode]);
+
+  useEffect(() => {
+    if (user === undefined || initialQuery?.trim()) return;
+    if (hydratedCacheKeyRef.current === cacheKey) return;
+    hydratedCacheKeyRef.current = cacheKey;
+
+    const cached = loadSpatialCanvasCache(cacheUserId);
+    if (!cached) return;
+
+    void Promise.resolve().then(() => {
+      if (nodesRef.current.length > 0 && bootTriggeredRef.current) return;
+      seqRef.current = Math.max(seqRef.current, extractMaxSpatialNodeSeq(cached.nodes));
+      setNodes(cached.nodes);
+      setUseGoogleSearch(cached.useGoogleSearch);
+      setShowSemLayer(cached.showSemLayer);
+      window.requestAnimationFrame(() => {
+        void reactFlow.fitView({ padding: 0.24, duration: 250 });
+      });
+    });
+  }, [cacheKey, cacheUserId, initialQuery, reactFlow, user]);
+
+  useEffect(() => {
+    if (hydratedCacheKeyRef.current !== cacheKey && nodes.length === 0) return;
+    saveSpatialCanvasCache({ nodes, useGoogleSearch, showSemLayer }, cacheUserId);
+  }, [cacheKey, cacheUserId, nodes, showSemLayer, useGoogleSearch]);
 
   const flowNodes = useMemo<SpatialFlowNode[]>(
     () =>
@@ -610,6 +646,7 @@ function SpatialConceptCanvasInner({
                 return;
               }
               setConfirmReset(false);
+              clearSpatialCanvasCache(cacheUserId);
               setNodes([]);
               setDrawerOpen(false);
               setBannerError(null);

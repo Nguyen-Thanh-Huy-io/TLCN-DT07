@@ -15,6 +15,12 @@ import {
 } from '../constants/ai-assistant.constants';
 import { AiAssistantApiService } from '../services/ai-assistant.service';
 import type { ChatMessageItem } from '../components/HisgoAiChatWidgetParts';
+import {
+  buildAiChatCacheKey,
+  clearAiChatCache,
+  loadAiChatCache,
+  saveAiChatCache,
+} from '../utils/ai-chat-cache.util';
 
 let chatMsgSeq = 0;
 function nextMessageId(prefix: string): string {
@@ -146,11 +152,36 @@ export function useHisgoAiChatWidget() {
   const [useGoogleSearch, setUseGoogleSearch] = useState(false);
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const cacheUserId = user?.id ?? null;
+  const cacheKey = buildAiChatCacheKey(cacheUserId);
+  const hydratedKeyRef = useRef<string | null>(null);
   const { hasBlockingOverlay, hasMobileBottomBar, isExamActive } =
     useOverlayLayoutState(pathname);
   const isEditorRoute = EDITOR_FULLSCREEN_PREFIXES.some((prefix) =>
     pathname?.startsWith(prefix),
   );
+
+  useEffect(() => {
+    if (user === undefined) return;
+    if (hydratedKeyRef.current === cacheKey) return;
+    hydratedKeyRef.current = cacheKey;
+
+    const cached = loadAiChatCache(cacheUserId);
+    void Promise.resolve().then(() => {
+      if (cached && cached.messages.length > 0) {
+        setMessages(cached.messages);
+        setUseGoogleSearch(cached.useGoogleSearch);
+        return;
+      }
+      setMessages(createInitialMessages());
+      setUseGoogleSearch(false);
+    });
+  }, [cacheKey, cacheUserId, user]);
+
+  useEffect(() => {
+    if (hydratedKeyRef.current !== cacheKey) return;
+    saveAiChatCache({ messages, useGoogleSearch }, cacheUserId);
+  }, [cacheKey, cacheUserId, messages, useGoogleSearch]);
 
   useEffect(() => {
     if (!isExamActive || !open) return undefined;
@@ -236,6 +267,7 @@ export function useHisgoAiChatWidget() {
   };
 
   const handleReset = () => {
+    clearAiChatCache(cacheUserId);
     setMessages(createInitialMessages());
   };
 

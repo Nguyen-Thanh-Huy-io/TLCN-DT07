@@ -145,6 +145,7 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/so-do-tu-duy',
   '/cong-dong',
   '/kham-pha-khai-niem',
+  '/tim-kiem',
 ];
 
 export function ClientLayout({ children }: { children: React.ReactNode }) {

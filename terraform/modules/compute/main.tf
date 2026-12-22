@@ -94,6 +94,14 @@ resource "google_cloud_run_v2_service" "backend" {
         name  = "GOOGLE_REDIRECT_URI"
         value = "https://${var.domain_name}/auth/google/callback"
       }
+      env {
+        name  = "EMAIL_HOST"
+        value = "smtp.gmail.com"
+      }
+      env {
+        name  = "EMAIL_PORT"
+        value = "587"
+      }
 
       # Mount Secrets an toàn từ Secret Manager
       env {
@@ -200,6 +208,33 @@ resource "google_cloud_run_v2_service" "backend" {
         value_source {
           secret_key_ref {
             secret  = "hisgo-google-oauth-client-secret"
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "EMAIL_USER"
+        value_source {
+          secret_key_ref {
+            secret  = "hisgo-email-user"
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "EMAIL_PASS"
+        value_source {
+          secret_key_ref {
+            secret  = "hisgo-email-pass"
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "EMAIL_FROM"
+        value_source {
+          secret_key_ref {
+            secret  = "hisgo-email-from"
             version = "latest"
           }
         }

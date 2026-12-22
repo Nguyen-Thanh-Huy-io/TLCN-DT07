@@ -120,6 +120,9 @@ module "secrets" {
   google_oauth_client_id            = var.google_oauth_client_id
   google_oauth_client_secret        = var.google_oauth_client_secret
   google_cloud_service_account_json = var.google_cloud_service_account_json
+  email_user                        = var.email_user
+  email_pass                        = var.email_pass
+  email_from                        = var.email_from
 
   depends_on = [google_project_service.required]
 }

@@ -266,6 +266,27 @@ function formatSectionRowBlock(block: Record<string, unknown>): string {
   return sections.join(PARAGRAPH_BREAK);
 }
 
+function formatFaqBlock(block: Record<string, unknown>): string {
+  const rawItems = Array.isArray(block.items) ? block.items : [];
+  if (rawItems.length === 0) return '';
+
+  const title = nonEmptyString(block.title);
+  const qaPairs: string[] = [];
+  for (const rawItem of rawItems) {
+    const item = asRecord(rawItem);
+    if (!item) continue;
+    const question = nonEmptyString(item.question);
+    const answer = htmlToCleanMarkdown(item.answer);
+    if (question && answer) {
+      qaPairs.push(`**Hỏi:** ${question}\n**Đáp:** ${answer}`);
+    }
+  }
+  if (qaPairs.length === 0) return '';
+  return title
+    ? `### ${title}${PARAGRAPH_BREAK}${qaPairs.join(PARAGRAPH_BREAK)}`
+    : qaPairs.join(PARAGRAPH_BREAK);
+}
+
 type BlockFormatter = (block: Record<string, unknown>) => string;
 
 const BLOCK_FORMATTERS: Record<string, BlockFormatter> = {
@@ -276,6 +297,7 @@ const BLOCK_FORMATTERS: Record<string, BlockFormatter> = {
   QUOTE: formatQuoteBlock,
   quote: formatQuoteBlock,
   CALLOUT: formatCalloutBlock,
+  FAQ: formatFaqBlock,
   CHARACTER: (b) => formatCharacterOrEventBlock(b, 'Nhân vật'),
   EVENT: (b) => formatCharacterOrEventBlock(b, 'Sự kiện'),
   TIMELINE: formatTimelineBlock,

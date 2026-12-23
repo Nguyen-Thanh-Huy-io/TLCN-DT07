@@ -75,19 +75,21 @@ async function main() {
   // BÆ¯á»šC 1: KHá»žI Táº O CÃC CHá»¦ Äá»€ (TOPICS)
   // =========================================================================
   console.log('1ï¸âƒ£ Khá»Ÿi táº¡o cÃ¡c Topic lá»‹ch sá»­...');
+  const vnRoot = await prisma.topic.findUnique({
+    where: { slug: 'lich-su-viet-nam' },
+    select: { id: true },
+  });
+  const coTrungDai = await prisma.topic.findUnique({
+    where: { slug: 'lich-su-co-trung-dai' },
+    select: { id: true },
+  });
+
   const topicDungNuoc = await prisma.topic.upsert({
-    where: { slug: 'thoi-ky-dung-nuoc' },
-    update: {
-      name: 'Thá»i ká»³ dá»±ng nÆ°á»›c VÄƒn Lang - Ã‚u Láº¡c',
-      eyebrow: 'Tháº¿ ká»· VII TCN - 179 TCN',
-      icon: TopicIcon.Landmark,
-      isFeatured: true,
-      displayOrder: 1,
-      status: ContentStatus.PUBLISHED,
-      description: 'Thá»i ká»³ má»Ÿ Ä‘áº§u lá»‹ch sá»­ dÃ¢n tá»™c vá»›i truyá»n thuyáº¿t HÃ¹ng VÆ°Æ¡ng, An DÆ°Æ¡ng VÆ°Æ¡ng vÃ  ná»n vÄƒn minh sÃ´ng Há»“ng.',
-    },
+    where: { slug: 'thoi-dung-nuoc' },
+    update: {},
     create: {
-      slug: 'thoi-ky-dung-nuoc',
+      parentId: coTrungDai?.id ?? null,
+      slug: 'thoi-dung-nuoc',
       name: 'Thá»i ká»³ dá»±ng nÆ°á»›c VÄƒn Lang - Ã‚u Láº¡c',
       eyebrow: 'Tháº¿ ká»· VII TCN - 179 TCN',
       icon: TopicIcon.Landmark,
@@ -99,18 +101,11 @@ async function main() {
   });
 
   const topicBacThuoc = await prisma.topic.upsert({
-    where: { slug: 'nghin-nam-bac-thuoc-dau-tranh' },
-    update: {
-      name: 'NghÃ¬n nÄƒm Báº¯c thuá»™c vÃ  Ä‘áº¥u tranh giÃ nh Ä‘á»™c láº­p',
-      eyebrow: '179 TCN - 938',
-      icon: TopicIcon.Swords,
-      isFeatured: true,
-      displayOrder: 2,
-      status: ContentStatus.PUBLISHED,
-      description: 'Thá»i ká»³ Ä‘áº¥u tranh bá»n bá»‰, kiÃªn cÆ°á»ng giá»¯ gÃ¬n báº£n sáº¯c vÃ  cÃ¡c cuá»™c khá»Ÿi nghÄ©a quáº­t khá»Ÿi giÃ nh láº¡i chá»§ quyá»n dÃ¢n tá»™c.',
-    },
+    where: { slug: 'bac-thuoc' },
+    update: {},
     create: {
-      slug: 'nghin-nam-bac-thuoc-dau-tranh',
+      parentId: coTrungDai?.id ?? null,
+      slug: 'bac-thuoc',
       name: 'NghÃ¬n nÄƒm Báº¯c thuá»™c vÃ  Ä‘áº¥u tranh giÃ nh Ä‘á»™c láº­p',
       eyebrow: '179 TCN - 938',
       icon: TopicIcon.Swords,
@@ -122,18 +117,11 @@ async function main() {
   });
 
   const topicLyTran = await prisma.topic.upsert({
-    where: { slug: 'thoi-ky-ly-tran' },
-    update: {
-      name: 'Thá»i ká»³ LÃ½ - Tráº§n',
-      eyebrow: 'Tháº¿ ká»· XI - XIV',
-      icon: TopicIcon.Castle,
-      isFeatured: true,
-      displayOrder: 3,
-      status: ContentStatus.PUBLISHED,
-      description: 'Giai Ä‘oáº¡n cá»§ng cá»‘ ná»n Ä‘á»™c láº­p tá»± chá»§ vÃ  phÃ¡t triá»ƒn rá»±c rá»¡ cá»§a vÄƒn minh Äáº¡i Viá»‡t vá»›i hÃ o khÃ­ ÄÃ´ng A.',
-    },
+    where: { slug: 'trieu-dai-nha-tran' },
+    update: {},
     create: {
-      slug: 'thoi-ky-ly-tran',
+      parentId: coTrungDai?.id ?? null,
+      slug: 'trieu-dai-nha-tran',
       name: 'Thá»i ká»³ LÃ½ - Tráº§n',
       eyebrow: 'Tháº¿ ká»· XI - XIV',
       icon: TopicIcon.Castle,
@@ -147,6 +135,7 @@ async function main() {
   const topicDiSan = await prisma.topic.upsert({
     where: { slug: 'di-san-van-hoa-viet-nam' },
     update: {
+      parentId: vnRoot?.id ?? null,
       name: 'Di sáº£n VÄƒn hÃ³a & Kiáº¿n trÃºc DÃ¢n tá»™c',
       eyebrow: 'ChuyÃªn Ä‘á» chuyÃªn sÃ¢u',
       icon: TopicIcon.BookOpen,
@@ -156,6 +145,7 @@ async function main() {
       description: 'KhÃ¡m phÃ¡ cÃ¡c giÃ¡ trá»‹ vÄƒn hÃ³a, kiáº¿n trÃºc nghá»‡ thuáº­t vÃ  di sáº£n váº­t thá»ƒ, phi váº­t thá»ƒ ngÃ n nÄƒm cá»§a ngÆ°á»i Viá»‡t.',
     },
     create: {
+      parentId: vnRoot?.id ?? null,
       slug: 'di-san-van-hoa-viet-nam',
       name: 'Di sáº£n VÄƒn hÃ³a & Kiáº¿n trÃºc DÃ¢n tá»™c',
       eyebrow: 'ChuyÃªn Ä‘á» chuyÃªn sÃ¢u',

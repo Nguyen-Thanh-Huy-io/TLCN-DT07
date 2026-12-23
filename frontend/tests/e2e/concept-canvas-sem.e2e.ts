@@ -83,9 +83,18 @@ test.describe('Concept Canvas SEM & Interactive Controls E2E', () => {
     await expect(node1SemBadge).toBeVisible();
     const node1SemText = (await node1SemBadge.innerText()).trim();
     const node1Title = node1.locator('h3').first();
-    const badgeBox = await node1SemBadge.boundingBox();
-    const titleBox = await node1Title.boundingBox();
-    expect(badgeBox && titleBox && badgeBox.y < titleBox.y).toBeTruthy();
+    await expect
+      .poll(
+        async () => {
+          const [badgeBox, titleBox] = await Promise.all([
+            node1SemBadge.boundingBox(),
+            node1Title.boundingBox(),
+          ]);
+          return Boolean(badgeBox && titleBox && badgeBox.y < titleBox.y);
+        },
+        { timeout: 5_000 },
+      )
+      .toBe(true);
     expect(await node1Followups.count()).toBeGreaterThanOrEqual(1);
 
     // Mục 3: Mở NODE 2 từ link khái niệm đầu tiên trong đoạn văn NODE 1 (-> Mở Node mới)

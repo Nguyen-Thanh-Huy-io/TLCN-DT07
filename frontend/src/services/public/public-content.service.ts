@@ -7,6 +7,10 @@
 
 import { INTERNAL_API_BASE_URL } from '@/constants/api-url';
 import { SearchResultFilter } from '@/constants/enums';
+import type {
+  RevisionChange,
+  RevisionLabels,
+} from '@/services/entities/content-revision.service';
 
 const API_URL = INTERNAL_API_BASE_URL;
 
@@ -185,6 +189,135 @@ export interface PublicAuthorInfo {
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  bio?: string | null;
+  role?: string | null;
+}
+
+export enum PublicRevisionContentKind {
+  ARTICLE = 'articles',
+  LESSON = 'lessons',
+}
+
+export enum PublicRevisionAction {
+  INITIAL_PUBLISH = 'INITIAL_PUBLISH',
+  UPDATED = 'UPDATED',
+}
+
+export interface PublicRevisionHistoryEntry {
+  version: number;
+  action: PublicRevisionAction;
+  date: string;
+  changedFields: string[];
+  editor: PublicAuthorInfo | null;
+  isCurrent: boolean;
+}
+
+export interface PublicRevisionHistoryResponse {
+  contentType: string;
+  slug: string;
+  title: string;
+  liveVersion: number;
+  publishedAt: string;
+  updatedAt: string;
+  entries: PublicRevisionHistoryEntry[];
+}
+
+export interface PublicRevisionDocumentSnapshot {
+  title: string;
+  summary: string | null;
+  dateText: string | null;
+  coverImageUrl: string | null;
+  blocks: unknown[];
+  sources: string[];
+}
+
+export interface PublicRevisionDiffResponse {
+  version: number;
+  previousVersion: number | null;
+  date?: string;
+  editor?: PublicAuthorInfo | null;
+  document?: PublicRevisionDocumentSnapshot;
+  previousDocument?: PublicRevisionDocumentSnapshot | null;
+  changes: RevisionChange[];
+  labels: RevisionLabels;
+}
+
+const revisionHistoryCache = new Map<string, PublicRevisionHistoryResponse>();
+const revisionDiffCache = new Map<string, PublicRevisionDiffResponse>();
+
+/** Xoá cache lịch sử phiên bản trong bộ nhớ (phục vụ kiểm thử đơn vị). */
+export function clearPublicRevisionHistoryCacheForTests(): void {
+  revisionHistoryCache.clear();
+  revisionDiffCache.clear();
+}
+
+/** Đọc lịch sử phiên bản công khai từ client qua proxy /api-proxy (cache nhẹ theo phiên trang). */
+export async function fetchPublicRevisionHistory(
+  kind: PublicRevisionContentKind,
+  slug: string,
+): Promise<PublicRevisionHistoryResponse> {
+  const cacheKey = `${kind}:${slug}`;
+  const cached = revisionHistoryCache.get(cacheKey);
+  if (cached) return cached;
+
+  const url = `/api-proxy/public/${kind}/${encodeURIComponent(slug)}/history`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as
+    | { data?: PublicRevisionHistoryResponse }
+    | PublicRevisionHistoryResponse;
+  const payload = (
+    body && 'data' in body && body.data ? body.data : body
+  ) as Partial<PublicRevisionHistoryResponse>;
+
+  if (!payload || !Array.isArray(payload.entries)) {
+    throw new Error('Invalid revision history response');
+  }
+
+  const normalized = payload as PublicRevisionHistoryResponse;
+  revisionHistoryCache.set(cacheKey, normalized);
+  return normalized;
+}
+
+/** Đọc chi tiết thay đổi giữa phiên bản `version - 1` và `version` qua proxy /api-proxy. */
+export async function fetchPublicRevisionDiff(
+  kind: PublicRevisionContentKind,
+  slug: string,
+  version: number,
+): Promise<PublicRevisionDiffResponse> {
+  const cacheKey = `${kind}:${slug}:v${version}`;
+  const cached = revisionDiffCache.get(cacheKey);
+  if (cached) return cached;
+
+  const url = `/api-proxy/public/${kind}/${encodeURIComponent(slug)}/history/${version}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as
+    | { data?: PublicRevisionDiffResponse }
+    | PublicRevisionDiffResponse;
+  const payload = (
+    body && 'data' in body && body.data ? body.data : body
+  ) as Partial<PublicRevisionDiffResponse>;
+
+  if (!payload || !Array.isArray(payload.changes)) {
+    throw new Error('Invalid revision diff response');
+  }
+
+  const normalized = payload as PublicRevisionDiffResponse;
+  revisionDiffCache.set(cacheKey, normalized);
+  return normalized;
 }
 
 export interface PublicArticleDetail extends PublicArticleSummary {
@@ -221,7 +354,7 @@ export interface PublicBlogPostSummary {
   publishedAt: string | null;
   updatedAt: string;
   createdAt: string;
-  author: { id: string; username: string } | null;
+  author: PublicAuthorInfo | null;
 }
 
 export interface PublicTimelineNodeArticle {

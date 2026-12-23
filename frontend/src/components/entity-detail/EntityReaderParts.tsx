@@ -25,9 +25,14 @@ import {
 } from 'lucide-react';
 import { EntityReaderModel, type EntityIconName } from './entity-reader-adapter';
 import { formatPublishedDate, hasMeaningfulUpdate } from '@/utils/common';
-import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import {
+  PUBLIC_ROUTES,
+  PublicRevisionContentKind,
+} from '@/services/public/public-content.service';
 import type { PublicEntityRelatedArticleDto } from '@/services/entities/landing.service';
 import { AuthorFollowButton } from '@/components/common/AuthorFollowButton';
+import { AuthorHoverLink } from '@/components/common/AuthorHoverLink';
+import { ContentRevisionHistoryTrigger } from '@/components/common/ContentRevisionHistoryModal';
 
 const ICON_MAP: Record<EntityIconName, LucideIcon> = {
   Crown,
@@ -57,10 +62,14 @@ function BadgeIcon({ iconName }: { iconName: EntityIconName }) {
 
 function ArticleByline({
   author,
+  slug,
+  title,
   publishedAt,
   updatedAt,
 }: {
   author: EntityReaderModel['author'];
+  slug: string;
+  title: string;
   publishedAt: string | null;
   updatedAt: string | null;
 }) {
@@ -69,26 +78,25 @@ function ArticleByline({
     ? formatPublishedDate(updatedAt)
     : null;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6E5A49]">
+    <div className="mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-[#6E5A49]">
       <span className="inline-flex items-center gap-1.5">
         <PenLine size={13} className="text-[#8C6239]" />
         <span>Biên soạn:</span>
-        {author?.username ? (
-          <>
-            <Link
-              href={PUBLIC_ROUTES.COMMUNITY_MEMBER(author.username)}
-              className="font-semibold text-[#8C2D19] hover:underline"
-            >
-              {author.displayName}
-            </Link>
-            <AuthorFollowButton authorId={author.id} authorUsername={author.username} />
-          </>
-        ) : (
-          <span className="font-semibold text-[#4A3828]">Ban biên tập HISGO</span>
+        <AuthorHoverLink author={author} />
+        {author?.username && (
+          <AuthorFollowButton authorId={author.id} authorUsername={author.username} />
         )}
       </span>
       {publishedStr && <span>· Đăng ngày {publishedStr}</span>}
       {updatedStr && <span>· Cập nhật {updatedStr}</span>}
+      <span>·</span>
+      <ContentRevisionHistoryTrigger
+        contentKind={PublicRevisionContentKind.ARTICLE}
+        slug={slug}
+        title={title}
+        publishedAt={publishedAt}
+        updatedAt={updatedAt}
+      />
     </div>
   );
 }
@@ -155,6 +163,8 @@ export const EntityHero: React.FC<EntityHeroProps> = ({ model }) => {
             </div>
             <ArticleByline
               author={model.author}
+              slug={model.slug}
+              title={model.name}
               publishedAt={model.publishedAt}
               updatedAt={model.updatedAt}
             />

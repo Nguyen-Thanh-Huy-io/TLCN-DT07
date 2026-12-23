@@ -5,10 +5,11 @@ import { ArrowUpRight, ChevronDown, HelpCircle, Landmark } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
 import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
+import { PERIOD_ARCHIVE_HASH } from '@/features/period-detail/utils/period-detail-format.util';
 import { HorizontalTimelineRuler } from './HorizontalTimelineRuler';
 import { Badge, Heading } from './TimelineChrome';
-import { TimelineNodeItem } from './TimelineNodes';
-import { type SubEra, type TimeNode, type TimelineEvent } from './sk-adapter';
+import { TimelineNodeItem, type TimelineDetailPayload } from './TimelineNodes';
+import { type SubEra } from './sk-adapter';
 
 // === EraSection.tsx ===
 export function EraSection({
@@ -172,7 +173,7 @@ export function SubEraSection({
 }: {
   subEra: SubEra;
   compact: boolean;
-  onDetail: (d: { event: TimelineEvent; node: TimeNode }) => void;
+  onDetail: (d: TimelineDetailPayload) => void;
   onSave: (id: string) => void;
   saved: string[];
   onActive: (id: string) => void;
@@ -263,10 +264,10 @@ export function SubEraSection({
           )}
           {showStagePortalBtn && (
             <Link
-              href={`/giai-doan/${s.slug}`}
+              href={`/giai-doan/${s.slug}${PERIOD_ARCHIVE_HASH}`}
               className="sk-button !inline-flex !items-center !gap-1.5 !rounded-full !px-4 !py-2 text-xs font-bold text-[#2D1A10] border border-[#E2D5B8] bg-white hover:border-[#7A1F24] hover:text-[#7A1F24] transition"
             >
-              <span>Xem tất cả {totalStageItems.toLocaleString('vi-VN')} tư liệu giai đoạn này</span>
+              <span>Khám phá kho {totalStageItems.toLocaleString('vi-VN')} tư liệu giai đoạn này</span>
               <ArrowUpRight size={14} />
             </Link>
           )}

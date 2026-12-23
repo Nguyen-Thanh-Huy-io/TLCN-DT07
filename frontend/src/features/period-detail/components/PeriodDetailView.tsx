@@ -22,6 +22,7 @@ import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.fa
 import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
 import { useEventCategories } from '@/hooks/useEventCategories';
 import { resolvePeriodEventCategory } from '../utils/period-category-filter.strategy';
+import { extractConcurrentYearsLabel } from '../utils/period-detail-format.util';
 import { PERIOD_ROUTES, shortPeriodName, TimeRuler, EventStream } from './PeriodDetailParts';
 import '../period-detail.css';
 import { RemoteImage } from '@/components/common/CommonUi';
@@ -88,6 +89,8 @@ export function PeriodDetailView({
   siblings: { prev: PublicPeriodDto | null; next: PublicPeriodDto | null };
 }) {
   const hasConcurrent = period.concurrentPeriods.length > 0;
+  const curatedCount = period.events.length;
+  const archiveCount = period.archiveArticles?.length ?? 0;
   const sections = [
     { id: PeriodSectionId.OVERVIEW, label: 'Tổng quan', show: true },
     {
@@ -97,7 +100,12 @@ export function PeriodDetailView({
     },
     {
       id: PeriodSectionId.EVENTS,
-      label: `Biên niên & Bài viết (${period.events.length.toLocaleString('vi-VN')})`,
+      label:
+        curatedCount > 0 && archiveCount > 0
+          ? `Biên niên (${curatedCount}) · Tư liệu (${archiveCount.toLocaleString('vi-VN')})`
+          : curatedCount > 0
+            ? `Mốc biên niên (${curatedCount.toLocaleString('vi-VN')})`
+            : `Kho tư liệu (${archiveCount.toLocaleString('vi-VN')})`,
       show: true,
     },
     {
@@ -115,12 +123,14 @@ export function PeriodDetailView({
   const eventCategories = useEventCategories();
   const resolvedTimeLabel = period.timeLabel?.trim() ?? '';
   const isChronologicalLabel = CHRONOLOGICAL_LABEL_RE.test(resolvedTimeLabel);
+  const concurrentYears = extractConcurrentYearsLabel(resolvedTimeLabel);
   const categoryCount = useMemo(() => {
+    const categorySource = archiveCount > 0 ? (period.archiveArticles ?? []) : period.events;
     const leafIds = new Set(
-      period.events.map((e) => resolvePeriodEventCategory(eventCategories, e).leafId),
+      categorySource.map((e) => resolvePeriodEventCategory(eventCategories, e).leafId),
     );
     return leafIds.size;
-  }, [period.events, eventCategories]);
+  }, [archiveCount, period.archiveArticles, period.events, eventCategories]);
 
   const stats = [
     {
@@ -136,16 +146,22 @@ export function PeriodDetailView({
       show: period.children.length > 0,
     },
     {
+      icon: Compass,
+      value: curatedCount.toLocaleString('vi-VN'),
+      label: 'Mốc biên niên',
+      show: curatedCount > 0,
+    },
+    {
       icon: BookOpen,
-      value: period.events.length.toLocaleString('vi-VN'),
-      label: 'Mốc & Bài viết',
-      show: true,
+      value: archiveCount.toLocaleString('vi-VN'),
+      label: 'Tư liệu giai đoạn',
+      show: archiveCount > 0,
     },
     {
       icon: FolderTree,
       value: categoryCount.toLocaleString('vi-VN'),
       label: 'Chuyên mục',
-      show: categoryCount > 1,
+      show: categoryCount > 1 && period.children.length === 0,
     },
   ].filter((s) => s.show);
 
@@ -326,8 +342,8 @@ export function PeriodDetailView({
             <section id={PeriodSectionId.EVENTS} className="pd-section">
               <SectionHead
                 id={PeriodSectionId.EVENTS}
-                title="Biên niên & Bài viết theo chuyên mục"
-                subtitle="Toàn bộ mốc thời gian và bài viết tra cứu thuộc thời kỳ, lọc linh hoạt theo chuyên mục"
+                title="Dòng mốc biên niên & Kho tư liệu"
+                subtitle="Tách riêng các mốc biên niên chính thức và toàn bộ kho bài viết tra cứu thuộc giai đoạn"
               />
               <EventStream period={period} />
             </section>
@@ -337,11 +353,11 @@ export function PeriodDetailView({
                 <SectionHead
                   id={PeriodSectionId.CONCURRENT}
                   title={
-                    isChronologicalLabel
-                      ? `Thời kỳ song song (${resolvedTimeLabel})`
+                    isChronologicalLabel && concurrentYears
+                      ? `Thời kỳ song song (${concurrentYears})`
                       : 'Thời kỳ song song'
                   }
-                  subtitle="Đối chiếu bối cảnh lịch sử cùng cấp độ diễn ra đồng thời"
+                  subtitle="Đối chiếu các giai đoạn lịch sử Việt Nam ⇄ Thế giới diễn ra đồng thời"
                 />
                 <div className="pd-concurrent-grid">
                   {period.concurrentPeriods.map((p) => (

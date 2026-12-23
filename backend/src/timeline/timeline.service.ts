@@ -25,7 +25,29 @@ export const TIMELINE_MESSAGES = {
     `Chủ đề này đã gắn với dòng thời gian "${timelineTitle}" — mỗi Chủ đề chỉ gắn được 1 dòng thời gian`,
   TOPIC_REQUIRED_FOR_PUBLISH:
     'Cần gắn Chủ đề trước khi xuất bản dòng thời gian',
+  END_YEAR_REQUIRES_START_YEAR: (order: number) =>
+    `Mốc thứ ${order}: cần nhập năm bắt đầu khi đã nhập năm kết thúc.`,
+  DATE_PART_REQUIRES_YEAR: (order: number) =>
+    `Mốc thứ ${order}: cần nhập năm khi đã điền tháng hoặc ngày.`,
+  DAY_REQUIRES_MONTH: (order: number) =>
+    `Mốc thứ ${order}: cần nhập tháng trước khi nhập ngày.`,
+  INVALID_DAY_FOR_MONTH: (order: number, month: number, day: number) =>
+    `Mốc thứ ${order}: tháng ${month} không có ngày ${day}.`,
 } as const;
+
+const DAYS_IN_MONTH: readonly number[] = [
+  31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+];
+
+function isGregorianLeapYear(year: number | null | undefined): boolean {
+  if (year === null || year === undefined || year <= 0) return true;
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function getMaxDaysInMonth(month: number, year?: number | null): number {
+  if (month === 2) return isGregorianLeapYear(year) ? 29 : 28;
+  return DAYS_IN_MONTH[month - 1] ?? 31;
+}
 
 /** Chi tiết bài viết gắn vào mốc (dùng chung cho article chính & danh sách N-N). */
 const TIMELINE_NODE_ARTICLE_SELECT = {
@@ -147,23 +169,19 @@ export class TimelineService {
       if (nodes !== undefined) {
         await tx.timelineNode.deleteMany({ where: { timelineId: id } });
         if (nodes.length) {
-          const nodeRows = nodes.map((n, i) => {
-            const ids = this.resolveNodeArticleIds(n);
-            return {
-              id: randomUUID(),
-              timelineId: id,
-              articleId: ids[0] ?? null,
-              title: n.title,
-              description: n.description ?? null,
-              imageUrl: n.imageUrl ?? null,
-              dateText: n.dateText ?? null,
-              year: n.year ?? null,
-              month: n.month ?? null,
-              day: n.day ?? null,
-              endYear: n.endYear ?? null,
-              displayOrder: i,
-            };
-          });
+          const nodeRows = nodes.map((n, i) => ({
+            id: randomUUID(),
+            timelineId: id,
+            title: n.title,
+            description: n.description ?? null,
+            imageUrl: n.imageUrl ?? null,
+            dateText: n.dateText ?? null,
+            year: n.year ?? null,
+            month: n.month ?? null,
+            day: n.day ?? null,
+            endYear: n.endYear ?? null,
+            displayOrder: i,
+          }));
           await tx.timelineNode.createMany({ data: nodeRows });
           const linkRows = nodes.flatMap((n, i) =>
             this.resolveNodeArticleIds(n).map((articleId, displayOrder) => ({
@@ -219,9 +237,38 @@ export class TimelineService {
     };
   }
 
+  private validateNodeSchedule(node: TimelineNodeInputDto, index: number) {
+    const order = index + 1;
+    validateHistoricalYearRange(node.year, node.endYear);
+    if (node.endYear != null && node.year == null) {
+      throw new BadRequestException(
+        TIMELINE_MESSAGES.END_YEAR_REQUIRES_START_YEAR(order),
+      );
+    }
+    if ((node.month != null || node.day != null) && node.year == null) {
+      throw new BadRequestException(
+        TIMELINE_MESSAGES.DATE_PART_REQUIRES_YEAR(order),
+      );
+    }
+    if (node.day != null && node.month == null) {
+      throw new BadRequestException(
+        TIMELINE_MESSAGES.DAY_REQUIRES_MONTH(order),
+      );
+    }
+    if (
+      node.month != null &&
+      node.day != null &&
+      node.day > getMaxDaysInMonth(node.month, node.year)
+    ) {
+      throw new BadRequestException(
+        TIMELINE_MESSAGES.INVALID_DAY_FOR_MONTH(order, node.month, node.day),
+      );
+    }
+  }
+
   private async validateNodes(nodes?: TimelineNodeInputDto[]) {
     if (!nodes?.length) return;
-    for (const n of nodes) validateHistoricalYearRange(n.year, n.endYear);
+    nodes.forEach((n, index) => this.validateNodeSchedule(n, index));
     const articleIds = [
       ...new Set(nodes.flatMap((n) => this.resolveNodeArticleIds(n))),
     ];

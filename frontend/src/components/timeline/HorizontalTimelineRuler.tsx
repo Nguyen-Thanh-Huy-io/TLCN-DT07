@@ -9,7 +9,8 @@ import { formatTimelinePeriod } from './timeline-date-formatter';
 import { useHorizontalDragTrack } from './useHorizontalDragTrack';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { KeyboardKey } from '@/constants/enums';
-import { SK_SELECTED_CLASS, type SubEra, type TimeNode, type TimelineEvent } from './sk-adapter';
+import { SK_SELECTED_CLASS, type SubEra, type TimeNode } from './sk-adapter';
+import type { TimelineDetailPayload } from './TimelineNodes';
 
 const RULER_PIN_WIDTH_PX = 220;
 const RULER_PIN_GAP_PX = 22;
@@ -38,7 +39,7 @@ interface HorizontalTimelineRulerProps {
   selectedNode: TimeNode | undefined;
   onSelectNode: (id: string) => void;
   subs: SubEra[];
-  onDetail: (d: { event: TimelineEvent; node: TimeNode }) => void;
+  onDetail: (d: TimelineDetailPayload) => void;
   onSave: (id: string) => void;
   saved: string[];
 }
@@ -65,8 +66,10 @@ export function HorizontalTimelineRuler({
   }, [subs, visibleNodes]);
 
   const ordered = useMemo(() => groups.flatMap((g) => g.nodes), [groups]);
-  const index = selectedNode ? ordered.findIndex((n) => n.id === selectedNode.id) : -1;
-  const selectedSub = groups.find((g) => g.nodes.some((n) => n.id === selectedNode?.id))?.sub;
+  const rawIndex = selectedNode ? ordered.findIndex((n) => n.id === selectedNode.id) : -1;
+  const index = ordered.length === 0 ? -1 : rawIndex >= 0 ? rawIndex : 0;
+  const activeNode = index >= 0 ? ordered[index] : undefined;
+  const selectedSub = groups.find((g) => g.nodes.some((n) => n.id === activeNode?.id))?.sub;
   const rulerWindow = useMemo(
     () => computeRulerWindow(ordered.length, scrollLeft),
     [ordered.length, scrollLeft],
@@ -94,7 +97,7 @@ export function HorizontalTimelineRuler({
 
   // Tự động căn giữa mốc đang chọn trên thước đo (hỗ trợ cả chế độ cửa sổ ảo hóa > 40 mốc)
   useEffect(() => {
-    if (!selectedNode || isDragging || index < 0) return;
+    if (!activeNode || isDragging || index < 0) return;
     const track = trackRef.current;
     if (!track) return;
     if (ordered.length > RULER_VIRTUAL_THRESHOLD) {
@@ -102,6 +105,9 @@ export function HorizontalTimelineRuler({
         0,
         index * RULER_ITEM_STRIDE_PX - Math.max(0, track.clientWidth - RULER_PIN_WIDTH_PX) / 2,
       );
+      if (Math.abs(scrollLeft - targetLeft) > RULER_ITEM_STRIDE_PX * 2) {
+        queueMicrotask(() => setScrollLeft(targetLeft));
+      }
       if (typeof track.scrollTo === 'function') {
         track.scrollTo({ left: targetLeft, behavior: 'smooth' });
       } else {
@@ -109,11 +115,11 @@ export function HorizontalTimelineRuler({
       }
       return;
     }
-    const target = track.querySelector<HTMLElement>(`[data-node-id="${selectedNode.id}"]`);
+    const target = track.querySelector<HTMLElement>(`[data-node-id="${activeNode.id}"]`);
     if (typeof target?.scrollIntoView === 'function') {
       target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
-  }, [index, isDragging, ordered.length, selectedNode, trackRef]);
+  }, [activeNode, index, isDragging, ordered.length, scrollLeft, trackRef]);
 
   return (
     <section className="sk-museum-ruler-container" aria-label="Thước đo dòng thời gian lịch sử">
@@ -125,10 +131,10 @@ export function HorizontalTimelineRuler({
           </span>
           <div className="sk-ruler-header-titles">
             <span className="sk-ruler-sub-badge">
-              {selectedSub ? selectedSub.title : 'Dòng lịch sử Việt Nam'}
+              {selectedSub ? selectedSub.title : 'Dòng chảy lịch sử'}
             </span>
             <span className="sk-ruler-node-counter">
-              Mốc {Math.max(1, index + 1)} / {ordered.length}
+              {ordered.length > 0 ? `Mốc ${index + 1} / ${ordered.length}` : '0 mốc'}
             </span>
           </div>
         </div>
@@ -188,9 +194,10 @@ export function HorizontalTimelineRuler({
             }
           >
             {renderedNodes.map((node) => {
-              const isSelected = selectedNode?.id === node.id;
+              const isSelected = activeNode?.id === node.id;
               const firstEvent = node.events[0];
               const eventCount = node.events.length;
+              const attachedCount = firstEvent?.relatedArticles?.length ?? 0;
               const formattedDate = formatTimelinePeriod(node.dateLabel);
 
               return (
@@ -225,9 +232,11 @@ export function HorizontalTimelineRuler({
                       <strong className="sk-ruler-marker-title">
                         {firstEvent?.title ?? node.dateLabel}
                       </strong>
-                      {eventCount > 1 && (
+                      {eventCount > 1 ? (
                         <span className="sk-ruler-marker-extra">+{eventCount - 1} sự kiện</span>
-                      )}
+                      ) : attachedCount > 1 ? (
+                        <span className="sk-ruler-marker-extra">{attachedCount} bài viết</span>
+                      ) : null}
                     </div>
                   </div>
 
@@ -250,9 +259,9 @@ export function HorizontalTimelineRuler({
 
       {/* 4. Workspace: Khung thông tin chi tiết đầy đủ của mốc được chọn */}
       <AnimatePresence mode="wait">
-        {selectedNode && (
+        {activeNode && (
           <motion.div
-            key={selectedNode.id}
+            key={activeNode.id}
             className="sk-horizontal-panel"
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -262,7 +271,7 @@ export function HorizontalTimelineRuler({
             <div className="sk-panel-title">
               <div>
                 <Badge>{selectedSub ? shortTitle(selectedSub.title) : 'Không gian khám phá'}</Badge>
-                <Heading>{formatTimelinePeriod(selectedNode.dateLabel)}</Heading>
+                <Heading>{formatTimelinePeriod(activeNode.dateLabel)}</Heading>
               </div>
               <div className="sk-panel-nav">
                 <span>
@@ -281,7 +290,7 @@ export function HorizontalTimelineRuler({
               </div>
             </div>
             <NodeContent
-              node={selectedNode}
+              node={activeNode}
               onDetail={onDetail}
               onSave={onSave}
               saved={saved}

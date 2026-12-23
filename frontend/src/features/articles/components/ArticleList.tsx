@@ -56,13 +56,18 @@ export function YearInput({
   label,
   value,
   onChange,
+  invalid = false,
+  error = null,
 }: {
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
+  invalid?: boolean;
+  error?: string | null;
 }) {
   const isBce = value !== null && value < 0;
   const display = value === null ? '' : String(Math.abs(value));
+  const hasError = invalid || Boolean(error);
 
   const emit = (raw: string, bce: boolean) => {
     const n = Number.parseInt(raw, 10);
@@ -78,15 +83,21 @@ export function YearInput({
           type="number"
           min={1}
           inputMode="numeric"
+          aria-invalid={hasError || undefined}
           value={display}
           onChange={(e) => emit(e.target.value, isBce)}
-          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-400"
+          className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-800 outline-none ${
+            hasError
+              ? 'border-red-400 bg-red-50/40 focus:border-red-500'
+              : 'border-slate-200 bg-white focus:border-slate-400'
+          }`}
         />
         <label className="flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
           <input type="checkbox" checked={isBce} disabled={value === null} onChange={(e) => emit(display, e.target.checked)} />
           TCN
         </label>
       </div>
+      {error && <p className="mt-1 text-xs font-medium text-red-600">{error}</p>}
     </div>
   );
 }

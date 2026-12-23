@@ -261,8 +261,19 @@ export function buildPeriods(timelines: PublicTimeline[], topics: PublicTopicRef
     .sort(comparePeriodOrder);
 }
 
+export function countUniqueNodeArticleSlugs(t: Pick<PublicTimeline, 'nodes'>): number {
+  const uniqueSlugs = new Set<string>();
+  for (const node of t.nodes ?? []) {
+    for (const slug of extractNodeArticleSlugs(node)) {
+      uniqueSlugs.add(slug);
+    }
+  }
+  return uniqueSlugs.size;
+}
+
 export function periodFromTimeline(t: PublicTimeline, fallbackEyebrow?: string | null): PublicPeriodDto {
   const eyebrow = t.topic?.eyebrow ?? fallbackEyebrow ?? null;
+  const nodeArticleCount = countUniqueNodeArticleSlugs(t);
   return {
     id: t.id,
     parentId: null,
@@ -274,7 +285,7 @@ export function periodFromTimeline(t: PublicTimeline, fallbackEyebrow?: string |
     endYear: null,
     description: t.description,
     coverImageUrl: t.coverImageUrl,
-    totalArticleCount: t.totalTopicArticles,
+    totalArticleCount: Math.max(t.totalTopicArticles ?? 0, nodeArticleCount),
   };
 }
 

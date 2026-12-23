@@ -78,6 +78,9 @@ export interface PublicRelatedArticleChipDto {
   slug: string;
   title: string;
   categoryName: string | null;
+  imageUrl?: string | null;
+  dateLabel?: string | null;
+  summary?: string | null;
 }
 
 export interface PublicCategoryShowcaseItemDto {
@@ -140,8 +143,10 @@ export interface PublicPeriodDetailDto extends PublicPeriodDto {
   topics: PublicTopicDto[];
   /** Gồm cả nhân vật của các giai đoạn con và nhân vật tham gia sự kiện. */
   figures: PublicFigureDto[];
-  /** Gồm cả sự kiện của các giai đoạn con. */
+  /** Các mốc biên niên chính thức thuộc giai đoạn và các giai đoạn con. */
   events: PublicEventSummaryDto[];
+  /** Toàn bộ bài viết PUBLISHED thuộc nhánh chủ đề của giai đoạn (tách biệt với mốc biên niên CMS trong `events`). */
+  archiveArticles?: PublicEventSummaryDto[];
   parent: PublicPeriodDto | null;
   children: PublicSubPeriodDto[];
   locations: PublicLocationSummaryDto[];

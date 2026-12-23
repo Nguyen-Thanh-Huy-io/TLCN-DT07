@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Layers, LayoutGrid, List, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarClock, Layers, LayoutGrid, List, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import {
   type PublicPeriodDetailDto,
   type PublicEventSummaryDto,
+  type PublicRelatedArticleChipDto,
 } from '@/services/entities/landing.service';
 import { formatYear, shortPeriodName } from '@/features/landing/landing.adapter';
 import { normalizeSearch } from '@/features/search/search-index';
@@ -28,7 +29,21 @@ import {
   type PublicContentFacetFilterState,
 } from '@/components/filters/PublicContentFilterSections';
 import { resolvePeriodEventCategory } from '../utils/period-category-filter.strategy';
+import { AttachedArticlesList } from '@/components/timeline/AttachedArticlesList';
+import {
+  ArticleQuickPreviewSheet,
+  type ArticlePreviewSheetContext,
+} from '@/components/timeline/ArticleQuickPreviewSheet';
+import { PeriodArchiveGrid } from './PeriodArchiveGrid';
+import {
+  EventStreamViewMode,
+  PERIOD_ARCHIVE_HASH,
+  PeriodStreamTab,
+  resolveInitialPeriodStreamTab,
+} from '../utils/period-detail-format.util';
 import '@/components/timeline/sk-timeline.css';
+
+export { EventStreamViewMode, PERIOD_ARCHIVE_HASH, PeriodStreamTab };
 
 export { formatYear, shortPeriodName };
 
@@ -64,22 +79,36 @@ export interface YearEventBucket {
 }
 
 export function groupEventsByYearBucket(events: PublicEventSummaryDto[]): YearEventBucket[] {
-  const buckets = new Map<string, YearEventBucket>();
+  const result: YearEventBucket[] = [];
+  const articleBucketsByYear = new Map<number, YearEventBucket>();
+
   for (const event of events) {
-    const key = String(event.startYear);
-    const existing = buckets.get(key);
+    if (event.isCuratedNode) {
+      result.push({
+        key: `curated-${event.id}`,
+        startYear: event.startYear,
+        yearLabel: eventYearLabel(event),
+        events: [event],
+      });
+      continue;
+    }
+
+    const existing = articleBucketsByYear.get(event.startYear);
     if (existing) {
       existing.events.push(event);
     } else {
-      buckets.set(key, {
-        key,
+      const bucket: YearEventBucket = {
+        key: `year-${event.startYear}`,
         startYear: event.startYear,
         yearLabel: event.startYear ? formatYear(event.startYear) : eventYearLabel(event),
         events: [event],
-      });
+      };
+      articleBucketsByYear.set(event.startYear, bucket);
+      result.push(bucket);
     }
   }
-  return [...buckets.values()];
+
+  return result;
 }
 
 function resolveCardDatePill(event: PublicEventSummaryDto, bucketYearLabel: string): string | null {
@@ -102,8 +131,37 @@ export interface EventGroup {
   events: PublicEventSummaryDto[];
 }
 
+export const ALL_STAGES_FILTER = 'ALL';
+export const DIRECT_STAGE_FILTER = '__DIRECT__';
+
 function belongsToChildStage(event: PublicEventSummaryDto, child: PublicPeriodDetailDto['children'][number]): boolean {
   return event.stageId === child.id || event.periodSlug === child.slug;
+}
+
+/** Ưu tiên xếp các mốc gắn trực tiếp thời kỳ lên đầu trước khi cắt phân trang. */
+export function orderEventsWithDirectFirst(
+  period: Pick<PublicPeriodDetailDto, 'children'>,
+  events: PublicEventSummaryDto[],
+): {
+  ordered: PublicEventSummaryDto[];
+  directEvents: PublicEventSummaryDto[];
+  childEvents: PublicEventSummaryDto[];
+} {
+  if (period.children.length === 0) {
+    return { ordered: events, directEvents: [], childEvents: events };
+  }
+  const directEvents: PublicEventSummaryDto[] = [];
+  const childEvents: PublicEventSummaryDto[] = [];
+  for (const event of events) {
+    const inChild = period.children.some((child) => belongsToChildStage(event, child));
+    if (inChild) childEvents.push(event);
+    else directEvents.push(event);
+  }
+  return {
+    ordered: [...directEvents, ...childEvents],
+    directEvents,
+    childEvents,
+  };
 }
 
 export function groupEventsByStage(
@@ -139,11 +197,6 @@ export function groupEventsByStage(
   return groups.filter((g) => g.events.length);
 }
 
-export enum EventStreamViewMode {
-  LIST = 'list',
-  CARDS = 'cards',
-}
-
 function resolvePeriodItemCategoryId(
   event: PublicEventSummaryDto,
   categories: EventCategoryItem[],
@@ -165,16 +218,85 @@ function matchesSearchNeedle(event: PublicEventSummaryDto, normalizedQuery: stri
   return hay.includes(normalizedQuery);
 }
 
-/** Dòng sự kiện của thời kỳ, dùng chung 100% hộp thoại Bộ lọc Chuyên mục + Chủ điểm Tag. */
+/** Dòng mốc biên niên CMS & Kho tư liệu giai đoạn (tách rạch ròi 2 tab, dùng chung Bộ lọc Chuyên mục + Tag). */
 export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
   const eventCategories = useEventCategories();
+  const curatedMilestones = useMemo(
+    () => period.events.filter((e) => e.isCuratedNode !== false),
+    [period.events],
+  );
+  const archiveItems = useMemo(
+    () =>
+      period.archiveArticles ??
+      period.events.filter((e) => e.isCuratedNode === false),
+    [period.archiveArticles, period.events],
+  );
+  const hasBothTabs = curatedMilestones.length > 0 && archiveItems.length > 0;
+
+  const initialTab = resolveInitialPeriodStreamTab(
+    curatedMilestones.length,
+    archiveItems.length,
+  );
+  const [activeTab, setActiveTab] = useState<PeriodStreamTab>(initialTab);
   const [facetFilter, setFacetFilter] = useState<PublicContentFacetFilterState>(
     EMPTY_PUBLIC_CONTENT_FACET_FILTERS,
   );
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedStageId, setSelectedStageId] = useState<string>(ALL_STAGES_FILTER);
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_EVENTS_VISIBLE);
-  const [view, setView] = useState<EventStreamViewMode>(EventStreamViewMode.LIST);
+  const [view, setView] = useState<EventStreamViewMode>(
+    initialTab === PeriodStreamTab.MILESTONES
+      ? EventStreamViewMode.CARDS
+      : EventStreamViewMode.LIST,
+  );
+  const [previewContext, setPreviewContext] = useState<ArticlePreviewSheetContext | null>(null);
+
+  const handleTabChange = (nextTab: PeriodStreamTab) => {
+    setActiveTab(nextTab);
+    setVisibleLimit(INITIAL_EVENTS_VISIBLE);
+    setView(
+      nextTab === PeriodStreamTab.MILESTONES
+        ? EventStreamViewMode.CARDS
+        : EventStreamViewMode.LIST,
+    );
+  };
+
+  useEffect(() => {
+    const syncTabFromHash = () => {
+      if (
+        typeof window !== 'undefined' &&
+        window.location.hash === PERIOD_ARCHIVE_HASH &&
+        archiveItems.length > 0
+      ) {
+        setActiveTab(PeriodStreamTab.ARCHIVE);
+        setView(EventStreamViewMode.LIST);
+        setVisibleLimit(INITIAL_EVENTS_VISIBLE);
+        const anchor = document.getElementById('kho-tu-lieu');
+        anchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+    syncTabFromHash();
+    window.addEventListener('hashchange', syncTabFromHash);
+    return () => window.removeEventListener('hashchange', syncTabFromHash);
+  }, [archiveItems.length]);
+
+  const activeSourceItems =
+    activeTab === PeriodStreamTab.MILESTONES ? curatedMilestones : archiveItems;
+  const isArchiveTab = activeTab === PeriodStreamTab.ARCHIVE;
+  const itemUnitLabel = isArchiveTab ? 'bài viết' : 'mốc';
+
+  const openArticlePreview = (
+    event: PublicEventSummaryDto,
+    article: PublicRelatedArticleChipDto,
+  ) => {
+    setPreviewContext({
+      article,
+      milestoneTitle: event.title,
+      milestoneDate: eventYearLabel(event),
+      siblingArticles: event.relatedArticles ?? [],
+    });
+  };
 
   const fallbackEventRootId = useMemo(
     () => eventCategories.find((c) => !c.parentId)?.id ?? null,
@@ -184,8 +306,8 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
   const normalizedQuery = useMemo(() => normalizeSearch(searchQuery.trim()), [searchQuery]);
 
   const searchMatchedEvents = useMemo(
-    () => period.events.filter((e) => matchesSearchNeedle(e, normalizedQuery)),
-    [period.events, normalizedQuery],
+    () => activeSourceItems.filter((e) => matchesSearchNeedle(e, normalizedQuery)),
+    [activeSourceItems, normalizedQuery],
   );
 
   const branchCategoryCounts = useMemo(() => {
@@ -212,11 +334,11 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
 
   const tagNameById = useMemo(() => {
     const map = new Map<string, string>();
-    for (const ev of period.events) {
+    for (const ev of activeSourceItems) {
       for (const t of ev.tagItems ?? []) map.set(t.id, t.name);
     }
     return map;
-  }, [period.events]);
+  }, [activeSourceItems]);
 
   const filtered = useMemo(() => {
     const allowedIds = new Set(resolveEffectiveCategorySelectionIds(facetFilter, eventCategories));
@@ -271,14 +393,38 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
     setVisibleLimit(INITIAL_EVENTS_VISIBLE);
   };
 
-  const displayedEvents = useMemo(
-    () => filtered.slice(0, visibleLimit),
-    [filtered, visibleLimit],
+  const { ordered: orderedFiltered, directEvents } = useMemo(
+    () => orderEventsWithDirectFirst(period, filtered),
+    [period, filtered],
   );
-  const remainingCount = Math.max(0, filtered.length - displayedEvents.length);
-  const groups = groupEventsByStage(period, displayedEvents, filtered);
 
-  if (period.events.length === 0) {
+  const stageCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const child of period.children) {
+      map.set(
+        child.id,
+        filtered.filter((e) => belongsToChildStage(e, child)).length,
+      );
+    }
+    return map;
+  }, [period.children, filtered]);
+
+  const stageScopedEvents = useMemo(() => {
+    if (selectedStageId === ALL_STAGES_FILTER) return orderedFiltered;
+    if (selectedStageId === DIRECT_STAGE_FILTER) return directEvents;
+    const child = period.children.find((c) => c.id === selectedStageId);
+    if (!child) return orderedFiltered;
+    return orderedFiltered.filter((e) => belongsToChildStage(e, child));
+  }, [selectedStageId, orderedFiltered, directEvents, period.children]);
+
+  const displayedEvents = useMemo(
+    () => stageScopedEvents.slice(0, visibleLimit),
+    [stageScopedEvents, visibleLimit],
+  );
+  const remainingCount = Math.max(0, stageScopedEvents.length - displayedEvents.length);
+  const groups = groupEventsByStage(period, displayedEvents, stageScopedEvents);
+
+  if (curatedMilestones.length === 0 && archiveItems.length === 0) {
     return (
       <div className="pd-empty">
         Chưa có bài viết hay mốc thời gian nào được xuất bản cho thời kỳ này.
@@ -289,7 +435,44 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
   const isListView = view === EventStreamViewMode.LIST;
 
   return (
-    <>
+    <div id="kho-tu-lieu" className="pd-stream-wrapper">
+      {hasBothTabs && (
+        <div
+          className="pd-stream-tabs"
+          role="tablist"
+          aria-label="Chuyển giữa Dòng mốc biên niên và Kho tư liệu giai đoạn"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="tab-moc-bien-nien"
+            aria-selected={activeTab === PeriodStreamTab.MILESTONES}
+            className={`pd-stream-tab ${activeTab === PeriodStreamTab.MILESTONES ? 'active' : ''}`}
+            onClick={() => handleTabChange(PeriodStreamTab.MILESTONES)}
+          >
+            <CalendarClock size={15} />
+            <span>Dòng mốc biên niên</span>
+            <span className="pd-stream-tab-count">
+              {curatedMilestones.length.toLocaleString('vi-VN')}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-kho-tu-lieu"
+            aria-selected={activeTab === PeriodStreamTab.ARCHIVE}
+            className={`pd-stream-tab ${activeTab === PeriodStreamTab.ARCHIVE ? 'active' : ''}`}
+            onClick={() => handleTabChange(PeriodStreamTab.ARCHIVE)}
+          >
+            <BookOpen size={15} />
+            <span>Kho tư liệu giai đoạn</span>
+            <span className="pd-stream-tab-count">
+              {archiveItems.length.toLocaleString('vi-VN')}
+            </span>
+          </button>
+        </div>
+      )}
+
       <div className="pd-stream-toolbar">
         <label className="pd-stream-search">
           <Search size={15} />
@@ -353,6 +536,57 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
         </div>
       </div>
 
+      {period.children.length > 0 && (
+        <div className="pd-stage-pills" role="tablist" aria-label="Lọc nhanh theo giai đoạn">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedStageId === ALL_STAGES_FILTER}
+            className={selectedStageId === ALL_STAGES_FILTER ? 'active' : ''}
+            onClick={() => {
+              setSelectedStageId(ALL_STAGES_FILTER);
+              setVisibleLimit(INITIAL_EVENTS_VISIBLE);
+            }}
+          >
+            Tất cả <small>{filtered.length.toLocaleString('vi-VN')}</small>
+          </button>
+          {directEvents.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedStageId === DIRECT_STAGE_FILTER}
+              className={selectedStageId === DIRECT_STAGE_FILTER ? 'active' : ''}
+              onClick={() => {
+                setSelectedStageId(DIRECT_STAGE_FILTER);
+                setVisibleLimit(INITIAL_EVENTS_VISIBLE);
+              }}
+            >
+              Gắn trực tiếp <small>{directEvents.length.toLocaleString('vi-VN')}</small>
+            </button>
+          )}
+          {period.children
+            .filter((child) => (stageCounts.get(child.id) ?? 0) > 0)
+            .map((child) => {
+              const count = stageCounts.get(child.id) ?? 0;
+              return (
+                <button
+                  key={child.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedStageId === child.id}
+                  className={selectedStageId === child.id ? 'active' : ''}
+                  onClick={() => {
+                    setSelectedStageId(child.id);
+                    setVisibleLimit(INITIAL_EVENTS_VISIBLE);
+                  }}
+                >
+                  {shortPeriodName(child.name)} <small>{count.toLocaleString('vi-VN')}</small>
+                </button>
+              );
+            })}
+        </div>
+      )}
+
       {activeTotalCount > 0 && (
         <div className="pd-active-detail-bar mb-4">
           <span className="pd-sub-chips-label">Đang lọc:</span>
@@ -412,9 +646,9 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
             categories={eventCategories as unknown as Parameters<typeof PublicContentFilterSections>[0]['categories']}
             branchCategoryCounts={branchCategoryCounts}
             tagOptions={tagOptions}
-            rootUnitLabel="tư liệu"
-            subUnitLabel="mục"
-            tagUnitLabel="tư liệu"
+            rootUnitLabel={itemUnitLabel}
+            subUnitLabel={itemUnitLabel}
+            tagUnitLabel={itemUnitLabel}
             hideZeroRoots
           />
         )}
@@ -429,8 +663,8 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
                 <span>
                   {g.years ? `${g.years} · ` : ''}
                   {g.events.length < g.totalInStage
-                    ? `Hiển thị ${g.events.length} / ${g.totalInStage.toLocaleString('vi-VN')} mục`
-                    : `${g.totalInStage.toLocaleString('vi-VN')} mục`}
+                    ? `Hiển thị ${g.events.length} / ${g.totalInStage.toLocaleString('vi-VN')} ${itemUnitLabel}`
+                    : `${g.totalInStage.toLocaleString('vi-VN')} ${itemUnitLabel}`}
                 </span>
               </div>
               {g.href && (
@@ -439,10 +673,21 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
                 </Link>
               )}
             </div>
-            {isListView ? (
+            {isArchiveTab ? (
+              <PeriodArchiveGrid
+                events={g.events}
+                view={view}
+                categories={eventCategories}
+              />
+            ) : isListView ? (
               <ol className="pd-event-list">
                 {g.events.map((e) => (
-                  <PeriodEventListItem key={e.id} event={e} categories={eventCategories} />
+                  <PeriodEventListItem
+                    key={e.id}
+                    event={e}
+                    categories={eventCategories}
+                    onPreviewArticle={(art) => openArticlePreview(e, art)}
+                  />
                 ))}
               </ol>
             ) : (
@@ -452,6 +697,7 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
                     key={`${g.id}-${bucket.key}`}
                     bucket={bucket}
                     categories={eventCategories}
+                    onPreviewArticle={openArticlePreview}
                   />
                 ))}
               </ol>
@@ -460,7 +706,7 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
         ))}
 
         {groups.length === 0 && (
-          <div className="pd-empty">Không tìm thấy tư liệu phù hợp với bộ lọc hiện tại.</div>
+          <div className="pd-empty">Không tìm thấy {itemUnitLabel} phù hợp với bộ lọc hiện tại.</div>
         )}
 
         {remainingCount > 0 && (
@@ -470,28 +716,38 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
               className="pd-load-more-btn"
               onClick={() => setVisibleLimit((prev) => prev + EVENTS_PAGE_STEP)}
             >
-              Xem thêm {Math.min(EVENTS_PAGE_STEP, remainingCount)} mục (còn {remainingCount.toLocaleString('vi-VN')})
+              Xem thêm {Math.min(EVENTS_PAGE_STEP, remainingCount)} {itemUnitLabel} (còn {remainingCount.toLocaleString('vi-VN')})
             </button>
             <button
               type="button"
               className="pd-load-more-all"
-              onClick={() => setVisibleLimit(filtered.length)}
+              onClick={() => setVisibleLimit(stageScopedEvents.length)}
             >
-              Hiện tất cả ({filtered.length.toLocaleString('vi-VN')})
+              Hiện tất cả ({stageScopedEvents.length.toLocaleString('vi-VN')})
             </button>
           </div>
         )}
       </div>
-    </>
+
+      <ArticleQuickPreviewSheet
+        context={previewContext}
+        onClose={() => setPreviewContext(null)}
+        onSelectArticle={(article) =>
+          setPreviewContext((prev) => (prev ? { ...prev, article } : null))
+        }
+      />
+    </div>
   );
 }
 
 function PeriodEventListItem({
   event: e,
   categories,
+  onPreviewArticle,
 }: {
   event: PublicEventSummaryDto;
   categories: EventCategoryItem[];
+  onPreviewArticle: (article: PublicRelatedArticleChipDto) => void;
 }) {
   const related = e.relatedArticles ?? [];
   const catLabel = resolvePeriodEventCategory(categories, e).leafLabel;
@@ -500,10 +756,28 @@ function PeriodEventListItem({
       <span className="pd-event-list-year">{eventYearLabel(e)}</span>
       <div>
         {e.slug ? <Link href={PERIOD_ROUTES.EVENT(e.slug)}>{e.title}</Link> : <strong>{e.title}</strong>}
-        <small>
-          {catLabel}
-          {related.length > 0 && ` · ${related.slice(0, 2).map((r) => r.title).join(', ')}`}
-        </small>
+        <small>{catLabel}</small>
+        {related.length > 0 && (
+          <div className="pd-attached-chips">
+            <span className="pd-attached-label">
+              <BookOpen size={11} /> {related.length} bài đính kèm:
+            </span>
+            {related.slice(0, 4).map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className="pd-attached-chip pd-attached-chip-btn"
+                onClick={() => onPreviewArticle(r)}
+                title={`Xem nhanh tóm tắt: ${r.title}`}
+              >
+                {r.title}
+              </button>
+            ))}
+            {related.length > 4 && (
+              <span className="pd-attached-more">+{related.length - 4}</span>
+            )}
+          </div>
+        )}
       </div>
       {e.slug && (
         <Link href={PERIOD_ROUTES.EVENT(e.slug)} className="pd-event-list-go" aria-label={`Đọc ${e.title}`}>
@@ -519,11 +793,13 @@ function PeriodEventCardArticle({
   categories,
   bucketYearLabel,
   siblingCount,
+  onPreviewArticle,
 }: {
   event: PublicEventSummaryDto;
   categories: EventCategoryItem[];
   bucketYearLabel: string;
   siblingCount: number;
+  onPreviewArticle: (article: PublicRelatedArticleChipDto) => void;
 }) {
   const related = e.relatedArticles ?? [];
   const catLabel = resolvePeriodEventCategory(categories, e).leafLabel;
@@ -539,20 +815,11 @@ function PeriodEventCardArticle({
         </div>
         <h4>{e.slug ? <Link href={PERIOD_ROUTES.EVENT(e.slug)}>{e.title}</Link> : e.title}</h4>
         {e.description && <p>{e.description}</p>}
-        {related.length > 0 && (
-          <div className="pd-event-meta">
-            <span>
-              <BookOpen size={13} />
-              {related.slice(0, 3).map((r, i) => (
-                <span key={r.id}>
-                  {i > 0 && ', '}
-                  <Link href={PERIOD_ROUTES.ARTICLE(r.slug)}>{r.title}</Link>
-                </span>
-              ))}
-              {related.length > 3 && ` +${related.length - 3}`}
-            </span>
-          </div>
-        )}
+        <AttachedArticlesList
+          articles={related}
+          initialLimit={3}
+          onPreviewArticle={onPreviewArticle}
+        />
         <div className="pd-card-footer">
           <span className="pd-card-siblings">
             {siblingCount > 1 && (
@@ -616,19 +883,29 @@ function YearGroupMoreBar({
 function PeriodYearBucketGroup({
   bucket,
   categories,
+  onPreviewArticle,
 }: {
   bucket: YearEventBucket;
   categories: EventCategoryItem[];
+  onPreviewArticle: (event: PublicEventSummaryDto, article: PublicRelatedArticleChipDto) => void;
 }) {
   const [visibleCount, setVisibleCount] = useState(INITIAL_CARDS_PER_YEAR);
   const total = bucket.events.length;
+  const singleCurated = total === 1 && bucket.events[0].isCuratedNode ? bucket.events[0] : null;
+  const bucketCountLabel = singleCurated
+    ? (() => {
+        const attached = singleCurated.relatedArticles?.length ?? 0;
+        const count = attached > 0 ? attached : singleCurated.slug ? 1 : 0;
+        return count > 0 ? `${count} bài viết` : '1 mốc sự kiện';
+      })()
+    : `${total} bài viết`;
 
   return (
     <li className="pd-event pd-year-group">
       <div className="pd-event-year">
         <span className="pd-year-eyebrow">Niên đại</span>
         <strong className="pd-year-value">{bucket.yearLabel}</strong>
-        <span className="pd-year-count">{total} bài viết</span>
+        <span className="pd-year-count">{bucketCountLabel}</span>
       </div>
       <div className="pd-year-cards">
         {bucket.events.slice(0, visibleCount).map((e) => (
@@ -638,6 +915,7 @@ function PeriodYearBucketGroup({
             categories={categories}
             bucketYearLabel={bucket.yearLabel}
             siblingCount={total}
+            onPreviewArticle={(art) => onPreviewArticle(e, art)}
           />
         ))}
         <YearGroupMoreBar
@@ -834,15 +1112,18 @@ function extractDeclaredYearBounds(
 }
 
 function selectRulerEvents(period: PublicPeriodDetailDto): PublicEventSummaryDto[] {
+  const curated = period.events.filter((e) => e.isCuratedNode !== false && e.startYear !== 0);
+  const archiveFallback = (period.archiveArticles ?? []).filter((e) => e.startYear !== 0);
+  const pool = curated.length >= 2 ? curated : archiveFallback.length >= 2 ? archiveFallback : period.events;
+
   const declared = extractDeclaredYearBounds(period.timeLabel, period.name);
   if (declared) {
-    const withinDeclared = period.events.filter(
+    const withinDeclared = pool.filter(
       (e) => e.startYear >= declared.minYear && e.startYear <= declared.maxYear,
     );
     if (withinDeclared.length >= 2) return withinDeclared;
   }
-  const curated = period.events.filter((e) => e.isCuratedNode);
-  return curated.length >= 2 ? curated : period.events;
+  return pool;
 }
 
 export function TimeRuler({ period, onPickStage }: { period: PublicPeriodDetailDto; onPickStage: (id: string) => void }) {

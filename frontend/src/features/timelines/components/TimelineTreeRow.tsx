@@ -28,6 +28,8 @@ const DEPTH_PADDING_CLASSES = [
   'pl-20',
 ] as const;
 
+const DEPTH_RAIL_LEFT_PX = [12, 36, 60, 76] as const;
+
 const ICON_BTN_CLASS =
   'rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:bg-slate-100 cursor-pointer';
 
@@ -61,8 +63,16 @@ function renderCollapseControl(
 ) {
   if (!row.isCollapsible) {
     return (
-      <span className="mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center font-mono text-xs text-slate-400">
-        {row.depth > 0 ? '↳' : ''}
+      <span
+        aria-hidden="true"
+        className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center"
+      >
+        {row.depth > 0 ? (
+          <span className="flex items-center">
+            <span className="h-px w-2.5 bg-slate-300" />
+            <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
+          </span>
+        ) : null}
       </span>
     );
   }
@@ -105,6 +115,51 @@ function renderStatusCell(
   );
 }
 
+function renderNodeCountCell(
+  tl: TimelineItem | null,
+  directNodeCount: number,
+  subtreeNodeCount: number,
+  isCollapsible: boolean,
+) {
+  if (tl === null) {
+    return (
+      <div
+        className="flex flex-col items-end leading-tight"
+        title={`Tổng cộng ${subtreeNodeCount} mốc trong toàn bộ nhánh con`}
+      >
+        <span className="font-semibold tabular-nums text-slate-800">
+          {subtreeNodeCount}
+        </span>
+        <span className="mt-0.5 text-[11px] font-normal text-slate-500">
+          toàn nhánh
+        </span>
+      </div>
+    );
+  }
+
+  if (isCollapsible && subtreeNodeCount !== directNodeCount) {
+    return (
+      <div
+        className="flex flex-col items-end leading-tight"
+        title={`${directNodeCount} mốc trực tiếp của dòng thời gian này · ${subtreeNodeCount} mốc tính cả nhánh con`}
+      >
+        <span className="font-semibold tabular-nums text-slate-800">
+          {directNodeCount}
+        </span>
+        <span className="mt-0.5 text-[11px] font-normal text-slate-500">
+          Tổng nhánh: {subtreeNodeCount}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <span className="font-semibold tabular-nums text-slate-800">
+      {directNodeCount}
+    </span>
+  );
+}
+
 /** Một dòng trong bảng cây N tầng quản lý dòng thời gian CMS. */
 export function TimelineTreeRow({
   row,
@@ -136,7 +191,15 @@ export function TimelineTreeRow({
       className={`${rowBgClass} transition-colors cursor-pointer`}
     >
       <td className="px-5 py-3">
-        <div className={`flex items-start gap-2.5 ${indentClass}`}>
+        <div className={`relative flex items-start gap-2.5 ${indentClass}`}>
+          {Array.from({ length: Math.min(row.depth, DEPTH_RAIL_LEFT_PX.length) }, (_, idx) => (
+            <span
+              key={idx}
+              aria-hidden="true"
+              style={{ left: `${DEPTH_RAIL_LEFT_PX[idx]}px` }}
+              className="pointer-events-none absolute -top-3 -bottom-3 w-px bg-slate-200"
+            />
+          ))}
           {renderCollapseControl(row, onToggleCollapse)}
 
           <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white">
@@ -205,7 +268,7 @@ export function TimelineTreeRow({
       </td>
 
       <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
-        {row.nodeCount}
+        {renderNodeCountCell(tl, directNodeCount, row.nodeCount, row.isCollapsible)}
       </td>
 
       <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>

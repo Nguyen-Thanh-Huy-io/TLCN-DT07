@@ -2,13 +2,17 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { FolderTree, Star, Tag, X } from 'lucide-react';
+import { FolderTree, Layers, Star, Tag, X } from 'lucide-react';
 import { Icon } from '@/components/icons/Icon';
 import { ContentStatus, IconName } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import { ActionMenu, ConfirmDeleteModal } from '@/components/common/CommonUi';
 import { appToast } from '@/components/common/AppToastHost';
-import { TreeSelectModal, type TreeSelectNode } from '@/components/common/TreeSelectModal';
+import {
+  TreeSelectModal,
+  buildTopicTreeNodes,
+  type TreeSelectNode,
+} from '@/components/common/TreeSelectModal';
 import { TagFilterModal } from '@/components/common/TagFilterModal';
 import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
 import {
@@ -25,7 +29,7 @@ import {
   CmsResource,
   useCmsAccess,
 } from '@/services/auth/use-cms-access';
-import type { TagItem } from '@/types/models';
+import type { TagItem, TopicItem } from '@/types/models';
 import {
   ArticleApiService,
   CategoryApiService,
@@ -34,6 +38,7 @@ import {
   type CategoryItem,
   type ContentStatusValue,
 } from '@/services/entities/article.service';
+import { TopicApiService } from '@/services/entities/topic.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 
 const TONES: Record<ContentStatusValue, string> = {
@@ -56,13 +61,18 @@ export function YearInput({
   label,
   value,
   onChange,
+  invalid = false,
+  error = null,
 }: {
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
+  invalid?: boolean;
+  error?: string | null;
 }) {
   const isBce = value !== null && value < 0;
   const display = value === null ? '' : String(Math.abs(value));
+  const hasError = invalid || Boolean(error);
 
   const emit = (raw: string, bce: boolean) => {
     const n = Number.parseInt(raw, 10);
@@ -78,15 +88,21 @@ export function YearInput({
           type="number"
           min={1}
           inputMode="numeric"
+          aria-invalid={hasError || undefined}
           value={display}
           onChange={(e) => emit(e.target.value, isBce)}
-          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-400"
+          className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-800 outline-none ${
+            hasError
+              ? 'border-red-400 bg-red-50/40 focus:border-red-500'
+              : 'border-slate-200 bg-white focus:border-slate-400'
+          }`}
         />
         <label className="flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
           <input type="checkbox" checked={isBce} disabled={value === null} onChange={(e) => emit(display, e.target.checked)} />
           TCN
         </label>
       </div>
+      {error && <p className="mt-1 text-xs font-medium text-red-600">{error}</p>}
     </div>
   );
 }
@@ -193,6 +209,7 @@ function ArticleTableRow({
             )}
             <div className="text-xs text-slate-500">
               /{a.slug}
+              {a.topic?.name ? ` · Chủ đề: ${a.topic.name}` : ''}
               {!mineOnly && a.creatorName ? ` · Tác giả: ${a.creatorName}` : ''}
             </div>
           </div>
@@ -261,6 +278,65 @@ function buildCategoryTreeNodes(categories: CategoryItem[]): TreeSelectNode[] {
   return roots.map(toNode);
 }
 
+function findTopicNameById(topics: readonly TopicItem[], targetId: string): string | null {
+  for (const topic of topics) {
+    if (topic.id === targetId) return topic.name;
+    if (topic.children && topic.children.length > 0) {
+      const found = findTopicNameById(topic.children, targetId);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function ArticleTreeFilterButton({
+  selectedName,
+  idleLabel,
+  filterLabel,
+  clearLabel,
+  icon,
+  hasSelection,
+  onOpen,
+  onClear,
+}: {
+  selectedName: string | null;
+  idleLabel: string;
+  filterLabel: string;
+  clearLabel: string;
+  icon: React.ReactNode;
+  hasSelection: boolean;
+  onOpen: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="inline-flex items-center">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={selectedName ? `${filterLabel}: ${selectedName}` : `Lọc theo ${filterLabel}`}
+        className={`inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-lg border px-2.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+          selectedName ? FILTER_BTN_ACTIVE : FILTER_BTN_IDLE
+        }`}
+        title={selectedName ? `${filterLabel}: ${selectedName}` : `Chọn ${filterLabel.toLowerCase()} để lọc`}
+      >
+        {icon}
+        <span className="truncate">{selectedName ?? idleLabel}</span>
+      </button>
+      {hasSelection && (
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label={clearLabel}
+          title={clearLabel}
+          className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+        >
+          <X size={13} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function readInitialScopeParam(rawScope: string | null): CmsOwnershipScope | null {
   if (rawScope === CmsOwnershipScope.MINE || rawScope === CmsOwnershipScope.ALL) {
     return rawScope;
@@ -287,6 +363,7 @@ export function ArticleList() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [categoryId, setCategoryId] = useState(() => searchParams.get('categoryId') ?? '');
+  const [topicId, setTopicId] = useState(() => searchParams.get('topicId') ?? '');
   const [selectedTag, setSelectedTag] = useState<TagItem | null>(null);
   const [status, setStatus] = useState<ContentStatusValue | ''>(
     () => (searchParams.get('status') as ContentStatusValue | '') ?? '',
@@ -296,7 +373,9 @@ export function ArticleList() {
   );
   const [togglingFeaturedId, setTogglingFeaturedId] = useState<string | null>(null);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [topics, setTopics] = useState<TopicItem[]>([]);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [isTopicModalOpen, setIsTopicModalOpen] = useState(false);
   const [isTagModalOpen, setIsTagModalOpen] = useState(false);
   const [deleting, setDeleting] = useState<ArticleItem | null>(null);
 
@@ -307,6 +386,7 @@ export function ArticleList() {
       {
         q: search.trim(),
         categoryId,
+        topicId,
         status,
         featured: featuredOnly ? '1' : '',
         scope: scopeOverride ?? '',
@@ -314,7 +394,7 @@ export function ArticleList() {
       },
       { page: 1 },
     );
-  }, [search, categoryId, status, featuredOnly, scopeOverride, page]);
+  }, [search, categoryId, topicId, status, featuredOnly, scopeOverride, page]);
 
   const navigateWithReturn = (targetHref: string) => {
     saveRouteScroll(APP_ROUTES.ARTICLES.LIST);
@@ -323,12 +403,18 @@ export function ArticleList() {
 
   useEffect(() => {
     CategoryApiService.list().then(setCategories).catch(() => setCategories([]));
+    TopicApiService.getTopicTree().then(setTopics).catch(() => setTopics([]));
   }, []);
 
   const categoryTreeNodes = useMemo(() => buildCategoryTreeNodes(categories), [categories]);
   const selectedCategoryName = useMemo(
     () => categories.find((c) => c.id === categoryId)?.name ?? null,
     [categories, categoryId],
+  );
+  const topicTreeNodes = useMemo(() => buildTopicTreeNodes(topics), [topics]);
+  const selectedTopicName = useMemo(
+    () => (topicId ? findTopicNameById(topics, topicId) : null),
+    [topics, topicId],
   );
 
   const load = useCallback(async () => {
@@ -340,6 +426,7 @@ export function ArticleList() {
         limit: PAGE_SIZE,
         search: search.trim() || undefined,
         categoryId: categoryId || undefined,
+        topicId: topicId || undefined,
         tagId: selectedTag?.id || undefined,
         status: status || undefined,
         featured: featuredOnly || undefined,
@@ -354,7 +441,7 @@ export function ArticleList() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, categoryId, selectedTag, status, featuredOnly, mineOnly]);
+  }, [page, search, categoryId, topicId, selectedTag, status, featuredOnly, mineOnly]);
 
   useEffect(() => {
     const timer = setTimeout(load, 250);
@@ -367,6 +454,10 @@ export function ArticleList() {
   };
   const handleCategoryChange = (nextId: string) => {
     setCategoryId(nextId);
+    setPage(1);
+  };
+  const handleTopicChange = (nextId: string) => {
+    setTopicId(nextId);
     setPage(1);
   };
   const handleTagChange = (nextTag: TagItem | null) => {
@@ -439,30 +530,27 @@ export function ArticleList() {
             className="text-slate-800 placeholder:text-slate-500 font-medium text-xs sm:text-sm"
           />
         </label>
-        <div className="inline-flex items-center">
-          <button
-            type="button"
-            onClick={() => setIsCategoryModalOpen(true)}
-            className={`inline-flex h-9 max-w-[190px] items-center gap-1.5 rounded-lg border px-2.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-              selectedCategoryName ? FILTER_BTN_ACTIVE : FILTER_BTN_IDLE
-            }`}
-            title={selectedCategoryName ? `Chuyên mục: ${selectedCategoryName}` : 'Chọn chuyên mục để lọc'}
-          >
-            <FolderTree size={14} className="shrink-0 opacity-80" />
-            <span className="truncate">{selectedCategoryName ?? 'Chuyên mục'}</span>
-          </button>
-          {categoryId && (
-            <button
-              type="button"
-              onClick={() => handleCategoryChange('')}
-              aria-label="Bỏ lọc chuyên mục"
-              title="Bỏ lọc chuyên mục"
-              className="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
+        <ArticleTreeFilterButton
+          selectedName={selectedCategoryName}
+          idleLabel="Chuyên mục"
+          filterLabel="Chuyên mục"
+          clearLabel="Bỏ lọc chuyên mục"
+          icon={<FolderTree size={14} className="shrink-0 opacity-80" />}
+          hasSelection={Boolean(categoryId)}
+          onOpen={() => setIsCategoryModalOpen(true)}
+          onClear={() => handleCategoryChange('')}
+        />
+
+        <ArticleTreeFilterButton
+          selectedName={selectedTopicName}
+          idleLabel="Chủ đề"
+          filterLabel="Chủ đề"
+          clearLabel="Bỏ lọc chủ đề"
+          icon={<Layers size={14} className="shrink-0 opacity-80" />}
+          hasSelection={Boolean(topicId)}
+          onOpen={() => setIsTopicModalOpen(true)}
+          onClear={() => handleTopicChange('')}
+        />
 
         <div className="inline-flex items-center">
           <button
@@ -609,6 +697,20 @@ export function ArticleList() {
         emptyText="Chưa có chuyên mục nào."
         unitLabel="chuyên mục"
         searchPlaceholder="Tìm nhanh chuyên mục..."
+      />
+
+      <TreeSelectModal
+        isOpen={isTopicModalOpen}
+        onClose={() => setIsTopicModalOpen(false)}
+        title="Lọc theo Chủ đề"
+        subtitle="Chọn một chủ đề gốc, vùng hoặc giai đoạn (tự gồm toàn bộ nhánh con)"
+        nodes={topicTreeNodes}
+        selectedIds={topicId ? [topicId] : []}
+        onChangeSelected={(ids) => handleTopicChange(ids[0] ?? '')}
+        multiple={false}
+        emptyText="Chưa có chủ đề nào."
+        unitLabel="chủ đề"
+        searchPlaceholder="Tìm nhanh chủ đề, vùng, tỉnh, giai đoạn..."
       />
 
       <TagFilterModal

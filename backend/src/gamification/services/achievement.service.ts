@@ -49,20 +49,26 @@ export class AchievementService implements OnModuleInit {
 
   async ensureDefaultSeeded(): Promise<void> {
     for (const item of DEFAULT_ACHIEVEMENTS) {
-      await this.prisma.achievement.upsert({
-        where: { code: item.code },
-        update: {},
-        create: {
-          code: item.code,
-          title: item.title,
-          description: item.description,
-          iconKey: item.iconKey,
-          metricType: item.metricType,
-          threshold: item.threshold,
-          xpReward: item.xpReward,
-          sortOrder: item.sortOrder,
-        },
-      });
+      try {
+        await this.prisma.achievement.upsert({
+          where: { code: item.code },
+          update: {},
+          create: {
+            code: item.code,
+            title: item.title,
+            description: item.description,
+            iconKey: item.iconKey,
+            metricType: item.metricType,
+            threshold: item.threshold,
+            xpReward: item.xpReward,
+            sortOrder: item.sortOrder,
+          },
+        });
+      } catch (err) {
+        if ((err as { code?: string })?.code !== PRISMA_UNIQUE_ERROR) {
+          throw err;
+        }
+      }
     }
   }
 

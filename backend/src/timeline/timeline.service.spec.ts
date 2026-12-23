@@ -14,6 +14,7 @@ describe('TimelineService', () => {
   const tx = {
     timeline: { update: jest.fn() },
     timelineNode: { deleteMany: jest.fn(), createMany: jest.fn() },
+    timelineNodeArticle: { createMany: jest.fn() },
   };
   const prisma = {
     timeline: {
@@ -167,6 +168,76 @@ describe('TimelineService', () => {
           expect.objectContaining({ title: 'Mốc mới', timelineId: 'tl-1' }),
         ],
       });
+    });
+
+    it('gửi danh sách mốc có articleIds thì không truyền articleId vào timelineNode.createMany và lưu qua bảng nối N-N', async () => {
+      prisma.article.count.mockResolvedValue(2);
+
+      await service.update('tl-1', {
+        nodes: [
+          {
+            title: 'Mốc 1',
+            year: 1,
+            month: 1,
+            day: 1,
+            endYear: 2,
+            articleIds: ['art-1', 'art-2'],
+          },
+          {
+            title: 'Mốc 2',
+            year: 1,
+            month: 1,
+            day: 1,
+            endYear: 3,
+            articleId: 'art-2',
+          },
+        ],
+      });
+
+      const nodePayload = tx.timelineNode.createMany.mock.calls[0][0].data;
+      expect(nodePayload).toHaveLength(2);
+      for (const row of nodePayload) {
+        expect(row).not.toHaveProperty('articleId');
+      }
+      expect(tx.timelineNodeArticle.createMany).toHaveBeenCalledWith({
+        data: [
+          { nodeId: nodePayload[0].id, articleId: 'art-1', displayOrder: 0 },
+          { nodeId: nodePayload[0].id, articleId: 'art-2', displayOrder: 1 },
+          { nodeId: nodePayload[1].id, articleId: 'art-2', displayOrder: 0 },
+        ],
+      });
+    });
+
+    it('chặn mốc có endYear nhưng thiếu year', async () => {
+      await expect(
+        service.create({
+          title: 'Sai niên đại',
+          nodes: [{ title: 'Thiếu năm đầu', endYear: 1945 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timeline.create).not.toHaveBeenCalled();
+    });
+
+    it('chặn mốc có day nhưng thiếu month', async () => {
+      await expect(
+        service.create({
+          title: 'Sai ngày',
+          nodes: [{ title: 'Thiếu tháng', year: 1945, day: 2 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timeline.create).not.toHaveBeenCalled();
+    });
+
+    it('chặn mốc có ngày 30/2 không tồn tại', async () => {
+      await expect(
+        service.create({
+          title: 'Sai lịch',
+          nodes: [
+            { title: 'Ngày không hợp lệ', year: 2024, month: 2, day: 30 },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timeline.create).not.toHaveBeenCalled();
     });
 
     it('không gửi mốc thì giữ nguyên mốc cũ', async () => {

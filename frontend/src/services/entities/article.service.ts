@@ -111,6 +111,7 @@ export interface ArticleQuery {
   limit?: number;
   search?: string;
   categoryId?: string;
+  topicId?: string;
   tagId?: string;
   status?: ContentStatusValue;
   featured?: boolean;

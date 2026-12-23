@@ -184,4 +184,45 @@ describe('HorizontalTimelineRuler Component', () => {
     expect(renderedOptions.length).toBeLessThan(35);
     expect(screen.getAllByText('Mốc 1 / 120').length).toBeGreaterThanOrEqual(1);
   });
+
+  it('không bao giờ hiện Mốc 0 / N khi selectedNode không khớp hoặc đến từ nhánh gốc tocSubEras rỗng', () => {
+    const orphanNode: TimeNode = {
+      id: 'orphan-moc-2',
+      subEraId: 'root-vn',
+      dateLabel: '2/2/12 TCN',
+      sortYear: -12,
+      events: [
+        {
+          id: 'ev-orphan',
+          title: 'Mốc 2',
+          summary: 'Mốc gắn trực tiếp',
+          category: 'Sự kiện',
+          categoryCode: 'su-kien',
+          tags: [],
+          tagItems: [],
+          year: -12,
+          era: 'Lịch sử Việt Nam',
+          subEra: 'Lịch sử Việt Nam',
+          content: 'Mốc gắn trực tiếp',
+          dateLabel: '2/2/12 TCN',
+        },
+      ],
+    };
+
+    render(
+      <HorizontalTimelineRuler
+        visibleNodes={[...mockTimeNodes, orphanNode]}
+        selectedNode={orphanNode}
+        onSelectNode={vi.fn()}
+        subs={mockSubEras}
+        onDetail={vi.fn()}
+        onSave={vi.fn()}
+        saved={[]}
+      />,
+    );
+
+    expect(screen.queryByText(/Mốc 0 \/ /)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Mốc 1 / 2').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Người vượn tối cổ').length).toBeGreaterThanOrEqual(1);
+  });
 });

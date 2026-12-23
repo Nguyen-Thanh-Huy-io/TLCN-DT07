@@ -133,16 +133,28 @@ export function resolveEffectiveStreak(
   };
 }
 
+const PRISMA_UNIQUE_ERROR = 'P2002';
+
 @Injectable()
 export class StreakStatsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getOrCreateStats(userId: string): Promise<UserLearningStats> {
-    return this.prisma.userLearningStats.upsert({
-      where: { userId },
-      update: {},
-      create: { userId },
-    });
+    try {
+      return await this.prisma.userLearningStats.upsert({
+        where: { userId },
+        update: {},
+        create: { userId },
+      });
+    } catch (err) {
+      if ((err as { code?: string })?.code === PRISMA_UNIQUE_ERROR) {
+        const raced = await this.prisma.userLearningStats.findUnique({
+          where: { userId },
+        });
+        if (raced) return raced;
+      }
+      throw err;
+    }
   }
 
   /**

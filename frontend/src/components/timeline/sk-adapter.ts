@@ -1,6 +1,7 @@
 import {
   PublicEventSummaryDto,
   PublicPeriodDto,
+  type PublicRelatedArticleChipDto,
 } from "@/services/entities/landing.service";
 import { comparePeriodOrder } from "@/services/entities/landing-graph";
 import {
@@ -32,6 +33,7 @@ export interface TimelineEvent {
   imageUrl?: string;
   tags: string[];
   tagItems: PublicTag[];
+  relatedArticles?: PublicRelatedArticleChipDto[];
   siteType?: string | null;
   preservationCategory?: string | null;
   endYear?: number;
@@ -116,6 +118,7 @@ function toTimelineEvent(
     imageUrl: event.imageUrl || undefined,
     tags: tagNames,
     tagItems,
+    relatedArticles: event.relatedArticles ?? [],
     siteType: event.siteType ?? null,
     preservationCategory: event.preservationCategory ?? null,
     ...spanOf(event),
@@ -171,26 +174,17 @@ export function buildEraDataset(
       const leafPeriods = [top, ...descendants];
 
       const rawSubEras: SubEra[] = leafPeriods.map((leaf, leafIndex): SubEra => {
-        const leafEvents = (eventsByPeriodSlug.get(leaf.slug) || []).sort((a, b) => a.startYear - b.startYear);
-        const nodesByYear = new Map<number, PublicEventSummaryDto[]>();
-        for (const event of leafEvents) {
-          const list = nodesByYear.get(event.startYear) || [];
-          list.push(event);
-          nodesByYear.set(event.startYear, list);
-        }
+        const leafEvents = (eventsByPeriodSlug.get(leaf.slug) || []).sort(
+          (a, b) => a.startYear - b.startYear,
+        );
 
-        const timeNodes: TimeNode[] = Array.from(nodesByYear.entries())
-          .sort(([a], [b]) => a - b)
-          .map(([year, yearEvents]): TimeNode => {
-            const mappedEvents = yearEvents.map((e) => toTimelineEvent(e, top.name, leaf.name, eventCategories));
-            return {
-              id: `node-${yearEvents[0].id}`,
-              subEraId: leaf.id,
-              dateLabel: yearEvents.length > 1 ? yearLabel(year) : dateLabelOf(yearEvents[0]),
-              sortYear: year,
-              events: mappedEvents,
-            };
-          });
+        const timeNodes: TimeNode[] = leafEvents.map((event): TimeNode => ({
+          id: `node-${event.id}`,
+          subEraId: leaf.id,
+          dateLabel: dateLabelOf(event),
+          sortYear: event.startYear,
+          events: [toTimelineEvent(event, top.name, leaf.name, eventCategories)],
+        }));
 
         return {
           id: leaf.id,

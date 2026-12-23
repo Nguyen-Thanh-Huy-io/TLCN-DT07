@@ -337,6 +337,7 @@
   font-size: 13.5px;
   line-height: 1.35;
   font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
   color: var(--pd-primary);
 }
 .pd-event-list li > div { min-width: 0; }
@@ -806,7 +807,110 @@
   font-size: 19px;
   line-height: 1.25;
   font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
   color: var(--pd-primary);
+}
+
+.pd-stage-pills {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 10px;
+  margin-bottom: 12px;
+  scrollbar-width: thin;
+}
+
+.pd-stage-pills button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--pd-line);
+  background: var(--pd-surface);
+  color: var(--pd-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.pd-stage-pills button:hover {
+  border-color: var(--pd-gold);
+}
+
+.pd-stage-pills button small {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pd-muted);
+  background: var(--pd-surface-2);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.pd-stage-pills button.active {
+  border-color: var(--pd-primary);
+  background: var(--pd-primary);
+  color: #fff;
+}
+
+.pd-stage-pills button.active small {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.pd-attached-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pd-attached-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--pd-muted);
+}
+
+.pd-attached-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 280px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--pd-line);
+  background: var(--pd-surface-2);
+  color: var(--pd-primary);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pd-attached-chip:hover {
+  border-color: var(--pd-gold);
+  text-decoration: underline;
+}
+
+.pd-attached-chip-btn {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pd-attached-more {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--pd-muted);
 }
 .pd-year-count {
   margin-top: 2px;
@@ -944,7 +1048,7 @@
 .pd-event-meta a { color: #2D1A10; font-weight: 600; text-decoration: none; }
 .pd-event-meta a:hover { color: var(--pd-primary); text-decoration: underline; }
 
-/* Concurrent (Lưới 2 cột full-width cho Thời kỳ song song cùng cấp độ) */
+/* Concurrent (Lưới 2 cột full-width cho Thời kỳ song song Việt Nam ⇄ Thế giới) */
 .pd-concurrent-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -1108,4 +1212,143 @@
   .pd-event article > img { width: 100%; height: 160px; }
   .pd-pager { flex-direction: column; }
   .pd-pager a { max-width: 100%; }
+}
+
+/* Stream tabs (Dòng mốc biên niên vs Kho tư liệu giai đoạn) */
+.pd-stream-wrapper {
+  scroll-margin-top: 96px;
+}
+.pd-stream-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px;
+  margin-bottom: 18px;
+  border: 1px solid var(--pd-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--pd-surface-2) 70%, #fff);
+}
+.pd-stream-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--pd-muted);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+.pd-stream-tab:hover {
+  color: var(--pd-text);
+  background: color-mix(in srgb, var(--pd-surface) 75%, transparent);
+}
+.pd-stream-tab.active {
+  background: var(--pd-primary);
+  border-color: var(--pd-primary);
+  color: #fff;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--pd-primary) 22%, transparent);
+}
+.pd-stream-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pd-gold) 15%, var(--pd-surface));
+  color: var(--pd-text);
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.pd-stream-tab.active .pd-stream-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+/* Lưới thẻ bài viết cho Tab Kho tư liệu giai đoạn (không gom nhóm năm) */
+.pd-archive-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.pd-archive-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--pd-line);
+  border-radius: 14px;
+  background: var(--pd-surface);
+  transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
+}
+.pd-archive-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--pd-primary) 45%, var(--pd-line));
+  box-shadow: 0 10px 24px rgba(45, 26, 16, 0.08);
+}
+.pd-archive-card-media {
+  width: 100%;
+  height: 168px;
+  overflow: hidden;
+  background: var(--pd-surface-2);
+}
+.pd-archive-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pd-archive-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 16px 18px 14px;
+}
+.pd-archive-card-body h4 {
+  margin-top: 8px;
+  font-family: var(--pd-serif);
+  font-size: 16.5px;
+  line-height: 1.4;
+  color: var(--pd-text);
+  font-weight: 700;
+}
+.pd-archive-card-body h4 a {
+  color: var(--pd-text);
+  text-decoration: none;
+}
+.pd-archive-card-body h4 a:hover {
+  color: var(--pd-primary);
+  text-decoration: underline;
+}
+.pd-archive-card-body p {
+  margin-top: 8px;
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: #4A3828;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pd-archive-card-body .pd-card-footer {
+  margin-top: auto;
+  padding-top: 12px;
+}
+@media (max-width: 720px) {
+  .pd-stream-tabs {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+  .pd-stream-tab {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .pd-archive-cards {
+    grid-template-columns: 1fr;
+  }
 }

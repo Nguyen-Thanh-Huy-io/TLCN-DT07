@@ -261,4 +261,48 @@ describe('RAG Exporter Formatter', () => {
       'hisgo/articles/bai-viet--test-12345678.md',
     );
   });
+
+  it('xuất block FAQ với câu hỏi và câu trả lời HTML sạch sang Markdown', () => {
+    const article: ExportableArticle = {
+      id: 'art-faq',
+      title: 'Văn hóa Ngườm',
+      slug: 'van-hoa-nguom',
+      summary: 'Kỹ nghệ mảnh tước sơ kỳ đá cũ.',
+      dateText: '23000 TCN',
+      startYear: -23000,
+      endYear: -23000,
+      status: ContentStatus.PUBLISHED,
+      categoryId: 'cat-event',
+      topic: { name: 'Thời tiền sử', slug: 'thoi-tien-su' },
+      articleTags: [],
+      metadata: {},
+      contentBlocks: [
+        {
+          type: 'FAQ',
+          title: 'Câu hỏi thường gặp',
+          items: [
+            {
+              question: 'Văn hóa Ngườm thuộc thời kỳ nào?',
+              answer:
+                '<p>Thuộc <strong>sơ kỳ thời đại đồ đá cũ</strong> tại Thái Nguyên.</p>',
+            },
+            {
+              question: 'Thiếu câu trả lời sẽ bị bỏ qua?',
+              answer: '   ',
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = formatArticleMarkdown(article, categories);
+    expect(result.markdown).toContain('### Câu hỏi thường gặp');
+    expect(result.markdown).toContain(
+      '**Hỏi:** Văn hóa Ngườm thuộc thời kỳ nào?',
+    );
+    expect(result.markdown).toContain(
+      '**Đáp:** Thuộc **sơ kỳ thời đại đồ đá cũ** tại Thái Nguyên.',
+    );
+    expect(result.markdown).not.toContain('Thiếu câu trả lời sẽ bị bỏ qua?');
+  });
 });

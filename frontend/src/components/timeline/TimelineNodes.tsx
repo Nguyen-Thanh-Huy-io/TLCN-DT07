@@ -2,10 +2,18 @@
 
 import { ArrowRight, Bookmark, Flag, Landmark, Layers, Swords, Plus } from 'lucide-react';
 import { Heading, Button } from './TimelineChrome';
+import { AttachedArticlesList } from './AttachedArticlesList';
 import { type TimelineEvent, type TimeNode } from './sk-adapter';
+import type { PublicRelatedArticleChipDto } from '@/services/entities/landing.dto';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState } from 'react';
+
+export interface TimelineDetailPayload {
+  event: TimelineEvent;
+  node: TimeNode;
+  selectedArticle?: PublicRelatedArticleChipDto | null;
+}
 
 // === EventCard.tsx ===
 function renderCategoryIcon(event: TimelineEvent) {
@@ -15,22 +23,43 @@ function renderCategoryIcon(event: TimelineEvent) {
   return <Landmark size={13} />;
 }
 
+export function countNodeAttachedArticles(node: TimeNode): number {
+  return node.events.reduce((sum, ev) => {
+    const attached = ev.relatedArticles?.length ?? 0;
+    if (attached > 0) return sum + attached;
+    return sum + (ev.slug ? 1 : 0);
+  }, 0);
+}
+
+export function formatNodeAxisMetaLabel(node: TimeNode): string {
+  const nodeCount = node.events.length;
+  const articleCount = countNodeAttachedArticles(node);
+  if (nodeCount <= 1) {
+    return articleCount > 0 ? `${articleCount} bài viết` : '1 mốc sự kiện';
+  }
+  return articleCount > 0
+    ? `${nodeCount} mốc · ${articleCount} bài viết`
+    : `${nodeCount} mốc sự kiện`;
+}
+
 export function EventCard({
   event,
   onOpen,
+  onPreviewArticle,
   saved,
   onSave,
   siblingCount = 1,
 }: {
   event: TimelineEvent;
   onOpen: () => void;
+  onPreviewArticle?: (article: PublicRelatedArticleChipDto) => void;
   saved: boolean;
   onSave: () => void;
   siblingCount?: number;
 }) {
   const periodText = event.spanLabel ?? event.dateLabel;
   const relatedLabel =
-    siblingCount > 1 ? `${siblingCount} sự kiện cùng mốc` : event.category;
+    siblingCount > 1 ? `${siblingCount} mốc cùng năm` : event.category;
 
   return (
     <motion.article
@@ -69,9 +98,15 @@ export function EventCard({
 
       {event.summary && (
         <blockquote className="sk-compact-quote">
-          <p>“{event.summary}”</p>
+          <p>{event.summary}</p>
         </blockquote>
       )}
+
+      <AttachedArticlesList
+        articles={event.relatedArticles ?? []}
+        initialLimit={3}
+        onPreviewArticle={onPreviewArticle}
+      />
 
       <div className="sk-compact-footer">
         <span className="sk-compact-meta-left">
@@ -105,7 +140,7 @@ export function NodeContent({
   workspace = false,
 }: {
   node: TimeNode;
-  onDetail: (d: { event: TimelineEvent; node: TimeNode }) => void;
+  onDetail: (d: TimelineDetailPayload) => void;
   onSave: (id: string) => void;
   saved: string[];
   workspace?: boolean;
@@ -124,6 +159,7 @@ export function NodeContent({
             event={event}
             siblingCount={total}
             onOpen={() => onDetail({ event, node })}
+            onPreviewArticle={(article) => onDetail({ event, node, selectedArticle: article })}
             saved={saved.includes(event.id)}
             onSave={() => onSave(event.id)}
           />
@@ -179,7 +215,7 @@ export function TimelineNodeItem({
   node: TimeNode;
   right: boolean;
   compact: boolean;
-  onDetail: (d: { event: TimelineEvent; node: TimeNode }) => void;
+  onDetail: (d: TimelineDetailPayload) => void;
   onSave: (id: string) => void;
   saved: string[];
 }) {
@@ -217,7 +253,7 @@ export function TimelineNodeItem({
           {node.dateLabel}
         </Button>
         <div className="sk-node-date-meta">
-          <span>{node.events.length} bài viết</span>
+          <span>{formatNodeAxisMetaLabel(node)}</span>
         </div>
       </div>
       <div className="sk-node-content">

@@ -5,6 +5,9 @@ import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useMem
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Bookmark, Compass, LayoutList, Search, SlidersHorizontal, ChevronDown, Layers, ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { TimelineFacetKey, type Era, type TimeNode, type TimelineEvent } from './sk-adapter';
+import { AttachedArticlesList } from './AttachedArticlesList';
+import { ArticlePreviewContent } from './ArticlePreviewContent';
+import type { PublicRelatedArticleChipDto } from '@/services/entities/landing.dto';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { ChipOption, FilterDialog, toggleValue } from '@/components/filters/ChipFilter';
 import {
@@ -500,6 +503,152 @@ export function Minimap({
   );
 }
 
+interface EventDetailPayloadLike {
+  event: TimelineEvent;
+  node: TimeNode;
+  selectedArticle?: PublicRelatedArticleChipDto | null;
+}
+
+function EventMilestoneDetailBody({
+  detail,
+  siblings,
+  scrollBodyRef,
+  saved,
+  onClose,
+  onSelect,
+  onStep,
+  onSave,
+}: {
+  detail: EventDetailPayloadLike;
+  siblings: TimelineEvent[];
+  scrollBodyRef: React.RefObject<HTMLDivElement | null>;
+  saved: boolean;
+  onClose: () => void;
+  onSelect: (d: EventDetailPayloadLike) => void;
+  onStep: (direction: 1 | -1) => void;
+  onSave?: (id: string) => void;
+}) {
+  const { event, node } = detail;
+  const relatedArticles = event.relatedArticles ?? [];
+
+  return (
+    <div className="sk-detail-shell">
+      <div className="sk-detail-scroll" ref={scrollBodyRef}>
+        {event.imageUrl && (
+          <div className="sk-detail-hero">
+            <RemoteImage className="sk-detail-image" src={event.imageUrl} alt={event.title} />
+          </div>
+        )}
+        <div className="sk-detail-body">
+          <div className="sk-detail-top-meta">
+            <Badge>{event.category}</Badge>
+            <span className="sk-detail-date">{event.spanLabel ?? event.dateLabel}</span>
+          </div>
+          <Heading level={2} className="sk-detail-heading">
+            {event.title}
+          </Heading>
+          {event.dateNote && event.dateNote !== event.dateLabel && (
+            <p className="sk-detail-note">{event.dateNote}</p>
+          )}
+          <div className="sk-detail-text">{event.content || event.summary}</div>
+
+          {event.tags.length > 0 && (
+            <div className="sk-detail-tags">
+              {event.tags.slice(0, 6).map((t) => (
+                <span key={t}>#{t}</span>
+              ))}
+            </div>
+          )}
+
+          {relatedArticles.length > 0 && (
+            <div className="sk-detail-siblings sk-detail-attached">
+              <Heading level={3}>Bài viết đính kèm ({relatedArticles.length})</Heading>
+              <AttachedArticlesList
+                articles={relatedArticles}
+                initialLimit={relatedArticles.length}
+                hideHeader
+                onPreviewArticle={(art) =>
+                  onSelect({ event, node, selectedArticle: art })
+                }
+              />
+            </div>
+          )}
+
+          {siblings.length > 0 && (
+            <div className="sk-detail-siblings">
+              <Heading level={3}>Cùng thời điểm ({siblings.length})</Heading>
+              {siblings.map((ev) => (
+                <Button
+                  className="sk-related-event"
+                  key={ev.id}
+                  onClick={() => onSelect({ event: ev, node })}
+                >
+                  <span>{ev.title}</span>
+                  <ArrowUpRight size={15} />
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="sk-detail-sticky-footer">
+        <div className="sk-detail-cta-row">
+          {event.slug && (
+            <Link
+              className="sk-detail-cta-primary"
+              href={`/bai-viet/${event.slug}`}
+              onClick={onClose}
+            >
+              Đọc bài đầy đủ <ArrowUpRight size={15} />
+            </Link>
+          )}
+          <Link
+            className="sk-detail-cta-secondary"
+            href={PUBLIC_ROUTES.CONCEPT_CANVAS_EXPLORE(event.title)}
+            onClick={onClose}
+          >
+            <Compass size={14} /> Canvas AI
+          </Link>
+          <Button
+            type="button"
+            className="sk-detail-cta-secondary"
+            onClick={() => {
+              const titleText = event.title;
+              const dateText = event.spanLabel ?? event.dateLabel;
+              onClose();
+              EcosystemBridgeFacade.openAiAssistant(
+                `Hãy giải thích bối cảnh, diễn biến chính và ý nghĩa lịch sử của dấu mốc "${titleText}" (${dateText}).`,
+              );
+            }}
+          >
+            <span>Sử Gia AI</span>
+          </Button>
+          {onSave && (
+            <Button
+              type="button"
+              className={`sk-detail-cta-icon ${saved ? "sk-saved" : ""}`}
+              aria-label={saved ? "Bỏ lưu dấu mốc" : "Lưu dấu mốc"}
+              title={saved ? "Bỏ lưu dấu mốc" : "Lưu dấu mốc"}
+              onClick={() => onSave(event.id)}
+            >
+              <Bookmark size={15} fill={saved ? "currentColor" : "none"} />
+            </Button>
+          )}
+        </div>
+        <div className="sk-drawer-navigation">
+          <Button onClick={() => onStep(-1)}>
+            <ArrowLeft size={14} /> Dấu mốc trước
+          </Button>
+          <Button onClick={() => onStep(1)}>
+            Dấu mốc tiếp theo <ArrowRight size={14} />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // === EventDetailModal.tsx ===
 export function EventDetailModal({
   detail,
@@ -509,9 +658,9 @@ export function EventDetailModal({
   saved = false,
   onSave,
 }: {
-  detail: { event: TimelineEvent; node: TimeNode } | null;
+  detail: EventDetailPayloadLike | null;
   onClose: () => void;
-  onSelect: (d: { event: TimelineEvent; node: TimeNode }) => void;
+  onSelect: (d: EventDetailPayloadLike) => void;
   onStep: (direction: 1 | -1) => void;
   saved?: boolean;
   onSave?: (id: string) => void;
@@ -520,117 +669,48 @@ export function EventDetailModal({
   const siblings = detail
     ? detail.node.events.filter((ev) => ev.id !== detail.event.id)
     : [];
+  const activeArticle = detail?.selectedArticle ?? null;
 
   useEffect(() => {
     if (scrollBodyRef.current) {
       scrollBodyRef.current.scrollTop = 0;
     }
-  }, [detail?.event.id]);
+  }, [detail?.event.id, activeArticle?.id]);
 
   return (
-    <Modal open={!!detail} onClose={onClose} title="Hồ sơ dấu mốc" sheet className="sk-sheet-compact">
-      {detail && (
-        <div className="sk-detail-shell">
-          <div className="sk-detail-scroll" ref={scrollBodyRef}>
-            {detail.event.imageUrl && (
-              <div className="sk-detail-hero">
-                <RemoteImage className="sk-detail-image" src={detail.event.imageUrl} alt={detail.event.title} />
-              </div>
-            )}
-            <div className="sk-detail-body">
-              <div className="sk-detail-top-meta">
-                <Badge>{detail.event.category}</Badge>
-                <span className="sk-detail-date">{detail.event.spanLabel ?? detail.event.dateLabel}</span>
-              </div>
-              <Heading level={2} className="sk-detail-heading">
-                {detail.event.title}
-              </Heading>
-              {detail.event.dateNote && detail.event.dateNote !== detail.event.dateLabel && (
-                <p className="sk-detail-note">{detail.event.dateNote}</p>
-              )}
-              <div className="sk-detail-text">{detail.event.content || detail.event.summary}</div>
-
-              {detail.event.tags.length > 0 && (
-                <div className="sk-detail-tags">
-                  {detail.event.tags.slice(0, 6).map((t) => (
-                    <span key={t}>#{t}</span>
-                  ))}
-                </div>
-              )}
-
-              {siblings.length > 0 && (
-                <div className="sk-detail-siblings">
-                  <Heading level={3}>Cùng thời điểm ({siblings.length})</Heading>
-                  {siblings.map((ev) => (
-                    <Button
-                      className="sk-related-event"
-                      key={ev.id}
-                      onClick={() => onSelect({ event: ev, node: detail.node })}
-                    >
-                      <span>{ev.title}</span>
-                      <ArrowUpRight size={15} />
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="sk-detail-sticky-footer">
-            <div className="sk-detail-cta-row">
-              {detail.event.slug && (
-                <Link
-                  className="sk-detail-cta-primary"
-                  href={`/bai-viet/${detail.event.slug}`}
-                  onClick={onClose}
-                >
-                  Đọc bài đầy đủ <ArrowUpRight size={15} />
-                </Link>
-              )}
-              <Link
-                className="sk-detail-cta-secondary"
-                href={PUBLIC_ROUTES.CONCEPT_CANVAS_EXPLORE(detail.event.title)}
-                onClick={onClose}
-              >
-                <Compass size={14} /> Canvas AI
-              </Link>
-              <Button
-                type="button"
-                className="sk-detail-cta-secondary"
-                onClick={() => {
-                  const titleText = detail.event.title;
-                  const dateText = detail.event.spanLabel ?? detail.event.dateLabel;
-                  onClose();
-                  EcosystemBridgeFacade.openAiAssistant(
-                    `Hãy giải thích bối cảnh, diễn biến chính và ý nghĩa lịch sử của dấu mốc "${titleText}" (${dateText}).`,
-                  );
-                }}
-              >
-                <span>Sử Gia AI</span>
-              </Button>
-              {onSave && (
-                <Button
-                  type="button"
-                  className={`sk-detail-cta-icon ${saved ? "sk-saved" : ""}`}
-                  aria-label={saved ? "Bỏ lưu dấu mốc" : "Lưu dấu mốc"}
-                  title={saved ? "Bỏ lưu dấu mốc" : "Lưu dấu mốc"}
-                  onClick={() => onSave(detail.event.id)}
-                >
-                  <Bookmark size={15} fill={saved ? "currentColor" : "none"} />
-                </Button>
-              )}
-            </div>
-            <div className="sk-drawer-navigation">
-              <Button onClick={() => onStep(-1)}>
-                <ArrowLeft size={14} /> Dấu mốc trước
-              </Button>
-              <Button onClick={() => onStep(1)}>
-                Dấu mốc tiếp theo <ArrowRight size={14} />
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+    <Modal
+      open={!!detail}
+      onClose={onClose}
+      title={activeArticle ? 'Tóm tắt bài viết' : 'Hồ sơ dấu mốc'}
+      sheet
+      className="sk-sheet-compact"
+    >
+      {detail && activeArticle ? (
+        <ArticlePreviewContent
+          article={activeArticle}
+          milestoneTitle={detail.event.title}
+          milestoneDate={detail.event.spanLabel ?? detail.event.dateLabel}
+          siblingArticles={detail.event.relatedArticles ?? []}
+          onBackToMilestone={() =>
+            onSelect({ event: detail.event, node: detail.node, selectedArticle: null })
+          }
+          onSelectArticle={(art) =>
+            onSelect({ event: detail.event, node: detail.node, selectedArticle: art })
+          }
+          onClose={onClose}
+        />
+      ) : detail ? (
+        <EventMilestoneDetailBody
+          detail={detail}
+          siblings={siblings}
+          scrollBodyRef={scrollBodyRef}
+          saved={saved}
+          onClose={onClose}
+          onSelect={onSelect}
+          onStep={onStep}
+          onSave={onSave}
+        />
+      ) : null}
     </Modal>
   );
 }

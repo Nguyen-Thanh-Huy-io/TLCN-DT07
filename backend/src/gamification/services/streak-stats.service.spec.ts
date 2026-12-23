@@ -2,6 +2,7 @@ import {
   computeNextStreakCounters,
   resolveEffectiveStreak,
   resolveScholarRank,
+  StreakStatsService,
 } from './streak-stats.service';
 
 describe('StreakStats helpers', () => {
@@ -103,5 +104,41 @@ describe('StreakStats helpers', () => {
     expect(custom.next?.code).toBe('LV3');
     expect(custom.levelIndex).toBe(2);
     expect(custom.totalLevels).toBe(3);
+  });
+
+  it('getOrCreateStats trả lại bản ghi từ findUnique khi upsert gặp lỗi P2002 do request song song', async () => {
+    const existingStats = {
+      id: 'st-race',
+      userId: 'u-race',
+      totalXp: 0,
+      currentDayStreak: 0,
+      longestDayStreak: 0,
+      currentWeekStreak: 0,
+      longestWeekStreak: 0,
+      lastActiveDate: null,
+      lastActiveWeekKey: null,
+      completedLessonsCount: 0,
+      passedQuizzesCount: 0,
+      reviewedFlashcardsCount: 0,
+      readArticlesCount: 0,
+      createdMindmapsCount: 0,
+      createdNotesCount: 0,
+      totalActivitiesCount: 0,
+      updatedAt: new Date(),
+    };
+    const prismaMock = {
+      userLearningStats: {
+        upsert: jest.fn().mockRejectedValue({ code: 'P2002' }),
+        findUnique: jest.fn().mockResolvedValue(existingStats),
+      },
+    };
+    const service = new StreakStatsService(prismaMock as any);
+
+    await expect(service.getOrCreateStats('u-race')).resolves.toEqual(
+      existingStats,
+    );
+    expect(prismaMock.userLearningStats.findUnique).toHaveBeenCalledWith({
+      where: { userId: 'u-race' },
+    });
   });
 });

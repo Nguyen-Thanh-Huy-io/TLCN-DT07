@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { PublicContentService } from './public-content.service';
 import { PublicArticleCatalogService } from './public-article-catalog.service';
+import { PublicRevisionHistoryService } from './public-revision-history.service';
 import {
   ARTICLE_CATALOG_LIMITS,
   PublicArticleCatalogQueryDto,
@@ -29,6 +30,7 @@ export class PublicContentController {
   constructor(
     private readonly service: PublicContentService,
     private readonly catalogService: PublicArticleCatalogService,
+    private readonly revisionHistory: PublicRevisionHistoryService,
   ) {}
 
   @Get('categories')
@@ -116,6 +118,48 @@ export class PublicContentController {
     @Query() query: PublicArticleCatalogQueryDto,
   ): Promise<PublicArticleCatalogResponseDto> {
     return this.catalogService.queryCatalog(query);
+  }
+
+  @Get('articles/:slug/history/:version')
+  @ApiOperation({
+    summary:
+      'Chi tiết thay đổi công khai giữa phiên bản trước và phiên bản chọn của bài viết',
+  })
+  getArticleVersionDiff(
+    @Param('slug') slug: string,
+    @Param('version', ParseIntPipe) version: number,
+  ) {
+    return this.revisionHistory.getArticleVersionDiff(slug, version);
+  }
+
+  @Get('articles/:slug/history')
+  @ApiOperation({
+    summary:
+      'Lịch sử phiên bản công khai của bài viết đã xuất bản (chỉ mốc, ngày, mục đổi, người sửa)',
+  })
+  getArticleHistory(@Param('slug') slug: string) {
+    return this.revisionHistory.getArticleHistory(slug);
+  }
+
+  @Get('lessons/:slug/history/:version')
+  @ApiOperation({
+    summary:
+      'Chi tiết thay đổi công khai giữa phiên bản trước và phiên bản chọn của bài học',
+  })
+  getLessonVersionDiff(
+    @Param('slug') slug: string,
+    @Param('version', ParseIntPipe) version: number,
+  ) {
+    return this.revisionHistory.getLessonVersionDiff(slug, version);
+  }
+
+  @Get('lessons/:slug/history')
+  @ApiOperation({
+    summary:
+      'Lịch sử phiên bản công khai của bài học đã xuất bản (chỉ mốc, ngày, mục đổi, người sửa)',
+  })
+  getLessonHistory(@Param('slug') slug: string) {
+    return this.revisionHistory.getLessonHistory(slug);
   }
 
   @Get('articles/:slug')

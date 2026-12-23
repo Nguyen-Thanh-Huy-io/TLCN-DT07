@@ -217,10 +217,12 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
         {
           id: 'u-author-1',
           username: 'su_gia_minh',
+          role: 'MODERATOR',
           userProfile: {
             firstName: 'Minh',
             lastName: 'Nguyễn Văn',
             avatarUrl: '/uploads/avatar-minh.jpg',
+            bio: 'Chuyên nghiên cứu lịch sử trung đại Việt Nam.',
           },
         },
       ]);
@@ -231,6 +233,8 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
         username: 'su_gia_minh',
         displayName: 'Nguyễn Văn Minh',
         avatarUrl: '/uploads/avatar-minh.jpg',
+        bio: 'Chuyên nghiên cứu lịch sử trung đại Việt Nam.',
+        role: 'MODERATOR',
       });
       expect(withAuthor.publishedAt).toEqual(publishedAt);
       expect(withAuthor.updatedAt).toEqual(updatedAt);

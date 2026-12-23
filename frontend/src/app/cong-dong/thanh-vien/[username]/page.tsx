@@ -29,20 +29,30 @@ export default async function CommunityMemberProfilePage({ params }: MemberProfi
   const decoded = decodeURIComponent(username || '');
   const initialProfile = await fetchCommunityProfileSSR(decoded);
 
+  const isPersonalRoute = decoded === SSR_ME_IDENTIFIER;
+
   return (
     <div className="min-h-screen overflow-x-clip bg-[#F5EEDC] text-[#14233F] font-[family-name:var(--font-body)]">
       <Header activeTab="community" />
       <main>
-        <AuthRequiredGate
-          title="Đăng nhập để xem Hồ sơ Thành viên"
-          description="Đăng nhập để xem trang cá nhân, bài thảo luận và theo dõi các thành viên trên Cộng đồng HISGO."
-        >
+        {isPersonalRoute ? (
+          <AuthRequiredGate
+            title="Đăng nhập để xem Hồ sơ Cá nhân"
+            description="Đăng nhập để quản lý trang cá nhân, bài thảo luận và theo dõi các thành viên trên Cộng đồng HISGO."
+          >
+            <CommunityProfileView
+              initialProfile={initialProfile}
+              identifier={decoded}
+              isPersonalRoute
+            />
+          </AuthRequiredGate>
+        ) : (
           <CommunityProfileView
             initialProfile={initialProfile}
             identifier={decoded}
-            isPersonalRoute={decoded === SSR_ME_IDENTIFIER}
+            isPersonalRoute={false}
           />
-        </AuthRequiredGate>
+        )}
       </main>
       <Footer />
     </div>

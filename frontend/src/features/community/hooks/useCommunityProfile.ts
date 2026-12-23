@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useAuthSession } from '@/services/auth/use-auth-session';
+import { AuthModalTab, openAuthModal } from '@/components/auth/auth-modal.store';
 import { API_BASE_URL } from '@/constants/api-url';
 import { UserRole } from '@/constants/enums';
 import { ComposerMode } from '@/constants/enums';
@@ -212,6 +213,10 @@ export function useCommunityProfile({
 
   const handleToggleFollowProfile = async () => {
     if (followLoading || isMe) return;
+    if (!sessionUser) {
+      openAuthModal({ tab: AuthModalTab.LOGIN });
+      return;
+    }
     const nextFollowed = !profile.followedByMe;
     const viewerUsername = sessionUser?.username || 'Bạn (Thành viên HISGO)';
     const viewerId = sessionUser?.id || 'viewer-local';
@@ -254,6 +259,10 @@ export function useCommunityProfile({
   };
 
   const handleToggleFollowOtherMember = async (target: CommunityMemberSummary) => {
+    if (!sessionUser) {
+      openAuthModal({ tab: AuthModalTab.LOGIN });
+      return;
+    }
     const nextFollowed = !target.followedByMe;
     const updateList = (list: CommunityMemberSummary[]) =>
       list.map((m) =>

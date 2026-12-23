@@ -344,10 +344,12 @@ describe('LearnerService', () => {
         {
           id: 'u-teacher-1',
           username: 'co_giao_lan',
+          role: 'MODERATOR',
           userProfile: {
             firstName: 'Lan',
             lastName: 'Trần',
             avatarUrl: null,
+            bio: 'Giảng viên lịch sử',
           },
         },
       ]);
@@ -358,6 +360,8 @@ describe('LearnerService', () => {
         username: 'co_giao_lan',
         displayName: 'Trần Lan',
         avatarUrl: null,
+        bio: 'Giảng viên lịch sử',
+        role: 'MODERATOR',
       });
 
       lessonService.findBySlug.mockResolvedValueOnce({

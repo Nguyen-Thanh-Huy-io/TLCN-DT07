@@ -262,7 +262,13 @@ export class PublicContentService {
       ],
       include: { author: { select: { id: true, username: true } } },
     });
-    return rows.map((post) => this.mapPublicBlogPost(post));
+    const authorOf = await loadAuthorProfiles(
+      this.prisma,
+      rows.map((post) => post.author?.id),
+    );
+    return rows.map((post) =>
+      this.mapPublicBlogPost(post, authorOf(post.author?.id)),
+    );
   }
 
   async getBlogPostBySlug(slug: string) {
@@ -271,24 +277,32 @@ export class PublicContentService {
       include: { author: { select: { id: true, username: true } } },
     });
     if (!post) throw new NotFoundException(`Không tìm thấy blog "${slug}"`);
-    return this.mapPublicBlogPost(post);
+    const authorOf = await loadAuthorProfiles(this.prisma, [post.author?.id]);
+    return this.mapPublicBlogPost(post, authorOf(post.author?.id));
   }
 
-  private mapPublicBlogPost(post: {
-    id: string;
-    title: string;
-    slug: string;
-    excerpt: string | null;
-    coverImageUrl: string | null;
-    contentBlocks: unknown;
-    status: ContentStatus;
-    isFeatured: boolean;
-    viewCount?: number | null;
-    publishedAt: Date | null;
-    updatedAt: Date;
-    createdAt: Date;
-    author: { id: string; username: string } | null;
-  }) {
+  private mapPublicBlogPost(
+    post: {
+      id: string;
+      title: string;
+      slug: string;
+      excerpt: string | null;
+      coverImageUrl: string | null;
+      contentBlocks: unknown;
+      status: ContentStatus;
+      isFeatured: boolean;
+      viewCount?: number | null;
+      publishedAt: Date | null;
+      updatedAt: Date;
+      createdAt: Date;
+      author: { id: string; username: string } | null;
+    },
+    profile: Awaited<ReturnType<typeof loadAuthorProfiles>> extends (
+      id: string | null | undefined,
+    ) => infer R
+      ? R
+      : never,
+  ) {
     return {
       id: post.id,
       title: post.title,
@@ -302,9 +316,18 @@ export class PublicContentService {
       publishedAt: post.publishedAt,
       updatedAt: post.updatedAt,
       createdAt: post.createdAt,
-      author: post.author
-        ? { id: post.author.id, username: post.author.username }
-        : null,
+      author:
+        profile ??
+        (post.author
+          ? {
+              id: post.author.id,
+              username: post.author.username,
+              displayName: post.author.username,
+              avatarUrl: null,
+              bio: null,
+              role: null,
+            }
+          : null),
     };
   }
 

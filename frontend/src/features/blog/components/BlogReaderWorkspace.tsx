@@ -13,7 +13,9 @@ import {
   Users,
 } from 'lucide-react';
 import { AuthorFollowButton, AuthorFollowVariant } from '@/components/common/AuthorFollowButton';
+import { AUTHOR_ROLE_LABELS, AuthorHoverLink } from '@/components/common/AuthorHoverLink';
 import { SmartBackButton } from '@/components/common/SmartBackButton';
+import { UserRole } from '@/constants/enums';
 import {
   ReadingAidsPanel,
   type ReadingPreferences,
@@ -24,7 +26,12 @@ import { useLessonMedia } from '@/features/public-curriculum/components/hub/Less
 import type { LessonTocEntry } from '@/features/lessons/utils/lesson-toc.util';
 import type { PublicBlogPostSummary } from '@/services/public/public-content.service';
 import type { BlogMetadataReference } from '../utils/blog-metadata.util';
-import { sanitizeRichHtml } from '@/utils/common';
+import {
+  formatPublishedDate,
+  getInitials,
+  hasMeaningfulUpdate,
+  sanitizeRichHtml,
+} from '@/utils/common';
 import '@/components/entity-detail/entity-reader.css';
 
 export interface BlogRelatedItem {
@@ -100,8 +107,12 @@ function BlogEditorialSidebar({
   tags: string[];
   relatedPosts: BlogRelatedItem[];
 }) {
-  const authorName = post.author?.username;
-  const initials = authorName ? authorName.slice(0, 2).toUpperCase() : 'HG';
+  const authorUsername = post.author?.username;
+  const authorDisplayName = post.author?.displayName?.trim() || authorUsername || 'Ban biên tập HISGO';
+  const authorRoleLabel =
+    (post.author?.role && AUTHOR_ROLE_LABELS[post.author.role]) ||
+    AUTHOR_ROLE_LABELS[UserRole.USER];
+  const initials = getInitials(authorDisplayName);
 
   return (
     <aside className="hidden xl:block">
@@ -112,33 +123,48 @@ function BlogEditorialSidebar({
             Tác giả
           </p>
           <div className="mt-3 flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-[#D4AE67] bg-gradient-to-br from-[#7A1F24] to-[#561418] text-xs font-bold text-[#FFF6E3]">
-              {initials}
-            </span>
+            {post.author?.avatarUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={post.author.avatarUrl}
+                alt={authorDisplayName}
+                className="size-11 shrink-0 rounded-full border-2 border-[#D4AE67] object-cover"
+              />
+            ) : (
+              <span className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-[#D4AE67] bg-gradient-to-br from-[#7A1F24] to-[#561418] text-xs font-bold text-[#FFF6E3]">
+                {initials}
+              </span>
+            )}
             <div className="min-w-0 flex-1">
-              {authorName ? (
+              {authorUsername ? (
                 <Link
-                  href={`/cong-dong/thanh-vien/${encodeURIComponent(authorName)}`}
+                  href={`/cong-dong/thanh-vien/${encodeURIComponent(authorUsername)}`}
                   className="blog-heading block truncate text-sm font-bold text-[#2A1B14] transition hover:text-[#7A1F24] hover:underline"
                 >
-                  {authorName}
+                  {authorDisplayName}
                 </Link>
               ) : (
                 <span className="blog-heading block text-sm font-bold text-[#2A1B14]">
-                  HISGO Editorial
+                  {authorDisplayName}
                 </span>
               )}
               <span className="blog-muted text-[11px] text-[#7D6E62]">
-                Thành viên cộng đồng
+                {authorRoleLabel}
               </span>
             </div>
           </div>
 
+          {post.author?.bio?.trim() && (
+            <p className="blog-muted mt-2.5 line-clamp-3 text-xs leading-relaxed text-[#5C4C3F]">
+              {post.author.bio.trim()}
+            </p>
+          )}
+
           <div className="mt-3.5 flex flex-wrap items-center gap-2">
-            {post.author?.id && authorName && (
+            {post.author?.id && authorUsername && (
               <AuthorFollowButton
                 authorId={post.author.id}
-                authorUsername={authorName}
+                authorUsername={authorUsername}
                 variant={AuthorFollowVariant.PILL}
               />
             )}
@@ -409,9 +435,10 @@ export function BlogReaderWorkspace({
     };
   }, [prefs.theme]);
 
-  const dateLabel = post.publishedAt
-    ? new Date(post.publishedAt).toLocaleDateString('vi-VN')
-    : 'Mới cập nhật';
+  const dateLabel = formatPublishedDate(post.publishedAt) ?? 'Mới cập nhật';
+  const updatedDateLabel = hasMeaningfulUpdate(post.publishedAt, post.updatedAt)
+    ? formatPublishedDate(post.updatedAt)
+    : null;
 
   const wrapperWidthClass = BLOG_WRAPPER_WIDTH_CLASS[prefs.contentWidth];
   const textSizeClass = BLOG_TEXT_SIZE_CLASS[prefs.textSize];
@@ -460,6 +487,12 @@ export function BlogReaderWorkspace({
                       <CalendarDays size={13} />
                       {dateLabel}
                     </span>
+                    {updatedDateLabel && (
+                      <>
+                        <span>·</span>
+                        <span>Cập nhật {updatedDateLabel}</span>
+                      </>
+                    )}
                     <span>·</span>
                     <span className="inline-flex items-center gap-1">
                       <Clock size={13} />~{readingMinutes} phút đọc
@@ -498,24 +531,18 @@ export function BlogReaderWorkspace({
                 <div className="blog-muted mt-5 flex flex-wrap items-center gap-x-4 gap-y-2.5 text-xs text-[#6B5A4D]">
                   <span className="inline-flex flex-wrap items-center gap-2">
                     <span>Viết bởi</span>
-                    {post.author?.username ? (
-                      <>
-                        <Link
-                          href={`/cong-dong/thanh-vien/${encodeURIComponent(post.author.username)}`}
-                          className="blog-heading font-bold text-[#2A1B14] underline-offset-2 transition hover:text-[#7A1F24] hover:underline"
-                        >
-                          {post.author.username}
-                        </Link>
-                        <AuthorFollowButton
-                          authorId={post.author.id}
-                          authorUsername={post.author.username}
-                          variant={AuthorFollowVariant.PILL}
-                        />
-                      </>
-                    ) : (
-                      <strong className="blog-heading text-[#2A1B14]">
-                        HISGO Editorial
-                      </strong>
+                    <AuthorHoverLink
+                      author={post.author}
+                      fallbackLabel="Ban biên tập HISGO"
+                      linkClassName="blog-heading font-bold text-[#2A1B14] underline-offset-2 transition hover:text-[#7A1F24] hover:underline"
+                      fallbackClassName="blog-heading font-bold text-[#2A1B14]"
+                    />
+                    {post.author?.username && (
+                      <AuthorFollowButton
+                        authorId={post.author.id}
+                        authorUsername={post.author.username}
+                        variant={AuthorFollowVariant.PILL}
+                      />
                     )}
                   </span>
 

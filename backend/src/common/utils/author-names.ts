@@ -8,6 +8,8 @@ export interface PublicAuthorSummary {
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  bio: string | null;
+  role: string | null;
 }
 
 function formatAuthorDisplayName(user: {
@@ -38,8 +40,14 @@ export async function loadAuthorProfiles(
     select: {
       id: true,
       username: true,
+      role: true,
       userProfile: {
-        select: { firstName: true, lastName: true, avatarUrl: true },
+        select: {
+          firstName: true,
+          lastName: true,
+          avatarUrl: true,
+          bio: true,
+        },
       },
     },
   });
@@ -52,6 +60,8 @@ export async function loadAuthorProfiles(
         username: u.username,
         displayName: formatAuthorDisplayName(u),
         avatarUrl: u.userProfile?.avatarUrl ?? null,
+        bio: u.userProfile?.bio ?? null,
+        role: u.role ?? null,
       },
     ]),
   );

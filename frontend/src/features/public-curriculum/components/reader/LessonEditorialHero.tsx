@@ -4,12 +4,17 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, CheckCircle2, Clock3, PenLine, Sparkles } from 'lucide-react';
 import { LessonItem } from '@/types/models';
-import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import {
+  PUBLIC_ROUTES,
+  PublicRevisionContentKind,
+} from '@/services/public/public-content.service';
 import {
   EcosystemCustomEvent,
   type OpenAiAssistantDetail,
 } from '@/services/navigation/ecosystem-bridge.facade';
 import { AuthorFollowButton } from '@/components/common/AuthorFollowButton';
+import { AuthorHoverLink } from '@/components/common/AuthorHoverLink';
+import { ContentRevisionHistoryTrigger } from '@/components/common/ContentRevisionHistoryModal';
 import { formatPublishedDate, hasMeaningfulUpdate } from '@/utils/common';
 import { chapterLabel, HubBadge } from '../hub/HubReaderParts';
 
@@ -105,29 +110,32 @@ export function LessonEditorialHero({
             </p>
           )}
 
-          <div className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-lh-muted">
+          <div className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-lh-muted">
             <span className="inline-flex items-center gap-1.5">
               <PenLine className="size-3.5 text-lh-gold" />
               <span>Biên soạn:</span>
-              {lesson.author?.username ? (
-                <>
-                  <Link
-                    href={PUBLIC_ROUTES.COMMUNITY_MEMBER(lesson.author.username)}
-                    className="font-semibold text-lh-brand hover:underline"
-                  >
-                    {lesson.author.displayName}
-                  </Link>
-                  <AuthorFollowButton
-                    authorId={lesson.author.id}
-                    authorUsername={lesson.author.username}
-                  />
-                </>
-              ) : (
-                <span className="font-semibold text-lh-ink">Ban biên tập HISGO</span>
+              <AuthorHoverLink
+                author={lesson.author}
+                linkClassName="font-semibold text-lh-brand underline-offset-2 transition hover:underline"
+                fallbackClassName="font-semibold text-lh-ink"
+              />
+              {lesson.author?.username && (
+                <AuthorFollowButton
+                  authorId={lesson.author.id}
+                  authorUsername={lesson.author.username}
+                />
               )}
             </span>
             {publishedDateLabel && <span>· Đăng ngày {publishedDateLabel}</span>}
             {updatedDateLabel && <span>· Cập nhật {updatedDateLabel}</span>}
+            <span>·</span>
+            <ContentRevisionHistoryTrigger
+              contentKind={PublicRevisionContentKind.LESSON}
+              slug={lesson.slug}
+              title={lesson.title}
+              publishedAt={publishedBaseline}
+              updatedAt={lesson.updatedAt}
+            />
           </div>
 
           {(lesson.tags || []).length > 0 && (

@@ -4,6 +4,7 @@ import type { Era, SubEra, TimeNode, TimelineEvent } from './sk-adapter';
 export enum TimelineViewMode {
   VERTICAL = 'VERTICAL',
   HORIZONTAL = 'HORIZONTAL',
+  COMPARE = 'COMPARE',
   TREE = 'TREE',
 }
 

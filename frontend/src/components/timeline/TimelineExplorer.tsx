@@ -1,8 +1,8 @@
 "use client";
 
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
-import { ArrowDownUp, ArrowRight, BookOpen, Landmark, Search, X } from "lucide-react";
+import { ArrowDownUp, ArrowRight, BookOpen, Columns2, Landmark, Search, X } from "lucide-react";
 import {
   computeRecursiveCategoryBranchCounts,
   resolveEffectiveCategorySelectionIds,
@@ -30,6 +30,7 @@ import {
   type TimelineFilters,
 } from "./TimelineChrome";
 import { EraSection, HorizontalExplorer, LazySubEraList, SubEraSection } from "./TimelineSections";
+import { TimelineCompareView } from "./TimelineCompareView";
 import {
   normalizeFocusTocIdForScopedEras,
   promoteRootEraToChildEras,
@@ -38,6 +39,7 @@ import {
 } from "./TimelineRealmSwitch";
 import { TimelineViewMode } from "./timeline-tree.strategy";
 import { SK_SELECTED_CLASS, type Era, type SubEra, type TimeNode, type TimelineEvent } from "./sk-adapter";
+import type { TimelineDetailPayload } from "./TimelineNodes";
 
 const SAVED_STORAGE_KEY = "hisgo:timeline:saved-events";
 
@@ -317,6 +319,146 @@ function TimelineFloatingTocButton({
   );
 }
 
+function TimelineExplorerMainView({
+  viewMode,
+  rootEras,
+  compareEventPredicate,
+  allNodesCount,
+  visibleNodes,
+  visibleSubs,
+  selectedNode,
+  eras,
+  activeRealmId,
+  hasAnyActiveFilter,
+  query,
+  filterKey,
+  bookmarksOnly,
+  compact,
+  saved,
+  progress,
+  onDetail,
+  onSave,
+  onSelectNode,
+  onActive,
+  onReset,
+}: {
+  viewMode: TimelineViewMode;
+  rootEras: Era[];
+  compareEventPredicate: (ev: TimelineEvent) => boolean;
+  allNodesCount: number;
+  visibleNodes: TimeNode[];
+  visibleSubs: SubEra[];
+  selectedNode: TimeNode | null;
+  eras: Era[];
+  activeRealmId: string | null;
+  hasAnyActiveFilter: boolean;
+  query: string;
+  filterKey: string;
+  bookmarksOnly: boolean;
+  compact: boolean;
+  saved: string[];
+  progress: ReturnType<typeof useSpring>;
+  onDetail: (d: TimelineDetailPayload) => void;
+  onSave: (id: string) => void;
+  onSelectNode: (id: string) => void;
+  onActive: (id: string) => void;
+  onReset: () => void;
+}) {
+  if (viewMode === TimelineViewMode.COMPARE) {
+    return (
+      <TimelineCompareView
+        rootEras={rootEras}
+        matchesEventPredicate={compareEventPredicate}
+        onDetail={onDetail}
+        onSave={onSave}
+        saved={saved}
+      />
+    );
+  }
+  if (allNodesCount === 0) {
+    return (
+      <div className="sk-empty">
+        <Landmark size={36} />
+        <Heading>Chưa có dấu mốc nào được xuất bản</Heading>
+        <p>Dòng thời gian sẽ hiển thị khi có sự kiện được xuất bản trong hệ thống.</p>
+      </div>
+    );
+  }
+  if (visibleNodes.length === 0) {
+    return (
+      <div className="sk-empty">
+        <Search size={36} />
+        <Heading>Chưa tìm thấy dấu mốc</Heading>
+        <p>Thử một từ khóa khác hoặc mở rộng bộ lọc của bạn.</p>
+        <Button className="sk-primary" onClick={onReset}>
+          Xóa bộ lọc <X size={15} />
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <AnimatePresence mode="wait">
+      <motion.div
+        key={viewMode}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -8 }}
+      >
+        {viewMode === TimelineViewMode.HORIZONTAL ? (
+          <HorizontalExplorer
+            visibleNodes={visibleNodes.filter((n) => n.events.length)}
+            selectedNode={selectedNode!}
+            onSelectNode={onSelectNode}
+            subs={visibleSubs}
+            onDetail={onDetail}
+            onSave={onSave}
+            saved={saved}
+          />
+        ) : (
+          eras.map((e, ei) => {
+            const isSingleSub = e.subEras.length === 1;
+            const eraResetKey = `${e.id}-${query}-${filterKey}-${bookmarksOnly}`;
+            return (
+              <EraSection
+                key={`${activeRealmId ?? "all"}-${e.id}-${hasAnyActiveFilter ? "filtered" : "all"}`}
+                title={e.title}
+                slug={e.slug}
+                period={e.periodLabel}
+                index={ei}
+                overview={e.overview}
+                defaultOpen={ei === 0 || eras.length === 1 || hasAnyActiveFilter}
+              >
+                <motion.div key="spine-progress" className="sk-spine-progress" style={{ scaleY: progress }} />
+                <LazySubEraList
+                  subEras={e.subEras}
+                  resetKey={eraResetKey}
+                  renderSubEra={(s) => {
+                    const isDuplicateTitle =
+                      isSingleSub || s.title.trim().toLowerCase() === e.title.trim().toLowerCase();
+                    return (
+                      <SubEraSection
+                        key={`${s.id}-${query}-${filterKey}-${bookmarksOnly}`}
+                        subEra={s}
+                        compact={compact}
+                        onDetail={onDetail}
+                        onSave={onSave}
+                        saved={saved}
+                        onActive={onActive}
+                        hideSubHeading={isDuplicateTitle}
+                      />
+                    );
+                  }}
+                />
+              </EraSection>
+            );
+          })
+        )}
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
 export function TimelineExplorer({
   eras: rootEras,
   categories = [],
@@ -359,7 +501,7 @@ export function TimelineExplorer({
   const [compact, setCompact] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [active, setActive] = useState("");
-  const [detail, setDetail] = useState<{ event: TimelineEvent; node: TimeNode } | null>(null);
+  const [detail, setDetail] = useState<TimelineDetailPayload | null>(null);
   const [selected, setSelected] = useState("");
   const [saved, setSaved] = useState<string[]>([]);
   const [dockSidebar, setDockSidebar] = useState(false);
@@ -379,12 +521,19 @@ export function TimelineExplorer({
   const progress = useSpring(scrollYProgress, { stiffness: 70, damping: 25 });
 
   const allSubs = useMemo(
-    () => baseEras.flatMap((e) => e.tocSubEras ?? e.subEras),
+    () =>
+      baseEras.flatMap((e) =>
+        e.tocSubEras && e.tocSubEras.length > 0 ? e.tocSubEras : e.subEras,
+      ),
     [baseEras],
   );
   const allNodes = useMemo(
     () => baseEras.flatMap((e) => e.subEras.flatMap((s) => s.timeNodes)),
     [baseEras],
+  );
+  const allRootNodes = useMemo(
+    () => rootEras.flatMap((e) => e.subEras.flatMap((s) => s.timeNodes)),
+    [rootEras],
   );
 
   const categoriesByNameOrSlug = useMemo(() => {
@@ -507,6 +656,7 @@ export function TimelineExplorer({
   };
 
   const filterKey = `${JSON.stringify(filters)}-${focusedTocId ?? ""}`;
+  const visibleSubs = useMemo(() => eras.flatMap((e) => e.subEras), [eras]);
   const visibleNodes = useMemo(() => eras.flatMap((e) => e.subEras.flatMap((s) => s.timeNodes)), [eras]);
   const selectedNode = pickSelectedNode(visibleNodes, selected);
   const tocNodes = useMemo(() => toTocNodes(baseEras), [baseEras]);
@@ -537,11 +687,48 @@ export function TimelineExplorer({
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const toggleSaved = (id: string) => setSaved((v) => toggleSavedId(v, id));
+  const allowedCompareCategoryIds = useMemo(
+    () => new Set(resolveEffectiveCategorySelectionIds(filters, categories)),
+    [filters, categories],
+  );
+  const compareEventPredicate = useCallback(
+    (ev: TimelineEvent) =>
+      matchesEvent(
+        ev,
+        {
+          query,
+          bookmarksOnly,
+          saved,
+          allowedCategoryIds: allowedCompareCategoryIds,
+          selectedTags: filters.tags,
+          fallbackEventRootId,
+        },
+        categoriesByNameOrSlug,
+      ),
+    [
+      query,
+      bookmarksOnly,
+      saved,
+      allowedCompareCategoryIds,
+      filters.tags,
+      fallbackEventRootId,
+      categoriesByNameOrSlug,
+    ],
+  );
+
+  const isCompareMode = viewMode === TimelineViewMode.COMPARE;
+
   const moveEvent = (direction: 1 | -1) => {
     if (!detail) return;
-    const pool = visibleNodes.length > 0 ? visibleNodes : allNodes;
-    const next = neighborEvent(pool, detail.event.id, direction);
-    if (next) setDetail(next);
+    const pool = isCompareMode
+      ? allRootNodes
+      : visibleNodes.length > 0
+        ? visibleNodes
+        : allNodes;
+    const next =
+      neighborEvent(pool, detail.event.id, direction) ??
+      neighborEvent(allRootNodes, detail.event.id, direction);
+    if (next) setDetail({ ...next, selectedArticle: null });
   };
 
   const hasAnyFacetFilter = Boolean(
@@ -555,7 +742,7 @@ export function TimelineExplorer({
   return (
     <div className="sk-app">
       {hero}
-      <div className={`sk-explorer ${hasRealmSwitch ? "pb-24" : ""}`}>
+      <div className={`sk-explorer ${hasRealmSwitch && !isCompareMode ? "pb-24" : ""}`}>
         <div className="sk-explorer-intro">
           <div>
             <Heading
@@ -565,7 +752,7 @@ export function TimelineExplorer({
               {bookmarksOnly ? "Dấu mốc đã lưu" : "Dòng chảy lịch sử ngàn năm"}
             </Heading>
             <p>
-              {!bookmarksOnly && activeRealm?.overview
+              {!bookmarksOnly && !isCompareMode && activeRealm?.overview
                 ? activeRealm.overview
                 : "Mỗi thời kỳ là một chương. Mỗi dấu mốc là một câu chuyện."}
             </p>
@@ -583,6 +770,12 @@ export function TimelineExplorer({
                 onClick={() => setViewMode(TimelineViewMode.HORIZONTAL)}
               >
                 <ArrowRight size={16} /> Trục ngang
+              </Button>
+              <Button
+                className={isCompareMode ? SK_SELECTED_CLASS : ""}
+                onClick={() => setViewMode(TimelineViewMode.COMPARE)}
+              >
+                <Columns2 size={15} /> So sánh
               </Button>
             </div>
             <GuidedTourButton
@@ -648,81 +841,29 @@ export function TimelineExplorer({
           )}
 
           <main className="sk-timeline-main" ref={canvas} data-tour="timeline-canvas">
-            {allNodes.length === 0 ? (
-              <div className="sk-empty">
-                <Landmark size={36} />
-                <Heading>Chưa có dấu mốc nào được xuất bản</Heading>
-                <p>Dòng thời gian sẽ hiển thị khi có sự kiện được xuất bản trong hệ thống.</p>
-              </div>
-            ) : visibleNodes.length === 0 ? (
-              <div className="sk-empty">
-                <Search size={36} />
-                <Heading>Chưa tìm thấy dấu mốc</Heading>
-                <p>Thử một từ khóa khác hoặc mở rộng bộ lọc của bạn.</p>
-                <Button className="sk-primary" onClick={reset}>
-                  Xóa bộ lọc <X size={15} />
-                </Button>
-              </div>
-            ) : (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={viewMode}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                >
-                  {viewMode === TimelineViewMode.HORIZONTAL ? (
-                    <HorizontalExplorer
-                      visibleNodes={visibleNodes.filter((n) => n.events.length)}
-                      selectedNode={selectedNode!}
-                      onSelectNode={setSelected}
-                      subs={allSubs}
-                      onDetail={setDetail}
-                      onSave={toggleSaved}
-                      saved={saved}
-                    />
-                  ) : (
-                    eras.map((e, ei) => {
-                      const isSingleSub = e.subEras.length === 1;
-                      const eraResetKey = `${e.id}-${query}-${filterKey}-${bookmarksOnly}`;
-                      return (
-                        <EraSection
-                          key={`${activeRealm?.id ?? "all"}-${e.id}-${hasAnyActiveFilter ? "filtered" : "all"}`}
-                          title={e.title}
-                          slug={e.slug}
-                          period={e.periodLabel}
-                          index={ei}
-                          overview={e.overview}
-                          defaultOpen={ei === 0 || eras.length === 1 || hasAnyActiveFilter}
-                        >
-                          <motion.div key="spine-progress" className="sk-spine-progress" style={{ scaleY: progress }} />
-                          <LazySubEraList
-                            subEras={e.subEras}
-                            resetKey={eraResetKey}
-                            renderSubEra={(s) => {
-                              const isDuplicateTitle =
-                                isSingleSub || s.title.trim().toLowerCase() === e.title.trim().toLowerCase();
-                              return (
-                                <SubEraSection
-                                  key={`${s.id}-${query}-${filterKey}-${bookmarksOnly}`}
-                                  subEra={s}
-                                  compact={compact}
-                                  onDetail={setDetail}
-                                  onSave={toggleSaved}
-                                  saved={saved}
-                                  onActive={setActive}
-                                  hideSubHeading={isDuplicateTitle}
-                                />
-                              );
-                            }}
-                          />
-                        </EraSection>
-                      );
-                    })
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            )}
+            <TimelineExplorerMainView
+              viewMode={viewMode}
+              rootEras={rootEras}
+              compareEventPredicate={compareEventPredicate}
+              allNodesCount={allNodes.length}
+              visibleNodes={visibleNodes}
+              visibleSubs={visibleSubs}
+              selectedNode={selectedNode ?? null}
+              eras={eras}
+              activeRealmId={activeRealm?.id ?? null}
+              hasAnyActiveFilter={hasAnyActiveFilter}
+              query={query}
+              filterKey={filterKey}
+              bookmarksOnly={bookmarksOnly}
+              compact={compact}
+              saved={saved}
+              progress={progress}
+              onDetail={setDetail}
+              onSave={toggleSaved}
+              onSelectNode={setSelected}
+              onActive={setActive}
+              onReset={reset}
+            />
             <div className="sk-journey-end">
               <span />
               <Landmark size={18} />
@@ -743,7 +884,7 @@ export function TimelineExplorer({
       />
 
       <TimelineFloatingTocButton
-        visible={!isOverlayOpen}
+        visible={!isOverlayOpen && !isCompareMode}
         hasRealmSwitch={hasRealmSwitch}
         eraCount={eras.length}
         onOpen={() => setTocOpen(true)}
@@ -753,7 +894,7 @@ export function TimelineExplorer({
         <TimelineRealmSwitch
           realms={rootEras}
           activeRealmId={activeRealm.id}
-          hidden={Boolean(tocOpen || detail || sheetOpen)}
+          hidden={Boolean(tocOpen || detail || sheetOpen || isCompareMode)}
           onSelectRealm={handleSelectRealm}
         />
       )}

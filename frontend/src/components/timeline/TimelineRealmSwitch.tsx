@@ -1,13 +1,19 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Globe, Landmark } from 'lucide-react';
+import { Globe, Landmark, MapPin } from 'lucide-react';
 import type { Era, SubEra } from './sk-adapter';
 
 const TOC_ERA_PREFIX = 'era:';
 const TOC_SUB_PREFIX = 'sub:';
 const WORLD_SCOPE_ALIASES = new Set(['world', 'the-gioi']);
+const LOCAL_SCOPE_ALIASES = new Set(['local', 'dia-phuong']);
 const VIETNAM_SCOPE_ALIASES = new Set(['vietnam', 'viet-nam']);
+
+const REALM_LABELS = {
+  WORLD: 'Lịch sử Thế giới',
+  LOCAL: 'Lịch sử Địa phương',
+} as const;
 
 function collectDescendantIds(subs: SubEra[], rootId: string): Set<string> {
   const result = new Set<string>([rootId]);
@@ -92,10 +98,18 @@ export function isWorldHistoryRealm(era: Era): boolean {
   );
 }
 
+export function isLocalHistoryRealm(era: Era): boolean {
+  const haystack = `${era.slug} ${era.title}`.toLocaleLowerCase('vi');
+  return (
+    haystack.includes('dia-phuong') ||
+    haystack.includes('địa phương') ||
+    haystack.includes('local')
+  );
+}
+
 export function formatRealmSwitchLabel(era: Era): string {
-  const lower = era.title.toLocaleLowerCase('vi');
-  if (lower.includes('việt nam')) return 'Lịch sử Việt Nam';
-  if (lower.includes('thế giới')) return 'Lịch sử Thế giới';
+  if (isLocalHistoryRealm(era)) return REALM_LABELS.LOCAL;
+  if (isWorldHistoryRealm(era)) return REALM_LABELS.WORLD;
   return era.title;
 }
 
@@ -118,8 +132,11 @@ function matchesScopeSlug(era: Era, scopeSlug: string): boolean {
   const normalized = scopeSlug.trim().toLocaleLowerCase('vi');
   if (!normalized) return false;
   if (era.slug.toLocaleLowerCase('vi') === normalized) return true;
+  if (LOCAL_SCOPE_ALIASES.has(normalized)) return isLocalHistoryRealm(era);
   if (WORLD_SCOPE_ALIASES.has(normalized)) return isWorldHistoryRealm(era);
-  if (VIETNAM_SCOPE_ALIASES.has(normalized)) return !isWorldHistoryRealm(era);
+  if (VIETNAM_SCOPE_ALIASES.has(normalized)) {
+    return !isWorldHistoryRealm(era) && !isLocalHistoryRealm(era);
+  }
   return false;
 }
 
@@ -190,11 +207,12 @@ export function TimelineRealmSwitch({
       <div
         role="tablist"
         aria-label="Chọn phạm vi dòng thời gian"
-        className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-[#D8C5A0]/90 bg-[#FFFDF8]/88 p-1 shadow-[0_8px_24px_rgba(61,32,20,0.14)] backdrop-blur-lg"
+        className="pointer-events-auto inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[#D8C5A0]/90 bg-[#FFFDF8]/88 p-1 shadow-[0_8px_24px_rgba(61,32,20,0.14)] backdrop-blur-lg"
       >
         {realms.map((realm) => {
           const isActive = realm.id === activeRealmId;
           const isWorld = isWorldHistoryRealm(realm);
+          const isLocal = isLocalHistoryRealm(realm);
           const label = formatRealmSwitchLabel(realm);
           return (
             <button
@@ -203,7 +221,7 @@ export function TimelineRealmSwitch({
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelectRealm(realm.id)}
-              className={`relative inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-[color,transform] active:scale-[0.98] sm:px-4 sm:text-[13px] ${
+              className={`relative inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-[color,transform] active:scale-[0.98] sm:px-4 sm:text-[13px] ${
                 isActive
                   ? 'text-[#FFFDF8]'
                   : 'text-[#5C4433] hover:text-[#7A1F24]'
@@ -217,7 +235,13 @@ export function TimelineRealmSwitch({
                 />
               )}
               <span className="relative z-10 inline-flex items-center gap-1.5">
-                {isWorld ? <Globe size={15} /> : <Landmark size={15} />}
+                {isLocal ? (
+                  <MapPin size={15} />
+                ) : isWorld ? (
+                  <Globe size={15} />
+                ) : (
+                  <Landmark size={15} />
+                )}
                 <span>{label}</span>
               </span>
             </button>

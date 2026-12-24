@@ -11,11 +11,13 @@ import { MoveDirection } from '@/features/lessons/components/quiz/QuizQuestionEd
 import { InteractiveComparisonTableView } from '@/features/lessons/components/islands/InteractiveComparisonTableView';
 import { InteractiveFaqBlockView } from '@/features/lessons/components/islands/InteractiveFaqBlockView';
 import { InteractiveImageBlockView } from '@/features/lessons/components/islands/InteractiveImageBlockView';
+import { InteractiveMapBlockView } from '@/features/lessons/components/islands/InteractiveMapBlockView';
 import { InteractiveVideoBlockView } from './InteractiveVideoBlockView';
 import type {
   ComparisonTableBlockData,
   FaqBlockData,
   ImageBlockData,
+  MapBlockData,
   QuizBlockData,
   VideoBlockData,
 } from '@/features/lessons/types/block-builder.types';
@@ -26,6 +28,7 @@ import {
 } from '@/features/lessons/types/editor.types';
 import { INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR } from '@/features/lessons/utils/comparison-table.strategy';
 import { INTERACTIVE_FAQ_PLACEHOLDER_ATTR } from '@/features/lessons/utils/faq-block.strategy';
+import { INTERACTIVE_MAP_PLACEHOLDER_ATTR } from '@/features/lessons/utils/antique-map.strategy';
 import {
   INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
   INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
@@ -167,7 +170,8 @@ type RegisteredIslandBlockType =
   | LessonBlockType.FAQ
   | LessonBlockType.VIDEO
   | LessonBlockType.IMAGE
-  | LessonBlockType.COMPARISON_TABLE;
+  | LessonBlockType.COMPARISON_TABLE
+  | LessonBlockType.MAP;
 
 const BLOCK_ISLAND_REGISTRY: Record<RegisteredIslandBlockType, BlockIslandDescriptor> = {
   [LessonBlockType.QUIZ]: {
@@ -199,6 +203,10 @@ const BLOCK_ISLAND_REGISTRY: Record<RegisteredIslandBlockType, BlockIslandDescri
         sessionScopeKey={scopeKey}
       />
     ),
+  },
+  [LessonBlockType.MAP]: {
+    attr: INTERACTIVE_MAP_PLACEHOLDER_ATTR,
+    render: (block) => <InteractiveMapBlockView block={block as MapBlockData} />,
   },
 };
 

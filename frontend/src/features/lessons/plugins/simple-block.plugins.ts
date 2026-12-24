@@ -2,7 +2,7 @@ import { LessonBlockType, createDefaultQuestion, QuizQuestionType } from '../typ
 import {
   CharacterBlockData, ComparisonTableBlockData, DividerBlockData, DocumentDisplayMode,
   FaqBlockData,
-  HeadingBlockData, ImageBlockData, LessonBlockItem, MapBlockData, MediaAssetKind, QuizBlockData,
+  HeadingBlockData, ImageBlockData, LessonBlockItem, MapBlockData, MapDisplayMode, MapTilePreset, MediaAssetKind, QuizBlockData,
   QuoteBlockData, ResourceLinkBlockData,
   RowGapSize, RowLayoutMode, RowLayoutPresetId, RowSectionBlockData, RowVerticalAlign, TextBlockData,
   VideoBlockData,
@@ -19,6 +19,11 @@ import { BlockPlugin, BlockWidth, escapeHtml, renderSafeRichTextHtml, safeUrl, n
 import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
 import { sanitizeRichHtml } from '@/utils/common';
+import {
+  HISTORICAL_MAP_PRESETS,
+  INTERACTIVE_MAP_PLACEHOLDER_ATTR,
+  normalizeMapBlock,
+} from '../utils/antique-map.strategy';
 import {
   INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR,
   isInteractiveComparisonTableBlock,
@@ -239,18 +244,48 @@ export const imageBlockPlugin: BlockPlugin<ImageBlockData> = {
 // --- map-block.plugin.ts ---
 export const mapBlockPlugin: BlockPlugin<MapBlockData> = {
   type: LessonBlockType.MAP,
-  createDefault: (id: string, defaultWidth: BlockWidth): MapBlockData => ({
-    id,
-    type: LessonBlockType.MAP,
-    width: defaultWidth,
-    locationName: 'Thung lũng lòng chảo Điện Biên Phủ',
-    description: 'Vị trí thung lũng lòng chảo được bao bọc bởi các dãy núi cao hiểm trở Tây Bắc, giữ vai trò yết hầu chiến lược.',
-  }),
-  toHtml: (block: MapBlockData): string => `
-    <blockquote class="hisgo-map-block">
-      <strong>🗺️ Địa bàn tác chiến:</strong> ${escapeHtml(block.locationName)}
-      <div class="hisgo-map-desc hisgo-rich-inline">${renderSafeRichTextHtml(block.description)}</div>
-    </blockquote>`,
+  createDefault: (id: string, defaultWidth: BlockWidth): MapBlockData => {
+    const preset = HISTORICAL_MAP_PRESETS[0];
+    return {
+      id,
+      type: LessonBlockType.MAP,
+      width: defaultWidth,
+      locationName: preset.locationName,
+      description: preset.description,
+      mode: MapDisplayMode.GEO_MAP,
+      tilePreset: MapTilePreset.ANTIQUE_TERRAIN,
+      eraText: preset.eraText,
+      coordinatesText: preset.coordinatesText,
+      centerLat: preset.centerLat,
+      centerLng: preset.centerLng,
+      zoom: preset.zoom,
+      showRoute: preset.showRoute,
+      pins: preset.pins.map((pin) => ({ ...pin, id: createBlockUUID() })),
+    };
+  },
+  toHtml: (block: MapBlockData): string => {
+    const norm = normalizeMapBlock(block);
+    const metaParts: string[] = [];
+    if (norm.eraText) metaParts.push(`<span class="hisgo-map-meta-pill">${escapeHtml(norm.eraText)}</span>`);
+    if (norm.coordinatesText) metaParts.push(`<span class="hisgo-map-meta-coord">${escapeHtml(norm.coordinatesText)}</span>`);
+    const pinsHtml = norm.pins.length > 0
+      ? `<div class="hisgo-map-pin-strip">${norm.pins
+          .map((p, i) => `<span class="hisgo-map-pin-chip">${i + 1}. ${escapeHtml(p.label)}</span>`)
+          .join('')}</div>`
+      : '';
+    return `
+      <div ${INTERACTIVE_MAP_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-map-host">
+        <div class="hisgo-map-block">
+          <div class="hisgo-map-header">
+            <span class="hisgo-map-eyebrow">Đồ bản địa bàn</span>
+            ${metaParts.join('')}
+          </div>
+          <div class="hisgo-map-title">${escapeHtml(block.locationName)}</div>
+          <div class="hisgo-map-desc hisgo-rich-inline">${renderSafeRichTextHtml(block.description)}</div>
+          ${pinsHtml}
+        </div>
+      </div>`;
+  },
 };
 
 // --- quiz-block.plugin.ts ---

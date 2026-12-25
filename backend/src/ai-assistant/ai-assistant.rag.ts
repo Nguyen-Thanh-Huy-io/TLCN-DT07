@@ -468,6 +468,266 @@ function findUniqueMatchingLineIndex(
   return reverseMatches.length === 1 ? reverseMatches[0] : -1;
 }
 
+const VI_CITATION_STOPWORDS: ReadonlySet<string> = new Set([
+  'của',
+  'và',
+  'là',
+  'các',
+  'trong',
+  'cho',
+  'với',
+  'được',
+  'từ',
+  'đã',
+  'này',
+  'khi',
+  'để',
+  'về',
+  'trên',
+  'theo',
+  'một',
+  'những',
+  'không',
+  'cũng',
+  'như',
+  'nhưng',
+  'hay',
+  'hoặc',
+  'bằng',
+  'tại',
+  'vào',
+  'ra',
+  'lại',
+  'nên',
+  'do',
+  'vì',
+  'có',
+  'đến',
+  'ở',
+  'sẽ',
+  'bị',
+  'sau',
+  'trước',
+  'đó',
+  'thì',
+  'còn',
+  'nhiều',
+  'rất',
+  'hơn',
+]);
+
+function extractCitationContentTokens(text: string): Set<string> {
+  const matches = text
+    .toLowerCase()
+    .normalize('NFC')
+    .match(/[\p{L}\p{N}]{2,}/gu);
+  const tokens = new Set<string>();
+  if (!matches) return tokens;
+  for (const token of matches) {
+    if (!VI_CITATION_STOPWORDS.has(token)) {
+      tokens.add(token);
+    }
+  }
+  return tokens;
+}
+
+function hasChunkLineLexicalSupport(line: string, chunkText?: string): boolean {
+  if (!chunkText?.trim()) return true;
+  const lineTokens = extractCitationContentTokens(line);
+  if (lineTokens.size === 0) return true;
+  const chunkTokens = extractCitationContentTokens(chunkText);
+  let overlap = 0;
+  for (const token of lineTokens) {
+    if (chunkTokens.has(token)) {
+      overlap += 1;
+    }
+  }
+  return overlap >= Math.min(2, lineTokens.size);
+}
+
+function appendChunkInlineCitations(
+  chunk: RagGroundingChunk,
+  lines: readonly string[],
+  linksByHref: ReadonlyMap<string, AssistantSuggestedLink>,
+  citations: Map<string, AssistantInlineCitation>,
+): void {
+  if (chunk.isWeb || !chunk.supportedSegments?.length) return;
+
+  const { links, citations: documents } = resolveRagGroundingAttachments([
+    chunk,
+  ]);
+  const link = resolveVerifiedLinkForHref(linksByHref, links[0]?.href ?? '');
+  const isBook = extractGcsObjectPath(chunk.uri)
+    .toLowerCase()
+    .startsWith('books/');
+  const title = link?.title ?? (isBook ? documents[0]?.title : undefined);
+  if (!title) return;
+
+  for (const segment of chunk.supportedSegments) {
+    const lineIndex = findUniqueMatchingLineIndex(lines, segment);
+    if (lineIndex < 0) continue;
+    if (!hasChunkLineLexicalSupport(lines[lineIndex], chunk.text)) continue;
+
+    citations.set(`${lineIndex}:${link?.href ?? chunk.uri}`, {
+      lineIndex,
+      title,
+      ...(link ? { href: link.href } : {}),
+    });
+  }
+}
+
+const MAX_GROUPED_SOURCE_CHARS = 2400;
+const BRACKET_CITATION_GROUP_RE = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+
+function mergeChunkIntoGroupedSource(
+  existing: RagGroundingChunk,
+  seen: Set<string>,
+  snippet: string,
+): void {
+  if (!snippet || seen.has(snippet)) return;
+  if (existing.text.length >= MAX_GROUPED_SOURCE_CHARS) return;
+  seen.add(snippet);
+  existing.text = `${existing.text}\n...\n${snippet}`.slice(
+    0,
+    MAX_GROUPED_SOURCE_CHARS,
+  );
+}
+
+/** Gom các chunk RAG trùng URI (bỏ Wikipedia) thành danh sách nguồn duy nhất đánh số 1..N cho prompt tổng hợp. */
+export function groupUniqueHisgoRagSources(
+  chunks: readonly RagGroundingChunk[],
+  maxSources = AI_ASSISTANT_LIMITS.MAX_SUGGESTED_LINKS,
+): RagGroundingChunk[] {
+  const byUri = new Map<string, RagGroundingChunk>();
+  const seenTexts = new Map<string, Set<string>>();
+
+  for (const chunk of chunks) {
+    if (chunk.isWeb || isWikipediaChunk(chunk)) continue;
+    const key = (chunk.uri || chunk.title).toLowerCase().trim();
+    if (!key) continue;
+    const snippet = chunk.text?.trim() ?? '';
+
+    const existing = byUri.get(key);
+    if (existing) {
+      mergeChunkIntoGroupedSource(existing, seenTexts.get(key)!, snippet);
+      continue;
+    }
+    if (byUri.size >= maxSources) continue;
+    byUri.set(key, {
+      uri: chunk.uri,
+      title: chunk.title,
+      text: snippet.slice(0, MAX_GROUPED_SOURCE_CHARS),
+    });
+    seenTexts.set(key, new Set(snippet ? [snippet] : []));
+  }
+
+  return [...byUri.values()];
+}
+
+/** Định dạng danh sách nguồn RAG đã gom nhóm theo số thứ tự [1], [2]... để đưa trực tiếp vào prompt tổng hợp. */
+export function formatNumberedRagSourcesForPrompt(
+  sources: readonly RagGroundingChunk[],
+): string {
+  if (sources.length === 0) {
+    return 'KHÔNG TÌM THẤY ĐOẠN TƯ LIỆU NÀO TRONG KHO HISGO.';
+  }
+  return sources
+    .map((source, idx) => {
+      const label = source.title || extractGcsObjectPath(source.uri);
+      return `[${idx + 1}] ${label}\n${source.text.trim()}`;
+    })
+    .join('\n\n');
+}
+
+function resolveSingleBracketCitationTarget(
+  source: RagGroundingChunk,
+  linksByHref: ReadonlyMap<string, AssistantSuggestedLink>,
+): { title: string; link?: AssistantSuggestedLink } | null {
+  const { links, citations: documents } = resolveRagGroundingAttachments([
+    source,
+  ]);
+  const link = resolveVerifiedLinkForHref(linksByHref, links[0]?.href ?? '');
+  const isBook = extractGcsObjectPath(source.uri)
+    .toLowerCase()
+    .startsWith('books/');
+  const title = link?.title ?? (isBook ? documents[0]?.title : undefined);
+  if (!title) return null;
+  return { title, ...(link ? { link } : {}) };
+}
+
+function parseLineBracketCitations(
+  rawLine: string,
+  lineIndex: number,
+  sources: readonly RagGroundingChunk[],
+  linksByHref: ReadonlyMap<string, AssistantSuggestedLink>,
+  citations: Map<string, AssistantInlineCitation>,
+  citedSet: Set<number>,
+): string {
+  const cleanedLine = rawLine.replace(
+    BRACKET_CITATION_GROUP_RE,
+    (fullMatch, group: string) => {
+      const nums = group
+        .split(',')
+        .map((part) => Number.parseInt(part.trim(), 10));
+      let hasValid = false;
+      for (const num of nums) {
+        if (!Number.isInteger(num) || num < 1 || num > sources.length) continue;
+        hasValid = true;
+        citedSet.add(num);
+        const source = sources[num - 1];
+        const target = resolveSingleBracketCitationTarget(source, linksByHref);
+        if (!target) continue;
+        const key = `${lineIndex}:${target.link?.href ?? source.uri}`;
+        citations.set(key, {
+          lineIndex,
+          title: target.title,
+          ...(target.link ? { href: target.link.href } : {}),
+        });
+      }
+      return hasValid ? '' : fullMatch;
+    },
+  );
+
+  return cleanedLine
+    .replace(/[ \t]+([.,;:!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trimEnd();
+}
+
+/** Tách các dấu trích dẫn [1], [1][2], [1, 2] do LLM gắn theo nguồn đánh số thành inlineCitations và reply sạch. */
+export function extractBracketCitationsFromReply(
+  reply: string,
+  sources: readonly RagGroundingChunk[],
+  verifiedLinks: readonly AssistantSuggestedLink[],
+): {
+  cleanReply: string;
+  inlineCitations: AssistantInlineCitation[];
+  citedSourceIndices: number[];
+} {
+  const linksByHref = new Map(verifiedLinks.map((link) => [link.href, link]));
+  const citations = new Map<string, AssistantInlineCitation>();
+  const citedSet = new Set<number>();
+
+  const cleanedLines = reply
+    .split('\n')
+    .map((rawLine, lineIndex) =>
+      parseLineBracketCitations(
+        rawLine,
+        lineIndex,
+        sources,
+        linksByHref,
+        citations,
+        citedSet,
+      ),
+    );
+
+  return {
+    cleanReply: cleanedLines.join('\n'),
+    inlineCitations: [...citations.values()],
+    citedSourceIndices: [...citedSet].sort((a, b) => a - b),
+  };
+}
+
 export function resolveRagInlineCitations(
   reply: string,
   chunks: readonly RagGroundingChunk[],
@@ -478,28 +738,7 @@ export function resolveRagInlineCitations(
   const citations = new Map<string, AssistantInlineCitation>();
 
   for (const chunk of chunks) {
-    if (chunk.isWeb || !chunk.supportedSegments?.length) continue;
-
-    const { links, citations: documents } = resolveRagGroundingAttachments([
-      chunk,
-    ]);
-    const link = resolveVerifiedLinkForHref(linksByHref, links[0]?.href ?? '');
-    const book = extractGcsObjectPath(chunk.uri)
-      .toLowerCase()
-      .startsWith('books/');
-    const title = link?.title ?? (book ? documents[0]?.title : undefined);
-    if (!title) continue;
-
-    for (const segment of chunk.supportedSegments) {
-      const lineIndex = findUniqueMatchingLineIndex(lines, segment);
-      if (lineIndex < 0) continue;
-
-      citations.set(`${lineIndex}:${link?.href ?? chunk.uri}`, {
-        lineIndex,
-        title,
-        ...(link ? { href: link.href } : {}),
-      });
-    }
+    appendChunkInlineCitations(chunk, lines, linksByHref, citations);
   }
 
   return [...citations.values()];

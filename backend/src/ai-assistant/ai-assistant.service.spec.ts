@@ -8,11 +8,13 @@ import {
 import {
   AssistantEngine,
   AssistantLinkKind,
-  AI_ASSISTANT_LIMITS,
   AI_ASSISTANT_MESSAGES,
 } from './ai-assistant.constant';
 import {
+  extractBracketCitationsFromReply,
   extractGcsObjectPath,
+  formatNumberedRagSourcesForPrompt,
+  groupUniqueHisgoRagSources,
   mergeAssistantSuggestedLinks,
   resetRagManifestCacheForTests,
   resolveRagGroundingAttachments,
@@ -21,7 +23,7 @@ import {
   selectStrictHisgoRagChunks,
 } from './ai-assistant.rag';
 import {
-  isClearlyNonHistoricalQuery,
+  isDeterministicSystemQuery,
   shouldUseRagForMessage,
 } from './ai-assistant.search';
 import { AiAssistantService } from './ai-assistant.service';
@@ -98,44 +100,38 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     config.gemini_model = envSnapshot.model;
   });
 
-  it('Intent Gate bỏ qua RAG cho câu tiến độ, hướng dẫn và tán gẫu; bật RAG cho câu tra cứu lịch sử', () => {
-    expect(shouldUseRagForMessage('Nay ăn cơm chưa?')).toBe(false);
+  it('Intent Gate bỏ qua RAG cho câu tiến độ và tóm tắt trang đang mở; các câu còn lại đi thẳng qua RAG', () => {
+    expect(shouldUseRagForMessage('')).toBe(false);
     expect(shouldUseRagForMessage('Hôm nay tôi cần ôn gì?')).toBe(false);
-    expect(shouldUseRagForMessage('Hướng dẫn dùng Flashcard SM-2')).toBe(false);
     expect(
-      shouldUseRagForMessage('Chiến thắng Bạch Đằng năm 938 diễn ra sao?'),
+      isDeterministicSystemQuery('Tiến độ học hôm nay của tôi thế nào?'),
     ).toBe(true);
     expect(
-      shouldUseRagForMessage('Cách mạng Công nghiệp lần thứ nhất ở Anh'),
+      shouldUseRagForMessage('điểm giống và khác ASEAN và cộng đồng ASEAN'),
     ).toBe(true);
+    expect(
+      isDeterministicSystemQuery('điểm giống và khác ASEAN và cộng đồng ASEAN'),
+    ).toBe(false);
     expect(
       shouldUseRagForMessage(
-        'Tóm tắt 3 lần kháng chiến chống quân Nguyên – Mông thời nhà Trần',
-        true,
+        'Ý nghĩa Cách mạng Tháng Tám với Việt Nam ngày hôm nay',
       ),
+    ).toBe(true);
+    expect(
+      isDeterministicSystemQuery(
+        'Ý nghĩa Cách mạng Tháng Tám với Việt Nam ngày hôm nay',
+      ),
+    ).toBe(false);
+    expect(
+      shouldUseRagForMessage('Chiến thắng Bạch Đằng năm 938 diễn ra sao?'),
     ).toBe(true);
     expect(shouldUseRagForMessage('Tóm tắt trang này giúp tôi', true)).toBe(
       false,
     );
-    expect(
-      shouldUseRagForMessage(
-        'Kiến thức lịch sử triều Trần năm 1288 để luyện tập',
-        true,
-      ),
-    ).toBe(true);
-  });
-
-  it('hướng dẫn tính năng Thẻ ghi nhớ (Flashcards SM-2) và không quét DB', async () => {
-    const res = await service.chat(undefined, {
-      message: 'Hướng dẫn tôi cách ôn thẻ ghi nhớ Flashcard trên HISGO',
-    });
-
-    expect(res.engine).toBe(AssistantEngine.HEURISTIC);
-    expect(res.reply).toContain('Thẻ ghi nhớ (Flashcards SM-2)');
-    expect(
-      res.quickActions.some((a) => a.href === '/tai-khoan?tab=the-ghi-nho'),
-    ).toBe(true);
-    expect(mockPrisma.article.findMany).not.toHaveBeenCalled();
+    expect(shouldUseRagForMessage('Tóm tắt trang này giúp tôi', false)).toBe(
+      true,
+    );
+    expect(shouldUseRagForMessage('Xin chào')).toBe(true);
   });
 
   it('báo cáo tiến độ học tập cá nhân khi người dùng đã đăng nhập hỏi "Hôm nay tôi cần ôn gì?"', async () => {
@@ -190,6 +186,10 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
       })
       .mockResolvedValueOnce({
         ok: true,
+        json: async () => ({ contexts: { contexts: [] } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
         json: async () => ({
           candidates: [
             {
@@ -197,6 +197,7 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
                 parts: [
                   {
                     text: JSON.stringify({
+                      isConversational: false,
                       groundedInCorpus: false,
                       reply: '',
                       quickActions: [],
@@ -204,7 +205,6 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
                   },
                 ],
               },
-              groundingMetadata: { groundingChunks: [] },
             },
           ],
         }),
@@ -358,109 +358,167 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     expect(merged).toHaveLength(2);
   });
 
-  it('thử lại cùng kho RAG ở cấu hình mặc định khi lượt nhanh thiếu căn cứ', async () => {
+  it('chạy 2 bước retrieveContexts -> synthesize với thinking LOW và temperature 0.1, tách [1] thành inlineCitations và lọc quickActions', async () => {
     const ragCorpus = 'projects/test/locations/us-central1/ragCorpora/123';
     config.google_cloud_rag_corpus = ragCorpus;
-    config.gemini_model = 'gemini-3-flash-preview';
+    config.gemini_model = 'gemini-3.5-flash-lite';
     const google = new GoogleAiService();
     jest.spyOn(google, 'isConfigured').mockReturnValue(true);
-    const reply = 'Chiến thắng Điện Biên Phủ có ý nghĩa lịch sử lớn.';
-    const modelResult = {
-      providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
-      usedRag: true,
-    };
+    const retrieve = jest
+      .spyOn(google, 'retrieveRagContexts')
+      .mockResolvedValue([
+        {
+          uri: 'gs://hisgo/hisgo/articles/su-kien--hiep-dinh-geneve-20-7-1954.md',
+          title: 'su-kien--hiep-dinh-geneve-20-7-1954.md',
+          text: 'Hiệp định Genève ký ngày 20/7/1954 với Pháp.',
+        },
+        {
+          uri: 'gs://hisgo/hisgo/articles/su-kien--bai-nhieu-khong-trich-dan.md',
+          title: 'su-kien--bai-nhieu-khong-trich-dan.md',
+          text: 'Bài phụ không được trích dẫn.',
+        },
+      ]);
+    mockPrisma.article.findMany.mockResolvedValue([
+      {
+        slug: 'hiep-dinh-geneve-20-7-1954',
+        title: 'Hiệp định Genève (20/7/1954)',
+        dateText: '20/7/1954',
+        category: { name: 'Sự kiện' },
+        topic: { name: 'Kháng chiến chống Pháp' },
+      },
+      {
+        slug: 'bai-nhieu-khong-trich-dan',
+        title: 'Bài nhiễu',
+        dateText: '1954',
+        category: { name: 'Sự kiện' },
+        topic: { name: 'Khác' },
+      },
+    ]);
     const generate = jest
       .spyOn(google, 'generateGroundedJson')
-      .mockResolvedValueOnce({
-        ...modelResult,
-        data: { groundedInCorpus: false, reply: '' },
+      .mockResolvedValue({
+        providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+        usedRag: false,
         groundingChunks: [],
-      })
-      .mockResolvedValueOnce({
-        ...modelResult,
-        data: { groundedInCorpus: true, reply },
-        groundingChunks: [
-          {
-            uri: 'gs://hisgo/books/custom-history-book.pdf',
-            title: 'custom-history-book.pdf',
-            text: reply,
-            supportedSegments: [reply],
-          },
-        ],
+        data: {
+          isConversational: false,
+          groundedInCorpus: true,
+          reply: 'Hiệp định Genève ký ngày 20/7/1954 [1].',
+          quickActions: [
+            { label: 'Ung Châu', href: '/bai-viet/trai-co-van' },
+            { label: 'Kho bài viết', href: '/bai-viet' },
+          ],
+        },
       });
     const assistant = new AiAssistantService(mockPrisma as never, google);
 
-    const result = await assistant.chat(undefined, {
-      message: 'Chiến thắng Điện Biên Phủ năm 1954 có ý nghĩa gì?',
+    const compareResult = await assistant.chat(undefined, {
+      message: 'điểm giống và khác ASEAN và cộng đồng ASEAN',
+    });
+    const factResult = await assistant.chat(undefined, {
+      message: 'ly thuong kiet danh tong nam nao',
     });
 
+    expect(retrieve).toHaveBeenCalledTimes(2);
+    expect(retrieve).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        ragCorpus,
+        query: 'điểm giống và khác ASEAN và cộng đồng ASEAN',
+      }),
+    );
     expect(generate).toHaveBeenCalledTimes(2);
     expect(generate).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ ragCorpus, disableUngroundedFallback: true }),
+      expect.objectContaining({
+        temperature: 0.1,
+        ragThinkingLevel: 'LOW',
+      }),
     );
-    expect(generate.mock.calls[0]?.[0]).not.toHaveProperty('useLowRagThinking');
     expect(generate).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        ragCorpus,
-        useLowRagThinking: false,
-        topK: AI_ASSISTANT_LIMITS.RAG_RETRY_TOP_K,
-        vectorDistanceThreshold:
-          AI_ASSISTANT_LIMITS.RAG_RETRY_DISTANCE_THRESHOLD,
-        disableUngroundedFallback: true,
+        temperature: 0.1,
+        ragThinkingLevel: 'LOW',
       }),
     );
-    expect(result.engine).toBe(AssistantEngine.VERTEX_RAG);
-    expect(result.inlineCitations).toEqual([
-      { lineIndex: 0, title: 'custom history book' },
+    expect(compareResult.engine).toBe(AssistantEngine.VERTEX_RAG);
+    expect(compareResult.reply).toBe('Hiệp định Genève ký ngày 20/7/1954.');
+    expect(compareResult.inlineCitations).toEqual([
+      {
+        lineIndex: 0,
+        title: 'Hiệp định Genève (20/7/1954)',
+        href: '/bai-viet/hiep-dinh-geneve-20-7-1954',
+      },
+    ]);
+    expect(compareResult.suggestedLinks).toEqual([
+      expect.objectContaining({ href: '/bai-viet/hiep-dinh-geneve-20-7-1954' }),
+    ]);
+    expect(compareResult.quickActions).toEqual([
+      { label: 'Kho bài viết', href: '/bai-viet' },
+    ]);
+    expect(factResult.quickActions).toEqual([
+      { label: 'Kho bài viết', href: '/bai-viet' },
     ]);
   });
 
-  it('fast-path HEURISTIC cho hướng dẫn tính năng kể cả khi GoogleAiService đã cấu hình', async () => {
+  it('câu hỏi chứa từ đa nghĩa ("cộng đồng ASEAN", "ngày hôm nay") đi thẳng qua AI/RAG, không bị chặn bởi rule cứng', async () => {
     const google = new GoogleAiService();
     jest.spyOn(google, 'isConfigured').mockReturnValue(true);
-    const generate = jest.spyOn(google, 'generateGroundedJson');
+    const generate = jest
+      .spyOn(google, 'generateGroundedJson')
+      .mockResolvedValue({
+        data: {
+          isHistoricalScope: true,
+          groundedInCorpus: true,
+          reply: 'ASEAN và Cộng đồng ASEAN khác nhau về mức độ liên kết.',
+          quickActions: [],
+        },
+        groundingChunks: [],
+        webSearchQueries: [],
+        usedRag: false,
+        usedGoogleSearch: true,
+        providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+      });
     const assistant = new AiAssistantService(mockPrisma as never, google);
 
-    const res = await assistant.chat(undefined, {
-      message: 'Hướng dẫn cách dùng Flashcard SM-2 trên HISGO',
+    const aseanRes = await assistant.chat(undefined, {
+      message: 'điểm giống và khác ASEAN và cộng đồng ASEAN',
+      useGoogleSearch: true,
+    });
+    const todayRes = await assistant.chat(undefined, {
+      message: 'Ý nghĩa Cách mạng Tháng Tám với Việt Nam ngày hôm nay',
+      useGoogleSearch: true,
     });
 
-    expect(generate).not.toHaveBeenCalled();
-    expect(res.engine).toBe(AssistantEngine.HEURISTIC);
-    expect(
-      res.quickActions.some((a) => a.href === '/tai-khoan?tab=the-ghi-nho'),
-    ).toBe(true);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(aseanRes.reply).not.toContain('/cong-dong');
+    expect(todayRes.reply).not.toContain('Tổng quan học tập');
   });
 
-  it('fast-reject yêu cầu phi lịch sử rõ ràng ở cả Google OFF/ON nhưng không chặn câu hỏi lịch sử công nghệ', async () => {
+  it('Google ON để Gemini tự từ chối câu phi lịch sử qua isHistoricalScope=false (không dùng regex cứng)', async () => {
     const google = new GoogleAiService();
     jest.spyOn(google, 'isConfigured').mockReturnValue(true);
-    const generate = jest.spyOn(google, 'generateGroundedJson');
+    const generate = jest
+      .spyOn(google, 'generateGroundedJson')
+      .mockResolvedValueOnce({
+        data: { isHistoricalScope: false, reply: '', quickActions: [] },
+        groundingChunks: [],
+        webSearchQueries: [],
+        usedRag: false,
+        usedGoogleSearch: true,
+        providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+      });
     const assistant = new AiAssistantService(mockPrisma as never, google);
 
-    for (const msg of [
-      'Hãy viết code Python triển khai thuật toán QuickSort',
-      'Viết hàm JavaScript đảo ngược chuỗi không dùng reverse()',
-      'Dự báo thời tiết TP.HCM ngày mai',
-      'Giá vàng SJC hôm nay bao nhiêu?',
-    ]) {
-      const offRes = await assistant.chat(undefined, {
-        message: msg,
-        useGoogleSearch: false,
-      });
-      const onRes = await assistant.chat(undefined, {
-        message: msg,
-        useGoogleSearch: true,
-      });
-      expect(offRes.reply).toBe(AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED);
-      expect(onRes.reply).toBe(AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED);
-    }
-    expect(generate).not.toHaveBeenCalled();
-    expect(
-      isClearlyNonHistoricalQuery('Lịch sử ra đời ngôn ngữ Python năm 1991'),
-    ).toBe(false);
+    const onRes = await assistant.chat(undefined, {
+      message: 'Hãy viết code Python triển khai thuật toán QuickSort',
+      useGoogleSearch: true,
+    });
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(onRes.engine).toBe(AssistantEngine.HEURISTIC);
+    expect(onRes.reply).toBe(AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED);
   });
 
   it('không retry lần 2 khi câu ngoài kho không có tín hiệu lịch sử và lần 1 trả 0 chunk', async () => {
@@ -469,11 +527,14 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     config.gemini_model = 'gemini-3-flash-preview';
     const google = new GoogleAiService();
     jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    const retrieve = jest
+      .spyOn(google, 'retrieveRagContexts')
+      .mockResolvedValueOnce([]);
     const generate = jest
       .spyOn(google, 'generateGroundedJson')
       .mockResolvedValueOnce({
         providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
-        usedRag: true,
+        usedRag: false,
         data: { groundedInCorpus: false, reply: '' },
         groundingChunks: [],
       });
@@ -485,10 +546,87 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
       useGoogleSearch: false,
     });
 
+    expect(retrieve).toHaveBeenCalledTimes(1);
     expect(generate).toHaveBeenCalledTimes(1);
     expect(res.engine).toBe(AssistantEngine.HEURISTIC);
     expect(res.suggestGoogleFallback).toBe(true);
     expect(res.reply).toBe(AI_ASSISTANT_MESSAGES.NO_RAG_MATCH);
+  });
+
+  it('trả về lời chào thân thiện khi isConversational=true dù RAG trả 0 chunk', async () => {
+    const ragCorpus = 'projects/test/locations/us-central1/ragCorpora/123';
+    config.google_cloud_rag_corpus = ragCorpus;
+    config.gemini_model = 'gemini-3-flash-preview';
+    const google = new GoogleAiService();
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    jest.spyOn(google, 'retrieveRagContexts').mockResolvedValueOnce([]);
+    const friendlyReply =
+      'Chào bạn! Tôi là **Sử Gia AI**, sẵn sàng hỗ trợ bạn tra cứu lịch sử trên HISGO.';
+    const generate = jest
+      .spyOn(google, 'generateGroundedJson')
+      .mockResolvedValueOnce({
+        providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+        usedRag: false,
+        data: {
+          isConversational: true,
+          groundedInCorpus: true,
+          reply: friendlyReply,
+          quickActions: [{ label: 'Kho bài viết', href: '/bai-viet' }],
+        },
+        groundingChunks: [],
+      });
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+
+    const res = await assistant.chat(undefined, {
+      message: 'Chào bạn',
+      useGoogleSearch: false,
+    });
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(res.engine).toBe(AssistantEngine.GEMINI_FLASH);
+    expect(res.reply).toBe(friendlyReply);
+    expect(res.suggestedLinks).toEqual([]);
+    expect(res.sourceCitations).toEqual([]);
+    expect(res.inlineCitations).toEqual([]);
+    expect(res.webSources).toEqual([]);
+    expect(res.webSearchQueries).toEqual([]);
+    expect(res.quickActions).toEqual([
+      { label: 'Kho bài viết', href: '/bai-viet' },
+    ]);
+    expect(res.suggestGoogleFallback).toBeUndefined();
+  });
+
+  it('vẫn trả về NO_RAG_MATCH kèm suggestGoogleFallback=true khi isConversational=false và 0 RAG chunk', async () => {
+    const ragCorpus = 'projects/test/locations/us-central1/ragCorpora/123';
+    config.google_cloud_rag_corpus = ragCorpus;
+    config.gemini_model = 'gemini-3-flash-preview';
+    const google = new GoogleAiService();
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    jest.spyOn(google, 'retrieveRagContexts').mockResolvedValueOnce([]);
+    const generate = jest
+      .spyOn(google, 'generateGroundedJson')
+      .mockResolvedValueOnce({
+        providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+        usedRag: false,
+        data: {
+          isConversational: false,
+          groundedInCorpus: false,
+          reply: '',
+          quickActions: [],
+        },
+        groundingChunks: [],
+      });
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+
+    const res = await assistant.chat(undefined, {
+      message: 'Kể về trận sông Mã 1150',
+      useGoogleSearch: false,
+    });
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(res.engine).toBe(AssistantEngine.HEURISTIC);
+    expect(res.reply).toBe(AI_ASSISTANT_MESSAGES.NO_RAG_MATCH);
+    expect(res.suggestGoogleFallback).toBe(true);
   });
 
   it('gắn từng ý với nguồn RAG được Gemini xác nhận, giữ đúng chỉ số chunk gốc', () => {
@@ -730,6 +868,107 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
           "Chiến lược 'Chiến tranh cục bộ' của Mỹ tại Việt Nam (1965-1968)",
         href: '/bai-viet/chien-luoc-chien-tranh-cuc-bo-cua-my-1965-1968',
       },
+    ]);
+  });
+
+  it('bỏ qua trích dẫn inline khi chunk.text không có độ trùng từ vựng với dòng trả lời', () => {
+    const line =
+      '• Lý Thường Kiệt cho đắp chiến lũy đất và cắm giậu tre phòng thủ dọc bờ nam sông Như Nguyệt.';
+    const reply = `Lý do chọn phòng tuyến:\n${line}`;
+    const chunks = [
+      {
+        uri: 'gs://hisgo-bucket/hisgo/articles/su-kien--vinh-an.md',
+        title: 'su-kien--vinh-an.md',
+        text: 'Trận Vĩnh An diễn ra tại biên giới phía bắc với các đạo quân biên phòng.',
+        cited: true,
+        supportedSegments: [
+          'Lý Thường Kiệt cho đắp chiến lũy đất và cắm giậu tre phòng thủ dọc bờ nam sông Như Nguyệt.',
+        ],
+      },
+      {
+        uri: 'gs://hisgo-bucket/hisgo/articles/su-kien--nhu-nguyet.md',
+        title: 'su-kien--nhu-nguyet.md',
+        text: 'Phòng tuyến sông Như Nguyệt được đắp bằng chiến lũy đất cao và rào giậu tre dày đặc.',
+        cited: true,
+        supportedSegments: [
+          'Lý Thường Kiệt cho đắp chiến lũy đất và cắm giậu tre phòng thủ dọc bờ nam sông Như Nguyệt.',
+        ],
+      },
+    ];
+    const verifiedLinks = [
+      {
+        kind: AssistantLinkKind.EVENT,
+        href: '/su-kien/vinh-an',
+        title: 'Trận Vĩnh An',
+      },
+      {
+        kind: AssistantLinkKind.EVENT,
+        href: '/su-kien/nhu-nguyet',
+        title: 'Phòng tuyến Như Nguyệt',
+      },
+    ];
+
+    expect(resolveRagInlineCitations(reply, chunks, verifiedLinks)).toEqual([
+      {
+        lineIndex: 1,
+        title: 'Phòng tuyến Như Nguyệt',
+        href: '/su-kien/nhu-nguyet',
+      },
+    ]);
+  });
+
+  it('groupUniqueHisgoRagSources, formatNumberedRagSourcesForPrompt và extractBracketCitationsFromReply gom nguồn và tách [1][2] chính xác', () => {
+    const sources = groupUniqueHisgoRagSources([
+      {
+        uri: 'gs://hisgo/wikipedia/Test.md',
+        title: 'Test.md',
+        text: 'Nguồn Wikipedia phải bị bỏ.',
+      },
+      {
+        uri: 'gs://hisgo/hisgo/articles/su-kien--a.md',
+        title: 'a.md',
+        text: 'Đoạn 1 của A.',
+      },
+      {
+        uri: 'gs://hisgo/hisgo/articles/su-kien--a.md',
+        title: 'a.md',
+        text: 'Đoạn 2 của A.',
+      },
+      {
+        uri: 'gs://hisgo/hisgo/articles/su-kien--b.md',
+        title: 'b.md',
+        text: 'Nội dung của B.',
+      },
+    ]);
+    expect(sources).toHaveLength(2);
+    expect(sources[0]?.text).toBe('Đoạn 1 của A.\n...\nĐoạn 2 của A.');
+
+    const formatted = formatNumberedRagSourcesForPrompt(sources);
+    expect(formatted).toContain('[1] a.md\nĐoạn 1 của A.');
+    expect(formatted).toContain('[2] b.md\nNội dung của B.');
+
+    const extracted = extractBracketCitationsFromReply(
+      '• Ý thứ nhất [1].\n• Ý thứ hai [1, 2].',
+      sources,
+      [
+        {
+          kind: AssistantLinkKind.EVENT,
+          href: '/su-kien/a',
+          title: 'Sự kiện A',
+        },
+        {
+          kind: AssistantLinkKind.EVENT,
+          href: '/su-kien/b',
+          title: 'Sự kiện B',
+        },
+      ],
+    );
+    expect(extracted.cleanReply).toBe('• Ý thứ nhất.\n• Ý thứ hai.');
+    expect(extracted.citedSourceIndices).toEqual([1, 2]);
+    expect(extracted.inlineCitations).toEqual([
+      { lineIndex: 0, title: 'Sự kiện A', href: '/su-kien/a' },
+      { lineIndex: 1, title: 'Sự kiện A', href: '/su-kien/a' },
+      { lineIndex: 1, title: 'Sự kiện B', href: '/su-kien/b' },
     ]);
   });
 });

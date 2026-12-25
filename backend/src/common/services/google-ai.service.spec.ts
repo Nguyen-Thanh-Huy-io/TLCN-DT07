@@ -5,6 +5,10 @@ import * as path from 'node:path';
 import * as jwt from 'jsonwebtoken';
 import config from '../config/app.config';
 import {
+  extractGroundingMetadata,
+  resolveRagThinkingConfig,
+} from './google-ai.helper';
+import {
   GOOGLE_AI_ENDPOINTS,
   GoogleAiProviderMode,
   GoogleAiService,
@@ -494,5 +498,144 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
         process.env.K_SERVICE = prevKService;
       }
     }
+  });
+
+  it('lọc bỏ groundingSupports có confidenceScores < 0.65 và giữ lại mục đạt ngưỡng hoặc không có điểm tin cậy', () => {
+    const claim = 'Lý Thường Kiệt đắp chiến lũy trên bờ nam sông Như Nguyệt.';
+    const { groundingChunks } = extractGroundingMetadata({
+      candidates: [
+        {
+          groundingMetadata: {
+            groundingChunks: [
+              {
+                retrievedContext: {
+                  uri: 'gs://hisgo-rag/hisgo/articles/vinh-an.md',
+                  text: 'Trận Vĩnh An.',
+                },
+              },
+              {
+                retrievedContext: {
+                  uri: 'gs://hisgo-rag/hisgo/articles/nhu-nguyet.md',
+                  text: 'Chiến lũy sông Như Nguyệt.',
+                },
+              },
+              {
+                retrievedContext: {
+                  uri: 'gs://hisgo-rag/hisgo/articles/khang-chien-tong.md',
+                  text: 'Kháng chiến chống Tống 1075-1077.',
+                },
+              },
+            ],
+            groundingSupports: [
+              {
+                segment: { text: claim },
+                groundingChunkIndices: [0, 1],
+                confidenceScores: [0.42, 0.65],
+              },
+              {
+                segment: { text: claim },
+                groundingChunkIndices: [2],
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(groundingChunks[0]?.cited).toBeUndefined();
+    expect(groundingChunks[0]?.supportedSegments).toBeUndefined();
+    expect(groundingChunks[1]?.cited).toBe(true);
+    expect(groundingChunks[1]?.supportedSegments).toEqual([claim]);
+    expect(groundingChunks[2]?.cited).toBe(true);
+    expect(groundingChunks[2]?.supportedSegments).toEqual([claim]);
+  });
+
+  it('retrieveRagContexts gọi :retrieveContexts và resolveRagThinkingConfig chấp nhận ragThinkingLevel tường minh khi không gắn ragCorpus', async () => {
+    config.gemini_model = 'gemini-3.5-flash-lite';
+    config.google_cloud_rag_location = 'us-central1';
+    config.google_cloud_service_account_json = JSON.stringify({
+      project_id: 'hisgo-rag-test',
+      client_email: 'sa@hisgo-rag-test.iam.gserviceaccount.com',
+      private_key: privateKey,
+    });
+
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'ya29.retrieve-tok',
+          expires_in: 3600,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          contexts: {
+            contexts: [
+              {
+                sourceUri:
+                  'gs://hisgo-rag/hisgo/articles/su-kien--hiep-dinh-geneve-20-7-1954.md',
+                sourceDisplayName: 'su-kien--hiep-dinh-geneve-20-7-1954.md',
+                text: 'Bản Tuyên bố cuối cùng không bên nào ký tên.',
+              },
+            ],
+          },
+        }),
+      });
+    global.fetch = fetchMock as typeof fetch;
+
+    const service = new GoogleAiService();
+    const chunks = await service.retrieveRagContexts({
+      ragCorpus: 'projects/hisgo-rag-test/locations/us-central1/ragCorpora/123',
+      query: 'Hiệp định Genève 1954',
+      topK: 10,
+      vectorDistanceThreshold: 0.62,
+    });
+
+    expect(chunks).toEqual([
+      {
+        uri: 'gs://hisgo-rag/hisgo/articles/su-kien--hiep-dinh-geneve-20-7-1954.md',
+        title: 'su-kien--hiep-dinh-geneve-20-7-1954.md',
+        text: 'Bản Tuyên bố cuối cùng không bên nào ký tên.',
+      },
+    ]);
+    expect(String(fetchMock.mock.calls[1][0])).toContain(
+      '/v1beta1/projects/hisgo-rag-test/locations/us-central1:retrieveContexts',
+    );
+    const sentBody = JSON.parse(
+      String((fetchMock.mock.calls[1][1] as RequestInit).body),
+    ) as {
+      vertexRagStore?: { ragResources?: Array<{ ragCorpus?: string }> };
+      query?: {
+        text?: string;
+        ragRetrievalConfig?: {
+          topK?: number;
+          filter?: { vectorDistanceThreshold?: number };
+        };
+      };
+    };
+    expect(sentBody.vertexRagStore).toEqual({
+      ragResources: [
+        {
+          ragCorpus:
+            'projects/hisgo-rag-test/locations/us-central1/ragCorpora/123',
+        },
+      ],
+    });
+    expect(sentBody.query?.ragRetrievalConfig).toEqual({
+      topK: 10,
+      filter: { vectorDistanceThreshold: 0.62 },
+    });
+    expect(
+      resolveRagThinkingConfig(
+        {
+          systemPrompt: 'sys',
+          userPrompt: 'usr',
+          ragThinkingLevel: 'LOW',
+        },
+        'gemini-3.5-flash-lite',
+      ),
+    ).toEqual({ thinkingLevel: 'LOW' });
   });
 });

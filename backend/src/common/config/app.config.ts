@@ -86,7 +86,7 @@ const config: AppConfig = {
   gemini_model: (
     process.env.GOOGLE_CLOUD_AI_MODEL ||
     process.env.GEMINI_MODEL ||
-    'gemini-3-flash-preview'
+    'gemini-3.5-flash-lite'
   ).trim(),
   // Vertex AI RAG Engine
   google_cloud_rag_location: (

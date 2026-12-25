@@ -21,6 +21,9 @@ async function bootstrap() {
     bufferLogs: true,
   });
 
+  app.useBodyParser('json', { limit: '5mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '5mb' });
+
   // Tin cậy reverse proxy (GCP Load Balancer + Next.js /api-proxy) để đọc đúng IP thật từ X-Forwarded-For
   app.set('trust proxy', true);
 

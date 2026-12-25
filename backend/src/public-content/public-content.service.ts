@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ContentStatus, PostType } from '@prisma/client';
+import { PRIMARY_TIMELINE_NODE_LINK_ORDER_BY } from '../common/constants/timeline-order.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { loadAuthorProfiles } from '../common/utils/author-names';
 import { ArticleAdjacencyService } from './article-adjacency.service';
@@ -181,7 +182,7 @@ export class PublicContentService {
         updatedAt: true,
         timelineNodeLinks: {
           where: { node: { timeline: { status: PUBLISHED } } },
-          orderBy: { node: { timeline: { displayOrder: 'asc' } } },
+          orderBy: PRIMARY_TIMELINE_NODE_LINK_ORDER_BY,
           select: {
             node: {
               select: {

@@ -7,6 +7,7 @@ import { PublicQuizService } from './public-quiz.service';
 import { PublicTimelineService } from './public-timeline.service';
 import { ArticleAdjacencyService } from './article-adjacency.service';
 import { PublicRevisionHistoryService } from './public-revision-history.service';
+import { PublicHistoricalMapService } from './public-historical-map.service';
 
 @Module({
   controllers: [PublicContentController],
@@ -17,6 +18,7 @@ import { PublicRevisionHistoryService } from './public-revision-history.service'
     PublicQuizService,
     ArticleAdjacencyService,
     PublicRevisionHistoryService,
+    PublicHistoricalMapService,
     PrismaService,
   ],
 })

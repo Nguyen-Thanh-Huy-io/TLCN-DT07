@@ -10,9 +10,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Allow } from 'class-validator';
 import { PublicContentService } from './public-content.service';
 import { PublicArticleCatalogService } from './public-article-catalog.service';
 import { PublicRevisionHistoryService } from './public-revision-history.service';
+import { PublicHistoricalMapService } from './public-historical-map.service';
 import {
   ARTICLE_CATALOG_LIMITS,
   PublicArticleCatalogQueryDto,
@@ -23,6 +25,11 @@ import { SubmitQuizAttemptDto } from './dto/submit-quiz-attempt.dto';
 import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 import type { AuthenticatedRequest } from '../common/access/roles.guard';
 
+class CheckMapQuickCheckAnswerDto {
+  @Allow()
+  answer: unknown;
+}
+
 /** API công khai (không cần đăng nhập) — chỉ trả nội dung đã xuất bản. */
 @ApiTags('Public Content (Trang công khai)')
 @Controller('public')
@@ -31,6 +38,7 @@ export class PublicContentController {
     private readonly service: PublicContentService,
     private readonly catalogService: PublicArticleCatalogService,
     private readonly revisionHistory: PublicRevisionHistoryService,
+    private readonly historicalMapService: PublicHistoricalMapService,
   ) {}
 
   @Get('categories')
@@ -207,6 +215,56 @@ export class PublicContentController {
       q,
       limit: limit ? Math.min(limit, 100) : undefined,
     });
+  }
+
+  @Get('historical-map/pins')
+  @ApiOperation({
+    summary: 'Danh sách ghim Bản đồ Lịch sử đã xuất bản từ PostgreSQL',
+  })
+  getHistoricalMapPins(@Query('timelineSlug') timelineSlug?: string) {
+    return this.historicalMapService.getPublishedPins(timelineSlug);
+  }
+
+  @Get('historical-map/territories')
+  @ApiOperation({
+    summary:
+      'Danh sách vùng ranh giới lãnh thổ (GeoJSON) đã xuất bản theo Timeline',
+  })
+  getHistoricalMapTerritories(@Query('timelineSlug') timelineSlug?: string) {
+    return this.historicalMapService.getPublishedTerritories(timelineSlug);
+  }
+
+  @Get('historical-map/routes')
+  @ApiOperation({
+    summary:
+      'Danh sách tuyến đường / mũi tên diễn tiến đã xuất bản theo Timeline',
+  })
+  getHistoricalMapRoutes(@Query('timelineSlug') timelineSlug?: string) {
+    return this.historicalMapService.getPublishedRoutes(timelineSlug);
+  }
+
+  @Get('historical-map/questions')
+  @ApiOperation({
+    summary:
+      'Danh sách câu hỏi Ôn nhanh công khai (không kèm đáp án) theo Topic slug',
+  })
+  @ApiQuery({ name: 'topicSlug', required: true, type: String })
+  getHistoricalMapQuestions(@Query('topicSlug') topicSlug?: string) {
+    return this.historicalMapService.getQuickCheckQuestions(topicSlug);
+  }
+
+  @Post('historical-map/questions/:id/check')
+  @ApiOperation({
+    summary: 'Kiểm tra đáp án một câu hỏi Ôn nhanh trên Bản đồ Lịch sử',
+  })
+  checkHistoricalMapQuestion(
+    @Param('id') questionId: string,
+    @Body() dto: CheckMapQuickCheckAnswerDto,
+  ) {
+    return this.historicalMapService.checkQuickCheckAnswer(
+      questionId,
+      dto.answer,
+    );
   }
 
   @Get('lessons')

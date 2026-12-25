@@ -355,6 +355,120 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
         topic: { eyebrow: 'Bộ Thông sử 15 Tập' },
       });
     });
+
+    it('1 Topic có 2+ Timeline: getTimelineBySlug trả siblingTimelines sắp xếp tất định theo displayOrder asc, createdAt asc và không làm mất timeline thứ 2', async () => {
+      prisma.timeline.findFirst.mockResolvedValue({
+        id: 'tl-1',
+        slug: 'nha-tran-chinh-tri',
+        title: 'Nhà Trần — Chính trị & Xã hội',
+        displayOrder: 1,
+        topicId: 'tp-tran',
+        topic: {
+          id: 'tp-tran',
+          name: 'Nhà Trần',
+          slug: 'nha-tran',
+          eyebrow: null,
+          displayOrder: 2,
+          parentId: null,
+        },
+        nodes: [],
+      });
+      prisma.timeline.findMany.mockResolvedValue([
+        {
+          id: 'tl-2',
+          slug: 'nha-tran-khang-chien',
+          title: 'Nhà Trần — Ba lần kháng chiến chống Nguyên Mông',
+          displayOrder: 2,
+        },
+        {
+          id: 'tl-3',
+          slug: 'nha-tran-van-hoa',
+          title: 'Nhà Trần — Văn hoá & Phật giáo Trúc Lâm',
+          displayOrder: 2,
+        },
+      ]);
+
+      const result = await service.getTimelineBySlug('nha-tran-chinh-tri');
+
+      expect(prisma.timeline.findMany).toHaveBeenCalledWith({
+        where: {
+          topicId: 'tp-tran',
+          status: PUBLISHED,
+          id: { not: 'tl-1' },
+        },
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          displayOrder: true,
+        },
+      });
+      expect(result.siblingTimelines).toEqual([
+        {
+          id: 'tl-2',
+          slug: 'nha-tran-khang-chien',
+          title: 'Nhà Trần — Ba lần kháng chiến chống Nguyên Mông',
+          displayOrder: 2,
+        },
+        {
+          id: 'tl-3',
+          slug: 'nha-tran-van-hoa',
+          title: 'Nhà Trần — Văn hoá & Phật giáo Trúc Lâm',
+          displayOrder: 2,
+        },
+      ]);
+    });
+
+    it('1 Topic có 2+ Timeline: getTimelines giữ đủ cả 2 timeline và dùng orderBy tất định displayOrder asc, createdAt asc', async () => {
+      prisma.timeline.findMany.mockResolvedValue([
+        {
+          id: 'tl-1',
+          slug: 'nha-tran-1',
+          title: 'Nhà Trần phần 1',
+          displayOrder: 1,
+          topicId: 'tp-tran',
+          topic: {
+            id: 'tp-tran',
+            name: 'Nhà Trần',
+            slug: 'nha-tran',
+            eyebrow: null,
+            displayOrder: 1,
+            parentId: null,
+          },
+          nodes: [],
+        },
+        {
+          id: 'tl-2',
+          slug: 'nha-tran-2',
+          title: 'Nhà Trần phần 2',
+          displayOrder: 2,
+          topicId: 'tp-tran',
+          topic: {
+            id: 'tp-tran',
+            name: 'Nhà Trần',
+            slug: 'nha-tran',
+            eyebrow: null,
+            displayOrder: 1,
+            parentId: null,
+          },
+          nodes: [],
+        },
+      ]);
+
+      const timelines = await service.getTimelines();
+
+      expect(prisma.timeline.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: PUBLISHED },
+          orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+        }),
+      );
+      expect(timelines.map((t) => t.slug)).toEqual([
+        'nha-tran-1',
+        'nha-tran-2',
+      ]);
+    });
   });
 
   it('tag chỉ hiện khi có bài đã xuất bản', async () => {
@@ -452,6 +566,18 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
             quizQuestions: { some: {} },
           },
           take: PUBLIC_QUIZ_LIST_MAX_LIMIT,
+          select: expect.objectContaining({
+            topics: expect.objectContaining({
+              select: expect.objectContaining({
+                timelines: {
+                  where: { status: PUBLISHED },
+                  orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+                  take: 1,
+                  select: { slug: true },
+                },
+              }),
+            }),
+          }),
         }),
       );
       expect(quiz).toMatchObject({

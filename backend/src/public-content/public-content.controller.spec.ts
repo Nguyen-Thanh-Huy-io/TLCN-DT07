@@ -3,6 +3,7 @@ import { PublicContentController } from './public-content.controller';
 import { PublicContentService } from './public-content.service';
 import { PublicArticleCatalogService } from './public-article-catalog.service';
 import { PublicRevisionHistoryService } from './public-revision-history.service';
+import { PublicHistoricalMapService } from './public-historical-map.service';
 
 describe('PublicContentController', () => {
   let controller: PublicContentController;
@@ -32,6 +33,14 @@ describe('PublicContentController', () => {
     getLessonVersionDiff: jest.fn(),
   };
 
+  const historicalMapService = {
+    getPublishedPins: jest.fn(),
+    getPublishedTerritories: jest.fn(),
+    getPublishedRoutes: jest.fn(),
+    getQuickCheckQuestions: jest.fn(),
+    checkQuickCheckAnswer: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PublicContentController],
@@ -39,11 +48,40 @@ describe('PublicContentController', () => {
         { provide: PublicContentService, useValue: service },
         { provide: PublicArticleCatalogService, useValue: catalogService },
         { provide: PublicRevisionHistoryService, useValue: revisionHistory },
+        {
+          provide: PublicHistoricalMapService,
+          useValue: historicalMapService,
+        },
       ],
     }).compile();
 
     controller = module.get<PublicContentController>(PublicContentController);
     jest.clearAllMocks();
+  });
+
+  it('delegates historical map endpoints to PublicHistoricalMapService', async () => {
+    await controller.getHistoricalMapPins('nha-tran');
+    await controller.getHistoricalMapTerritories('nha-tran');
+    await controller.getHistoricalMapRoutes('nha-tran');
+    await controller.getHistoricalMapQuestions('chong-nguyen-mong');
+    await controller.checkHistoricalMapQuestion('q-1', { answer: 'a' });
+
+    expect(historicalMapService.getPublishedPins).toHaveBeenCalledWith(
+      'nha-tran',
+    );
+    expect(historicalMapService.getPublishedTerritories).toHaveBeenCalledWith(
+      'nha-tran',
+    );
+    expect(historicalMapService.getPublishedRoutes).toHaveBeenCalledWith(
+      'nha-tran',
+    );
+    expect(historicalMapService.getQuickCheckQuestions).toHaveBeenCalledWith(
+      'chong-nguyen-mong',
+    );
+    expect(historicalMapService.checkQuickCheckAnswer).toHaveBeenCalledWith(
+      'q-1',
+      'a',
+    );
   });
 
   it('delegates active public content and catalog endpoints cleanly', async () => {

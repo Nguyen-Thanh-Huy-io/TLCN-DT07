@@ -18,6 +18,13 @@ import {
 
 export class TimelineNodeInputDto {
   @ApiPropertyOptional({
+    description: 'ID mốc hiện có (giữ nguyên ID khi cập nhật dòng thời gian)',
+  })
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @ApiPropertyOptional({
     nullable: true,
     description: 'Bài viết chính của mốc (tương thích ngược)',
   })
@@ -148,7 +155,16 @@ export class CreateTimelineDto {
   nodes?: TimelineNodeInputDto[];
 }
 
-export class UpdateTimelineDto extends PartialType(CreateTimelineDto) {}
+export class UpdateTimelineDto extends PartialType(CreateTimelineDto) {
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Lý do từ chối khi người duyệt trả dòng thời gian về DRAFT',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  rejectionReason?: string | null;
+}
 
 export class QueryTimelineDto {
   @ApiPropertyOptional({ default: 1 })

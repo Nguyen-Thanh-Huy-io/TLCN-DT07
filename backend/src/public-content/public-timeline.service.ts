@@ -1,7 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ContentStatus, Prisma } from '@prisma/client';
+import { PRIMARY_TIMELINE_ORDER_BY } from '../common/constants/timeline-order.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { buildDateLabel, buildNodeDateLabel } from './public-content.mapper';
+
+export interface PublicSiblingTimeline {
+  id: string;
+  slug: string;
+  title: string;
+  displayOrder: number;
+}
 
 const PUBLISHED = ContentStatus.PUBLISHED;
 export const MAX_PREVIEW_NODES_PER_TIMELINE = 15;
@@ -58,6 +66,7 @@ const TIMELINE_INCLUDE = {
 } satisfies Prisma.TimelineInclude;
 
 type PublicTimelinePayload = Prisma.TimelineGetPayload<{
+  omit: { mapTerritories: true };
   include: typeof TIMELINE_INCLUDE;
 }>;
 
@@ -151,7 +160,8 @@ export class PublicTimelineService {
   async getTimelines() {
     const timelines = await this.prisma.timeline.findMany({
       where: { status: PUBLISHED },
-      orderBy: [{ displayOrder: 'asc' }, { title: 'asc' }],
+      orderBy: PRIMARY_TIMELINE_ORDER_BY,
+      omit: { mapTerritories: true },
       include: TIMELINE_INCLUDE,
     });
 
@@ -205,12 +215,41 @@ export class PublicTimelineService {
   async getTimelineBySlug(slug: string) {
     const timeline = await this.prisma.timeline.findFirst({
       where: { slug, status: PUBLISHED },
+      omit: { mapTerritories: true },
       include: TIMELINE_INCLUDE,
     });
     if (!timeline) {
       throw new NotFoundException(`Không tìm thấy dòng thời gian "${slug}"`);
     }
-    return this.toPublicTimeline(timeline);
+    const siblingTimelines = await this.loadSiblingTimelines(
+      timeline.id,
+      timeline.topicId,
+    );
+    return this.toPublicTimeline(timeline, siblingTimelines);
+  }
+
+  private async loadSiblingTimelines(
+    timelineId: string,
+    topicId: string | null | undefined,
+  ): Promise<PublicSiblingTimeline[]> {
+    if (!topicId || typeof this.prisma.timeline?.findMany !== 'function') {
+      return [];
+    }
+    const rows = await this.prisma.timeline.findMany({
+      where: {
+        topicId,
+        status: PUBLISHED,
+        id: { not: timelineId },
+      },
+      orderBy: PRIMARY_TIMELINE_ORDER_BY,
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        displayOrder: true,
+      },
+    });
+    return Array.isArray(rows) ? rows : [];
   }
 
   private async loadTimelineTopicEnrichment(
@@ -285,10 +324,14 @@ export class PublicTimelineService {
     );
   }
 
-  private toPublicTimeline(timeline: PublicTimelinePayload) {
+  private toPublicTimeline(
+    timeline: PublicTimelinePayload,
+    siblingTimelines?: PublicSiblingTimeline[],
+  ) {
     const { nodes, ...rest } = timeline;
     return {
       ...rest,
+      ...(siblingTimelines !== undefined ? { siblingTimelines } : {}),
       nodes: nodes.map(({ articles = [], ...node }) => {
         const publishedArticles = articles
           .map((link) => link.article)

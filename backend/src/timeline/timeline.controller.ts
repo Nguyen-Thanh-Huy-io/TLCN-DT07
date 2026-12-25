@@ -6,23 +6,37 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
+  Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
 import { ROLE_GROUPS } from '../common/access/access.constant';
+import { currentUser } from '../common/access/roles.guard';
 import {
   CreateTimelineDto,
   QueryTimelineDto,
   UpdateTimelineDto,
 } from './dto/timeline.dto';
+import {
+  CreateTimelineMapPinDto,
+  UpdateTimelineMapPinDto,
+} from './dto/timeline-map-pin.dto';
+import { SaveTimelineMapTerritoriesDto } from './dto/timeline-map-territory.dto';
+import { SaveTimelineMapRoutesDto } from './dto/timeline-map-route.dto';
+import { TimelineMapPinService } from './timeline-map-pin.service';
 import { TimelineService } from './timeline.service';
 
 /** API CMS cho dòng thời gian. Trang công khai dùng /public/timelines. */
 @ApiTags('Timelines (Dòng thời gian)')
 @Controller('timelines')
 export class TimelineController {
-  constructor(private readonly timelineService: TimelineService) {}
+  constructor(
+    private readonly timelineService: TimelineService,
+    private readonly mapPinService: TimelineMapPinService,
+  ) {}
 
   @Get()
   @RequireRoles(...ROLE_GROUPS.STAFF)
@@ -41,17 +55,23 @@ export class TimelineController {
   @Post()
   @ContentWrite({ model: 'timeline' })
   @ApiOperation({ summary: 'Tạo dòng thời gian (có thể kèm mốc)' })
-  create(@Body() dto: CreateTimelineDto) {
-    return this.timelineService.create(dto);
+  create(@Body() dto: CreateTimelineDto, @Req() req: Request) {
+    const user = currentUser(req);
+    return this.timelineService.create(dto, user?.userId ?? user?.id);
   }
 
   @Patch(':id')
-  @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @ContentWrite({ model: 'timeline', idParam: 'id', versioned: true })
   @ApiOperation({
     summary: 'Cập nhật dòng thời gian; gửi `nodes` để thay toàn bộ mốc',
   })
-  update(@Param('id') id: string, @Body() dto: UpdateTimelineDto) {
-    return this.timelineService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateTimelineDto,
+    @Req() req: Request,
+  ) {
+    const user = currentUser(req);
+    return this.timelineService.update(id, dto, user?.userId ?? user?.id);
   }
 
   @Delete(':id')
@@ -59,5 +79,80 @@ export class TimelineController {
   @ApiOperation({ summary: 'Xoá dòng thời gian' })
   remove(@Param('id') id: string) {
     return this.timelineService.remove(id);
+  }
+
+  @Get(':id/map-pins')
+  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @ApiOperation({ summary: 'Danh sách ghim bản đồ thuộc dòng thời gian' })
+  listMapPins(@Param('id') id: string) {
+    return this.mapPinService.listByTimeline(id);
+  }
+
+  @Post(':id/map-pins')
+  @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @ApiOperation({ summary: 'Tạo ghim bản đồ mới gắn với dòng thời gian' })
+  createMapPin(@Param('id') id: string, @Body() dto: CreateTimelineMapPinDto) {
+    return this.mapPinService.create(id, dto);
+  }
+
+  @Patch(':id/map-pins/:pinId')
+  @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @ApiOperation({ summary: 'Cập nhật ghim bản đồ của dòng thời gian' })
+  updateMapPin(
+    @Param('id') id: string,
+    @Param('pinId') pinId: string,
+    @Body() dto: UpdateTimelineMapPinDto,
+  ) {
+    return this.mapPinService.update(id, pinId, dto);
+  }
+
+  @Delete(':id/map-pins/:pinId')
+  @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @ApiOperation({ summary: 'Xoá ghim bản đồ khỏi dòng thời gian' })
+  removeMapPin(@Param('id') id: string, @Param('pinId') pinId: string) {
+    return this.mapPinService.remove(id, pinId);
+  }
+
+  @Get(':id/map-territories')
+  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @ApiOperation({
+    summary: 'Danh sách vùng ranh giới lãnh thổ (GeoJSON) của dòng thời gian',
+  })
+  getMapTerritories(@Param('id') id: string) {
+    return this.mapPinService.getTerritoriesByTimeline(id);
+  }
+
+  @Put(':id/map-territories')
+  @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @ApiOperation({
+    summary: 'Lưu toàn bộ vùng ranh giới lãnh thổ (GeoJSON) của dòng thời gian',
+  })
+  saveMapTerritories(
+    @Param('id') id: string,
+    @Body() dto: SaveTimelineMapTerritoriesDto,
+  ) {
+    return this.mapPinService.saveTerritoriesByTimeline(id, dto.territories);
+  }
+
+  @Get(':id/map-routes')
+  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @ApiOperation({
+    summary:
+      'Danh sách tuyến đường / mũi tên diễn tiến giữa các ghim của dòng thời gian',
+  })
+  getMapRoutes(@Param('id') id: string) {
+    return this.mapPinService.getRoutesByTimeline(id);
+  }
+
+  @Put(':id/map-routes')
+  @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @ApiOperation({
+    summary: 'Lưu toàn bộ tuyến đường / mũi tên diễn tiến của dòng thời gian',
+  })
+  saveMapRoutes(
+    @Param('id') id: string,
+    @Body() dto: SaveTimelineMapRoutesDto,
+  ) {
+    return this.mapPinService.saveRoutesByTimeline(id, dto.routes);
   }
 }

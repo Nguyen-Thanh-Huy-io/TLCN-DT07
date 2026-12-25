@@ -4,8 +4,16 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentStatus, Prisma } from '@prisma/client';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewDecision,
+  ReviewedContentKind,
+  type ContentReviewedPayload,
+} from '../common/constants/content-review-events.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { validateHistoricalYearRange } from '../common/utils/historical-date.parser';
@@ -21,8 +29,6 @@ export const TIMELINE_MESSAGES = {
   SLUG_CONFLICT: (slug: string) =>
     `Đường dẫn "${slug}" đã được dùng cho dòng thời gian khác`,
   ARTICLE_NOT_FOUND: 'Có mốc trỏ tới bài viết không tồn tại',
-  TOPIC_CONFLICT: (timelineTitle: string) =>
-    `Chủ đề này đã gắn với dòng thời gian "${timelineTitle}" — mỗi Chủ đề chỉ gắn được 1 dòng thời gian`,
   TOPIC_REQUIRED_FOR_PUBLISH:
     'Cần gắn Chủ đề trước khi xuất bản dòng thời gian',
   END_YEAR_REQUIRES_START_YEAR: (order: number) =>
@@ -67,6 +73,42 @@ const TIMELINE_NODE_ARTICLE_SELECT = {
   },
 } satisfies Prisma.ArticleSelect;
 
+export interface TimelineAuthorSummary {
+  id: string;
+  username: string;
+  fullName: string | null;
+}
+
+const TIMELINE_AUTHOR_SELECT = {
+  id: true,
+  username: true,
+  userProfile: {
+    select: { firstName: true, lastName: true },
+  },
+} satisfies Prisma.authUserSelect;
+
+interface RawTimelineAuthor {
+  id: string;
+  username: string;
+  userProfile?: {
+    firstName?: string | null;
+    lastName?: string | null;
+  } | null;
+}
+
+function toAuthorSummary(user: RawTimelineAuthor): TimelineAuthorSummary {
+  const fullName =
+    [user.userProfile?.lastName, user.userProfile?.firstName]
+      .map((part) => part?.trim())
+      .filter(Boolean)
+      .join(' ') || null;
+  return {
+    id: user.id,
+    username: user.username,
+    fullName,
+  };
+}
+
 /** Mốc kèm thông tin bài viết liên kết (đủ để hiển thị thẻ + link). */
 export const TIMELINE_NODE_INCLUDE = {
   articles: {
@@ -84,6 +126,7 @@ export class TimelineService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly slugService: SlugService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async findAll(query: QueryTimelineDto) {
@@ -99,6 +142,7 @@ export class TimelineService {
         orderBy: [{ displayOrder: 'asc' }, { updatedAt: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
+        omit: { mapTerritories: true },
         include: {
           topic: { select: { id: true, name: true, slug: true } },
           _count: { select: { nodes: true } },
@@ -106,12 +150,26 @@ export class TimelineService {
       }),
       this.prisma.timeline.count({ where }),
     ]);
-    return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+    const authorMap = await this.loadAuthorsByIds(
+      items.map((item) => item.authorId),
+    );
+    const hydratedItems = items.map((item) => ({
+      ...item,
+      author: item.authorId ? (authorMap.get(item.authorId) ?? null) : null,
+    }));
+    return {
+      items: hydratedItems,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async findOne(id: string) {
     const timeline = await this.prisma.timeline.findUnique({
       where: { id },
+      omit: { mapTerritories: true },
       include: {
         topic: { select: { id: true, name: true, slug: true } },
         nodes: {
@@ -121,13 +179,49 @@ export class TimelineService {
       },
     });
     if (!timeline) throw new NotFoundException(TIMELINE_MESSAGES.NOT_FOUND(id));
-    return timeline;
+    const author = await this.loadAuthorById(timeline.authorId);
+    return { ...timeline, author };
   }
 
-  async create(dto: CreateTimelineDto) {
+  private async loadAuthorsByIds(
+    rawIds: ReadonlyArray<string | null | undefined>,
+  ): Promise<Map<string, TimelineAuthorSummary>> {
+    const authorIds = [
+      ...new Set(rawIds.filter((id): id is string => Boolean(id))),
+    ];
+    const authorMap = new Map<string, TimelineAuthorSummary>();
+    if (
+      authorIds.length === 0 ||
+      typeof this.prisma.authUser?.findMany !== 'function'
+    ) {
+      return authorMap;
+    }
+    const authors = await this.prisma.authUser.findMany({
+      where: { id: { in: authorIds } },
+      select: TIMELINE_AUTHOR_SELECT,
+    });
+    for (const user of authors) {
+      authorMap.set(user.id, toAuthorSummary(user));
+    }
+    return authorMap;
+  }
+
+  private async loadAuthorById(
+    authorId: string | null | undefined,
+  ): Promise<TimelineAuthorSummary | null> {
+    if (!authorId || typeof this.prisma.authUser?.findUnique !== 'function') {
+      return null;
+    }
+    const user = await this.prisma.authUser.findUnique({
+      where: { id: authorId },
+      select: TIMELINE_AUTHOR_SELECT,
+    });
+    return user ? toAuthorSummary(user) : null;
+  }
+
+  async create(dto: CreateTimelineDto, userId?: string) {
     const { nodes, ...data } = dto;
     await this.validateNodes(nodes);
-    if (data.topicId) await this.assertTopicAvailable(data.topicId);
     this.assertPublishable(data.status, data.topicId);
     const slug = dto.slug
       ? await this.assertSlugFree(dto.slug)
@@ -137,6 +231,7 @@ export class TimelineService {
     const created = await this.prisma.timeline.create({
       data: {
         ...data,
+        authorId: userId ?? null,
         slug,
         nodes: nodes?.length
           ? { create: nodes.map((n, i) => this.toNodeCreateInput(n, i)) }
@@ -146,57 +241,200 @@ export class TimelineService {
     return this.findOne(created.id);
   }
 
-  async update(id: string, dto: UpdateTimelineDto) {
+  async update(id: string, dto: UpdateTimelineDto, reviewerId?: string) {
     const current = await this.prisma.timeline.findUnique({
       where: { id },
-      select: { slug: true, topicId: true, status: true },
+      select: {
+        slug: true,
+        topicId: true,
+        status: true,
+        authorId: true,
+        title: true,
+        rejectionReason: true,
+      },
     });
     if (!current) throw new NotFoundException(TIMELINE_MESSAGES.NOT_FOUND(id));
     if (dto.slug && dto.slug !== current.slug)
       await this.assertSlugFree(dto.slug, id);
-    const { nodes, ...data } = dto;
+    const { nodes, rejectionReason, ...rest } = dto;
     await this.validateNodes(nodes);
 
-    if (data.topicId && data.topicId !== current.topicId) {
-      await this.assertTopicAvailable(data.topicId, id);
-    }
     const effectiveTopicId =
-      data.topicId !== undefined ? data.topicId : current.topicId;
-    this.assertPublishable(data.status ?? current.status, effectiveTopicId);
+      rest.topicId !== undefined ? rest.topicId : current.topicId;
+    this.assertPublishable(rest.status ?? current.status, effectiveTopicId);
+
+    const { nextRejectionReason, reviewEvent } = this.resolveReviewTransition(
+      id,
+      current,
+      rest,
+      rejectionReason,
+      reviewerId,
+    );
+
+    const updateData: Prisma.TimelineUncheckedUpdateInput = {
+      ...rest,
+      ...(nextRejectionReason !== undefined
+        ? { rejectionReason: nextRejectionReason }
+        : {}),
+    };
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.timeline.update({ where: { id }, data });
+      await tx.timeline.update({ where: { id }, data: updateData });
       if (nodes !== undefined) {
-        await tx.timelineNode.deleteMany({ where: { timelineId: id } });
-        if (nodes.length) {
-          const nodeRows = nodes.map((n, i) => ({
-            id: randomUUID(),
-            timelineId: id,
-            title: n.title,
-            description: n.description ?? null,
-            imageUrl: n.imageUrl ?? null,
-            dateText: n.dateText ?? null,
-            year: n.year ?? null,
-            month: n.month ?? null,
-            day: n.day ?? null,
-            endYear: n.endYear ?? null,
-            displayOrder: i,
-          }));
-          await tx.timelineNode.createMany({ data: nodeRows });
-          const linkRows = nodes.flatMap((n, i) =>
-            this.resolveNodeArticleIds(n).map((articleId, displayOrder) => ({
-              nodeId: nodeRows[i].id,
-              articleId,
-              displayOrder,
-            })),
-          );
-          if (linkRows.length && tx.timelineNodeArticle) {
-            await tx.timelineNodeArticle.createMany({ data: linkRows });
-          }
-        }
+        await this.syncTimelineNodes(tx, id, nodes);
       }
     });
+
+    if (reviewEvent) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, reviewEvent);
+    }
+
     return this.findOne(id);
+  }
+
+  private resolveReviewTransition(
+    id: string,
+    current: {
+      status: ContentStatus;
+      authorId: string | null;
+      title: string;
+    },
+    data: { status?: ContentStatus; title?: string },
+    rejectionReason: string | null | undefined,
+    reviewerId?: string,
+  ): {
+    nextRejectionReason: string | null | undefined;
+    reviewEvent: ContentReviewedPayload | null;
+  } {
+    const trimmedReason = rejectionReason?.trim() || null;
+    const isPending = current.status === ContentStatus.PENDING_REVIEW;
+
+    if (isPending && data.status === ContentStatus.DRAFT) {
+      return {
+        nextRejectionReason: trimmedReason,
+        reviewEvent: {
+          kind: ReviewedContentKind.TIMELINE,
+          decision: ReviewDecision.REJECTED,
+          contentId: id,
+          title: data.title ?? current.title,
+          authorId: current.authorId,
+          reviewerId,
+          reason: trimmedReason,
+          linkUrl: `/timelines/${id}`,
+        },
+      };
+    }
+
+    if (isPending && data.status === ContentStatus.PUBLISHED) {
+      return {
+        nextRejectionReason: null,
+        reviewEvent: {
+          kind: ReviewedContentKind.TIMELINE,
+          decision: ReviewDecision.APPROVED,
+          contentId: id,
+          title: data.title ?? current.title,
+          authorId: current.authorId,
+          reviewerId,
+          reason: null,
+          linkUrl: `/timelines/${id}`,
+        },
+      };
+    }
+
+    if (
+      (data.status === ContentStatus.PENDING_REVIEW ||
+        data.status === ContentStatus.PUBLISHED) &&
+      data.status !== current.status
+    ) {
+      return { nextRejectionReason: null, reviewEvent: null };
+    }
+
+    return {
+      nextRejectionReason:
+        rejectionReason !== undefined ? trimmedReason : undefined,
+      reviewEvent: null,
+    };
+  }
+
+  private buildNodeBaseData(n: TimelineNodeInputDto, displayOrder: number) {
+    return {
+      title: n.title,
+      description: n.description ?? null,
+      imageUrl: n.imageUrl ?? null,
+      dateText: n.dateText ?? null,
+      year: n.year ?? null,
+      month: n.month ?? null,
+      day: n.day ?? null,
+      endYear: n.endYear ?? null,
+      displayOrder,
+    };
+  }
+
+  private async replaceNodeArticles(
+    tx: Prisma.TransactionClient,
+    nodeId: string,
+    articleIds: string[],
+    clearExisting: boolean,
+  ) {
+    if (!tx.timelineNodeArticle) return;
+    if (clearExisting) {
+      await tx.timelineNodeArticle.deleteMany({ where: { nodeId } });
+    }
+    if (!articleIds.length) return;
+    await tx.timelineNodeArticle.createMany({
+      data: articleIds.map((articleId, displayOrder) => ({
+        nodeId,
+        articleId,
+        displayOrder,
+      })),
+    });
+  }
+
+  private async syncTimelineNodes(
+    tx: Prisma.TransactionClient,
+    timelineId: string,
+    nodes: TimelineNodeInputDto[],
+  ) {
+    const existingNodes = await tx.timelineNode.findMany({
+      where: { timelineId },
+      select: { id: true },
+    });
+    const existingIdSet = new Set(existingNodes.map((node) => node.id));
+    const keptIds = [
+      ...new Set(
+        nodes
+          .map((n) => n.id)
+          .filter((nodeId): nodeId is string =>
+            Boolean(nodeId && existingIdSet.has(nodeId)),
+          ),
+      ),
+    ];
+
+    await tx.timelineNode.deleteMany({
+      where: {
+        timelineId,
+        ...(keptIds.length ? { id: { notIn: keptIds } } : {}),
+      },
+    });
+
+    const updatedIds = new Set<string>();
+    for (let i = 0; i < nodes.length; i += 1) {
+      const n = nodes[i];
+      const baseData = this.buildNodeBaseData(n, i);
+      const articleIds = this.resolveNodeArticleIds(n);
+
+      if (n.id && existingIdSet.has(n.id) && !updatedIds.has(n.id)) {
+        updatedIds.add(n.id);
+        await tx.timelineNode.update({ where: { id: n.id }, data: baseData });
+        await this.replaceNodeArticles(tx, n.id, articleIds, true);
+      } else {
+        const newNodeId = randomUUID();
+        await tx.timelineNode.create({
+          data: { id: newNodeId, timelineId, ...baseData },
+        });
+        await this.replaceNodeArticles(tx, newNodeId, articleIds, false);
+      }
+    }
   }
 
   async remove(id: string) {
@@ -294,19 +532,6 @@ export class TimelineService {
       throw new ConflictException(TIMELINE_MESSAGES.SLUG_CONFLICT(slug));
     }
     return slug;
-  }
-
-  /** 1 Topic chỉ gắn được 1 Timeline — báo lỗi rõ nghĩa thay vì để DB ném unique violation thô. */
-  private async assertTopicAvailable(topicId: string, exceptId?: string) {
-    const taken = await this.prisma.timeline.findUnique({
-      where: { topicId },
-      select: { id: true, title: true },
-    });
-    if (taken && taken.id !== exceptId) {
-      throw new ConflictException(
-        TIMELINE_MESSAGES.TOPIC_CONFLICT(taken.title),
-      );
-    }
   }
 
   /** Timeline PUBLISHED luôn phải có Topic, để `periodSlugOf` ở trang công khai luôn khớp được. */

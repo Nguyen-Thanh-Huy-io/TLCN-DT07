@@ -54,6 +54,7 @@ export class TimelineController {
 
   @Post()
   @ContentWrite({ model: 'timeline' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({ summary: 'Tạo dòng thời gian (có thể kèm mốc)' })
   create(@Body() dto: CreateTimelineDto, @Req() req: Request) {
     const user = currentUser(req);
@@ -62,6 +63,7 @@ export class TimelineController {
 
   @Patch(':id')
   @ContentWrite({ model: 'timeline', idParam: 'id', versioned: true })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({
     summary: 'Cập nhật dòng thời gian; gửi `nodes` để thay toàn bộ mốc',
   })
@@ -70,15 +72,15 @@ export class TimelineController {
     @Body() dto: UpdateTimelineDto,
     @Req() req: Request,
   ) {
-    const user = currentUser(req);
-    return this.timelineService.update(id, dto, user?.userId ?? user?.id);
+    return this.timelineService.update(id, dto, currentUser(req));
   }
 
   @Delete(':id')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({ summary: 'Xoá dòng thời gian' })
-  remove(@Param('id') id: string) {
-    return this.timelineService.remove(id);
+  remove(@Param('id') id: string, @Req() req: Request) {
+    return this.timelineService.remove(id, currentUser(req));
   }
 
   @Get(':id/map-pins')
@@ -90,27 +92,39 @@ export class TimelineController {
 
   @Post(':id/map-pins')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({ summary: 'Tạo ghim bản đồ mới gắn với dòng thời gian' })
-  createMapPin(@Param('id') id: string, @Body() dto: CreateTimelineMapPinDto) {
-    return this.mapPinService.create(id, dto);
+  createMapPin(
+    @Param('id') id: string,
+    @Body() dto: CreateTimelineMapPinDto,
+    @Req() req: Request,
+  ) {
+    return this.mapPinService.create(id, dto, currentUser(req));
   }
 
   @Patch(':id/map-pins/:pinId')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({ summary: 'Cập nhật ghim bản đồ của dòng thời gian' })
   updateMapPin(
     @Param('id') id: string,
     @Param('pinId') pinId: string,
     @Body() dto: UpdateTimelineMapPinDto,
+    @Req() req: Request,
   ) {
-    return this.mapPinService.update(id, pinId, dto);
+    return this.mapPinService.update(id, pinId, dto, currentUser(req));
   }
 
   @Delete(':id/map-pins/:pinId')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({ summary: 'Xoá ghim bản đồ khỏi dòng thời gian' })
-  removeMapPin(@Param('id') id: string, @Param('pinId') pinId: string) {
-    return this.mapPinService.remove(id, pinId);
+  removeMapPin(
+    @Param('id') id: string,
+    @Param('pinId') pinId: string,
+    @Req() req: Request,
+  ) {
+    return this.mapPinService.remove(id, pinId, currentUser(req));
   }
 
   @Get(':id/map-territories')
@@ -124,14 +138,20 @@ export class TimelineController {
 
   @Put(':id/map-territories')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({
     summary: 'Lưu toàn bộ vùng ranh giới lãnh thổ (GeoJSON) của dòng thời gian',
   })
   saveMapTerritories(
     @Param('id') id: string,
     @Body() dto: SaveTimelineMapTerritoriesDto,
+    @Req() req: Request,
   ) {
-    return this.mapPinService.saveTerritoriesByTimeline(id, dto.territories);
+    return this.mapPinService.saveTerritoriesByTimeline(
+      id,
+      dto.territories,
+      currentUser(req),
+    );
   }
 
   @Get(':id/map-routes')
@@ -146,13 +166,19 @@ export class TimelineController {
 
   @Put(':id/map-routes')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({
     summary: 'Lưu toàn bộ tuyến đường / mũi tên diễn tiến của dòng thời gian',
   })
   saveMapRoutes(
     @Param('id') id: string,
     @Body() dto: SaveTimelineMapRoutesDto,
+    @Req() req: Request,
   ) {
-    return this.mapPinService.saveRoutesByTimeline(id, dto.routes);
+    return this.mapPinService.saveRoutesByTimeline(
+      id,
+      dto.routes,
+      currentUser(req),
+    );
   }
 }

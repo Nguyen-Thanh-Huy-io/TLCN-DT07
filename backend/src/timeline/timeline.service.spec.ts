@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -537,6 +538,58 @@ describe('TimelineService', () => {
         },
       });
       expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('kiểm tra quyền sở hữu giữa các ADMIN', () => {
+    const admin1 = { userId: 'reviewer-1', role: 'ADMIN' };
+    const admin2 = { userId: 'reviewer-2', role: 'ADMIN' };
+    const superAdmin = { userId: 'sa-1', role: 'SUPERADMIN' };
+
+    it('ADMIN khác bị chặn 403 khi sửa hoặc xóa timeline của người khác', async () => {
+      prisma.timeline.findUnique.mockResolvedValue({
+        id: 'tl-1',
+        slug: 'tl-other',
+        topicId: 'topic-1',
+        status: ContentStatus.PUBLISHED,
+        authorId: 'reviewer-2',
+        title: 'Timeline của reviewer2',
+        rejectionReason: null,
+        nodes: [],
+      });
+
+      await expect(
+        service.update('tl-1', { title: 'Sửa trộm' }, admin1),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(service.remove('tl-1', admin1)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('ADMIN chính chủ và SUPERADMIN sửa/xóa thành công', async () => {
+      prisma.timeline.findUnique.mockResolvedValue({
+        id: 'tl-1',
+        slug: 'tl-own',
+        topicId: 'topic-1',
+        status: ContentStatus.PUBLISHED,
+        authorId: 'reviewer-2',
+        title: 'Timeline của reviewer2',
+        rejectionReason: null,
+        nodes: [],
+      });
+
+      await expect(
+        service.update('tl-1', { title: 'Cập nhật' }, admin2),
+      ).resolves.toBeDefined();
+      await expect(
+        service.update('tl-1', { title: 'SuperAdmin sửa' }, superAdmin),
+      ).resolves.toBeDefined();
+      await expect(service.remove('tl-1', admin2)).resolves.toEqual({
+        success: true,
+      });
+      await expect(service.remove('tl-1', superAdmin)).resolves.toEqual({
+        success: true,
+      });
     });
   });
 

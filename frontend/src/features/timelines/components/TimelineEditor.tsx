@@ -10,11 +10,11 @@ import {
   ArrowLeft,
   ArrowUp,
   ExternalLink,
+  History,
   MapPin,
   Plus,
   Save,
   Search,
-  Send,
   Trash2,
   Upload,
   X,
@@ -23,21 +23,15 @@ import { APP_ROUTES } from '@/constants/routes';
 import { ContentStatus } from '@/constants/enums';
 import { extractErrorMessage, UploadApiService } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isTaxonomyManagerRole, PublicAuthService } from '@/services/auth/public-auth.service';
+import { isTaxonomyManagerRole, USER_ROLE } from '@/services/auth/public-auth.service';
+import { RevisionHistoryModal } from '@/features/revisions/RevisionPanels';
 import { ArticleApiService, type ArticleItem, type ContentStatusValue } from '@/services/entities/article.service';
-import {
-  ContentRevisionApiService,
-  isRevisionPending,
-  type ContentRevisionItem,
-  type RevisionContentType,
-} from '@/services/entities/content-revision.service';
 import {
   TimelineApiService,
   type TimelineItem,
   type TimelineNodeItem,
 } from '@/services/entities/topic.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
-import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
 import { StatusPill, YearInput } from '@/features/articles/components/ArticleList';
 import { ArchiveStatusButton } from '@/components/common/CommonUi';
 import { appToast } from '@/components/common/AppToastHost';
@@ -64,7 +58,6 @@ function resolveTimelineSaveAction(
 ): TimelineSaveAction {
   if (actionKey) return actionKey;
   if (nextStatus === ContentStatus.PUBLISHED) return TimelineSaveAction.PUBLISHED;
-  if (nextStatus === ContentStatus.PENDING_REVIEW) return TimelineSaveAction.PENDING_REVIEW;
   if (nextStatus === ContentStatus.DRAFT) return TimelineSaveAction.DRAFT;
   return TimelineSaveAction.SAVE;
 }
@@ -221,39 +214,8 @@ const emptyNode = (): NodeDraft => ({
 
 const blankToNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
-const TIMELINE_REVISION_TYPE: RevisionContentType = 'TIMELINE';
-const TIMELINE_REVISION_PENDING_NOTICE =
-  'Đã gửi bản đề xuất chỉnh sửa. Bản công khai giữ nguyên tới khi người duyệt chấp thuận.';
-
-function resolveTimelineDraftState(
-  fetched: TimelineItem,
-  open: { revision: ContentRevisionItem; draft: TimelineItem } | null,
-  isReviewer: boolean,
-): { detail: TimelineItem; pending: ContentRevisionItem | null } {
-  if (fetched.status !== ContentStatus.PUBLISHED || !open) {
-    return { detail: fetched, pending: null };
-  }
-  const resolvedDraft =
-    open.draft && typeof open.draft === 'object' && !Array.isArray(open.draft)
-      ? { ...fetched, ...open.draft }
-      : fetched;
-  return {
-    detail: isReviewer ? fetched : resolvedDraft,
-    pending: open.revision ?? null,
-  };
-}
-
-function resolvePickedTopic(detail: TimelineItem, fetched: TimelineItem): PickedTopic | null {
-  if (!detail.topicId) {
-    return detail.topic ? { id: detail.topic.id, name: detail.topic.name, slug: detail.topic.slug } : null;
-  }
-  if (detail.topic?.id === detail.topicId) {
-    return { id: detail.topic.id, name: detail.topic.name, slug: detail.topic.slug };
-  }
-  if (fetched.topic?.id === detail.topicId) {
-    return { id: fetched.topic.id, name: fetched.topic.name, slug: fetched.topic.slug };
-  }
-  return { id: detail.topicId, name: 'Chủ đề trong bản sửa chờ duyệt' };
+function resolvePickedTopic(detail: TimelineItem): PickedTopic | null {
+  return detail.topic ? { id: detail.topic.id, name: detail.topic.name, slug: detail.topic.slug } : null;
 }
 
 function collectNodeArticleTitles(titles: Map<string, string>, node: TimelineNodeItem): void {
@@ -338,7 +300,6 @@ function mapTimelineNodesToDrafts(
 
 enum TimelineSaveAction {
   DRAFT = 'DRAFT',
-  PENDING_REVIEW = 'PENDING_REVIEW',
   PUBLISHED = 'PUBLISHED',
   SAVE = 'SAVE',
   ARCHIVE = 'ARCHIVE',
@@ -414,22 +375,14 @@ function TimelineEditorTabBar({
   );
 }
 
-function getSaveButtonLabel(isPublished: boolean, isReviewer: boolean): string {
-  if (!isPublished) return 'Lưu nháp';
-  return isReviewer ? 'Lưu thay đổi' : 'Gửi bản sửa';
+function getSaveButtonLabel(isPublished: boolean): string {
+  return isPublished ? 'Lưu thay đổi' : 'Lưu nháp';
 }
 
 function buildUpdateToastSuccess(
-  result: unknown,
   resolvedAction: TimelineSaveAction,
   fallbackMessage: string,
 ): { title: string; message: string } {
-  if (isRevisionPending(result)) {
-    return {
-      title: 'Đã gửi bản đề xuất chỉnh sửa',
-      message: result.message || TIMELINE_REVISION_PENDING_NOTICE,
-    };
-  }
   return {
     title:
       resolvedAction === TimelineSaveAction.PUBLISHED
@@ -445,22 +398,26 @@ function TimelineEditorToolbar({
   status,
   savedSlug,
   isArchived,
+  canEdit,
   isReviewer,
   saving,
   savingAction,
   onBack,
   onSave,
+  onOpenHistory,
 }: {
   title: string;
   timelineId?: string;
   status: ContentStatusValue;
   savedSlug: string | null;
   isArchived: boolean;
+  canEdit: boolean;
   isReviewer: boolean;
   saving: boolean;
   savingAction: TimelineSaveAction | null;
   onBack: () => void;
   onSave: (nextStatus?: ContentStatusValue, actionKey?: TimelineSaveAction) => void;
+  onOpenHistory: () => void;
 }) {
   const isPublished = status === ContentStatus.PUBLISHED;
   return (
@@ -480,6 +437,15 @@ function TimelineEditorToolbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {timelineId && isPublished && (
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+          >
+            <History size={14} /> Lịch sử
+          </button>
+        )}
         {savedSlug && isPublished && (
           <a
             href={PUBLIC_ROUTES.TIMELINE(savedSlug)}
@@ -490,7 +456,7 @@ function TimelineEditorToolbar({
             <ExternalLink size={14} /> Xem công khai
           </a>
         )}
-        {!isArchived && (
+        {!isArchived && canEdit && (
           <>
             <LoadingButton
               variant={isPublished ? LoadingButtonVariant.PRIMARY : LoadingButtonVariant.SECONDARY}
@@ -506,22 +472,9 @@ function TimelineEditorToolbar({
               }
               className="!h-9 !text-xs sm:!text-sm"
             >
-              {getSaveButtonLabel(isPublished, isReviewer)}
+              {getSaveButtonLabel(isPublished)}
             </LoadingButton>
-            {!isReviewer && !isPublished && status !== ContentStatus.PENDING_REVIEW && (
-              <LoadingButton
-                variant={LoadingButtonVariant.PRIMARY}
-                loading={savingAction === TimelineSaveAction.PENDING_REVIEW}
-                loadingText="Đang gửi..."
-                disabled={saving}
-                icon={<Send size={15} />}
-                onClick={() => onSave(ContentStatus.PENDING_REVIEW, TimelineSaveAction.PENDING_REVIEW)}
-                className="!h-9 !text-xs sm:!text-sm"
-              >
-                Gửi duyệt
-              </LoadingButton>
-            )}
-            {isReviewer && !isPublished && (
+            {!isPublished && (
               <LoadingButton
                 variant={LoadingButtonVariant.PRIMARY}
                 loading={savingAction === TimelineSaveAction.PUBLISHED}
@@ -534,7 +487,7 @@ function TimelineEditorToolbar({
                 Xuất bản
               </LoadingButton>
             )}
-            {isReviewer && isPublished && (
+            {isPublished && (
               <LoadingButton
                 variant={LoadingButtonVariant.SECONDARY}
                 loading={savingAction === TimelineSaveAction.DRAFT}
@@ -548,7 +501,7 @@ function TimelineEditorToolbar({
             )}
           </>
         )}
-        {timelineId && (
+        {timelineId && canEdit && (
           <ArchiveStatusButton
             status={status}
             isReviewer={isReviewer}
@@ -558,6 +511,38 @@ function TimelineEditorToolbar({
           />
         )}
       </div>
+    </div>
+  );
+}
+
+function resolveCanEditTimeline(params: {
+  isEditMode: boolean;
+  isReviewer: boolean;
+  isSuperAdmin: boolean;
+  currentUserId: string | null;
+  authorId: string | null;
+}): boolean {
+  if (!params.isEditMode) return params.isReviewer;
+  if (params.isSuperAdmin) return true;
+  return Boolean(
+    params.isReviewer &&
+      params.currentUserId &&
+      params.authorId === params.currentUserId,
+  );
+}
+
+function TimelineReadOnlyBanner({ isReviewer }: { isReviewer: boolean }) {
+  return (
+    <div
+      role="status"
+      className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+    >
+      <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+      <span>
+        {isReviewer
+          ? 'Dòng thời gian này thuộc người tạo khác — bạn đang xem ở chế độ chỉ đọc.'
+          : 'Dòng thời gian & Bản đồ lịch sử do Người duyệt (Admin) quản lý. Bạn đang ở chế độ chỉ xem để tham khảo.'}
+      </span>
     </div>
   );
 }
@@ -576,11 +561,9 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const [status, setStatus] = useState<ContentStatusValue>(ContentStatus.DRAFT);
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
   const [nodes, setNodes] = useState<NodeDraft[]>([]);
-  const [pendingRevision, setPendingRevision] = useState<ContentRevisionItem | null>(null);
-  const [revisionNotice, setRevisionNotice] = useState<string | null>(null);
-  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [author, setAuthor] = useState<TimelineItem['author']>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [authorId, setAuthorId] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [loading, setLoading] = useState(Boolean(timelineId));
   const [savingAction, setSavingAction] = useState<TimelineSaveAction | null>(null);
   const saving = savingAction !== null;
@@ -626,27 +609,18 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
     setLoading(true);
     setError(null);
     try {
-      const [fetched, openDraft] = await Promise.all([
-        TimelineApiService.get(id),
-        ContentRevisionApiService.openDraft<TimelineItem>(TIMELINE_REVISION_TYPE, id).catch(() => null),
-      ]);
-      const { detail, pending } = resolveTimelineDraftState(
-        fetched,
-        openDraft,
-        isTaxonomyManagerRole(PublicAuthService.getCurrentUser()?.role),
-      );
-      setPendingRevision(pending);
-      setRejectionReason(fetched.rejectionReason ?? null);
-      setAuthor(fetched.author ?? null);
+      const detail = await TimelineApiService.get(id);
+      setAuthor(detail.author ?? null);
+      setAuthorId(detail.authorId ?? null);
       setTitle(detail.title);
-      setTopic(resolvePickedTopic(detail, fetched));
-      setSlug(detail.slug ?? fetched.slug);
-      setSavedSlug(fetched.slug);
+      setTopic(resolvePickedTopic(detail));
+      setSlug(detail.slug);
+      setSavedSlug(detail.slug);
       setDescription(detail.description ?? '');
       setCoverImageUrl(detail.coverImageUrl ?? '');
-      setDisplayOrder(detail.displayOrder ?? fetched.displayOrder);
-      setStatus(detail.status ?? fetched.status);
-      setNodes(mapTimelineNodesToDrafts(detail.nodes, undefined, fetched.nodes));
+      setDisplayOrder(detail.displayOrder);
+      setStatus(detail.status);
+      setNodes(mapTimelineNodesToDrafts(detail.nodes));
     } catch (err) {
       setError(extractErrorMessage(err, 'Không tải được dòng thời gian.'));
     } finally {
@@ -667,7 +641,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         .then((t) => setTopic({ id: t.id, name: t.name }))
         .catch(() => {});
     }
-  }, [timelineId, load, reloadKey]);
+  }, [timelineId, load]);
 
   const updateNode = (key: string, patch: Partial<NodeDraft>) =>
     setNodes((list) => list.map((n) => (n.key === key ? { ...n, ...patch } : n)));
@@ -736,28 +710,24 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
               ? 'Đang cập nhật trạng thái lưu trữ...'
               : 'Đang lưu dòng thời gian...',
         },
-        success: (result) =>
-          buildUpdateToastSuccess(result, resolvedAction, savedSlug ?? payload.title),
+        success: () =>
+          buildUpdateToastSuccess(resolvedAction, savedSlug ?? payload.title),
         error: (err) => ({
           title: TIMELINE_SAVE_ERROR_TITLE,
           message: extractErrorMessage(err, TIMELINE_SAVE_FAILED_MSG),
         }),
       });
-      if (isRevisionPending(saved)) {
-        setPendingRevision(saved.revision);
-        setRevisionNotice(saved.message || TIMELINE_REVISION_PENDING_NOTICE);
-        setError(null);
-        setNotice(null);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (!('status' in saved)) {
         return;
       }
       setStatus(saved.status);
       setSavedSlug(saved.slug);
-      setRejectionReason(saved.rejectionReason ?? null);
       if (saved.author !== undefined) {
         setAuthor(saved.author ?? null);
       }
-      setRevisionNotice(null);
+      if (saved.authorId !== undefined) {
+        setAuthorId(saved.authorId ?? null);
+      }
       if (Array.isArray(saved.nodes)) {
         setNodes((prev) => mapTimelineNodesToDrafts(saved.nodes, prev));
       }
@@ -776,9 +746,18 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const label = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-600';
   const showTitleError = (submitted || touchedFields.title) ? validation.titleError : null;
   const showPublishTopicError = publishAttempted ? validation.publishTopicError : null;
-  const lockedForEditor = status === ContentStatus.PUBLISHED && !isReviewer;
   const isArchived = status === ContentStatus.ARCHIVED;
   const isEditMode = Boolean(timelineId);
+  const isSuperAdmin = user?.role === USER_ROLE.SUPERADMIN;
+  const currentUserId = user?.id ?? null;
+  const canEditCurrent = resolveCanEditTimeline({
+    isEditMode,
+    isReviewer,
+    isSuperAdmin,
+    currentUserId,
+    authorId,
+  });
+  const isReadOnly = !canEditCurrent;
 
   return (
     <div
@@ -794,11 +773,13 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         status={status}
         savedSlug={savedSlug}
         isArchived={isArchived}
+        canEdit={canEditCurrent}
         isReviewer={isReviewer}
         saving={saving}
         savingAction={savingAction}
         onBack={goBack}
         onSave={(nextStatus, actionKey) => void save(nextStatus, actionKey)}
+        onOpenHistory={() => setHistoryOpen(true)}
       />
 
       {isEditMode && author && (
@@ -812,33 +793,21 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         </div>
       )}
 
-      {isEditMode && (
-        <EditorRevisionBanner
-          type={TIMELINE_REVISION_TYPE}
+      {isReadOnly && <TimelineReadOnlyBanner isReviewer={isReviewer} />}
+
+      {historyOpen && timelineId && (
+        <RevisionHistoryModal
+          type="TIMELINE"
           contentId={timelineId}
-          status={status}
-          pending={pendingRevision}
-          notice={revisionNotice}
+          onClose={() => setHistoryOpen(false)}
           onChanged={(message) => {
-            setRevisionNotice(message);
-            setReloadKey((k) => k + 1);
+            setHistoryOpen(false);
+            setNotice(message);
+            void load(timelineId);
           }}
         />
       )}
-      {isEditMode && status === ContentStatus.DRAFT && rejectionReason && (
-        <div
-          role="alert"
-          className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
-        >
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-600" />
-            <div className="min-w-0">
-              <strong className="block font-bold">Lý do từ chối từ Người duyệt:</strong>
-              <p className="mt-1 whitespace-pre-line">{rejectionReason}</p>
-            </div>
-          </div>
-        </div>
-      )}
+
       {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
       {notice && status !== ContentStatus.PUBLISHED && (
         <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>
@@ -855,12 +824,12 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
       {timelineId && activeTab === TimelineEditorTab.MAP ? (
         <TimelineMapPinsTab
           timelineId={timelineId}
-          lockedForEditor={lockedForEditor}
+          lockedForEditor={isReadOnly}
           timelineStatus={status}
           timelineNodes={timelineNodeRefs}
         />
       ) : (
-      <fieldset disabled={isArchived} className="space-y-6">
+      <fieldset disabled={isArchived || isReadOnly} className="space-y-6">
         <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className={label}>Tiêu đề *</label>

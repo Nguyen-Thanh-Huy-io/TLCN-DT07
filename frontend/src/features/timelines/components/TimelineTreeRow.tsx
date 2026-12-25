@@ -6,13 +6,13 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
+  Eye,
   FolderOpen,
   Landmark,
   Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
-import { ContentStatus } from '@/constants/enums';
 import type { TimelineItem } from '@/services/entities/topic.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { StatusPill } from '@/features/articles/components/ArticleList';
@@ -37,6 +37,8 @@ const ICON_BTN_CLASS =
 export interface TimelineTreeRowProps {
   readonly row: TimelineVisibleRow;
   readonly isReviewer?: boolean;
+  readonly currentUserId?: string | null;
+  readonly isSuperAdmin?: boolean;
   readonly onToggleCollapse: (nodeId: string) => void;
   readonly onCreateUnderTopic: (topicId: string | null) => void;
   readonly onEditTimeline: (timelineId: string) => void;
@@ -215,14 +217,24 @@ function formatTimelineAuthorLabel(tl: TimelineItem | null): string | null {
   return name ? `Người tạo: ${name}` : null;
 }
 
-function canDeleteTimeline(tl: TimelineItem, isReviewer: boolean): boolean {
-  return isReviewer || tl.status === ContentStatus.DRAFT;
+function canEditTimelineRow(
+  tl: TimelineItem | null,
+  isReviewer: boolean,
+  currentUserId: string | null | undefined,
+  isSuperAdmin: boolean,
+): boolean {
+  if (!tl) return false;
+  return Boolean(
+    isSuperAdmin || (isReviewer && currentUserId && tl.authorId === currentUserId),
+  );
 }
 
 /** Một dòng trong bảng cây N tầng quản lý dòng thời gian CMS. */
 export function TimelineTreeRow({
   row,
   isReviewer = true,
+  currentUserId = null,
+  isSuperAdmin = false,
   onToggleCollapse,
   onCreateUnderTopic,
   onEditTimeline,
@@ -235,6 +247,7 @@ export function TimelineTreeRow({
   const directNodeCount = tl ? tl._count?.nodes ?? 0 : row.nodeCount;
   const rowBgClass = getRowBgClass(tl === null, row.isCollapsible);
   const authorLabel = formatTimelineAuthorLabel(tl);
+  const canEditRow = canEditTimelineRow(tl, isReviewer, currentUserId, isSuperAdmin);
 
   const handleRowClick = () => {
     if (tl) {
@@ -345,7 +358,7 @@ export function TimelineTreeRow({
 
       <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-end gap-1.5">
-          {renderCreateAction(row, onCreateUnderTopic)}
+          {isReviewer && renderCreateAction(row, onCreateUnderTopic)}
           {tl && publicHref && (
             <>
               <button
@@ -360,13 +373,13 @@ export function TimelineTreeRow({
               </button>
               <button
                 type="button"
-                title="Chỉnh sửa"
+                title={canEditRow ? 'Chỉnh sửa' : 'Xem chi tiết'}
                 onClick={() => onEditTimeline(tl.id)}
                 className={ICON_BTN_CLASS}
               >
-                <Pencil size={14} />
+                {canEditRow ? <Pencil size={14} /> : <Eye size={14} />}
               </button>
-              {canDeleteTimeline(tl, isReviewer) && (
+              {canEditRow && (
                 <button
                   type="button"
                   title="Xoá dòng thời gian"

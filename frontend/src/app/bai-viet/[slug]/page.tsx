@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
-import { fetchEntityBySlug } from '@/services/entities/landing.service';
+import { fetchEntityBySlugCached } from '@/services/entities/landing.service';
 import { buildEntityReaderModel } from '@/components/entity-detail/entity-reader-adapter';
 import { EntityHero } from '@/components/entity-detail/EntityReaderParts';
 import { EntityReader } from '@/components/entity-detail/EntityReader';
@@ -14,13 +14,13 @@ interface ArticlePageProps {
 }
 
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
-  const entity = await fetchEntityBySlug((await params).slug);
+  const entity = await fetchEntityBySlugCached((await params).slug);
   return { title: entity ? `${entity.name} | HISGO` : 'Không tìm thấy bài viết | HISGO' };
 }
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug } = await params;
-  const entity = await fetchEntityBySlug(slug);
+  const entity = await fetchEntityBySlugCached(slug);
   const model = entity ? buildEntityReaderModel(entity) : null;
 
   return (

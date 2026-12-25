@@ -145,6 +145,7 @@ const PUBLIC_ROUTE_PREFIXES = [
   '/so-do-tu-duy',
   '/cong-dong',
   '/kham-pha-khai-niem',
+  '/ban-do-lich-su',
   '/tim-kiem',
 ];
 

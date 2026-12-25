@@ -41,8 +41,6 @@ export const asList = (v: unknown): string[] | undefined => {
   return one ? [one] : undefined;
 };
 
-export const asNumber = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-
 export const asObject = (v: unknown): Record<string, unknown> | undefined =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 
@@ -233,6 +231,26 @@ export function computeConcurrentPeriods(
 }
 
 /**
+ * Chọn dòng thời gian mặc định đại diện cho mỗi Topic khi có nhiều Timeline cùng `topicId`:
+ * luôn giữ Timeline có `displayOrder` nhỏ nhất (không để phần tử đứng sau ghi đè mù quáng).
+ */
+export function buildDefaultTimelineByTopicId(
+  timelines: readonly PublicTimeline[],
+): Map<string, PublicTimeline> {
+  const byTopicId = new Map<string, PublicTimeline>();
+  for (const t of timelines) {
+    if (!t.topicId) continue;
+    const existing = byTopicId.get(t.topicId);
+    const existingOrder = existing?.displayOrder ?? Number.POSITIVE_INFINITY;
+    const candidateOrder = t.displayOrder ?? Number.POSITIVE_INFINITY;
+    if (!existing || candidateOrder < existingOrder) {
+      byTopicId.set(t.topicId, t);
+    }
+  }
+  return byTopicId;
+}
+
+/**
  * Period cha/con suy đệ quy theo cây Topic (`Timeline.topic.parentId` leo lên tổ tiên gần nhất có Timeline),
  * sắp xếp hoàn toàn theo `displayOrder` CMS và lấy nhãn phụ `timeLabel` từ `topic.eyebrow` (không tự quét năm).
  */
@@ -243,8 +261,9 @@ export function buildPeriods(timelines: PublicTimeline[], topics: PublicTopicRef
       topicById.set(t.topic.id, t.topic);
     }
   }
-  const periodIdByTopicId = new Map(
-    timelines.filter((t): t is PublicTimeline & { topicId: string } => Boolean(t.topicId)).map((t) => [t.topicId, t.id]),
+  const defaultTimelineByTopicId = buildDefaultTimelineByTopicId(timelines);
+  const periodIdByTopicId = new Map<string, string>(
+    Array.from(defaultTimelineByTopicId.entries(), ([topicId, tl]) => [topicId, tl.id]),
   );
   return timelines
     .map((t) => {
@@ -322,11 +341,13 @@ export function createPeriodSlugResolver(
   topics: PublicTopicRef[] = [],
 ): (a: PublicArticleSummary) => string | null {
   const topicById = new Map<string, PublicTopicRef>(topics.map((t) => [t.id, t]));
-  const topicTimeline = new Map<string, string>();
   for (const t of timelines) {
     if (t.topic && !topicById.has(t.topic.id)) topicById.set(t.topic.id, t.topic);
-    if (t.topicId && !topicTimeline.has(t.topicId)) topicTimeline.set(t.topicId, t.slug);
   }
+  const defaultByTopicId = buildDefaultTimelineByTopicId(timelines);
+  const topicTimeline = new Map<string, string>(
+    Array.from(defaultByTopicId.entries(), ([topicId, tl]) => [topicId, tl.slug]),
+  );
 
   return (a: PublicArticleSummary) => {
     let curId = a.topicId;

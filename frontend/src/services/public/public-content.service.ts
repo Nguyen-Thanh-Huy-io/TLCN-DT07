@@ -114,6 +114,7 @@ export const PUBLIC_ROUTES = {
   ARTICLE: (slug: string) => `/bai-viet/${slug}`,
   CATEGORY: (slug: string) => `/bai-viet?chuyen-muc=${encodeURIComponent(slug)}`,
   TIMELINES: '/dong-thoi-gian',
+  HISTORICAL_MAP: '/ban-do-lich-su',
   /** Mỗi dòng thời gian hiển thị như 1 "thời kỳ" ở /giai-doan/[slug]. */
   TIMELINE: (slug: string) => `/giai-doan/${slug}`,
   LESSON: (slug: string) => `/bai-hoc/${slug}`,
@@ -251,6 +252,9 @@ export function clearPublicRevisionHistoryCacheForTests(): void {
   revisionDiffCache.clear();
 }
 
+const JSON_MIME_TYPE = 'application/json';
+const JSON_ACCEPT_HEADERS = { Accept: JSON_MIME_TYPE } as const;
+
 /** Đọc lịch sử phiên bản công khai từ client qua proxy /api-proxy (cache nhẹ theo phiên trang). */
 export async function fetchPublicRevisionHistory(
   kind: PublicRevisionContentKind,
@@ -263,7 +267,7 @@ export async function fetchPublicRevisionHistory(
   const url = `/api-proxy/public/${kind}/${encodeURIComponent(slug)}/history`;
   const res = await fetch(url, {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers: JSON_ACCEPT_HEADERS,
     cache: 'no-store',
   });
   if (!res.ok) {
@@ -298,7 +302,7 @@ export async function fetchPublicRevisionDiff(
   const url = `/api-proxy/public/${kind}/${encodeURIComponent(slug)}/history/${version}`;
   const res = await fetch(url, {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers: JSON_ACCEPT_HEADERS,
     cache: 'no-store',
   });
   if (!res.ok) {
@@ -318,6 +322,39 @@ export async function fetchPublicRevisionDiff(
   const normalized = payload as PublicRevisionDiffResponse;
   revisionDiffCache.set(cacheKey, normalized);
   return normalized;
+}
+
+/** Tải chi tiết bài viết công khai từ client qua proxy /api-proxy (bóc vỏ { data }). */
+export async function fetchPublicArticleClient(
+  slug: string,
+): Promise<PublicArticleDetail> {
+  const trimmedSlug = slug.trim();
+  if (!trimmedSlug) {
+    throw new Error('Article slug is required');
+  }
+
+  const url = `/api-proxy/public/articles/${encodeURIComponent(trimmedSlug)}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: JSON_ACCEPT_HEADERS,
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: Failed to fetch article "${trimmedSlug}"`);
+  }
+
+  const body = (await res.json()) as
+    | { data?: PublicArticleDetail }
+    | PublicArticleDetail;
+  const payload = (
+    body && 'data' in body && body.data ? body.data : body
+  ) as Partial<PublicArticleDetail>;
+
+  if (!payload || typeof payload.slug !== 'string' || typeof payload.title !== 'string') {
+    throw new Error('Invalid article detail response');
+  }
+
+  return payload as PublicArticleDetail;
 }
 
 export interface PublicArticleDetail extends PublicArticleSummary {
@@ -394,6 +431,13 @@ export interface PublicTimelineNode {
   articles?: PublicTimelineNodeArticle[];
 }
 
+export interface PublicSiblingTimeline {
+  id: string;
+  slug: string;
+  title: string;
+  displayOrder: number;
+}
+
 export interface PublicTimeline {
   id: string;
   slug: string;
@@ -414,6 +458,7 @@ export interface PublicTimeline {
   nodes: PublicTimelineNode[];
   previewArticles?: PublicTimelineNodeArticle[];
   totalTopicArticles?: number;
+  siblingTimelines?: PublicSiblingTimeline[];
 }
 
 export interface PublicLibraryLesson {
@@ -471,7 +516,222 @@ export function fetchArticles(params: {
 export const fetchArticle = (slug: string) => getJson<PublicArticleDetail>(`/public/articles/${enc(slug)}`);
 export const fetchBlogPosts = () => list<PublicBlogPostSummary>('/public/blog');
 export const fetchBlogPost = (slug: string) => getJson<PublicBlogPostSummary>(`/public/blog/${enc(slug)}`);
+export type HistoricalMapPinPrecision = 'EXACT' | 'APPROXIMATE';
+
+export interface PublicHistoricalMapPinMetadata {
+  readonly sourceText?: string | null;
+  readonly sourceUrl?: string | null;
+  readonly precision?: HistoricalMapPinPrecision | null;
+  readonly historicalName?: string | null;
+  readonly modernName?: string | null;
+  readonly roleLabel?: string | null;
+  readonly timeLabel?: string | null;
+  readonly articleIds?: readonly string[] | null;
+}
+
+export interface PublicHistoricalMapPin {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string | null;
+  latitude: number;
+  longitude: number;
+  pinKind: string;
+  topicSlug: string | null;
+  timelineSlug: string | null;
+  timelineNodeId?: string | null;
+  timelineNodeTitle?: string | null;
+  timelineNodeCount: number;
+  articleSlug: string | null;
+  articleTitle: string | null;
+  readonly linkedArticles?: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly slug: string;
+  }[];
+  displayOrder: number;
+  metadata?: PublicHistoricalMapPinMetadata | null;
+}
+
+export interface PublicHistoricalMapTerritory {
+  id: string;
+  name: string;
+  subtitle: string | null;
+  strokeColor: string;
+  fillColor: string;
+  fillOpacity: number;
+  dashed: boolean;
+  startYear: number | null;
+  endYear: number | null;
+  labelLat: number | null;
+  labelLng: number | null;
+  boundaryScope?: 'VIETNAM' | 'WORLD' | null;
+  boundaryIds?: string[] | null;
+  geoJson: Record<string, unknown> | null;
+  timelineSlug: string;
+  timelineTitle: string;
+  timelineNodeId?: string | null;
+  areaKm2?: number | null;
+  adminCenter?: string | null;
+  changeNote?: string | null;
+  sourceText?: string | null;
+}
+
+export interface PublicHistoricalMapRoute {
+  id: string;
+  fromPinId: string;
+  toPinId: string;
+  fromPinSlug: string;
+  toPinSlug: string;
+  style: string;
+  color?: string | null;
+  linePattern?: string | null;
+  animated?: boolean;
+  label: string | null;
+  curved: boolean;
+  timelineSlug: string;
+  timelineNodeId: string | null;
+}
+
 export const fetchTimelines = () => list<PublicTimeline>('/public/timelines');
+export const fetchHistoricalMapPins = (params?: { timelineSlug?: string }) => {
+  const qs = params?.timelineSlug?.trim()
+    ? `?timelineSlug=${enc(params.timelineSlug.trim())}`
+    : '';
+  return list<PublicHistoricalMapPin>(`/public/historical-map/pins${qs}`);
+};
+export const fetchHistoricalMapTerritories = (params?: { timelineSlug?: string }) => {
+  const qs = params?.timelineSlug?.trim()
+    ? `?timelineSlug=${enc(params.timelineSlug.trim())}`
+    : '';
+  return list<PublicHistoricalMapTerritory>(`/public/historical-map/territories${qs}`);
+};
+export const fetchHistoricalMapRoutes = (params?: { timelineSlug?: string }) => {
+  const qs = params?.timelineSlug?.trim()
+    ? `?timelineSlug=${enc(params.timelineSlug.trim())}`
+    : '';
+  return list<PublicHistoricalMapRoute>(`/public/historical-map/routes${qs}`);
+};
+
+export type PublicMapQuickCheckQuestionType =
+  | 'SINGLE_CHOICE'
+  | 'MULTIPLE_CHOICE'
+  | 'TRUE_FALSE';
+
+export interface PublicMapQuickCheckOption {
+  readonly id: string;
+  readonly text: string;
+}
+
+export interface PublicMapQuickCheckQuestion {
+  readonly id: string;
+  readonly type: PublicMapQuickCheckQuestionType;
+  readonly prompt: string;
+  readonly options?: readonly PublicMapQuickCheckOption[];
+  readonly difficulty?: string;
+}
+
+export interface PublicMapQuickCheckResponse {
+  readonly topicSlug: string;
+  readonly total: number;
+  readonly questions: readonly PublicMapQuickCheckQuestion[];
+}
+
+export interface PublicMapQuickCheckResult {
+  readonly questionId: string;
+  readonly isCorrect: boolean;
+  readonly explanation: string | null;
+  readonly correctOptionIds: readonly string[];
+  readonly correctAnswer: boolean | null;
+}
+
+const JSON_CONTENT_HEADERS = {
+  Accept: JSON_MIME_TYPE,
+  'Content-Type': JSON_MIME_TYPE,
+} as const;
+
+function unwrapDataEnvelope<T>(body: { data?: T } | T): Partial<T> {
+  if (body && typeof body === 'object' && 'data' in body && body.data !== undefined) {
+    return body.data as Partial<T>;
+  }
+  return body as Partial<T>;
+}
+
+/** Tải bộ câu hỏi Ôn nhanh bản đồ theo `topicSlug` từ client qua proxy /api-proxy (bóc vỏ { data }). */
+export async function fetchHistoricalMapQuestionsClient(
+  topicSlug: string,
+): Promise<PublicMapQuickCheckResponse> {
+  const trimmedSlug = topicSlug.trim();
+  if (!trimmedSlug) {
+    return { topicSlug: '', total: 0, questions: [] };
+  }
+
+  const url = `/api-proxy/public/historical-map/questions?topicSlug=${enc(trimmedSlug)}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: JSON_ACCEPT_HEADERS,
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: Failed to fetch map quick-check questions`);
+  }
+
+  const body = (await res.json()) as
+    | { data?: PublicMapQuickCheckResponse }
+    | PublicMapQuickCheckResponse;
+  const payload = unwrapDataEnvelope<PublicMapQuickCheckResponse>(body);
+  if (!payload || !Array.isArray(payload.questions)) {
+    throw new Error('Invalid map quick-check questions response');
+  }
+
+  return {
+    topicSlug: typeof payload.topicSlug === 'string' ? payload.topicSlug : trimmedSlug,
+    total: typeof payload.total === 'number' ? payload.total : payload.questions.length,
+    questions: payload.questions,
+  };
+}
+
+/** Chấm 1 câu hỏi Ôn nhanh bản đồ từ client qua proxy /api-proxy (bóc vỏ { data }). */
+export async function checkHistoricalMapQuestionClient(
+  questionId: string,
+  answer: unknown,
+): Promise<PublicMapQuickCheckResult> {
+  const trimmedId = questionId.trim();
+  if (!trimmedId) {
+    throw new Error('Question id is required');
+  }
+
+  const url = `/api-proxy/public/historical-map/questions/${enc(trimmedId)}/check`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: JSON_CONTENT_HEADERS,
+    cache: 'no-store',
+    body: JSON.stringify({ answer }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: Failed to check map quick-check question`);
+  }
+
+  const body = (await res.json()) as
+    | { data?: PublicMapQuickCheckResult }
+    | PublicMapQuickCheckResult;
+  const payload = unwrapDataEnvelope<PublicMapQuickCheckResult>(body);
+  if (
+    !payload ||
+    typeof payload.questionId !== 'string' ||
+    typeof payload.isCorrect !== 'boolean'
+  ) {
+    throw new Error('Invalid map quick-check result response');
+  }
+
+  return {
+    questionId: payload.questionId,
+    isCorrect: payload.isCorrect,
+    explanation: typeof payload.explanation === 'string' ? payload.explanation : null,
+    correctOptionIds: Array.isArray(payload.correctOptionIds) ? payload.correctOptionIds : [],
+    correctAnswer: typeof payload.correctAnswer === 'boolean' ? payload.correctAnswer : null,
+  };
+}
 
 /** Topic đã xuất bản, dạng phẳng — ráp cây qua `parentId`. Dùng để nhóm bài viết theo Chủ đề. */
 export interface PublicTopicRef {

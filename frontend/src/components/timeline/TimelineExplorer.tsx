@@ -104,6 +104,64 @@ function matchesEvent(
     .includes(q);
 }
 
+function expandSubEras(subs: readonly SubEra[]): SubEra[] {
+  return subs.flatMap((s) =>
+    s.alternateTimelines && s.alternateTimelines.length > 0 ? s.alternateTimelines : [s],
+  );
+}
+
+function expandEraForCompare(era: Era): Era {
+  const expandedSubEras = expandSubEras(era.subEras);
+  const tocSource = era.tocSubEras && era.tocSubEras.length > 0 ? era.tocSubEras : era.subEras;
+  const tocIds = new Set(tocSource.map((s) => s.id));
+  const extraTocSubs = expandedSubEras.filter((s) => !tocIds.has(s.id));
+  return {
+    ...era,
+    subEras: expandedSubEras,
+    tocSubEras: extraTocSubs.length > 0 ? [...tocSource, ...extraTocSubs] : tocSource,
+  };
+}
+
+function filterSubEraByEvents(
+  sub: SubEra,
+  scope: FilterScope,
+  categoriesByNameOrSlug: ReadonlyMap<string, string>,
+): SubEra {
+  return {
+    ...sub,
+    timeNodes: sub.timeNodes
+      .map((n) => ({
+        ...n,
+        events: n.events.filter((ev) => matchesEvent(ev, scope, categoriesByNameOrSlug)),
+      }))
+      .filter((n) => n.events.length > 0),
+  };
+}
+
+function filterSubEraGroup(
+  sub: SubEra,
+  scope: FilterScope,
+  categoriesByNameOrSlug: ReadonlyMap<string, string>,
+): SubEra | null {
+  if (sub.alternateTimelines && sub.alternateTimelines.length > 0) {
+    const surviving = sub.alternateTimelines
+      .map((alt) => filterSubEraByEvents(alt, scope, categoriesByNameOrSlug))
+      .filter((alt) => alt.timeNodes.length > 0);
+    if (surviving.length === 0) return null;
+    const first = surviving[0];
+    return surviving.length >= 2
+      ? { ...first, alternateTimelines: surviving }
+      : { ...first, alternateTimelines: undefined };
+  }
+  const filtered = filterSubEraByEvents(sub, scope, categoriesByNameOrSlug);
+  return filtered.timeNodes.length > 0 ? filtered : null;
+}
+
+function matchesSubSelection(sub: SubEra, selectedSubIds: readonly string[]): boolean {
+  if (selectedSubIds.includes(sub.id)) return true;
+  return Boolean(sub.alternateTimelines?.some((alt) => selectedSubIds.includes(alt.id)));
+}
+
 function filterEras(
   baseEras: Era[],
   f: TimelineFilters,
@@ -113,30 +171,35 @@ function filterEras(
   return baseEras
     .filter((e) => f.eras.length === 0 || f.eras.includes(e.id))
     .map((e) => {
-      const pickedSubs = e.subEras.filter((s) => f.subs.includes(s.id));
-      return { e, pickedSubs };
+      const pickedSubs = e.subEras.filter((s) => matchesSubSelection(s, f.subs));
+      const sourceSubs = pickedSubs.length ? pickedSubs : e.subEras;
+      const subEras = sourceSubs
+        .map((s) => filterSubEraGroup(s, scope, categoriesByNameOrSlug))
+        .filter((s): s is SubEra => s !== null);
+      return { ...e, subEras };
     })
-    .map(({ e, pickedSubs }) => ({
-      ...e,
-      subEras: (pickedSubs.length ? pickedSubs : e.subEras)
-        .map((s) => ({
-          ...s,
-          timeNodes: s.timeNodes
-            .map((n) => ({
-              ...n,
-              events: n.events.filter((ev) => matchesEvent(ev, scope, categoriesByNameOrSlug)),
-            }))
-            .filter((n) => n.events.length > 0),
-        }))
-        .filter((s) => s.timeNodes.length > 0),
-    }))
     .filter((e) => e.subEras.length > 0);
+}
+
+function countSubEraEvents(sub: SubEra): number {
+  const targets =
+    sub.alternateTimelines && sub.alternateTimelines.length > 0 ? sub.alternateTimelines : [sub];
+  return targets.reduce(
+    (sum, item) => sum + item.timeNodes.reduce((n, node) => n + node.events.length, 0),
+    0,
+  );
+}
+
+function countSubEraNodes(sub: SubEra): number {
+  if (sub.alternateTimelines && sub.alternateTimelines.length > 0) {
+    return sub.alternateTimelines.reduce((sum, item) => sum + item.timeNodes.length, 0);
+  }
+  return sub.timeNodes.length;
 }
 
 function countEvents(eras: Era[]): number {
   return eras.reduce(
-    (sum, e) =>
-      sum + e.subEras.reduce((s, sb) => s + sb.timeNodes.reduce((n, node) => n + node.events.length, 0), 0),
+    (sum, e) => sum + e.subEras.reduce((s, sb) => s + countSubEraEvents(sb), 0),
     0,
   );
 }
@@ -163,7 +226,7 @@ function buildSubEraTocBranch(
       id: `${TOC_SUB_PREFIX}${s.id}`,
       title: s.title,
       subtitle: s.periodLabel ? compactPeriod(s.periodLabel) : undefined,
-      count: s.timeNodes.length + childSum,
+      count: countSubEraNodes(s) + childSum,
       ...(children.length > 0 ? { children } : {}),
     };
   });
@@ -179,7 +242,7 @@ function toTocNodes(eras: Era[]): TocNode[] {
       id: `${TOC_ERA_PREFIX}${e.id}`,
       title: e.title,
       subtitle: e.periodLabel ? compactPeriod(e.periodLabel) : undefined,
-      count: count || e.subEras.reduce((n, s) => n + s.timeNodes.length, 0),
+      count: count || e.subEras.reduce((n, s) => n + countSubEraNodes(s), 0),
       children,
     };
   });
@@ -213,11 +276,13 @@ function resolveTocSelection(
   if (focusedTocId.startsWith(TOC_SUB_PREFIX)) {
     const subId = focusedTocId.slice(TOC_SUB_PREFIX.length);
     const ownerEra = baseEras.find((e) =>
-      (e.tocSubEras ?? e.subEras).some((s) => s.id === subId),
+      (e.tocSubEras ?? e.subEras).some((s) => matchesSubSelection(s, [subId])),
     );
     const sourceSubs = ownerEra ? ownerEra.tocSubEras ?? ownerEra.subEras : [];
-    const pickedSub = sourceSubs.find((s) => s.id === subId);
-    const targetSubIds = ownerEra ? collectDescendantSubIds(sourceSubs, subId) : [subId];
+    const pickedSub = sourceSubs.find((s) => matchesSubSelection(s, [subId]));
+    const targetSubIds = ownerEra
+      ? collectDescendantSubIds(sourceSubs, pickedSub?.id ?? subId)
+      : [subId];
     return {
       eras: ownerEra ? [ownerEra.id] : [],
       subs: targetSubIds,
@@ -266,7 +331,7 @@ function computeTimelineBranchCounts(
 ): Map<string, number> {
   const directCounts: Record<string, number> = {};
   for (const era of erasWithoutCatFilter) {
-    for (const sub of era.subEras) {
+    for (const sub of expandSubEras(era.subEras)) {
       for (const node of sub.timeNodes) {
         for (const ev of node.events) {
           const cid = resolveTimelineEventCategoryId(ev, categoriesByNameOrSlug, fallbackEventRootId);
@@ -528,13 +593,14 @@ export function TimelineExplorer({
     [baseEras],
   );
   const allNodes = useMemo(
-    () => baseEras.flatMap((e) => e.subEras.flatMap((s) => s.timeNodes)),
+    () => baseEras.flatMap((e) => expandSubEras(e.subEras).flatMap((s) => s.timeNodes)),
     [baseEras],
   );
   const allRootNodes = useMemo(
-    () => rootEras.flatMap((e) => e.subEras.flatMap((s) => s.timeNodes)),
+    () => rootEras.flatMap((e) => expandSubEras(e.subEras).flatMap((s) => s.timeNodes)),
     [rootEras],
   );
+  const compareRootEras = useMemo(() => rootEras.map(expandEraForCompare), [rootEras]);
 
   const categoriesByNameOrSlug = useMemo(() => {
     const map = new Map<string, string>();
@@ -609,7 +675,7 @@ export function TimelineExplorer({
       categoriesByNameOrSlug,
     );
     const eventsForTags = erasWithoutTagFilter.flatMap((e) =>
-      e.subEras.flatMap((s) => s.timeNodes.flatMap((n) => n.events)),
+      expandSubEras(e.subEras).flatMap((s) => s.timeNodes.flatMap((n) => n.events)),
     );
     return computeTagFacetsFromItems(eventsForTags);
   }, [baseEras, effectiveFilters, categories, query, bookmarksOnly, saved, fallbackEventRootId, categoriesByNameOrSlug]);
@@ -656,8 +722,8 @@ export function TimelineExplorer({
   };
 
   const filterKey = `${JSON.stringify(filters)}-${focusedTocId ?? ""}`;
-  const visibleSubs = useMemo(() => eras.flatMap((e) => e.subEras), [eras]);
-  const visibleNodes = useMemo(() => eras.flatMap((e) => e.subEras.flatMap((s) => s.timeNodes)), [eras]);
+  const visibleSubs = useMemo(() => eras.flatMap((e) => expandSubEras(e.subEras)), [eras]);
+  const visibleNodes = useMemo(() => visibleSubs.flatMap((s) => s.timeNodes), [visibleSubs]);
   const selectedNode = pickSelectedNode(visibleNodes, selected);
   const tocNodes = useMemo(() => toTocNodes(baseEras), [baseEras]);
 
@@ -843,7 +909,7 @@ export function TimelineExplorer({
           <main className="sk-timeline-main" ref={canvas} data-tour="timeline-canvas">
             <TimelineExplorerMainView
               viewMode={viewMode}
-              rootEras={rootEras}
+              rootEras={compareRootEras}
               compareEventPredicate={compareEventPredicate}
               allNodesCount={allNodes.length}
               visibleNodes={visibleNodes}

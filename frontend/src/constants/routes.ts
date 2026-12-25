@@ -157,6 +157,15 @@ export const SAMPLE_REMOTE_LINKS = {
   WIKIPEDIA_BASE_EN: 'https://en.wikipedia.org/wiki/',
 } as const;
 
+export const MAP_EXTERNAL_URLS = {
+  ARCGIS_LIGHT_GRAY_TILES:
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  OSM_STANDARD_TILES: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  ARCGIS_WORLD_TOPO_TILES:
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+  NOMINATIM_SEARCH_API: 'https://nominatim.openstreetmap.org/search',
+} as const;
+
 /* eslint-enable no-restricted-syntax */
 
 export enum NavigationPageKey {

@@ -143,6 +143,54 @@
   letter-spacing: 0.04em;
 }
 
+/* Pill strip dòng thời gian cùng chủ đề (1 Topic -> N Timelines) */
+.pd-same-topic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--pd-line);
+  border-radius: 12px;
+  background: var(--pd-surface);
+}
+.pd-same-topic-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--pd-primary);
+  white-space: nowrap;
+}
+.pd-same-topic-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pd-same-topic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--pd-primary) 26%, var(--pd-line));
+  background: var(--pd-surface-2);
+  color: var(--pd-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.pd-same-topic-pill:hover {
+  border-color: var(--pd-primary);
+  background: color-mix(in srgb, var(--pd-primary) 8%, var(--pd-surface));
+  color: var(--pd-primary);
+}
+
 /* Bố cục: mục lục dính bên trái (nằm dưới Header 81px) + nội dung */
 .pd-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 36px; align-items: start; }
 @media (min-width: 1200px) {

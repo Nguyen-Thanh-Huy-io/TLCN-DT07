@@ -17,13 +17,19 @@ import {
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
 import type { PublicPeriodDetailDto, PublicPeriodDto } from '@/services/entities/landing.service';
-import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import {
+  PUBLIC_ROUTES,
+  type PublicHistoricalMapPin,
+  type PublicHistoricalMapTerritory,
+  type PublicSiblingTimeline,
+} from '@/services/public/public-content.service';
 import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import { StudyNextStepsCard } from '@/components/common/StudyNextStepsCard';
 import { useEventCategories } from '@/hooks/useEventCategories';
 import { resolvePeriodEventCategory } from '../utils/period-category-filter.strategy';
 import { extractConcurrentYearsLabel } from '../utils/period-detail-format.util';
 import { PERIOD_ROUTES, shortPeriodName, TimeRuler, EventStream } from './PeriodDetailParts';
+import { PeriodMapSection } from './PeriodMapSection';
 import '../period-detail.css';
 import { RemoteImage } from '@/components/common/CommonUi';
 
@@ -31,6 +37,7 @@ const CHRONOLOGICAL_LABEL_RE = /(\d{3,}|TCN|thế kỷ|năm)/i;
 
 export enum PeriodSectionId {
   OVERVIEW = 'tong-quan',
+  MAP = 'ban-do',
   STAGES = 'giai-doan',
   EVENTS = 'su-kien',
   CONCURRENT = 'cung-thoi',
@@ -81,18 +88,107 @@ function SectionHead({
   );
 }
 
+interface SameTopicTimelineItem {
+  id: string;
+  slug: string;
+  title: string;
+  displayOrder?: number;
+}
+
+function buildSortedTopicTimelines(
+  timelines: readonly PublicSiblingTimeline[],
+  currentTimeline?: SameTopicTimelineItem,
+): SameTopicTimelineItem[] {
+  const byId = new Map<string, SameTopicTimelineItem>();
+  if (currentTimeline) {
+    byId.set(currentTimeline.id, currentTimeline);
+  }
+  for (const tl of timelines) {
+    if (!byId.has(tl.id)) {
+      byId.set(tl.id, tl);
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) =>
+      (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.title.localeCompare(b.title, 'vi'),
+  );
+}
+
+export function SameTopicTimelineStrip({
+  timelines,
+  currentTimeline,
+}: {
+  timelines?: readonly PublicSiblingTimeline[];
+  currentTimeline?: SameTopicTimelineItem;
+}) {
+  if (!timelines || timelines.length === 0) return null;
+  const items = buildSortedTopicTimelines(timelines, currentTimeline);
+
+  return (
+    <nav
+      className="pd-container pd-same-topic !border-[#D4AE67] !bg-[#FFFCF5] !shadow-xs"
+      aria-label="Dòng thời gian cùng chủ đề"
+    >
+      <span className="pd-same-topic-label">
+        <Layers size={14} /> Cùng chủ đề
+        {currentTimeline && (
+          <span className="rounded-full bg-[#F5EEDC] px-2 py-0.5 text-[11px] font-bold normal-case tracking-normal text-[#6E5D4C]">
+            {items.length} dòng thời gian
+          </span>
+        )}
+      </span>
+      <div className="pd-same-topic-pills">
+        {items.map((tl) => {
+          const isCurrent = Boolean(currentTimeline && tl.id === currentTimeline.id);
+          if (isCurrent) {
+            return (
+              <span
+                key={tl.id}
+                aria-current="page"
+                className="pd-same-topic-pill !border-[#7A1F24] !bg-[#7A1F24] !text-[#FFFDF8] !font-bold !shadow-xs"
+              >
+                <span>{shortPeriodName(tl.title)}</span>
+              </span>
+            );
+          }
+          return (
+            <Link
+              key={tl.id}
+              href={PERIOD_ROUTES.PERIOD(tl.slug)}
+              className="pd-same-topic-pill hover:!border-[#7A1F24] hover:!bg-[#FAF5E6] hover:!text-[#7A1F24]"
+            >
+              <span>{shortPeriodName(tl.title)}</span>
+              <ArrowRight size={13} />
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 export function PeriodDetailView({
   period,
   siblings,
+  mapPins = [],
+  mapTerritories = [],
 }: {
   period: PublicPeriodDetailDto;
   siblings: { prev: PublicPeriodDto | null; next: PublicPeriodDto | null };
+  mapPins?: readonly PublicHistoricalMapPin[];
+  mapTerritories?: readonly PublicHistoricalMapTerritory[];
 }) {
+  const hasMapData = mapPins.length > 0 || mapTerritories.length > 0;
   const hasConcurrent = period.concurrentPeriods.length > 0;
   const curatedCount = period.events.length;
   const archiveCount = period.archiveArticles?.length ?? 0;
   const sections = [
     { id: PeriodSectionId.OVERVIEW, label: 'Tổng quan', show: true },
+    {
+      id: PeriodSectionId.MAP,
+      label: mapPins.length > 0 ? `Bản đồ (${mapPins.length})` : 'Bản đồ',
+      show: hasMapData,
+    },
     {
       id: PeriodSectionId.STAGES,
       label: `Giai đoạn (${period.children.length})`,
@@ -244,6 +340,16 @@ export function PeriodDetailView({
           ))}
         </div>
 
+        <SameTopicTimelineStrip
+          timelines={period.siblingTimelines}
+          currentTimeline={{
+            id: period.id,
+            slug: period.slug,
+            title: period.name,
+            displayOrder: period.displayOrder,
+          }}
+        />
+
         <div className="pd-container pd-layout">
           <aside className="pd-sidebar" aria-label="Mục trong trang">
             <span className="pd-sidebar-label">Trong trang này</span>
@@ -301,6 +407,25 @@ export function PeriodDetailView({
                   : 'Mỗi chấm trên trục là một cụm mốc lịch sử tiêu biểu — bấm để di chuyển nhanh tới tư liệu tương ứng.'}
               </p>
             </section>
+
+            {hasMapData && (
+              <section id={PeriodSectionId.MAP} className="pd-section">
+                <SectionHead
+                  id={PeriodSectionId.MAP}
+                  title={
+                    mapPins.length > 0
+                      ? `Bản đồ địa danh (${mapPins.length})`
+                      : 'Bản đồ lãnh thổ'
+                  }
+                  subtitle="Các địa điểm, ranh giới lãnh thổ và tuyến hành quân gắn trực tiếp với dòng thời gian này"
+                />
+                <PeriodMapSection
+                  periodTitle={shortPeriodName(period.name)}
+                  mapPins={mapPins}
+                  mapTerritories={mapTerritories}
+                />
+              </section>
+            )}
 
             {period.children.length > 0 && (
               <section id={PeriodSectionId.STAGES} className="pd-section">

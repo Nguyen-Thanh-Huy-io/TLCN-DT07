@@ -89,6 +89,14 @@ export function Footer() {
             <ul className="space-y-2 text-sm font-medium">
               <li>
                 <Link
+                  href="/ban-do-lich-su"
+                  className="text-[var(--ink)] hover:text-[var(--primary)] transition-colors inline-block py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded"
+                >
+                  Bản đồ Lịch sử
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/kham-pha-khai-niem"
                   className="text-[var(--ink)] hover:text-[var(--primary)] transition-colors inline-block py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded"
                 >

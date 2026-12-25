@@ -1,5 +1,9 @@
 
-import type { PublicAuthorInfo, PublicTag } from '../public/public-content.service';
+import type {
+  PublicAuthorInfo,
+  PublicSiblingTimeline,
+  PublicTag,
+} from '../public/public-content.service';
 
 export interface PublicPeriodDto {
   id: string;
@@ -149,6 +153,7 @@ export interface PublicPeriodDetailDto extends PublicPeriodDto {
   archiveArticles?: PublicEventSummaryDto[];
   parent: PublicPeriodDto | null;
   children: PublicSubPeriodDto[];
+  siblingTimelines?: PublicSiblingTimeline[];
   locations: PublicLocationSummaryDto[];
   concurrentPeriods: PublicPeriodDto[];
   concurrentEvents: PublicEventSummaryDto[];
@@ -185,29 +190,6 @@ export interface PublicFigureRelationDto {
   note: string | null;
   startYear: number | null;
   endYear: number | null;
-}
-
-export interface PublicFigureLegacyDto {
-  hometown: string | null;
-  backgroundAndYouth: string | null;
-  notableWorks: string[];
-  legacyAndHonors: string | null;
-  anecdotes: string[];
-  famousQuote: string | null;
-}
-
-export interface PublicFigureProfileDto extends PublicFigureDto {
-  roles: string[];
-  legacy: PublicFigureLegacyDto;
-  aliases: string[];
-  biography: string | null;
-  /** Nội dung tường thuật dạng Block Builder (giống Lesson.content); null = chưa có, dùng `biography`. */
-  contentBlocks?: unknown;
-  titles: string[];
-  sources: string[];
-  periodSlug: string | null;
-  events: PublicFigureEventDto[];
-  relationships: PublicFigureRelationDto[];
 }
 
 export interface PublicEntityMediaDto {

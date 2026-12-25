@@ -1,0 +1,46 @@
+// ================================
+// Ghim Bản đồ Lịch sử (HistoricalMapPin)
+// ================================
+//
+// Lớp chỉ mục tọa độ địa lý cho /ban-do-lich-su, nối vị trí không gian với Topic
+// (34 tỉnh/thành & chủ đề), Timeline (dòng thời gian) và Article (bài viết tiêu biểu).
+// Không lưu trùng nội dung bài viết; phạm vi (VN/Thế giới) và thời kỳ (era) được suy luận
+// động từ Topic/Timeline và mốc TimelineNode liên kết.
+
+enum HistoricalMapPinKind {
+  PROVINCE
+  CAPITAL
+  BATTLE
+  HERITAGE
+  LANDMARK
+}
+
+model HistoricalMapPin {
+  id           String               @id @default(uuid())
+  slug         String               @unique @db.VarChar(255)
+  title        String               @db.VarChar(255)
+  summary      String?              @db.Text
+  latitude     Float
+  longitude    Float
+  pinKind      HistoricalMapPinKind @default(LANDMARK) @map("pin_kind")
+  topicId        String?              @map("topic_id")
+  timelineId     String?              @map("timeline_id")
+  timelineNodeId String?              @map("timeline_node_id")
+  articleId      String?              @map("article_id")
+  isPublished    Boolean              @default(true) @map("is_published")
+  displayOrder   Int                  @default(0) @map("display_order")
+  metadata       Json?                @db.JsonB
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+
+  topic        Topic?        @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  timeline     Timeline?     @relation(fields: [timelineId], references: [id], onDelete: SetNull)
+  timelineNode TimelineNode? @relation(fields: [timelineNodeId], references: [id], onDelete: SetNull)
+  article      Article?      @relation(fields: [articleId], references: [id], onDelete: SetNull)
+
+  @@index([pinKind, isPublished])
+  @@index([timelineId])
+  @@index([timelineNodeId])
+  @@index([topicId])
+  @@map("historical_map_pins")
+}

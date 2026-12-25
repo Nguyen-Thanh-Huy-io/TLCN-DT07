@@ -70,6 +70,7 @@ model Article {
   topic             Topic?                @relation(fields: [topicId], references: [id], onDelete: SetNull)
   articleTags       ArticleTag[]
   timelineNodeLinks TimelineNodeArticle[]
+  mapPins           HistoricalMapPin[]
 
   @@index([categoryId])
   @@index([topicId])

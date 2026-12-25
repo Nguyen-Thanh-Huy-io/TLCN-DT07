@@ -32,6 +32,7 @@ model Topic {
   timelines Timeline[]
   lessons   Lesson[]
   articles  Article[]
+  mapPins   HistoricalMapPin[]
 
   @@index([parentId])
   @@index([status])

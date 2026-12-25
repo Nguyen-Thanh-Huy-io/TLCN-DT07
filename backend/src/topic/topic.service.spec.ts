@@ -103,12 +103,32 @@ describe('TopicService', () => {
   });
 
   describe('findOne', () => {
-    it('should return topic detail when found', async () => {
+    it('should return topic detail when found and order timelines deterministically (displayOrder asc, createdAt asc)', async () => {
       mockRedisService.get.mockResolvedValueOnce(null);
-      mockPrismaService.topic.findUnique.mockResolvedValueOnce(mockTopic);
+      const topicWithMultipleTimelines = {
+        ...mockTopic,
+        timelines: [
+          { id: 'tl-1', slug: 'hai-ba-trung-1', displayOrder: 1, nodes: [] },
+          { id: 'tl-2', slug: 'hai-ba-trung-2', displayOrder: 2, nodes: [] },
+        ],
+      };
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce(
+        topicWithMultipleTimelines,
+      );
 
       const result = await service.findOne('topic-uuid-1');
-      expect(result).toEqual(mockTopic);
+      expect(result).toEqual(topicWithMultipleTimelines);
+      expect(mockPrismaService.topic.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'topic-uuid-1' },
+          include: expect.objectContaining({
+            timelines: expect.objectContaining({
+              where: { status: ContentStatus.PUBLISHED },
+              orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+            }),
+          }),
+        }),
+      );
     });
 
     it('should throw NotFoundException if topic does not exist', async () => {

@@ -121,10 +121,16 @@ describe('Learning path E2E — dựng lộ trình, người học đăng ký v�
   });
 
   describe('dựng lộ trình', () => {
-    it('biên tập viên tạo lộ trình nháp, chương và gom bài', async () => {
-      const path = await http()
+    it('biên tập viên bị chặn (403) khi tạo khung lộ trình; người quản lý nội dung tạo nháp, chương và gom bài', async () => {
+      const denied = await http()
         .post('/learning-paths')
         .set('Authorization', editor.auth)
+        .send({ title: `${E2E_MARK}lo trinh bi chan ${Date.now()}` });
+      expect(denied.status).toBe(403);
+
+      const path = await http()
+        .post('/learning-paths')
+        .set('Authorization', reviewer.auth)
         .send({ title: `${E2E_MARK}lo trinh ${Date.now()}` });
       expect(path.status).toBe(201);
       expect(path.body.data.status).toBe(ContentStatus.DRAFT);
@@ -132,14 +138,14 @@ describe('Learning path E2E — dựng lộ trình, người học đăng ký v�
 
       const chapter = await http()
         .post('/learning-paths/chapters')
-        .set('Authorization', editor.auth)
+        .set('Authorization', reviewer.auth)
         .send({ learningPathId: pathId, title: 'Chương 1' });
       expect(chapter.status).toBe(201);
       chapterId = chapter.body.data.id;
 
       const added = await http()
         .post(`/learning-paths/chapters/${chapterId}/lessons`)
-        .set('Authorization', editor.auth)
+        .set('Authorization', reviewer.auth)
         .send({ lessonIds: [lessonId] });
       expect(added.status).toBe(201);
     });
@@ -291,7 +297,7 @@ describe('Learning path E2E — dựng lộ trình, người học đăng ký v�
       // 2. Gắn cả 2 đề vào Chương 1 (ghi đè passScore = 80 cho đề bắt buộc) + tạo Chương 2 chứa bài 2
       const syncRes = await http()
         .put(`/learning-paths/chapters/${chapterId}/quizzes`)
-        .set('Authorization', editor.auth)
+        .set('Authorization', reviewer.auth)
         .send({
           items: [
             { quizId: optionalQuizId, passScore: 50, isRequired: false },
@@ -303,14 +309,14 @@ describe('Learning path E2E — dựng lộ trình, người học đăng ký v�
 
       const ch2Res = await http()
         .post('/learning-paths/chapters')
-        .set('Authorization', editor.auth)
+        .set('Authorization', reviewer.auth)
         .send({ learningPathId: pathId, title: 'Chương 2' });
       expect(ch2Res.status).toBe(201);
       chapter2Id = ch2Res.body.data.id;
 
       await http()
         .post(`/learning-paths/chapters/${chapter2Id}/lessons`)
-        .set('Authorization', editor.auth)
+        .set('Authorization', reviewer.auth)
         .send({ lessonIds: [lesson2Id] });
 
       // 3. Bật tuần tự & xuất bản lại lộ trình, cho người học đăng ký lại

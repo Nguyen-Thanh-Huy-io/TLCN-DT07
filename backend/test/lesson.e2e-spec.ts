@@ -33,7 +33,7 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
 
     const topic = await http()
       .post('/topics')
-      .set('Authorization', editor.auth)
+      .set('Authorization', reviewer.auth)
       .send({ name: `${E2E_MARK}chu_de_${Date.now()}` });
     topicId = topic.body.data.id;
   });

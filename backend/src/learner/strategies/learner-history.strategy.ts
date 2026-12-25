@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ContentStatus, GamificationActivityType } from '@prisma/client';
+import { PRIMARY_PUBLISHED_TIMELINE_SLUG_SELECT } from '../../common/constants/timeline-order.constant';
 import {
   PaginatedResponse,
   createPaginatedResponse,
@@ -112,12 +113,7 @@ export class QuizAttemptHistoryStrategy implements ILearnerHistoryStrategy<Learn
                   id: true,
                   name: true,
                   slug: true,
-                  timelines: {
-                    where: { status: ContentStatus.PUBLISHED },
-                    orderBy: { displayOrder: 'asc' },
-                    take: 1,
-                    select: { slug: true },
-                  },
+                  timelines: PRIMARY_PUBLISHED_TIMELINE_SLUG_SELECT,
                 },
               },
             },

@@ -5,6 +5,7 @@ export const CONTENT_REVIEW_EVENTS = {
 export enum ReviewedContentKind {
   LESSON = 'LESSON',
   ARTICLE = 'ARTICLE',
+  TIMELINE = 'TIMELINE',
   REVISION = 'REVISION',
 }
 

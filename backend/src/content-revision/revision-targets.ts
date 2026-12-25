@@ -3,6 +3,7 @@ import { ModuleRef } from '@nestjs/core';
 import { ArticleService } from '../article/article.service';
 import { LessonService } from '../lesson/lesson.service';
 import { LearningPathService } from '../learning-path/learning-path.service';
+import { TimelineService } from '../timeline/timeline.service';
 import { TopicService } from '../topic/topic.service';
 import { PrismaService } from '../common/services/prisma.service';
 import {
@@ -34,6 +35,155 @@ export function pickFields(type: RevisionContentType, source: Detail): Payload {
     if (source[key] !== undefined) out[key] = source[key];
   }
   return out;
+}
+
+function extractNodeArticleIds(node: Detail): string[] {
+  if (Array.isArray(node.articleIds)) {
+    return [
+      ...new Set(
+        (node.articleIds as unknown[]).filter(
+          (v): v is string => typeof v === 'string' && v.length > 0,
+        ),
+      ),
+    ];
+  }
+  if (Array.isArray(node.articles)) {
+    return [
+      ...new Set(
+        (node.articles as Detail[])
+          .map((link) =>
+            typeof link?.articleId === 'string'
+              ? link.articleId
+              : link?.article?.id,
+          )
+          .filter((v): v is string => typeof v === 'string' && v.length > 0),
+      ),
+    ];
+  }
+  return typeof node.articleId === 'string' && node.articleId.length > 0
+    ? [node.articleId]
+    : [];
+}
+
+function mapTimelineNodesToPayload(rawNodes: unknown): Payload[] {
+  if (!Array.isArray(rawNodes)) return [];
+  return rawNodes.map((raw) => {
+    const n = raw as Detail;
+    const articleIds = extractNodeArticleIds(n);
+    const firstId =
+      articleIds[0] ??
+      (typeof n.articleId === 'string' && n.articleId.length > 0
+        ? n.articleId
+        : null);
+    return {
+      ...(typeof n.id === 'string' && n.id.length > 0 ? { id: n.id } : {}),
+      title: n.title,
+      description: n.description ?? null,
+      imageUrl: n.imageUrl ?? null,
+      dateText: n.dateText ?? null,
+      year: n.year ?? null,
+      month: n.month ?? null,
+      day: n.day ?? null,
+      endYear: n.endYear ?? null,
+      articleId: firstId,
+      articleIds,
+    };
+  });
+}
+
+function extractLinkArticleId(link: Detail): string | undefined {
+  return typeof link?.articleId === 'string'
+    ? link.articleId
+    : (link?.article?.id as string | undefined);
+}
+
+function indexLiveNodes(liveList: Detail[]): {
+  liveNodeById: Map<string, Detail>;
+  articleRefById: Map<string, Detail>;
+} {
+  const liveNodeById = new Map<string, Detail>();
+  const articleRefById = new Map<string, Detail>();
+
+  for (const liveNode of liveList) {
+    if (typeof liveNode?.id === 'string' && liveNode.id.length > 0) {
+      liveNodeById.set(liveNode.id, liveNode);
+    }
+    if (!Array.isArray(liveNode?.articles)) continue;
+    for (const link of liveNode.articles as Detail[]) {
+      const articleId = extractLinkArticleId(link);
+      if (articleId && !articleRefById.has(articleId)) {
+        articleRefById.set(articleId, link);
+      }
+    }
+  }
+
+  return { liveNodeById, articleRefById };
+}
+
+function indexNodeArticles(liveNode: Detail | undefined): Map<string, Detail> {
+  const map = new Map<string, Detail>();
+  if (!Array.isArray(liveNode?.articles)) return map;
+  for (const link of liveNode.articles as Detail[]) {
+    const id = extractLinkArticleId(link);
+    if (id) map.set(id, link);
+  }
+  return map;
+}
+
+function buildOverlayArticles(
+  articleIds: string[],
+  nodeId: string | undefined,
+  matchedNodeArticles: Map<string, Detail>,
+  articleRefById: Map<string, Detail>,
+): Detail[] {
+  const articles: Detail[] = [];
+  for (let i = 0; i < articleIds.length; i += 1) {
+    const articleId = articleIds[i];
+    const existingRef =
+      matchedNodeArticles.get(articleId) ?? articleRefById.get(articleId);
+    if (existingRef) {
+      articles.push({
+        ...existingRef,
+        nodeId: nodeId ?? existingRef.nodeId,
+        articleId,
+        displayOrder: i,
+      });
+    }
+  }
+  return articles;
+}
+
+function overlayTimelineNodes(
+  liveNodes: unknown,
+  proposedNodes: unknown,
+): Detail[] {
+  const liveList = Array.isArray(liveNodes) ? (liveNodes as Detail[]) : [];
+  const proposedList = Array.isArray(proposedNodes)
+    ? (proposedNodes as Detail[])
+    : [];
+
+  const { liveNodeById, articleRefById } = indexLiveNodes(liveList);
+
+  return proposedList.map((pNode, index) => {
+    const nodeId = typeof pNode?.id === 'string' ? pNode.id : undefined;
+    const matchedLive = nodeId ? liveNodeById.get(nodeId) : undefined;
+    const articleIds = extractNodeArticleIds(pNode);
+    const matchedNodeArticles = indexNodeArticles(matchedLive);
+    const articles = buildOverlayArticles(
+      articleIds,
+      nodeId,
+      matchedNodeArticles,
+      articleRefById,
+    );
+
+    return {
+      ...(matchedLive ?? {}),
+      ...pNode,
+      displayOrder: index,
+      articleIds,
+      articles,
+    };
+  });
 }
 
 @Injectable()
@@ -86,6 +236,28 @@ export class RevisionTargets {
           p as unknown as Parameters<ArticleService['update']>[1],
         ),
     }),
+    TIMELINE: {
+      load: (id) => this.svc(TimelineService).findOne(id) as Promise<Detail>,
+      title: (d) => d.title,
+      status: (d) => d.status,
+      toPayload: (d) =>
+        pickFields('TIMELINE', {
+          ...d,
+          nodes: mapTimelineNodesToPayload(d.nodes),
+        }),
+      apply: (id, p) =>
+        this.svc(TimelineService).update(
+          id,
+          p as unknown as Parameters<TimelineService['update']>[1],
+        ),
+      overlay: (d, p) => {
+        const merged = { ...d, ...p };
+        if (Array.isArray(p.nodes)) {
+          merged.nodes = overlayTimelineNodes(d.nodes, p.nodes);
+        }
+        return merged;
+      },
+    },
     TOPIC: this.simple('TOPIC', {
       load: (id) => this.svc(TopicService).findOne(id) as Promise<Detail>,
       title: (d) => d.name,

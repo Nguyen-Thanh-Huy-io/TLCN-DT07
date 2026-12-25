@@ -24,7 +24,8 @@ import { QueryTopicDto } from './dto/query-topic.dto';
 import { TopicResponseDto } from './dto/topic-response.dto';
 import { AssignChildrenDto } from './dto/assign-children.dto';
 import { ReorderTopicsDto } from './dto/reorder-topics.dto';
-import { ContentWrite } from '../common/access/access.decorator';
+import { ROLE_GROUPS } from '../common/access/access.constant';
+import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
 
 @ApiTags('Topics - Chủ đề Lịch sử')
 @Controller('topics')
@@ -33,11 +34,12 @@ export class TopicController {
 
   @Post()
   @ContentWrite({ model: 'topic' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Tạo mới một chủ đề lịch sử',
     description:
-      'Yêu cầu quyền quản trị (Admin/Moderator). Thêm mới một Topic.',
+      'Yêu cầu quyền quản trị (Admin/SuperAdmin). Thêm mới một Topic.',
   })
   @ApiResponse({
     status: HttpStatus.CREATED,
@@ -105,6 +107,7 @@ export class TopicController {
 
   @Patch('reorder')
   @ContentWrite()
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -150,6 +153,7 @@ export class TopicController {
 
   @Delete(':id')
   @ContentWrite({ model: 'topic', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -175,6 +179,7 @@ export class TopicController {
 
   @Post(':id/children')
   @ContentWrite({ model: 'topic', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -195,6 +200,7 @@ export class TopicController {
 
   @Delete(':id/children/:childId')
   @ContentWrite({ model: 'topic', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

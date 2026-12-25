@@ -496,6 +496,26 @@ describe('LearnerService', () => {
         limit: 10,
       });
       expect(quizPage.items).toHaveLength(1);
+      expect(prisma.quizAttempt.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            quiz: expect.objectContaining({
+              select: expect.objectContaining({
+                topics: expect.objectContaining({
+                  select: expect.objectContaining({
+                    timelines: {
+                      where: { status: ContentStatus.PUBLISHED },
+                      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+                      take: 1,
+                      select: { slug: true },
+                    },
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      );
       expect(quizPage.items[0]).toMatchObject({
         topics: [
           expect.objectContaining({

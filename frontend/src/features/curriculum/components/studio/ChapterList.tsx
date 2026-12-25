@@ -67,10 +67,9 @@ export function ChapterList(props: ChapterListProps) {
     onDeleteChapter,
     onRemoveLesson,
     readOnly = false,
-    isReviewer,
     onEditChapter,
   } = props;
-  const isReadOnly = readOnly || isReviewer === false;
+  const isReadOnly = Boolean(readOnly);
 
   // Phân trang danh sách Chương — lộ trình nhiều chương trước đây dồn hết 1 lần, cuộn
   // rất dài, khó quét. Về trang 1 mỗi khi đổi sang Lộ trình khác (mảng `chapters` đổi

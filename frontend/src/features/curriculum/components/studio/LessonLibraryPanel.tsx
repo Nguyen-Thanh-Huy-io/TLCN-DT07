@@ -174,7 +174,9 @@ export function LessonLibraryPanel({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_LIBRARY_PAGE_SIZE);
 
-  const mineOnly = (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE;
+  const mineOnly = canArchive
+    ? (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE
+    : true;
   const currentUserId = access.user?.id ?? null;
 
   const visibleLessons = useMemo(() => {
@@ -230,13 +232,15 @@ export function LessonLibraryPanel({
             </span>
           </div>
 
-          <LessonScopeToggle
-            mineOnly={mineOnly}
-            onSelect={(scope) => {
-              setScopeOverride(scope);
-              setPage(1);
-            }}
-          />
+          {canArchive && (
+            <LessonScopeToggle
+              mineOnly={mineOnly}
+              onSelect={(scope) => {
+                setScopeOverride(scope);
+                setPage(1);
+              }}
+            />
+          )}
 
           <select
             value={statusFilter}

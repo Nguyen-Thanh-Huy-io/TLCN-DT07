@@ -2,13 +2,21 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ContentStatus, Prisma } from '@prisma/client';
+import {
+  isReviewerActor,
+  isSuperAdminActor,
+  type ContentActor,
+} from '../common/access/content-ownership.policy';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { PathPrerequisitePolicy } from './policies/path-prerequisite.policy';
 import {
   CreateLearningPathDto,
+  ReviewLearningPathDecision,
+  ReviewLearningPathDto,
   UpdateLearningPathDto,
 } from './dto/create-learning-path.dto';
 import {
@@ -44,6 +52,92 @@ export class LearningPathService {
     private readonly prerequisitePolicy: PathPrerequisitePolicy,
   ) {}
 
+  private resolveActor(actorOrUserId?: ContentActor | string): {
+    actor?: ContentActor;
+    createdBy: string | null;
+  } {
+    if (typeof actorOrUserId === 'string') {
+      return { createdBy: actorOrUserId };
+    }
+    return {
+      actor: actorOrUserId,
+      createdBy: actorOrUserId?.userId ?? null,
+    };
+  }
+
+  private assertCanManageOwnedRecord(
+    createdBy: string | null,
+    actor?: ContentActor,
+    resourceLabel = 'nội dung này',
+  ): void {
+    if (!actor?.role || isSuperAdminActor(actor) || isReviewerActor(actor)) {
+      return;
+    }
+    if (!actor.userId || createdBy !== actor.userId) {
+      throw new ForbiddenException(
+        `Bạn không có quyền thao tác trên ${resourceLabel} của tác giả khác.`,
+      );
+    }
+  }
+
+  private async assertCanReferenceTrackAndPrerequisite(
+    trackId: string | null | undefined,
+    prerequisitePathId: string | null | undefined,
+    actor?: ContentActor,
+  ): Promise<void> {
+    if (!actor?.role || isSuperAdminActor(actor) || isReviewerActor(actor)) {
+      return;
+    }
+    if (trackId) {
+      const track = await this.prisma.curriculumTrack.findUnique({
+        where: { id: trackId },
+        select: { id: true, createdBy: true },
+      });
+      if (!track) {
+        throw new NotFoundException(
+          `Mạch tiến trình với ID "${trackId}" không tồn tại`,
+        );
+      }
+      this.assertCanManageOwnedRecord(
+        track.createdBy,
+        actor,
+        'mạch tiến trình',
+      );
+    }
+    if (prerequisitePathId) {
+      const prereq = await this.prisma.learningPath.findUnique({
+        where: { id: prerequisitePathId },
+        select: { id: true, createdBy: true },
+      });
+      if (!prereq) {
+        throw new NotFoundException(
+          `Lộ trình tiên quyết với ID "${prerequisitePathId}" không tồn tại`,
+        );
+      }
+      this.assertCanManageOwnedRecord(
+        prereq.createdBy,
+        actor,
+        'lộ trình tiên quyết',
+      );
+    }
+  }
+
+  private async findChapterWithOwner(chapterId: string, actor?: ContentActor) {
+    const chapter = await this.prisma.chapter.findUnique({
+      where: { id: chapterId },
+      include: { learningPath: { select: { createdBy: true } } },
+    });
+    if (!chapter) {
+      throw new NotFoundException(`Chương học ID "${chapterId}" không tồn tại`);
+    }
+    this.assertCanManageOwnedRecord(
+      chapter.learningPath?.createdBy ?? null,
+      actor,
+      'chương học',
+    );
+    return chapter;
+  }
+
   // ==========================================
   // 0. CURRICULUM TRACK (MẠCH TIẾN TRÌNH)
   // ==========================================
@@ -63,13 +157,18 @@ export class LearningPathService {
             prerequisitePathId: true,
             stageExamQuizId: true,
             stageExamPassScore: true,
+            createdBy: true,
           },
         },
       },
     });
   }
 
-  async createTrack(dto: CreateCurriculumTrackDto) {
+  async createTrack(
+    dto: CreateCurriculumTrackDto,
+    actorOrUserId?: ContentActor | string,
+  ) {
+    const { createdBy } = this.resolveActor(actorOrUserId);
     const slug = await this.slugService.generateUnique(
       dto.title,
       async (candidate) =>
@@ -86,11 +185,16 @@ export class LearningPathService {
         coverImageUrl: dto.coverImageUrl,
         displayOrder: dto.displayOrder ?? 0,
         status: dto.status,
+        createdBy,
       },
     });
   }
 
-  async updateTrack(id: string, dto: UpdateCurriculumTrackDto) {
+  async updateTrack(
+    id: string,
+    dto: UpdateCurriculumTrackDto,
+    actor?: ContentActor,
+  ) {
     const existing = await this.prisma.curriculumTrack.findUnique({
       where: { id },
     });
@@ -99,6 +203,11 @@ export class LearningPathService {
         `Mạch tiến trình với ID "${id}" không tồn tại`,
       );
     }
+    this.assertCanManageOwnedRecord(
+      existing.createdBy,
+      actor,
+      'mạch tiến trình',
+    );
 
     return this.prisma.curriculumTrack.update({
       where: { id },
@@ -113,7 +222,7 @@ export class LearningPathService {
     });
   }
 
-  async deleteTrack(id: string) {
+  async deleteTrack(id: string, actor?: ContentActor) {
     const existing = await this.prisma.curriculumTrack.findUnique({
       where: { id },
     });
@@ -122,6 +231,11 @@ export class LearningPathService {
         `Mạch tiến trình với ID "${id}" không tồn tại`,
       );
     }
+    this.assertCanManageOwnedRecord(
+      existing.createdBy,
+      actor,
+      'mạch tiến trình',
+    );
     await this.prisma.curriculumTrack.delete({ where: { id } });
     return { success: true, message: `Đã xóa mạch tiến trình ID "${id}"` };
   }
@@ -142,6 +256,7 @@ export class LearningPathService {
             description: true,
             displayOrder: true,
             status: true,
+            createdBy: true,
           },
         },
         stageExamQuiz: {
@@ -218,6 +333,7 @@ export class LearningPathService {
             description: true,
             displayOrder: true,
             status: true,
+            createdBy: true,
           },
         },
         stageExamQuiz: {
@@ -288,12 +404,22 @@ export class LearningPathService {
     return path;
   }
 
-  async createPath(dto: CreateLearningPathDto) {
+  async createPath(
+    dto: CreateLearningPathDto,
+    actorOrUserId?: ContentActor | string,
+  ) {
     if (dto.status === ContentStatus.PUBLISHED) {
       throw new BadRequestException(
         'Lộ trình mới tạo chưa có bài học đã xuất bản — hãy lưu bản nháp, gắn đầy đủ bài học đã duyệt rồi mới xuất bản.',
       );
     }
+
+    const { actor, createdBy } = this.resolveActor(actorOrUserId);
+    await this.assertCanReferenceTrackAndPrerequisite(
+      dto.trackId,
+      dto.prerequisitePathId,
+      actor,
+    );
 
     const slug = await this.slugService.generateUnique(
       dto.title,
@@ -316,6 +442,7 @@ export class LearningPathService {
       prerequisitePathId: dto.prerequisitePathId ?? null,
       stageExamQuizId: dto.stageExamQuizId ?? null,
       stageExamPassScore: dto.stageExamPassScore ?? null,
+      createdBy,
     };
 
     const include = {
@@ -327,6 +454,7 @@ export class LearningPathService {
           description: true,
           displayOrder: true,
           status: true,
+          createdBy: true,
         },
       },
       stageExamQuiz: {
@@ -369,15 +497,38 @@ export class LearningPathService {
     });
   }
 
-  async updatePath(id: string, dto: UpdateLearningPathDto) {
+  async updatePath(
+    id: string,
+    dto: UpdateLearningPathDto,
+    actor?: ContentActor,
+  ) {
     const existing = await this.findPathById(id);
+    this.assertCanManageOwnedRecord(existing.createdBy, actor, 'lộ trình học');
+    await this.assertCanReferenceTrackAndPrerequisite(
+      dto.trackId,
+      dto.prerequisitePathId,
+      actor,
+    );
 
-    if (
+    const isSubmittingForReview =
+      dto.status === ContentStatus.PENDING_REVIEW &&
+      existing.status !== ContentStatus.PENDING_REVIEW;
+    if (isSubmittingForReview) {
+      this.assertPathHasLessons(
+        existing,
+        'Lộ trình cần có ít nhất 1 bài học trước khi gửi duyệt.',
+      );
+    }
+
+    const isTransitioningToPublished =
       dto.status === ContentStatus.PUBLISHED &&
-      existing.status !== ContentStatus.PUBLISHED
-    ) {
+      existing.status !== ContentStatus.PUBLISHED;
+    if (isTransitioningToPublished) {
       this.assertPathReadyToPublish(existing);
     }
+
+    const effectiveTrackId =
+      dto.trackId !== undefined ? dto.trackId : existing.trackId;
 
     const data = {
       title: dto.title ? dto.title.trim() : undefined,
@@ -404,6 +555,7 @@ export class LearningPathService {
           description: true,
           displayOrder: true,
           status: true,
+          createdBy: true,
         },
       },
       stageExamQuiz: {
@@ -432,6 +584,17 @@ export class LearningPathService {
     };
 
     if (dto.prerequisitePathId === undefined) {
+      if (isTransitioningToPublished && effectiveTrackId) {
+        return this.prisma.$transaction(async (tx) => {
+          const updated = await tx.learningPath.update({
+            where: { id },
+            data,
+            include,
+          });
+          await this.publishParentTrackIfDraft(tx, effectiveTrackId);
+          return updated;
+        });
+      }
       return this.prisma.learningPath.update({ where: { id }, data, include });
     }
 
@@ -442,8 +605,90 @@ export class LearningPathService {
         dto.prerequisitePathId,
         tx,
       );
-      return tx.learningPath.update({ where: { id }, data, include });
+      const updated = await tx.learningPath.update({
+        where: { id },
+        data,
+        include,
+      });
+      if (isTransitioningToPublished && effectiveTrackId) {
+        await this.publishParentTrackIfDraft(tx, effectiveTrackId);
+      }
+      return updated;
     });
+  }
+
+  async reviewPath(
+    id: string,
+    dto: ReviewLearningPathDto,
+    actor?: ContentActor,
+  ) {
+    const existing = await this.findPathById(id);
+    if (existing.status !== ContentStatus.PENDING_REVIEW) {
+      throw new BadRequestException(
+        'Lộ trình học này không ở trạng thái chờ duyệt.',
+      );
+    }
+
+    if (
+      actor?.userId &&
+      existing.createdBy &&
+      existing.createdBy === actor.userId
+    ) {
+      throw new ForbiddenException(
+        'Không thể tự duyệt lộ trình học do chính mình tạo.',
+      );
+    }
+
+    if (dto.decision === ReviewLearningPathDecision.APPROVE) {
+      this.assertPathReadyToPublish(existing);
+      await this.prisma.$transaction(async (tx) => {
+        await tx.learningPath.update({
+          where: { id },
+          data: { status: ContentStatus.PUBLISHED },
+        });
+        if (existing.trackId) {
+          await this.publishParentTrackIfDraft(tx, existing.trackId);
+        }
+      });
+      return this.findPathById(id);
+    }
+
+    if (dto.decision === ReviewLearningPathDecision.REJECT) {
+      const trimmed = dto.reason?.trim() ?? '';
+      if (!trimmed) {
+        throw new BadRequestException('Vui lòng nhập lý do từ chối.');
+      }
+      const updated = await this.prisma.learningPath.update({
+        where: { id },
+        data: { status: ContentStatus.DRAFT },
+      });
+      return { ...updated, rejectionReason: trimmed };
+    }
+
+    throw new BadRequestException('Quyết định duyệt không hợp lệ.');
+  }
+
+  private async publishParentTrackIfDraft(
+    tx: Prisma.TransactionClient,
+    trackId: string,
+  ): Promise<void> {
+    await tx.curriculumTrack.updateMany({
+      where: { id: trackId, status: ContentStatus.DRAFT },
+      data: { status: ContentStatus.PUBLISHED },
+    });
+  }
+
+  private assertPathHasLessons(
+    path: Awaited<ReturnType<LearningPathService['findPathById']>>,
+    emptyMessage: string,
+  ) {
+    const allLessons = path.chapters.flatMap((ch) =>
+      ch.chapterLessons.map((cl) => cl.lesson),
+    );
+    if (allLessons.length === 0) {
+      throw new BadRequestException(emptyMessage);
+    }
+    return allLessons;
   }
 
   /**
@@ -453,14 +698,10 @@ export class LearningPathService {
   private assertPathReadyToPublish(
     path: Awaited<ReturnType<LearningPathService['findPathById']>>,
   ): void {
-    const allLessons = path.chapters.flatMap((ch) =>
-      ch.chapterLessons.map((cl) => cl.lesson),
+    const allLessons = this.assertPathHasLessons(
+      path,
+      'Không thể xuất bản lộ trình chưa có bài học nào.',
     );
-    if (allLessons.length === 0) {
-      throw new BadRequestException(
-        'Không thể xuất bản lộ trình chưa có bài học nào.',
-      );
-    }
     const unpublished = allLessons.filter(
       (lesson) => lesson.status !== ContentStatus.PUBLISHED,
     );
@@ -477,8 +718,9 @@ export class LearningPathService {
     }
   }
 
-  async deletePath(id: string) {
-    await this.findPathById(id);
+  async deletePath(id: string, actor?: ContentActor) {
+    const existing = await this.findPathById(id);
+    this.assertCanManageOwnedRecord(existing.createdBy, actor, 'lộ trình học');
     await this.prisma.learningPath.delete({ where: { id } });
     return { success: true, message: `Đã xóa lộ trình học ID "${id}"` };
   }
@@ -487,7 +729,7 @@ export class LearningPathService {
   // 2. CHAPTER (CHƯƠNG HỌC)
   // ==========================================
 
-  async createChapter(dto: CreateChapterDto) {
+  async createChapter(dto: CreateChapterDto, actor?: ContentActor) {
     const path = await this.prisma.learningPath.findUnique({
       where: { id: dto.learningPathId },
     });
@@ -496,6 +738,7 @@ export class LearningPathService {
         `Lộ trình học ID "${dto.learningPathId}" không tồn tại`,
       );
     }
+    this.assertCanManageOwnedRecord(path.createdBy, actor, 'lộ trình học');
 
     const slug = await this.slugService.generateUnique(
       dto.title,
@@ -538,11 +781,8 @@ export class LearningPathService {
     return created;
   }
 
-  async updateChapter(id: string, dto: UpdateChapterDto) {
-    const chapter = await this.prisma.chapter.findUnique({ where: { id } });
-    if (!chapter) {
-      throw new NotFoundException(`Chương học ID "${id}" không tồn tại`);
-    }
+  async updateChapter(id: string, dto: UpdateChapterDto, actor?: ContentActor) {
+    await this.findChapterWithOwner(id, actor);
 
     return this.prisma.chapter.update({
       where: { id },
@@ -560,11 +800,8 @@ export class LearningPathService {
     });
   }
 
-  async deleteChapter(id: string) {
-    const chapter = await this.prisma.chapter.findUnique({ where: { id } });
-    if (!chapter) {
-      throw new NotFoundException(`Chương học ID "${id}" không tồn tại`);
-    }
+  async deleteChapter(id: string, actor?: ContentActor) {
+    await this.findChapterWithOwner(id, actor);
 
     await this.prisma.chapter.delete({ where: { id } });
     return { success: true, message: `Đã xóa chương học ID "${id}"` };
@@ -574,13 +811,12 @@ export class LearningPathService {
   // 3. CHAPTER LESSONS (GOM BÀI TỪ THƯ VIỆN & KÉO THẢ THỨ TỰ)
   // ==========================================
 
-  async addLessonsToChapter(chapterId: string, lessonIds: string[]) {
-    const chapter = await this.prisma.chapter.findUnique({
-      where: { id: chapterId },
-    });
-    if (!chapter) {
-      throw new NotFoundException(`Chương học ID "${chapterId}" không tồn tại`);
-    }
+  async addLessonsToChapter(
+    chapterId: string,
+    lessonIds: string[],
+    actor?: ContentActor,
+  ) {
+    await this.findChapterWithOwner(chapterId, actor);
 
     if (!lessonIds || lessonIds.length === 0) {
       throw new BadRequestException('Danh sách lessonIds không được để trống');
@@ -621,7 +857,13 @@ export class LearningPathService {
     };
   }
 
-  async removeLessonFromChapter(chapterId: string, lessonId: string) {
+  async removeLessonFromChapter(
+    chapterId: string,
+    lessonId: string,
+    actor?: ContentActor,
+  ) {
+    await this.findChapterWithOwner(chapterId, actor);
+
     const existing = await this.prisma.chapterLesson.findUnique({
       where: {
         chapterId_lessonId: { chapterId, lessonId },
@@ -648,13 +890,9 @@ export class LearningPathService {
   async reorderChapterLessons(
     chapterId: string,
     dto: ReorderChapterLessonsDto,
+    actor?: ContentActor,
   ) {
-    const chapter = await this.prisma.chapter.findUnique({
-      where: { id: chapterId },
-    });
-    if (!chapter) {
-      throw new NotFoundException(`Chương học ID "${chapterId}" không tồn tại`);
-    }
+    await this.findChapterWithOwner(chapterId, actor);
 
     await this.prisma.$transaction(
       dto.items.map((item) =>
@@ -680,13 +918,12 @@ export class LearningPathService {
   // 4. CHAPTER QUIZZES (ĐỀ KIỂM TRA CHƯƠNG 0..N)
   // ==========================================
 
-  async setChapterQuizzes(chapterId: string, items: ChapterQuizItemInputDto[]) {
-    const chapter = await this.prisma.chapter.findUnique({
-      where: { id: chapterId },
-    });
-    if (!chapter) {
-      throw new NotFoundException(`Chương học ID "${chapterId}" không tồn tại`);
-    }
+  async setChapterQuizzes(
+    chapterId: string,
+    items: ChapterQuizItemInputDto[],
+    actor?: ContentActor,
+  ) {
+    await this.findChapterWithOwner(chapterId, actor);
 
     const deduped: ChapterQuizItemInputDto[] = [];
     const seenQuizIds = new Set<string>();

@@ -1,6 +1,11 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { LearningPathType } from '@prisma/client';
+import { ContentStatus, LearningPathType } from '@prisma/client';
+import { ReviewLearningPathDecision } from './dto/create-learning-path.dto';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { PathPrerequisitePolicy } from './policies/path-prerequisite.policy';
@@ -16,6 +21,18 @@ describe('LearningPathService', () => {
       .mockResolvedValue({ isEligible: true }),
   };
   const prisma = {
+    curriculumTrack: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn(),
+      create: jest.fn(({ data }: { data: object }) => ({
+        id: 'track-1',
+        ...data,
+      })),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      delete: jest.fn(),
+    },
     learningPath: {
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn(),
@@ -76,7 +93,7 @@ describe('LearningPathService', () => {
     service = moduleRef.get(LearningPathService);
   });
 
-  it('tạo lộ trình: sinh slug tiếng Việt, mặc định không tuần tự, thứ tự 0', async () => {
+  it('tạo lộ trình: sinh slug tiếng Việt, mặc định không tuần tự, thứ tự 0, createdBy null khi bỏ trống', async () => {
     await service.createPath({
       title: ' Đại Việt thời Trần ',
       pathType: LearningPathType.CHRONOLOGICAL,
@@ -89,9 +106,82 @@ describe('LearningPathService', () => {
           slug: 'dai-viet-thoi-tran',
           isSequential: false,
           displayOrder: 0,
+          createdBy: null,
+        }),
+        include: expect.objectContaining({
+          track: {
+            select: expect.objectContaining({ createdBy: true }),
+          },
         }),
       }),
     );
+  });
+
+  it('tạo lộ trình: lưu đúng createdBy khi có userId', async () => {
+    await service.createPath(
+      {
+        title: 'Kháng chiến chống Nguyên Mông',
+        pathType: LearningPathType.CHRONOLOGICAL,
+      },
+      'user-editor-1',
+    );
+
+    expect(prisma.learningPath.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          createdBy: 'user-editor-1',
+        }),
+      }),
+    );
+  });
+
+  describe('mạch tiến trình (curriculumTrack)', () => {
+    it('tạo mạch tiến trình: lưu đúng createdBy khi có userId', async () => {
+      await service.createTrack(
+        {
+          title: ' Lịch sử Việt Nam ',
+        },
+        'user-editor-1',
+      );
+
+      expect(prisma.curriculumTrack.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          title: 'Lịch sử Việt Nam',
+          slug: 'lich-su-viet-nam',
+          displayOrder: 0,
+          createdBy: 'user-editor-1',
+        }),
+      });
+    });
+
+    it('tạo mạch tiến trình: lưu createdBy null khi bỏ trống', async () => {
+      await service.createTrack({
+        title: 'Lịch sử Thế giới',
+      });
+
+      expect(prisma.curriculumTrack.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          title: 'Lịch sử Thế giới',
+          slug: 'lich-su-the-gioi',
+          createdBy: null,
+        }),
+      });
+    });
+
+    it('findAllTracks chọn createdBy cho các lộ trình con', async () => {
+      prisma.curriculumTrack.findMany.mockResolvedValueOnce([]);
+      await service.findAllTracks();
+
+      expect(prisma.curriculumTrack.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: {
+            paths: expect.objectContaining({
+              select: expect.objectContaining({ createdBy: true }),
+            }),
+          },
+        }),
+      );
+    });
   });
 
   describe('chương', () => {
@@ -326,6 +416,399 @@ describe('LearningPathService', () => {
         ]),
       ).rejects.toThrow(NotFoundException);
       expect(prisma.chapterQuiz.deleteMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('kiểm tra quyền sở hữu (của ai nấy xài)', () => {
+    const editor = { userId: 'editor-1', role: 'MODERATOR' };
+    const admin = { userId: 'admin-1', role: 'ADMIN' };
+    const superAdmin = { userId: 'sa-1', role: 'SUPERADMIN' };
+
+    it('MODERATOR bị chặn 403 khi sửa/xóa track của người khác hoặc hệ thống', async () => {
+      prisma.curriculumTrack.findUnique.mockResolvedValue({
+        id: 'track-sys',
+        createdBy: null,
+      });
+
+      await expect(
+        service.updateTrack('track-sys', { title: 'Hack' }, editor),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(service.deleteTrack('track-sys', editor)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('MODERATOR bị chặn 403 khi tạo path gắn trackId của người khác', async () => {
+      prisma.curriculumTrack.findUnique.mockResolvedValueOnce({
+        id: 'track-other',
+        createdBy: 'other-user',
+      });
+
+      await expect(
+        service.createPath(
+          {
+            title: 'Lộ trình chen ngang',
+            pathType: LearningPathType.CHRONOLOGICAL,
+            trackId: 'track-other',
+          },
+          editor,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.learningPath.create).not.toHaveBeenCalled();
+    });
+
+    it('MODERATOR bị chặn 403 khi sửa/xóa lộ trình hoặc thao tác chương thuộc lộ trình của người khác', async () => {
+      prisma.learningPath.findUnique.mockResolvedValue({
+        id: 'path-other',
+        createdBy: 'other-user',
+        status: 'DRAFT',
+        chapters: [],
+      });
+      prisma.chapter.findUnique.mockResolvedValue({
+        id: 'ch-other',
+        learningPath: { createdBy: 'other-user' },
+      });
+
+      await expect(
+        service.updatePath('path-other', { title: 'Sửa' }, editor),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(service.deletePath('path-other', editor)).rejects.toThrow(
+        ForbiddenException,
+      );
+      await expect(
+        service.createChapter(
+          { learningPathId: 'path-other', title: 'Chương lậu' },
+          editor,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.updateChapter('ch-other', { title: 'Sửa chương' }, editor),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(service.deleteChapter('ch-other', editor)).rejects.toThrow(
+        ForbiddenException,
+      );
+      await expect(
+        service.addLessonsToChapter('ch-other', ['l-1'], editor),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('MODERATOR được phép thao tác trên Track, LearningPath và Chapter do chính mình tạo', async () => {
+      prisma.curriculumTrack.findUnique.mockResolvedValue({
+        id: 'track-mine',
+        createdBy: 'editor-1',
+      });
+      prisma.curriculumTrack.update.mockResolvedValueOnce({
+        id: 'track-mine',
+        title: 'Đã sửa',
+      });
+      prisma.learningPath.findUnique.mockResolvedValue({
+        id: 'path-mine',
+        createdBy: 'editor-1',
+        status: 'DRAFT',
+        chapters: [],
+      });
+      prisma.learningPath.update.mockResolvedValueOnce({
+        id: 'path-mine',
+        title: 'Đã sửa',
+      });
+      prisma.chapter.findUnique.mockResolvedValue({
+        id: 'ch-mine',
+        learningPath: { createdBy: 'editor-1' },
+      });
+      prisma.chapter.update.mockResolvedValueOnce({
+        id: 'ch-mine',
+        title: 'Chương đã sửa',
+      });
+
+      await expect(
+        service.updateTrack('track-mine', { title: 'Đã sửa' }, editor),
+      ).resolves.toMatchObject({ id: 'track-mine' });
+      await expect(
+        service.updatePath(
+          'path-mine',
+          { title: 'Đã sửa', trackId: 'track-mine' },
+          editor,
+        ),
+      ).resolves.toMatchObject({ id: 'path-mine' });
+      await expect(
+        service.updateChapter('ch-mine', { title: 'Chương đã sửa' }, editor),
+      ).resolves.toMatchObject({ id: 'ch-mine' });
+    });
+
+    it('ADMIN và SUPERADMIN vẫn thao tác được trên bản ghi có createdBy = null', async () => {
+      prisma.curriculumTrack.findUnique.mockResolvedValue({
+        id: 'track-sys',
+        createdBy: null,
+      });
+      prisma.curriculumTrack.update.mockResolvedValue({
+        id: 'track-sys',
+        title: 'Cập nhật',
+      });
+
+      await expect(
+        service.updateTrack('track-sys', { title: 'Cập nhật' }, admin),
+      ).resolves.toMatchObject({ id: 'track-sys' });
+      await expect(
+        service.updateTrack('track-sys', { title: 'Cập nhật' }, superAdmin),
+      ).resolves.toMatchObject({ id: 'track-sys' });
+    });
+  });
+
+  describe('gửi duyệt & duyệt lộ trình học (submit & reviewPath)', () => {
+    const editor = { userId: 'editor-1', role: 'MODERATOR' };
+    const reviewer = { userId: 'admin-1', role: 'ADMIN' };
+
+    const pathWithLessons = (
+      overrides: Record<string, unknown>,
+      statuses: ContentStatus[],
+    ) => ({
+      id: 'path-1',
+      title: 'Lộ trình thử nghiệm',
+      status: ContentStatus.DRAFT,
+      createdBy: 'editor-1',
+      trackId: 'track-1',
+      chapters: [
+        {
+          id: 'ch-1',
+          chapterLessons: statuses.map((status, idx) => ({
+            lesson: { id: `l-${idx}`, title: `Bài ${idx + 1}`, status },
+          })),
+        },
+      ],
+      ...overrides,
+    });
+
+    it('gửi duyệt (PENDING_REVIEW) khi chưa có bài học → 400', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons({ status: ContentStatus.DRAFT }, []),
+      );
+
+      await expect(
+        service.updatePath(
+          'path-1',
+          { status: ContentStatus.PENDING_REVIEW },
+          editor,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.learningPath.update).not.toHaveBeenCalled();
+    });
+
+    it('gửi duyệt (PENDING_REVIEW) khi có bài học (kể cả còn DRAFT) → thành công', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons({ status: ContentStatus.DRAFT }, [ContentStatus.DRAFT]),
+      );
+      prisma.learningPath.update.mockResolvedValueOnce({
+        id: 'path-1',
+        status: ContentStatus.PENDING_REVIEW,
+      });
+
+      await expect(
+        service.updatePath(
+          'path-1',
+          { status: ContentStatus.PENDING_REVIEW },
+          editor,
+        ),
+      ).resolves.toMatchObject({ status: ContentStatus.PENDING_REVIEW });
+    });
+
+    it('updatePath sang PUBLISHED tự xuất bản curriculumTrack cha đang DRAFT (nhánh không có prerequisitePathId)', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons(
+          { status: ContentStatus.DRAFT, trackId: 'track-draft' },
+          [ContentStatus.PUBLISHED],
+        ),
+      );
+      prisma.learningPath.update.mockResolvedValueOnce({
+        id: 'path-1',
+        status: ContentStatus.PUBLISHED,
+        trackId: 'track-draft',
+      });
+      prisma.curriculumTrack.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      await expect(
+        service.updatePath(
+          'path-1',
+          { status: ContentStatus.PUBLISHED },
+          reviewer,
+        ),
+      ).resolves.toMatchObject({ status: ContentStatus.PUBLISHED });
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.curriculumTrack.updateMany).toHaveBeenCalledWith({
+        where: { id: 'track-draft', status: ContentStatus.DRAFT },
+        data: { status: ContentStatus.PUBLISHED },
+      });
+    });
+
+    it('updatePath sang PUBLISHED có prerequisitePathId dùng chung transaction và tự xuất bản track cha', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons({ status: ContentStatus.DRAFT, trackId: 'track-old' }, [
+          ContentStatus.PUBLISHED,
+        ]),
+      );
+      prisma.learningPath.update.mockResolvedValueOnce({
+        id: 'path-1',
+        status: ContentStatus.PUBLISHED,
+        trackId: 'track-new',
+      });
+      prisma.curriculumTrack.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      await service.updatePath(
+        'path-1',
+        {
+          status: ContentStatus.PUBLISHED,
+          trackId: 'track-new',
+          prerequisitePathId: 'path-0',
+        },
+        reviewer,
+      );
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(
+        mockPrerequisitePolicy.acquirePrerequisiteDagLock,
+      ).toHaveBeenCalledWith(prisma);
+      expect(prisma.curriculumTrack.updateMany).toHaveBeenCalledWith({
+        where: { id: 'track-new', status: ContentStatus.DRAFT },
+        data: { status: ContentStatus.PUBLISHED },
+      });
+    });
+
+    it('reviewPath chặn 400 nếu lộ trình không ở trạng thái PENDING_REVIEW', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons({ status: ContentStatus.DRAFT }, [
+          ContentStatus.PUBLISHED,
+        ]),
+      );
+
+      await expect(
+        service.reviewPath(
+          'path-1',
+          { decision: ReviewLearningPathDecision.APPROVE },
+          reviewer,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('reviewPath kiểm tra 4-Eyes: tự duyệt lộ trình do chính mình tạo → 403', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons(
+          { status: ContentStatus.PENDING_REVIEW, createdBy: 'admin-1' },
+          [ContentStatus.PUBLISHED],
+        ),
+      );
+
+      await expect(
+        service.reviewPath(
+          'path-1',
+          { decision: ReviewLearningPathDecision.APPROVE },
+          reviewer,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.learningPath.update).not.toHaveBeenCalled();
+    });
+
+    it('reviewPath APPROVE khi còn bài học chưa PUBLISHED → 400', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons({ status: ContentStatus.PENDING_REVIEW }, [
+          ContentStatus.PUBLISHED,
+          ContentStatus.DRAFT,
+        ]),
+      );
+
+      await expect(
+        service.reviewPath(
+          'path-1',
+          { decision: ReviewLearningPathDecision.APPROVE },
+          reviewer,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.learningPath.update).not.toHaveBeenCalled();
+    });
+
+    it('reviewPath APPROVE thành công tự xuất bản curriculumTrack cha đang DRAFT', async () => {
+      prisma.learningPath.findUnique
+        .mockResolvedValueOnce(
+          pathWithLessons(
+            { status: ContentStatus.PENDING_REVIEW, trackId: 'track-1' },
+            [ContentStatus.PUBLISHED],
+          ),
+        )
+        .mockResolvedValueOnce(
+          pathWithLessons(
+            { status: ContentStatus.PUBLISHED, trackId: 'track-1' },
+            [ContentStatus.PUBLISHED],
+          ),
+        );
+      prisma.learningPath.update.mockResolvedValueOnce({
+        id: 'path-1',
+        status: ContentStatus.PUBLISHED,
+      });
+      prisma.curriculumTrack.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      const result = await service.reviewPath(
+        'path-1',
+        { decision: ReviewLearningPathDecision.APPROVE },
+        reviewer,
+      );
+
+      expect(result).toMatchObject({ status: ContentStatus.PUBLISHED });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.learningPath.update).toHaveBeenCalledWith({
+        where: { id: 'path-1' },
+        data: { status: ContentStatus.PUBLISHED },
+      });
+      expect(prisma.curriculumTrack.updateMany).toHaveBeenCalledWith({
+        where: { id: 'track-1', status: ContentStatus.DRAFT },
+        data: { status: ContentStatus.PUBLISHED },
+      });
+    });
+
+    it('reviewPath REJECT thiếu lý do → 400', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons({ status: ContentStatus.PENDING_REVIEW }, [
+          ContentStatus.DRAFT,
+        ]),
+      );
+
+      await expect(
+        service.reviewPath(
+          'path-1',
+          { decision: ReviewLearningPathDecision.REJECT, reason: '   ' },
+          reviewer,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.learningPath.update).not.toHaveBeenCalled();
+    });
+
+    it('reviewPath REJECT có lý do → trả lộ trình về DRAFT kèm rejectionReason', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons({ status: ContentStatus.PENDING_REVIEW }, [
+          ContentStatus.DRAFT,
+        ]),
+      );
+      prisma.learningPath.update.mockResolvedValueOnce({
+        id: 'path-1',
+        status: ContentStatus.DRAFT,
+      });
+
+      const result = await service.reviewPath(
+        'path-1',
+        {
+          decision: ReviewLearningPathDecision.REJECT,
+          reason: '  Cần bổ sung mô tả chương 1  ',
+        },
+        reviewer,
+      );
+
+      expect(prisma.learningPath.update).toHaveBeenCalledWith({
+        where: { id: 'path-1' },
+        data: { status: ContentStatus.DRAFT },
+      });
+      expect(result).toMatchObject({
+        id: 'path-1',
+        status: ContentStatus.DRAFT,
+        rejectionReason: 'Cần bổ sung mô tả chương 1',
+      });
     });
   });
 });

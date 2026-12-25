@@ -43,7 +43,7 @@ const oldestFirst = {
 };
 
 /**
- * Hàng chờ duyệt gộp mọi loại (bài học, bài viết, dòng thời gian, bản sửa, blog, báo cáo) để người duyệt xem một chỗ.
+ * Hàng chờ duyệt gộp mọi loại (bài học, lộ trình học, bài viết, dòng thời gian, bản sửa, blog, báo cáo) để người duyệt xem một chỗ.
  * Thao tác duyệt vẫn dùng API riêng của từng loại.
  */
 @Injectable()
@@ -52,19 +52,28 @@ export class ReviewQueueService {
 
   /** Số việc chờ duyệt theo loại (tổng thật, không giới hạn). */
   async counts(): Promise<Record<ReviewQueueType, number>> {
-    const [revisions, articles, lessons, timelines, blogs, reports] =
-      await Promise.all([
-        this.prisma.contentRevision.count({ where: pendingRevisions }),
-        this.prisma.article.count({ where: { status: PENDING } }),
-        this.prisma.lesson.count({ where: { status: PENDING } }),
-        this.prisma.timeline.count({ where: { status: PENDING } }),
-        this.prisma.blogPost.count({ where: { status: PENDING } }),
-        this.prisma.contentReport.count({ where: openReports }),
-      ]);
+    const [
+      revisions,
+      articles,
+      lessons,
+      learningPaths,
+      timelines,
+      blogs,
+      reports,
+    ] = await Promise.all([
+      this.prisma.contentRevision.count({ where: pendingRevisions }),
+      this.prisma.article.count({ where: { status: PENDING } }),
+      this.prisma.lesson.count({ where: { status: PENDING } }),
+      this.prisma.learningPath.count({ where: { status: PENDING } }),
+      this.prisma.timeline.count({ where: { status: PENDING } }),
+      this.prisma.blogPost.count({ where: { status: PENDING } }),
+      this.prisma.contentReport.count({ where: openReports }),
+    ]);
     return {
       [ReviewQueueType.REVISION]: revisions,
       [ReviewQueueType.ARTICLE]: articles,
       [ReviewQueueType.LESSON]: lessons,
+      [ReviewQueueType.LEARNING_PATH]: learningPaths,
       [ReviewQueueType.TIMELINE]: timelines,
       [ReviewQueueType.BLOG]: blogs,
       [ReviewQueueType.REPORT]: reports,
@@ -73,48 +82,61 @@ export class ReviewQueueService {
 
   async getQueue(): Promise<ReviewQueueResponseDto> {
     const titleOnly = { id: true, title: true, updatedAt: true };
-    const [counts, revisions, articles, lessons, timelines, blogs, reports] =
-      await Promise.all([
-        this.counts(),
-        this.prisma.contentRevision.findMany({
-          where: pendingRevisions,
-          ...oldestFirst,
-          select: { ...titleOnly, authorId: true },
-        }),
-        this.prisma.article.findMany({
-          where: { status: PENDING },
-          ...oldestFirst,
-          select: { ...titleOnly, createdBy: true },
-        }),
-        this.prisma.lesson.findMany({
-          where: { status: PENDING },
-          ...oldestFirst,
-          select: { ...titleOnly, createdBy: true },
-        }),
-        this.prisma.timeline.findMany({
-          where: { status: PENDING },
-          ...oldestFirst,
-          select: titleOnly,
-        }),
-        this.prisma.blogPost.findMany({
-          where: { status: PENDING },
-          ...oldestFirst,
-          select: { ...titleOnly, authorId: true },
-        }),
-        this.prisma.contentReport.findMany({
-          where: openReports,
-          take: REVIEW_QUEUE_ITEMS_PER_TYPE,
-          orderBy: { createdAt: 'asc' },
-          select: {
-            id: true,
-            targetType: true,
-            targetId: true,
-            reporterId: true,
-            source: true,
-            createdAt: true,
-          },
-        }),
-      ]);
+    const [
+      counts,
+      revisions,
+      articles,
+      lessons,
+      learningPaths,
+      timelines,
+      blogs,
+      reports,
+    ] = await Promise.all([
+      this.counts(),
+      this.prisma.contentRevision.findMany({
+        where: pendingRevisions,
+        ...oldestFirst,
+        select: { ...titleOnly, authorId: true },
+      }),
+      this.prisma.article.findMany({
+        where: { status: PENDING },
+        ...oldestFirst,
+        select: { ...titleOnly, createdBy: true },
+      }),
+      this.prisma.lesson.findMany({
+        where: { status: PENDING },
+        ...oldestFirst,
+        select: { ...titleOnly, createdBy: true },
+      }),
+      this.prisma.learningPath.findMany({
+        where: { status: PENDING },
+        ...oldestFirst,
+        select: { ...titleOnly, createdBy: true },
+      }),
+      this.prisma.timeline.findMany({
+        where: { status: PENDING },
+        ...oldestFirst,
+        select: titleOnly,
+      }),
+      this.prisma.blogPost.findMany({
+        where: { status: PENDING },
+        ...oldestFirst,
+        select: { ...titleOnly, authorId: true },
+      }),
+      this.prisma.contentReport.findMany({
+        where: openReports,
+        take: REVIEW_QUEUE_ITEMS_PER_TYPE,
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          targetType: true,
+          targetId: true,
+          reporterId: true,
+          source: true,
+          createdAt: true,
+        },
+      }),
+    ]);
 
     const reportedPostIds = reports
       .filter((r) => r.targetType === ReportTargetType.POST)
@@ -124,6 +146,7 @@ export class ReviewQueueService {
         ...revisions.map((r) => r.authorId),
         ...articles.map((a) => a.createdBy),
         ...lessons.map((l) => l.createdBy),
+        ...learningPaths.map((p) => p.createdBy),
         ...blogs.map((b) => b.authorId),
         ...reports.map((r) => r.reporterId),
       ]),
@@ -150,6 +173,9 @@ export class ReviewQueueService {
       ...revisions.map((r) => item(ReviewQueueType.REVISION, r, r.authorId)),
       ...articles.map((a) => item(ReviewQueueType.ARTICLE, a, a.createdBy)),
       ...lessons.map((l) => item(ReviewQueueType.LESSON, l, l.createdBy)),
+      ...learningPaths.map((p) =>
+        item(ReviewQueueType.LEARNING_PATH, p, p.createdBy),
+      ),
       // Dòng thời gian chưa lưu người tạo.
       ...timelines.map((t) => item(ReviewQueueType.TIMELINE, t, null)),
       ...blogs.map((b) => item(ReviewQueueType.BLOG, b, b.authorId)),

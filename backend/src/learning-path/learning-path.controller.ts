@@ -3,16 +3,20 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
+  Req,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { LearningPathService } from './learning-path.service';
 import {
   CreateLearningPathDto,
+  ReviewLearningPathDto,
   UpdateLearningPathDto,
 } from './dto/create-learning-path.dto';
 import {
@@ -27,6 +31,7 @@ import {
 } from './dto/chapter-lesson-action.dto';
 import { ROLE_GROUPS } from '../common/access/access.constant';
 import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
+import { currentUser } from '../common/access/roles.guard';
 
 @ApiTags('Learning Paths - Lộ trình học & Cấu trúc chương')
 @Controller('learning-paths')
@@ -45,29 +50,30 @@ export class LearningPathController {
 
   @Post('tracks')
   @ContentWrite({ model: 'learningPath' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Tạo mạch tiến trình mới' })
-  createTrack(@Body() dto: CreateCurriculumTrackDto) {
-    return this.service.createTrack(dto);
+  createTrack(@Body() dto: CreateCurriculumTrackDto, @Req() req: Request) {
+    return this.service.createTrack(dto, currentUser(req));
   }
 
   @Put('tracks/:id')
   @ContentWrite({ model: 'learningPath' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật mạch tiến trình' })
-  updateTrack(@Param('id') id: string, @Body() dto: UpdateCurriculumTrackDto) {
-    return this.service.updateTrack(id, dto);
+  updateTrack(
+    @Param('id') id: string,
+    @Body() dto: UpdateCurriculumTrackDto,
+    @Req() req: Request,
+  ) {
+    return this.service.updateTrack(id, dto, currentUser(req));
   }
 
   @Delete('tracks/:id')
   @ContentWrite({ model: 'learningPath' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Xóa mạch tiến trình' })
-  deleteTrack(@Param('id') id: string) {
-    return this.service.deleteTrack(id);
+  deleteTrack(@Param('id') id: string, @Req() req: Request) {
+    return this.service.deleteTrack(id, currentUser(req));
   }
 
   // ==========================================
@@ -90,28 +96,42 @@ export class LearningPathController {
 
   @Post()
   @ContentWrite({ model: 'learningPath' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Tạo lộ trình học mới' })
-  createPath(@Body() dto: CreateLearningPathDto) {
-    return this.service.createPath(dto);
+  createPath(@Body() dto: CreateLearningPathDto, @Req() req: Request) {
+    return this.service.createPath(dto, currentUser(req));
   }
 
   @Put(':id')
   @ContentWrite({ model: 'learningPath', idParam: 'id', versioned: true })
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật lộ trình học' })
-  updatePath(@Param('id') id: string, @Body() dto: UpdateLearningPathDto) {
-    return this.service.updatePath(id, dto);
+  updatePath(
+    @Param('id') id: string,
+    @Body() dto: UpdateLearningPathDto,
+    @Req() req: Request,
+  ) {
+    return this.service.updatePath(id, dto, currentUser(req));
+  }
+
+  @Patch(':id/review')
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Duyệt hoặc từ chối lộ trình học đang chờ duyệt' })
+  reviewPath(
+    @Param('id') id: string,
+    @Body() dto: ReviewLearningPathDto,
+    @Req() req: Request,
+  ) {
+    return this.service.reviewPath(id, dto, currentUser(req));
   }
 
   @Delete(':id')
   @ContentWrite({ model: 'learningPath', idParam: 'id' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Xóa lộ trình học' })
-  deletePath(@Param('id') id: string) {
-    return this.service.deletePath(id);
+  deletePath(@Param('id') id: string, @Req() req: Request) {
+    return this.service.deletePath(id, currentUser(req));
   }
 
   // ==========================================
@@ -120,28 +140,30 @@ export class LearningPathController {
 
   @Post('chapters')
   @ContentWrite({ model: 'chapter' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Tạo chương học mới trong lộ trình' })
-  createChapter(@Body() dto: CreateChapterDto) {
-    return this.service.createChapter(dto);
+  createChapter(@Body() dto: CreateChapterDto, @Req() req: Request) {
+    return this.service.createChapter(dto, currentUser(req));
   }
 
   @Put('chapters/:id')
   @ContentWrite({ model: 'chapter', idParam: 'id', versioned: true })
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật chương học' })
-  updateChapter(@Param('id') id: string, @Body() dto: UpdateChapterDto) {
-    return this.service.updateChapter(id, dto);
+  updateChapter(
+    @Param('id') id: string,
+    @Body() dto: UpdateChapterDto,
+    @Req() req: Request,
+  ) {
+    return this.service.updateChapter(id, dto, currentUser(req));
   }
 
   @Delete('chapters/:id')
   @ContentWrite({ model: 'chapter', idParam: 'id' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Xóa chương học' })
-  deleteChapter(@Param('id') id: string) {
-    return this.service.deleteChapter(id);
+  deleteChapter(@Param('id') id: string, @Req() req: Request) {
+    return this.service.deleteChapter(id, currentUser(req));
   }
 
   // ==========================================
@@ -150,19 +172,22 @@ export class LearningPathController {
 
   @Post('chapters/:chapterId/lessons')
   @ContentWrite({ model: 'chapter', idParam: 'chapterId' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Gom bài học từ thư viện vào chương' })
   addLessonsToChapter(
     @Param('chapterId') chapterId: string,
     @Body() dto: AddLessonsToChapterDto,
+    @Req() req: Request,
   ) {
-    return this.service.addLessonsToChapter(chapterId, dto.lessonIds);
+    return this.service.addLessonsToChapter(
+      chapterId,
+      dto.lessonIds,
+      currentUser(req),
+    );
   }
 
   @Delete('chapters/:chapterId/lessons/:lessonId')
   @ContentWrite({ model: 'chapter', idParam: 'chapterId' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Gỡ bài học khỏi chương (giữ nguyên bài trong thư viện)',
@@ -170,26 +195,30 @@ export class LearningPathController {
   removeLessonFromChapter(
     @Param('chapterId') chapterId: string,
     @Param('lessonId') lessonId: string,
+    @Req() req: Request,
   ) {
-    return this.service.removeLessonFromChapter(chapterId, lessonId);
+    return this.service.removeLessonFromChapter(
+      chapterId,
+      lessonId,
+      currentUser(req),
+    );
   }
 
   @Put('chapters/:chapterId/lessons/reorder')
   @ContentWrite({ model: 'chapter', idParam: 'chapterId' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Kéo thả sắp xếp lại thứ tự bài học trong chương' })
   reorderChapterLessons(
     @Param('chapterId') chapterId: string,
     @Body() dto: ReorderChapterLessonsDto,
+    @Req() req: Request,
   ) {
-    return this.service.reorderChapterLessons(chapterId, dto);
+    return this.service.reorderChapterLessons(chapterId, dto, currentUser(req));
   }
 
   @Put('chapters/:chapterId/quizzes')
   @ContentWrite({ model: 'chapter', idParam: 'chapterId' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -199,7 +228,12 @@ export class LearningPathController {
   setChapterQuizzes(
     @Param('chapterId') chapterId: string,
     @Body() dto: SetChapterQuizzesDto,
+    @Req() req: Request,
   ) {
-    return this.service.setChapterQuizzes(chapterId, dto.items);
+    return this.service.setChapterQuizzes(
+      chapterId,
+      dto.items,
+      currentUser(req),
+    );
   }
 }

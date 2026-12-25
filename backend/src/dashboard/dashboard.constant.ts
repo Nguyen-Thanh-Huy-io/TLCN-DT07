@@ -13,6 +13,7 @@ export enum ReviewQueueType {
   REVISION = 'REVISION',
   ARTICLE = 'ARTICLE',
   LESSON = 'LESSON',
+  LEARNING_PATH = 'LEARNING_PATH',
   TIMELINE = 'TIMELINE',
   BLOG = 'BLOG',
   /** Báo cáo cộng đồng / AI chưa xử lý xong. */

@@ -355,7 +355,9 @@ export function ArticleList() {
   const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(() =>
     readInitialScopeParam(searchParams.get('scope')),
   );
-  const mineOnly = (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE;
+  const mineOnly = canArchive
+    ? (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE
+    : true;
   const [items, setItems] = useState<ArticleItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(() => readPositiveIntParam(searchParams, 'page', 1));
@@ -576,7 +578,9 @@ export function ArticleList() {
             </button>
           )}
         </div>
-        <ArticleScopeToggle mineOnly={mineOnly} onSelect={handleScopeChange} />
+        {canArchive && (
+          <ArticleScopeToggle mineOnly={mineOnly} onSelect={handleScopeChange} />
+        )}
         <select value={status} onChange={(e) => handleStatusChange(e.target.value as ContentStatusValue | '')} className={selectClass}>
           <option value="">Mọi trạng thái</option>
           {Object.entries(CONTENT_STATUS_LABELS).map(([value, label]) => (

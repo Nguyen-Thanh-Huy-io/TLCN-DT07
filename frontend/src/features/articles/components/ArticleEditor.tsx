@@ -620,6 +620,7 @@ export function ArticleEditor({ articleId }: { articleId?: string }) {
           thumbnailUrl={form.coverImageUrl ?? ''} selectedTags={selectedTags}
           sourceReferenceNote={parsedSources.join('; ')} topicId={form.topicId ?? undefined}
           onOpenInfoTab={() => setTab(ArticleEditorTab.INFO)}
+          readOnly={!canEditContent}
         />
       )}
 

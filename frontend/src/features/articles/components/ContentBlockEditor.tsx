@@ -37,6 +37,7 @@ export interface ContentBlockEditorProps {
   sourceReferenceNote?: string;
   topicId?: string;
   onOpenInfoTab?: () => void;
+  readOnly?: boolean;
 }
 
 /**
@@ -56,6 +57,7 @@ export function ContentBlockEditor({
   sourceReferenceNote = '',
   topicId,
   onOpenInfoTab,
+  readOnly = false,
 }: ContentBlockEditorProps) {
   const manager = useLessonBlockManager(value ?? null);
   const lastEmitted = useRef<string>('');
@@ -126,6 +128,7 @@ export function ContentBlockEditor({
   }, [enrichedPreviewHtml]);
 
   const isInspectorVisible =
+    !readOnly &&
     showSidebar &&
     !isFullscreen &&
     activeTab !== EditorViewMode.SPLIT &&
@@ -155,6 +158,14 @@ export function ContentBlockEditor({
       emptyTitleFallback="Chưa có tiêu đề bài viết"
     />
   );
+
+  if (readOnly) {
+    return (
+      <ActiveEditorProvider isInspectorVisible={false}>
+        <div className="h-[calc(100vh-170px)] min-h-[550px]">{renderPreview()}</div>
+      </ActiveEditorProvider>
+    );
+  }
 
   return (
     <ActiveEditorProvider isInspectorVisible={isInspectorVisible}>

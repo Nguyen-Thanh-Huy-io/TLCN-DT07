@@ -86,3 +86,14 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+# Local temp / backups / unrelated assets
+*.tmp.cjs
+*.tmp.json
+backups/
+video-assets/
+backend/scripts/backups/
+backend/prisma/seeds/world-history-factory/.work/
+docs/report-tlcn-backup-*/
+docs/report-tlcn-full-rubric-archive/
+frontend/.next-e2e/

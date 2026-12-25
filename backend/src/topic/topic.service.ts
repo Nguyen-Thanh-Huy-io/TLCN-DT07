@@ -9,6 +9,7 @@ import { RedisService } from '../common/services/redis.service';
 import { CustomLoggerService } from '../common/services/custom-logger.service';
 import { SlugService } from '../common/services/slug.service';
 import { PUBLIC_LANDING_CACHE_KEY } from '../common/constants/cache-keys.constant';
+import { PRIMARY_TIMELINE_ORDER_BY } from '../common/constants/timeline-order.constant';
 import { CreateTopicDto } from './dto/create-topic.dto';
 import { UpdateTopicDto } from './dto/update-topic.dto';
 import { QueryTopicDto } from './dto/query-topic.dto';
@@ -290,8 +291,8 @@ export class TopicService {
           },
         },
         timelines: {
-          where: { status: 'PUBLISHED' },
-          orderBy: { displayOrder: 'asc' },
+          where: { status: ContentStatus.PUBLISHED },
+          orderBy: PRIMARY_TIMELINE_ORDER_BY,
           include: {
             nodes: {
               orderBy: { displayOrder: 'asc' },

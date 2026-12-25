@@ -5,6 +5,7 @@ import {
   PERIOD_ARCHIVE_HASH,
 } from '@/features/period-detail/utils/period-detail-format.util';
 import { EventStream } from '@/features/period-detail/components/PeriodDetailParts';
+import { SameTopicTimelineStrip } from '@/features/period-detail/components/PeriodDetailView';
 import { SubEraSection } from '@/components/timeline/TimelineSections';
 import { buildArchiveArticleItems } from '@/services/entities/landing.service';
 import { countUniqueNodeArticleSlugs } from '@/services/entities/landing-graph';
@@ -355,5 +356,25 @@ describe('period-detail separation & concurrent label', () => {
       'chien-luoc-ky-binh-mong-co',
     ]);
     expect(countUniqueNodeArticleSlugs(timeline as never)).toBe(2);
+  });
+
+  it('SameTopicTimelineStrip renders "Cùng chủ đề" pill strip with links to sibling timelines', () => {
+    const { container, rerender } = render(<SameTopicTimelineStrip timelines={[]} />);
+    expect(container.firstChild).toBeNull();
+
+    rerender(
+      <SameTopicTimelineStrip
+        timelines={[
+          { id: 'tl-2', slug: 'nha-tran-khang-chien', title: 'Kháng chiến Nguyên Mông', displayOrder: 2 },
+          { id: 'tl-3', slug: 'nha-tran-van-hoa', title: 'Văn hóa thời Trần', displayOrder: 3 },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText(/Cùng chủ đề/i)).toBeTruthy();
+    const link1 = screen.getByRole('link', { name: /Kháng chiến Nguyên Mông/i });
+    const link2 = screen.getByRole('link', { name: /Văn hóa thời Trần/i });
+    expect(link1.getAttribute('href')).toBe('/giai-doan/nha-tran-khang-chien');
+    expect(link2.getAttribute('href')).toBe('/giai-doan/nha-tran-van-hoa');
   });
 });

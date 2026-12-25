@@ -8,25 +8,31 @@
 // Mốc sắp theo displayOrder (biên tập viên kéo thả); year/month/day chỉ để hiển thị nhãn
 // niên đại khi không có dateText.
 
-// 1 Topic chỉ gắn được tối đa 1 Timeline (ngược lại: Timeline có thể chưa gắn Topic khi còn
+// 1 Topic có thể gắn nhiều Timeline (ngược lại: Timeline có thể chưa gắn Topic khi còn
 // DRAFT — ép đủ ở service lúc chuyển PUBLISHED, xem `TimelineService`).
 model Timeline {
   id            String        @id @default(uuid())
-  topicId       String?       @unique @map("topic_id")
+  topicId       String?       @map("topic_id")
   title         String        @db.VarChar(255)
   slug          String        @unique @db.VarChar(255)
   description   String?       @db.Text
-  coverImageUrl String?       @map("cover_image_url") @db.VarChar(500)
-  displayOrder  Int           @default(0) @map("display_order")
-  status        ContentStatus @default(DRAFT)
-  createdAt     DateTime      @default(now()) @map("created_at")
-  updatedAt     DateTime      @updatedAt @map("updated_at")
+  coverImageUrl  String?       @map("cover_image_url") @db.VarChar(500)
+  mapTerritories Json?         @map("map_territories") @db.JsonB
+  displayOrder    Int           @default(0) @map("display_order")
+  status          ContentStatus @default(DRAFT)
+  rejectionReason String?       @map("rejection_reason") @db.Text
+  authorId        String?       @map("author_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
 
-  topic Topic?         @relation(fields: [topicId], references: [id], onDelete: SetNull)
-  nodes TimelineNode[]
+  topic   Topic?             @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  nodes   TimelineNode[]
+  mapPins HistoricalMapPin[]
 
+  @@index([topicId])
   @@index([status])
   @@index([displayOrder])
+  @@index([authorId])
   @@map("timelines")
 }
 
@@ -51,6 +57,7 @@ model TimelineNode {
 
   timeline Timeline              @relation(fields: [timelineId], references: [id], onDelete: Cascade)
   articles TimelineNodeArticle[]
+  mapPins  HistoricalMapPin[]
 
   @@index([timelineId, displayOrder])
   @@map("timeline_nodes")

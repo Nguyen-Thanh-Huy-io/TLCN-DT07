@@ -17,6 +17,7 @@ export interface CurriculumTreeProps {
   onSelectNode: (node: AnyCurriculumNode) => void;
   onAddTopic: (parentId?: string) => void;
   onAddLesson: (topicId: string) => void;
+  isReviewer?: boolean;
 }
 
 export const childTopicsOf = (topic: CurriculumTopicNode): CurriculumTopicNode[] =>

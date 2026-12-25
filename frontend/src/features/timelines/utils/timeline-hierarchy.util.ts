@@ -150,28 +150,22 @@ function splitTopicTimelines(
     return { primaryTimeline: null, extraTimelines: [] };
   }
 
-  // Nếu có 1 timeline trùng tên Topic (ở mọi tầng) hoặc nhánh con lá có duy nhất 1 timeline,
-  // gộp thẳng lên hàng của node để không sinh dòng con lặp tên thừa.
-  if (directTimelines.length === 1) {
-    const single = directTimelines[0];
-    const sameName =
-      normalizeLabel(single.title) === normalizeLabel(topic.name);
-    if (sameName || (depth > 0 && !hasChildTopics)) {
-      return { primaryTimeline: single, extraTimelines: [] };
-    }
+  // Khi có >= 2 timeline cùng thuộc 1 Topic, tách rõ hàng Topic cha (thư mục)
+  // và toàn bộ timeline con để tránh nhầm lẫn quan hệ 1-N.
+  if (directTimelines.length >= 2) {
+    return { primaryTimeline: null, extraTimelines: [...directTimelines] };
   }
 
-  const matchingIndex = directTimelines.findIndex(
-    (tl) => normalizeLabel(tl.title) === normalizeLabel(topic.name),
-  );
-  if (matchingIndex >= 0) {
-    return {
-      primaryTimeline: directTimelines[matchingIndex],
-      extraTimelines: directTimelines.filter((_, idx) => idx !== matchingIndex),
-    };
+  // Chỉ có 1 timeline: gộp thẳng lên hàng Topic khi trùng tên (ở mọi tầng)
+  // hoặc nhánh con lá có duy nhất 1 timeline để giữ bảng gọn 1 dòng.
+  const single = directTimelines[0];
+  const sameName =
+    normalizeLabel(single.title) === normalizeLabel(topic.name);
+  if (sameName || (depth > 0 && !hasChildTopics)) {
+    return { primaryTimeline: single, extraTimelines: [] };
   }
 
-  return { primaryTimeline: null, extraTimelines: [...directTimelines] };
+  return { primaryTimeline: null, extraTimelines: [single] };
 }
 
 function collectTimelinesByTopic(

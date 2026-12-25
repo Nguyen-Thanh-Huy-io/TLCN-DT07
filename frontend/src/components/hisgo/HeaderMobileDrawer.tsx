@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Sparkles, BookOpen, ChevronRight, Home } from 'lucide-react';
+import { Compass, Sparkles, BookOpen, ChevronRight, Home } from 'lucide-react';
 import {
   NAVIGATION_PILLARS,
   MOBILE_HOME_LINK,
@@ -170,6 +170,18 @@ export function HeaderMobileDrawer({
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <Link
+              href={EXPLORE_STATIC_ROUTES.HISTORICAL_MAP}
+              onClick={onClose}
+              className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-[#FFF6E3] bg-white/10 hover:bg-white/15 transition-colors border border-[#D4AE67]/30"
+            >
+              <Compass size={14} className="shrink-0 text-[#E7C77E]" />
+              <span className="font-semibold">{EXPLORE_STATIC_LABELS.HISTORICAL_MAP}</span>
+              <span className="ml-auto rounded bg-[#D4AE67] px-1.5 py-0.5 text-[9px] font-bold text-[#3D0A0E]">
+                {EXPLORE_STATIC_LABELS.HISTORICAL_MAP_BADGE}
+              </span>
+            </Link>
+
             <Link
               href={EXPLORE_STATIC_ROUTES.CONCEPT_MAP}
               onClick={onClose}

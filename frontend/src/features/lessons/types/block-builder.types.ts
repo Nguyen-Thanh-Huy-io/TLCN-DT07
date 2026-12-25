@@ -300,10 +300,78 @@ export interface ResourceLinkBlockData extends BaseBlockData {
   note?: string;
 }
 
+export enum MapDisplayMode {
+  GEO_MAP = 'GEO_MAP',
+  IMAGE_MAP = 'IMAGE_MAP',
+}
+
+export enum MapTilePreset {
+  ANTIQUE_TERRAIN = 'ANTIQUE_TERRAIN',
+  ANTIQUE_LABELS = 'ANTIQUE_LABELS',
+  ANTIQUE_TOPO = 'ANTIQUE_TOPO',
+}
+
+export enum MapPinKind {
+  CAPITAL = 'CAPITAL',
+  BATTLE = 'BATTLE',
+  HERITAGE = 'HERITAGE',
+  LANDMARK = 'LANDMARK',
+  PROVINCE = 'PROVINCE',
+}
+
+export enum MapRouteStyle {
+  NONE = 'NONE',
+  SEQUENCE = 'SEQUENCE',
+  ADVANCE = 'ADVANCE',
+  TRADE = 'TRADE',
+  MIGRATION = 'MIGRATION',
+}
+
+export enum MapRouteLinePattern {
+  SOLID = 'SOLID',
+  DASHED = 'DASHED',
+  BIDIRECTIONAL = 'BIDIRECTIONAL',
+}
+
+export interface MapRouteEdge {
+  readonly id: string;
+  readonly fromPinId: string;
+  readonly toPinId: string;
+  readonly style: MapRouteStyle;
+  readonly color?: string | null;
+  readonly linePattern?: MapRouteLinePattern | null;
+  readonly animated?: boolean;
+  readonly label?: string | null;
+  readonly curved?: boolean;
+}
+
+export interface MapPinItem {
+  id: string;
+  label: string;
+  description?: string;
+  lat?: number;
+  lng?: number;
+  xPercent?: number;
+  yPercent?: number;
+  yearText?: string;
+  kind?: MapPinKind;
+}
+
 export interface MapBlockData extends BaseBlockData {
   type: LessonBlockType.MAP;
   locationName: string;
   description: string;
+  mode?: MapDisplayMode;
+  tilePreset?: MapTilePreset;
+  eraText?: string;
+  coordinatesText?: string;
+  centerLat?: number;
+  centerLng?: number;
+  zoom?: number;
+  showRoute?: boolean;
+  mapImageUrl?: string;
+  mapImageCaption?: string;
+  pins?: MapPinItem[];
 }
 
 export enum CalloutVariant {

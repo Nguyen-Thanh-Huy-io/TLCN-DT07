@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   ArrowUp,
   ExternalLink,
+  MapPin,
   Plus,
   Save,
   Search,
@@ -22,10 +23,21 @@ import { APP_ROUTES } from '@/constants/routes';
 import { ContentStatus } from '@/constants/enums';
 import { extractErrorMessage, UploadApiService } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isReviewerRole } from '@/services/auth/public-auth.service';
+import { isTaxonomyManagerRole, PublicAuthService } from '@/services/auth/public-auth.service';
 import { ArticleApiService, type ArticleItem, type ContentStatusValue } from '@/services/entities/article.service';
-import { TimelineApiService, type TimelineNodeItem } from '@/services/entities/topic.service';
+import {
+  ContentRevisionApiService,
+  isRevisionPending,
+  type ContentRevisionItem,
+  type RevisionContentType,
+} from '@/services/entities/content-revision.service';
+import {
+  TimelineApiService,
+  type TimelineItem,
+  type TimelineNodeItem,
+} from '@/services/entities/topic.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
 import { StatusPill, YearInput } from '@/features/articles/components/ArticleList';
 import { ArchiveStatusButton } from '@/components/common/CommonUi';
 import { appToast } from '@/components/common/AppToastHost';
@@ -36,6 +48,15 @@ import { TopicApiService } from '@/services/entities/topic.service';
 import { TopicPicker, type PickedTopic } from '@/features/topics/components/TopicEditor';
 import { TopicCoverImagePicker } from '@/features/topics/components/TopicCoverImagePicker';
 import { validateTimelineEditor } from '../utils/timeline-editor-validation.util';
+import {
+  TimelineMapPinsTab,
+  type TimelineNodeReference,
+} from './TimelineMapPinsTab';
+
+enum TimelineEditorTab {
+  CONTENT = 'CONTENT',
+  MAP = 'MAP',
+}
 
 function resolveTimelineSaveAction(
   nextStatus?: ContentStatusValue,
@@ -67,6 +88,7 @@ function buildTimelineSavePayload(params: {
     displayOrder: Number(params.displayOrder) || 0,
     ...(params.nextStatus ? { status: params.nextStatus } : {}),
     nodes: params.nodes.map((n) => ({
+      ...(n.id ? { id: n.id } : {}),
       articleId: n.linkedArticles[0]?.id ?? null,
       articleIds: n.linkedArticles.map((a) => a.id),
       title: n.title.trim(),
@@ -86,6 +108,13 @@ function formatBlockingValidationSummary(blockingErrors: readonly string[]): str
   return blockingErrors.length > 3
     ? `${firstErrors} (và ${blockingErrors.length - 3} lỗi khác).`
     : firstErrors;
+}
+
+function buildSaveSuccessNotice(savedStatus: ContentStatusValue, hasTopic: boolean): string {
+  if (savedStatus === ContentStatus.DRAFT && !hasTopic) {
+    return 'Đã lưu bản nháp. Bạn có thể mở tab "Bản đồ địa danh" để gắn ghim và ranh giới (dữ liệu bản đồ lưu độc lập). Chủ đề / Thời kỳ chỉ bắt buộc trước khi xuất bản.';
+  }
+  return 'Đã lưu dòng thời gian.';
 }
 
 function NodeArticleSearchBox({
@@ -192,6 +221,121 @@ const emptyNode = (): NodeDraft => ({
 
 const blankToNull = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
+const TIMELINE_REVISION_TYPE: RevisionContentType = 'TIMELINE';
+const TIMELINE_REVISION_PENDING_NOTICE =
+  'Đã gửi bản đề xuất chỉnh sửa. Bản công khai giữ nguyên tới khi người duyệt chấp thuận.';
+
+function resolveTimelineDraftState(
+  fetched: TimelineItem,
+  open: { revision: ContentRevisionItem; draft: TimelineItem } | null,
+  isReviewer: boolean,
+): { detail: TimelineItem; pending: ContentRevisionItem | null } {
+  if (fetched.status !== ContentStatus.PUBLISHED || !open) {
+    return { detail: fetched, pending: null };
+  }
+  const resolvedDraft =
+    open.draft && typeof open.draft === 'object' && !Array.isArray(open.draft)
+      ? { ...fetched, ...open.draft }
+      : fetched;
+  return {
+    detail: isReviewer ? fetched : resolvedDraft,
+    pending: open.revision ?? null,
+  };
+}
+
+function resolvePickedTopic(detail: TimelineItem, fetched: TimelineItem): PickedTopic | null {
+  if (!detail.topicId) {
+    return detail.topic ? { id: detail.topic.id, name: detail.topic.name, slug: detail.topic.slug } : null;
+  }
+  if (detail.topic?.id === detail.topicId) {
+    return { id: detail.topic.id, name: detail.topic.name, slug: detail.topic.slug };
+  }
+  if (fetched.topic?.id === detail.topicId) {
+    return { id: fetched.topic.id, name: fetched.topic.name, slug: fetched.topic.slug };
+  }
+  return { id: detail.topicId, name: 'Chủ đề trong bản sửa chờ duyệt' };
+}
+
+function collectNodeArticleTitles(titles: Map<string, string>, node: TimelineNodeItem): void {
+  for (const link of node.articles ?? []) {
+    if (link?.article?.id && link.article.title) {
+      titles.set(link.article.id, link.article.title);
+    }
+  }
+  if (node.article?.id && node.article.title) {
+    titles.set(node.article.id, node.article.title);
+  }
+}
+
+function buildKnownArticleTitles(
+  previousDrafts?: readonly NodeDraft[],
+  referenceNodes?: readonly TimelineNodeItem[],
+): Map<string, string> {
+  const titles = new Map<string, string>();
+  for (const draft of previousDrafts ?? []) {
+    for (const art of draft.linkedArticles) {
+      if (art.id && art.title) titles.set(art.id, art.title);
+    }
+  }
+  for (const node of referenceNodes ?? []) {
+    collectNodeArticleTitles(titles, node);
+  }
+  return titles;
+}
+
+function resolveLinkedArticleDrafts(
+  node: TimelineNodeItem,
+  prevDraft: NodeDraft | undefined,
+  knownTitles: ReadonlyMap<string, string>,
+): LinkedArticleDraft[] {
+  const localTitles = new Map(knownTitles);
+  collectNodeArticleTitles(localTitles, node);
+
+  if (Array.isArray(node.articleIds) && node.articleIds.length > 0) {
+    return node.articleIds
+      .filter((id): id is string => Boolean(id))
+      .map((id) => ({
+        id,
+        title: localTitles.get(id) ?? `Bài viết (${id.slice(0, 8)})`,
+      }));
+  }
+
+  const fromJoin = (node.articles ?? [])
+    .filter((l) => Boolean(l?.article?.id))
+    .map((l) => ({ id: l.article.id, title: l.article.title }));
+  if (fromJoin.length > 0) return fromJoin;
+
+  if (node.article?.id) {
+    return [{ id: node.article.id, title: node.article.title }];
+  }
+
+  if (
+    node.articles === undefined &&
+    node.article === undefined &&
+    node.articleIds === undefined &&
+    prevDraft
+  ) {
+    return prevDraft.linkedArticles;
+  }
+
+  return [];
+}
+
+function mapTimelineNodesToDrafts(
+  items: readonly TimelineNodeItem[] | undefined,
+  previousDrafts?: readonly NodeDraft[],
+  referenceNodes?: readonly TimelineNodeItem[],
+): NodeDraft[] {
+  const knownTitles = buildKnownArticleTitles(previousDrafts, referenceNodes);
+  return (items ?? []).map((n, idx) => {
+    const prevDraft =
+      (n.id ? previousDrafts?.find((prev) => prev.id === n.id) : undefined) ??
+      previousDrafts?.[idx];
+    const linkedArticles = resolveLinkedArticleDrafts(n, prevDraft, knownTitles);
+    return { ...n, key: prevDraft?.key ?? newKey(), linkedArticles };
+  });
+}
+
 enum TimelineSaveAction {
   DRAFT = 'DRAFT',
   PENDING_REVIEW = 'PENDING_REVIEW',
@@ -203,10 +347,225 @@ enum TimelineSaveAction {
 const TIMELINE_SAVE_ERROR_TITLE = 'Lưu dòng thời gian thất bại';
 const TIMELINE_SAVE_FAILED_MSG = 'Lưu dòng thời gian thất bại.';
 
+function countVisibleNodeErrors(
+  nodes: readonly NodeDraft[],
+  nodesByKey: ReturnType<typeof validateTimelineEditor>['nodesByKey'],
+  submitted: boolean,
+  touchedFields: Readonly<Record<string, boolean>>,
+): number {
+  return nodes.reduce((sum, n) => {
+    const nv = nodesByKey[n.key];
+    if (!nv) return sum;
+    const titleErr =
+      submitted || touchedFields[`nodeTitle:${n.key}`] ? nv.errors.title : undefined;
+    return (
+      sum +
+      [
+        titleErr,
+        nv.errors.year,
+        nv.errors.endYear,
+        nv.errors.month,
+        nv.errors.day,
+        nv.errors.imageUrl,
+      ].filter(Boolean).length
+    );
+  }, 0);
+}
+
+function TimelineEditorTabBar({
+  activeTab,
+  nodeCount,
+  onChangeTab,
+}: {
+  activeTab: TimelineEditorTab;
+  nodeCount: number;
+  onChangeTab: (tab: TimelineEditorTab) => void;
+}) {
+  return (
+    <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      <button
+        type="button"
+        onClick={() => onChangeTab(TimelineEditorTab.CONTENT)}
+        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+          activeTab === TimelineEditorTab.CONTENT
+            ? 'bg-[#7A1F24] text-white shadow-xs'
+            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+        }`}
+      >
+        Thông tin &amp; Mốc thời gian
+      </button>
+      <button
+        type="button"
+        onClick={() => onChangeTab(TimelineEditorTab.MAP)}
+        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+          activeTab === TimelineEditorTab.MAP
+            ? 'bg-[#7A1F24] text-white shadow-xs'
+            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+        }`}
+      >
+        <MapPin size={14} /> Bản đồ địa danh
+        {nodeCount === 0 && (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+            Chưa có mốc
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}
+
+function getSaveButtonLabel(isPublished: boolean, isReviewer: boolean): string {
+  if (!isPublished) return 'Lưu nháp';
+  return isReviewer ? 'Lưu thay đổi' : 'Gửi bản sửa';
+}
+
+function buildUpdateToastSuccess(
+  result: unknown,
+  resolvedAction: TimelineSaveAction,
+  fallbackMessage: string,
+): { title: string; message: string } {
+  if (isRevisionPending(result)) {
+    return {
+      title: 'Đã gửi bản đề xuất chỉnh sửa',
+      message: result.message || TIMELINE_REVISION_PENDING_NOTICE,
+    };
+  }
+  return {
+    title:
+      resolvedAction === TimelineSaveAction.PUBLISHED
+        ? 'Đã xuất bản dòng thời gian'
+        : 'Đã lưu dòng thời gian',
+    message: fallbackMessage,
+  };
+}
+
+function TimelineEditorToolbar({
+  title,
+  timelineId,
+  status,
+  savedSlug,
+  isArchived,
+  isReviewer,
+  saving,
+  savingAction,
+  onBack,
+  onSave,
+}: {
+  title: string;
+  timelineId?: string;
+  status: ContentStatusValue;
+  savedSlug: string | null;
+  isArchived: boolean;
+  isReviewer: boolean;
+  saving: boolean;
+  savingAction: TimelineSaveAction | null;
+  onBack: () => void;
+  onSave: (nextStatus?: ContentStatusValue, actionKey?: TimelineSaveAction) => void;
+}) {
+  const isPublished = status === ContentStatus.PUBLISHED;
+  return (
+    <div className="sticky top-2 z-20 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur-sm">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+        >
+          <ArrowLeft size={14} /> Dòng thời gian
+        </button>
+        <h1 className="min-w-0 truncate text-base font-bold text-slate-900 sm:text-lg">
+          {title || 'Dòng thời gian mới'}
+        </h1>
+        {timelineId && <StatusPill status={status} />}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {savedSlug && isPublished && (
+          <a
+            href={PUBLIC_ROUTES.TIMELINE(savedSlug)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+          >
+            <ExternalLink size={14} /> Xem công khai
+          </a>
+        )}
+        {!isArchived && (
+          <>
+            <LoadingButton
+              variant={isPublished ? LoadingButtonVariant.PRIMARY : LoadingButtonVariant.SECONDARY}
+              loading={savingAction === TimelineSaveAction.SAVE || savingAction === TimelineSaveAction.DRAFT}
+              loadingText="Đang lưu..."
+              disabled={saving}
+              icon={<Save size={15} />}
+              onClick={() =>
+                onSave(
+                  isPublished ? undefined : ContentStatus.DRAFT,
+                  isPublished ? TimelineSaveAction.SAVE : TimelineSaveAction.DRAFT,
+                )
+              }
+              className="!h-9 !text-xs sm:!text-sm"
+            >
+              {getSaveButtonLabel(isPublished, isReviewer)}
+            </LoadingButton>
+            {!isReviewer && !isPublished && status !== ContentStatus.PENDING_REVIEW && (
+              <LoadingButton
+                variant={LoadingButtonVariant.PRIMARY}
+                loading={savingAction === TimelineSaveAction.PENDING_REVIEW}
+                loadingText="Đang gửi..."
+                disabled={saving}
+                icon={<Send size={15} />}
+                onClick={() => onSave(ContentStatus.PENDING_REVIEW, TimelineSaveAction.PENDING_REVIEW)}
+                className="!h-9 !text-xs sm:!text-sm"
+              >
+                Gửi duyệt
+              </LoadingButton>
+            )}
+            {isReviewer && !isPublished && (
+              <LoadingButton
+                variant={LoadingButtonVariant.PRIMARY}
+                loading={savingAction === TimelineSaveAction.PUBLISHED}
+                loadingText="Đang xuất bản..."
+                disabled={saving}
+                icon={<Upload size={15} />}
+                onClick={() => onSave(ContentStatus.PUBLISHED, TimelineSaveAction.PUBLISHED)}
+                className="!h-9 !text-xs sm:!text-sm"
+              >
+                Xuất bản
+              </LoadingButton>
+            )}
+            {isReviewer && isPublished && (
+              <LoadingButton
+                variant={LoadingButtonVariant.SECONDARY}
+                loading={savingAction === TimelineSaveAction.DRAFT}
+                loadingText="Đang chuyển..."
+                disabled={saving}
+                onClick={() => onSave(ContentStatus.DRAFT, TimelineSaveAction.DRAFT)}
+                className="!h-9 !text-xs sm:!text-sm"
+              >
+                Chuyển về nháp
+              </LoadingButton>
+            )}
+          </>
+        )}
+        {timelineId && (
+          <ArchiveStatusButton
+            status={status}
+            isReviewer={isReviewer}
+            disabled={saving}
+            loading={savingAction === TimelineSaveAction.ARCHIVE}
+            onChangeStatus={(next) => onSave(next, TimelineSaveAction.ARCHIVE)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const router = useRouter();
   const user = useAuthSession();
-  const isReviewer = Boolean(user && isReviewerRole(user.role));
+  const isReviewer = Boolean(user && isTaxonomyManagerRole(user.role));
 
   const [title, setTitle] = useState('');
   const [topic, setTopic] = useState<PickedTopic | null>(null);
@@ -214,9 +573,14 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const [description, setDescription] = useState('');
   const [coverImageUrl, setCoverImageUrl] = useState('');
   const [displayOrder, setDisplayOrder] = useState(0);
-  const [status, setStatus] = useState<ContentStatusValue>('DRAFT');
+  const [status, setStatus] = useState<ContentStatusValue>(ContentStatus.DRAFT);
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
   const [nodes, setNodes] = useState<NodeDraft[]>([]);
+  const [pendingRevision, setPendingRevision] = useState<ContentRevisionItem | null>(null);
+  const [revisionNotice, setRevisionNotice] = useState<string | null>(null);
+  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
+  const [author, setAuthor] = useState<TimelineItem['author']>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(Boolean(timelineId));
   const [savingAction, setSavingAction] = useState<TimelineSaveAction | null>(null);
   const saving = savingAction !== null;
@@ -224,7 +588,9 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [publishAttempted, setPublishAttempted] = useState(false);
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
+  const [activeTab, setActiveTab] = useState<TimelineEditorTab>(TimelineEditorTab.CONTENT);
 
   const markTouched = useCallback((fieldKey: string) => {
     setTouchedFields((prev) => (prev[fieldKey] ? prev : { ...prev, [fieldKey]: true }));
@@ -235,29 +601,52 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
     [title, slug, topic, nodes],
   );
 
+  const timelineNodeRefs: TimelineNodeReference[] = useMemo(
+    () =>
+      nodes
+        .filter((n) => n.title.trim().length > 0)
+        .map((n) => ({
+          key: n.key,
+          id: n.id,
+          title: n.title.trim(),
+          dateText: n.dateText ?? null,
+          year: n.year ?? null,
+          month: n.month ?? null,
+          day: n.day ?? null,
+          endYear: n.endYear ?? null,
+          description: n.description ?? null,
+          firstArticle: n.linkedArticles[0]
+            ? { id: n.linkedArticles[0].id, title: n.linkedArticles[0].title }
+            : null,
+        })),
+    [nodes],
+  );
+
   const load = useCallback(async (id: string) => {
     setLoading(true);
+    setError(null);
     try {
-      const t = await TimelineApiService.get(id);
-      setTitle(t.title);
-      setTopic(t.topic ? { id: t.topic.id, name: t.topic.name, slug: t.topic.slug } : null);
-      setSlug(t.slug);
-      setSavedSlug(t.slug);
-      setDescription(t.description ?? '');
-      setCoverImageUrl(t.coverImageUrl ?? '');
-      setDisplayOrder(t.displayOrder);
-      setStatus(t.status);
-      setNodes(
-        (t.nodes ?? []).map((n) => {
-          const fromJoin = (n.articles ?? []).map((l) => ({ id: l.article.id, title: l.article.title }));
-          const linkedArticles = fromJoin.length
-            ? fromJoin
-            : n.article
-              ? [{ id: n.article.id, title: n.article.title }]
-              : [];
-          return { ...n, key: newKey(), linkedArticles };
-        }),
+      const [fetched, openDraft] = await Promise.all([
+        TimelineApiService.get(id),
+        ContentRevisionApiService.openDraft<TimelineItem>(TIMELINE_REVISION_TYPE, id).catch(() => null),
+      ]);
+      const { detail, pending } = resolveTimelineDraftState(
+        fetched,
+        openDraft,
+        isTaxonomyManagerRole(PublicAuthService.getCurrentUser()?.role),
       );
+      setPendingRevision(pending);
+      setRejectionReason(fetched.rejectionReason ?? null);
+      setAuthor(fetched.author ?? null);
+      setTitle(detail.title);
+      setTopic(resolvePickedTopic(detail, fetched));
+      setSlug(detail.slug ?? fetched.slug);
+      setSavedSlug(fetched.slug);
+      setDescription(detail.description ?? '');
+      setCoverImageUrl(detail.coverImageUrl ?? '');
+      setDisplayOrder(detail.displayOrder ?? fetched.displayOrder);
+      setStatus(detail.status ?? fetched.status);
+      setNodes(mapTimelineNodesToDrafts(detail.nodes, undefined, fetched.nodes));
     } catch (err) {
       setError(extractErrorMessage(err, 'Không tải được dòng thời gian.'));
     } finally {
@@ -278,7 +667,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         .then((t) => setTopic({ id: t.id, name: t.name }))
         .catch(() => {});
     }
-  }, [timelineId, load]);
+  }, [timelineId, load, reloadKey]);
 
   const updateNode = (key: string, patch: Partial<NodeDraft>) =>
     setNodes((list) => list.map((n) => (n.key === key ? { ...n, ...patch } : n)));
@@ -301,6 +690,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const save = async (nextStatus?: ContentStatusValue, actionKey?: TimelineSaveAction) => {
     setSubmitted(true);
     const publishing = nextStatus === ContentStatus.PUBLISHED;
+    setPublishAttempted(publishing);
     if (validation.hasBlockingErrors) {
       return setError(formatBlockingValidationSummary(validation.blockingErrors));
     }
@@ -346,21 +736,32 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
               ? 'Đang cập nhật trạng thái lưu trữ...'
               : 'Đang lưu dòng thời gian...',
         },
-        success: {
-          title:
-            resolvedAction === TimelineSaveAction.PUBLISHED
-              ? 'Đã xuất bản dòng thời gian'
-              : 'Đã lưu dòng thời gian',
-          message: savedSlug ?? payload.title,
-        },
+        success: (result) =>
+          buildUpdateToastSuccess(result, resolvedAction, savedSlug ?? payload.title),
         error: (err) => ({
           title: TIMELINE_SAVE_ERROR_TITLE,
           message: extractErrorMessage(err, TIMELINE_SAVE_FAILED_MSG),
         }),
       });
+      if (isRevisionPending(saved)) {
+        setPendingRevision(saved.revision);
+        setRevisionNotice(saved.message || TIMELINE_REVISION_PENDING_NOTICE);
+        setError(null);
+        setNotice(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       setStatus(saved.status);
       setSavedSlug(saved.slug);
-      setNotice('Đã lưu dòng thời gian.');
+      setRejectionReason(saved.rejectionReason ?? null);
+      if (saved.author !== undefined) {
+        setAuthor(saved.author ?? null);
+      }
+      setRevisionNotice(null);
+      if (Array.isArray(saved.nodes)) {
+        setNodes((prev) => mapTimelineNodesToDrafts(saved.nodes, prev));
+      }
+      setNotice(buildSaveSuccessNotice(saved.status, Boolean(topic)));
     } catch (err) {
       setError(extractErrorMessage(err, TIMELINE_SAVE_FAILED_MSG));
     } finally {
@@ -374,122 +775,92 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const inputError = 'w-full rounded-lg border border-red-400 bg-red-50/40 px-3 py-2 text-sm text-slate-800 outline-none focus:border-red-500';
   const label = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-600';
   const showTitleError = (submitted || touchedFields.title) ? validation.titleError : null;
-  const showPublishTopicError = submitted ? validation.publishTopicError : null;
+  const showPublishTopicError = publishAttempted ? validation.publishTopicError : null;
   const lockedForEditor = status === ContentStatus.PUBLISHED && !isReviewer;
   const isArchived = status === ContentStatus.ARCHIVED;
+  const isEditMode = Boolean(timelineId);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5">
-      <div className="sticky top-2 z-20 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur-sm">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={goBack}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
-          >
-            <ArrowLeft size={14} /> Dòng thời gian
-          </button>
-          <h1 className="min-w-0 truncate text-base font-bold text-slate-900 sm:text-lg">
-            {title || 'Dòng thời gian mới'}
-          </h1>
-          {timelineId && <StatusPill status={status} />}
-        </div>
+    <div
+      className={
+        activeTab === TimelineEditorTab.MAP
+          ? 'w-full max-w-none px-4 py-5 sm:px-6'
+          : 'mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6'
+      }
+    >
+      <TimelineEditorToolbar
+        title={title}
+        timelineId={timelineId}
+        status={status}
+        savedSlug={savedSlug}
+        isArchived={isArchived}
+        isReviewer={isReviewer}
+        saving={saving}
+        savingAction={savingAction}
+        onBack={goBack}
+        onSave={(nextStatus, actionKey) => void save(nextStatus, actionKey)}
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {savedSlug && status === ContentStatus.PUBLISHED && (
-            <a
-              href={PUBLIC_ROUTES.TIMELINE(savedSlug)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
-            >
-              <ExternalLink size={14} /> Xem công khai
-            </a>
-          )}
-          {!lockedForEditor && !isArchived && (
-            <>
-              <LoadingButton
-                variant={
-                  status === ContentStatus.PUBLISHED
-                    ? LoadingButtonVariant.PRIMARY
-                    : LoadingButtonVariant.SECONDARY
-                }
-                loading={savingAction === TimelineSaveAction.SAVE || savingAction === TimelineSaveAction.DRAFT}
-                loadingText="Đang lưu..."
-                disabled={saving}
-                icon={<Save size={15} />}
-                onClick={() => {
-                  const isPublished = status === ContentStatus.PUBLISHED;
-                  void save(
-                    isPublished ? undefined : ContentStatus.DRAFT,
-                    isPublished ? TimelineSaveAction.SAVE : TimelineSaveAction.DRAFT,
-                  );
-                }}
-                className="!h-9 !text-xs sm:!text-sm"
-              >
-                {status === ContentStatus.PUBLISHED ? 'Lưu thay đổi' : 'Lưu nháp'}
-              </LoadingButton>
-              {!isReviewer && status !== ContentStatus.PENDING_REVIEW && (
-                <LoadingButton
-                  variant={LoadingButtonVariant.PRIMARY}
-                  loading={savingAction === TimelineSaveAction.PENDING_REVIEW}
-                  loadingText="Đang gửi..."
-                  disabled={saving}
-                  icon={<Send size={15} />}
-                  onClick={() => void save(ContentStatus.PENDING_REVIEW, TimelineSaveAction.PENDING_REVIEW)}
-                  className="!h-9 !text-xs sm:!text-sm"
-                >
-                  Gửi duyệt
-                </LoadingButton>
-              )}
-              {isReviewer && status !== ContentStatus.PUBLISHED && (
-                <LoadingButton
-                  variant={LoadingButtonVariant.PRIMARY}
-                  loading={savingAction === TimelineSaveAction.PUBLISHED}
-                  loadingText="Đang xuất bản..."
-                  disabled={saving}
-                  icon={<Upload size={15} />}
-                  onClick={() => void save(ContentStatus.PUBLISHED, TimelineSaveAction.PUBLISHED)}
-                  className="!h-9 !text-xs sm:!text-sm"
-                >
-                  Xuất bản
-                </LoadingButton>
-              )}
-              {isReviewer && status === ContentStatus.PUBLISHED && (
-                <LoadingButton
-                  variant={LoadingButtonVariant.SECONDARY}
-                  loading={savingAction === TimelineSaveAction.DRAFT}
-                  loadingText="Đang chuyển..."
-                  disabled={saving}
-                  onClick={() => void save(ContentStatus.DRAFT, TimelineSaveAction.DRAFT)}
-                  className="!h-9 !text-xs sm:!text-sm"
-                >
-                  Chuyển về nháp
-                </LoadingButton>
-              )}
-            </>
-          )}
-          {timelineId && (
-            <ArchiveStatusButton
-              status={status}
-              isReviewer={isReviewer}
-              disabled={saving}
-              loading={savingAction === TimelineSaveAction.ARCHIVE}
-              onChangeStatus={(next) => void save(next, TimelineSaveAction.ARCHIVE)}
-            />
-          )}
+      {isEditMode && author && (
+        <div className="-mt-3 mb-4 flex items-center gap-2 px-1 text-xs text-slate-500">
+          <span>
+            Người tạo:{' '}
+            <span className="font-semibold text-slate-700">
+              {author.fullName || author.username}
+            </span>
+          </span>
         </div>
-      </div>
+      )}
 
-      {lockedForEditor && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          Dòng thời gian đã xuất bản — cần người duyệt chuyển về nháp trước khi biên tập viên sửa.
+      {isEditMode && (
+        <EditorRevisionBanner
+          type={TIMELINE_REVISION_TYPE}
+          contentId={timelineId}
+          status={status}
+          pending={pendingRevision}
+          notice={revisionNotice}
+          onChanged={(message) => {
+            setRevisionNotice(message);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      )}
+      {isEditMode && status === ContentStatus.DRAFT && rejectionReason && (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-600" />
+            <div className="min-w-0">
+              <strong className="block font-bold">Lý do từ chối từ Người duyệt:</strong>
+              <p className="mt-1 whitespace-pre-line">{rejectionReason}</p>
+            </div>
+          </div>
         </div>
       )}
       {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-      {notice && <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
+      {notice && status !== ContentStatus.PUBLISHED && (
+        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>
+      )}
 
-      <fieldset disabled={lockedForEditor} className="space-y-6">
+      {timelineId && (
+        <TimelineEditorTabBar
+          activeTab={activeTab}
+          nodeCount={nodes.length}
+          onChangeTab={setActiveTab}
+        />
+      )}
+
+      {timelineId && activeTab === TimelineEditorTab.MAP ? (
+        <TimelineMapPinsTab
+          timelineId={timelineId}
+          lockedForEditor={lockedForEditor}
+          timelineStatus={status}
+          timelineNodes={timelineNodeRefs}
+        />
+      ) : (
+      <fieldset disabled={isArchived} className="space-y-6">
         <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className={label}>Tiêu đề *</label>
@@ -533,7 +904,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
             <TopicCoverImagePicker
               value={coverImageUrl}
               onChange={setCoverImageUrl}
-              disabled={lockedForEditor || saving}
+              disabled={isArchived || saving}
               title="Ảnh bìa dòng thời gian"
               compact
             />
@@ -542,23 +913,12 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
 
         <div className="rounded-xl border border-slate-200 bg-white p-5">
           {(() => {
-            const visibleNodeErrorCount = nodes.reduce((sum, n) => {
-              const nv = validation.nodesByKey[n.key];
-              if (!nv) return sum;
-              const titleErr =
-                submitted || touchedFields[`nodeTitle:${n.key}`] ? nv.errors.title : undefined;
-              return (
-                sum +
-                [
-                  titleErr,
-                  nv.errors.year,
-                  nv.errors.endYear,
-                  nv.errors.month,
-                  nv.errors.day,
-                  nv.errors.imageUrl,
-                ].filter(Boolean).length
-              );
-            }, 0);
+            const visibleNodeErrorCount = countVisibleNodeErrors(
+              nodes,
+              validation.nodesByKey,
+              submitted,
+              touchedFields,
+            );
             return (
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <h2 className="flex-1 text-base font-bold text-slate-900">
@@ -855,6 +1215,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
           </ol>
         </div>
       </fieldset>
+      )}
     </div>
   );
 }

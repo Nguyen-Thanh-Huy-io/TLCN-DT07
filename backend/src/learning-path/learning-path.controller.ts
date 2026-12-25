@@ -25,7 +25,8 @@ import {
   ReorderChapterLessonsDto,
   SetChapterQuizzesDto,
 } from './dto/chapter-lesson-action.dto';
-import { ContentWrite } from '../common/access/access.decorator';
+import { ROLE_GROUPS } from '../common/access/access.constant';
+import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
 
 @ApiTags('Learning Paths - Lộ trình học & Cấu trúc chương')
 @Controller('learning-paths')
@@ -44,6 +45,7 @@ export class LearningPathController {
 
   @Post('tracks')
   @ContentWrite({ model: 'learningPath' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Tạo mạch tiến trình mới' })
   createTrack(@Body() dto: CreateCurriculumTrackDto) {
@@ -52,6 +54,7 @@ export class LearningPathController {
 
   @Put('tracks/:id')
   @ContentWrite({ model: 'learningPath' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật mạch tiến trình' })
   updateTrack(@Param('id') id: string, @Body() dto: UpdateCurriculumTrackDto) {
@@ -60,6 +63,7 @@ export class LearningPathController {
 
   @Delete('tracks/:id')
   @ContentWrite({ model: 'learningPath' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Xóa mạch tiến trình' })
   deleteTrack(@Param('id') id: string) {
@@ -86,6 +90,7 @@ export class LearningPathController {
 
   @Post()
   @ContentWrite({ model: 'learningPath' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Tạo lộ trình học mới' })
   createPath(@Body() dto: CreateLearningPathDto) {
@@ -102,6 +107,7 @@ export class LearningPathController {
 
   @Delete(':id')
   @ContentWrite({ model: 'learningPath', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Xóa lộ trình học' })
   deletePath(@Param('id') id: string) {
@@ -114,6 +120,7 @@ export class LearningPathController {
 
   @Post('chapters')
   @ContentWrite({ model: 'chapter' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Tạo chương học mới trong lộ trình' })
   createChapter(@Body() dto: CreateChapterDto) {
@@ -130,6 +137,7 @@ export class LearningPathController {
 
   @Delete('chapters/:id')
   @ContentWrite({ model: 'chapter', idParam: 'id' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Xóa chương học' })
   deleteChapter(@Param('id') id: string) {
@@ -142,6 +150,7 @@ export class LearningPathController {
 
   @Post('chapters/:chapterId/lessons')
   @ContentWrite({ model: 'chapter', idParam: 'chapterId' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Gom bài học từ thư viện vào chương' })
   addLessonsToChapter(
@@ -153,6 +162,7 @@ export class LearningPathController {
 
   @Delete('chapters/:chapterId/lessons/:lessonId')
   @ContentWrite({ model: 'chapter', idParam: 'chapterId' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary: 'Gỡ bài học khỏi chương (giữ nguyên bài trong thư viện)',
@@ -166,6 +176,7 @@ export class LearningPathController {
 
   @Put('chapters/:chapterId/lessons/reorder')
   @ContentWrite({ model: 'chapter', idParam: 'chapterId' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Kéo thả sắp xếp lại thứ tự bài học trong chương' })
@@ -178,6 +189,7 @@ export class LearningPathController {
 
   @Put('chapters/:chapterId/quizzes')
   @ContentWrite({ model: 'chapter', idParam: 'chapterId' })
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

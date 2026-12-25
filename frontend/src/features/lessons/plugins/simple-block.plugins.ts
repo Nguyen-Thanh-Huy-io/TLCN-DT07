@@ -2,7 +2,7 @@ import { LessonBlockType, createDefaultQuestion, QuizQuestionType } from '../typ
 import {
   CharacterBlockData, ComparisonTableBlockData, DividerBlockData, DocumentDisplayMode,
   FaqBlockData,
-  HeadingBlockData, ImageBlockData, LessonBlockItem, MapBlockData, MediaAssetKind, QuizBlockData,
+  HeadingBlockData, ImageBlockData, LessonBlockItem, MapBlockData, MapDisplayMode, MapTilePreset, MediaAssetKind, QuizBlockData,
   QuoteBlockData, ResourceLinkBlockData,
   RowGapSize, RowLayoutMode, RowLayoutPresetId, RowSectionBlockData, RowVerticalAlign, TextBlockData,
   VideoBlockData,
@@ -18,7 +18,11 @@ import {
 import { BlockPlugin, BlockWidth, escapeHtml, renderSafeRichTextHtml, safeUrl, normalizeVideoEmbedUrl, renderCollapsibleDetail } from './block-plugin.registry';
 import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
-import { sanitizeRichHtml } from '@/utils/common';
+import { getInitials, sanitizeRichHtml } from '@/utils/common';
+import {
+  INTERACTIVE_MAP_PLACEHOLDER_ATTR,
+  normalizeMapBlock,
+} from '../utils/antique-map.strategy';
 import {
   INTERACTIVE_COMPARISON_PLACEHOLDER_ATTR,
   isInteractiveComparisonTableBlock,
@@ -48,6 +52,35 @@ const CHARACTER_CARD_CLASSES = {
   BODY: 'hisgo-character-body',
 } as const;
 
+const CHARACTER_FALLBACK_ICON_SVG =
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path></svg>';
+
+function renderCharacterAvatar(name: string, avatarUrl?: string): {
+  html: string;
+  initialsAttr: string;
+} {
+  const trimmedName = name.trim();
+  const initials = trimmedName ? getInitials(trimmedName) : '';
+  const initialsAttr = initials ? ` data-initials="${escapeHtml(initials)}"` : '';
+  const safeAvatarUrl = safeUrl(avatarUrl);
+  if (safeAvatarUrl !== '#') {
+    return {
+      html: `<img src="${safeAvatarUrl}" alt="${escapeHtml(trimmedName || 'Nhân vật lịch sử')}" />`,
+      initialsAttr,
+    };
+  }
+  if (initials) {
+    return {
+      html: `<span class="hisgo-character-avatar-fallback" aria-hidden="true">${escapeHtml(initials)}</span>`,
+      initialsAttr,
+    };
+  }
+  return {
+    html: CHARACTER_FALLBACK_ICON_SVG,
+    initialsAttr: '',
+  };
+}
+
 export const characterBlockPlugin: BlockPlugin<CharacterBlockData> = {
   type: LessonBlockType.CHARACTER,
   createDefault: (id: string, defaultWidth: BlockWidth): CharacterBlockData => ({
@@ -63,7 +96,7 @@ export const characterBlockPlugin: BlockPlugin<CharacterBlockData> = {
     const safeName = escapeHtml(block.name);
     const safeYears = escapeHtml(block.years);
     const safeSummary = renderSafeRichTextHtml(block.summary);
-    const avatarHtml = block.avatarUrl ? `<img src="${safeUrl(block.avatarUrl)}" alt="${safeName}" />` : '👤';
+    const avatar = renderCharacterAvatar(block.name || '', block.avatarUrl);
     const bodyHtml =
       safeSummary || block.detailContent
         ? `<div class="${CHARACTER_CARD_CLASSES.BODY}">
@@ -75,7 +108,7 @@ export const characterBlockPlugin: BlockPlugin<CharacterBlockData> = {
     return `
       <div class="${CHARACTER_CARD_CLASSES.ROOT}">
         <div class="${CHARACTER_CARD_CLASSES.HEADER}">
-          <div class="${CHARACTER_CARD_CLASSES.AVATAR}">${avatarHtml}</div>
+          <div class="${CHARACTER_CARD_CLASSES.AVATAR}"${avatar.initialsAttr}>${avatar.html}</div>
           <div class="${CHARACTER_CARD_CLASSES.META}">
             <div class="hisgo-character-eyebrow">Nhân vật lịch sử</div>
             <h4 class="hisgo-character-name">${safeName}</h4>
@@ -243,14 +276,41 @@ export const mapBlockPlugin: BlockPlugin<MapBlockData> = {
     id,
     type: LessonBlockType.MAP,
     width: defaultWidth,
-    locationName: 'Thung lũng lòng chảo Điện Biên Phủ',
-    description: 'Vị trí thung lũng lòng chảo được bao bọc bởi các dãy núi cao hiểm trở Tây Bắc, giữ vai trò yết hầu chiến lược.',
+    locationName: '',
+    description: '',
+    mode: MapDisplayMode.GEO_MAP,
+    tilePreset: MapTilePreset.ANTIQUE_TERRAIN,
+    eraText: '',
+    coordinatesText: '',
+    centerLat: undefined,
+    centerLng: undefined,
+    zoom: 5,
+    showRoute: false,
+    pins: [],
   }),
-  toHtml: (block: MapBlockData): string => `
-    <blockquote class="hisgo-map-block">
-      <strong>🗺️ Địa bàn tác chiến:</strong> ${escapeHtml(block.locationName)}
-      <div class="hisgo-map-desc hisgo-rich-inline">${renderSafeRichTextHtml(block.description)}</div>
-    </blockquote>`,
+  toHtml: (block: MapBlockData): string => {
+    const norm = normalizeMapBlock(block);
+    const metaParts: string[] = [];
+    if (norm.eraText) metaParts.push(`<span class="hisgo-map-meta-pill">${escapeHtml(norm.eraText)}</span>`);
+    if (norm.coordinatesText) metaParts.push(`<span class="hisgo-map-meta-coord">${escapeHtml(norm.coordinatesText)}</span>`);
+    const pinsHtml = norm.pins.length > 0
+      ? `<div class="hisgo-map-pin-strip">${norm.pins
+          .map((p, i) => `<span class="hisgo-map-pin-chip">${i + 1}. ${escapeHtml(p.label)}</span>`)
+          .join('')}</div>`
+      : '';
+    return `
+      <div ${INTERACTIVE_MAP_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-map-host">
+        <div class="hisgo-map-block">
+          <div class="hisgo-map-header">
+            <span class="hisgo-map-eyebrow">Đồ bản địa bàn</span>
+            ${metaParts.join('')}
+          </div>
+          <div class="hisgo-map-title">${escapeHtml(block.locationName)}</div>
+          <div class="hisgo-map-desc hisgo-rich-inline">${renderSafeRichTextHtml(block.description)}</div>
+          ${pinsHtml}
+        </div>
+      </div>`;
+  },
 };
 
 // --- quiz-block.plugin.ts ---

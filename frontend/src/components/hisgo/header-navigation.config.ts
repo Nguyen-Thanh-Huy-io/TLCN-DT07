@@ -86,11 +86,6 @@ export const MOBILE_HOME_LINK = {
   href: '/',
 };
 
-export const DESKTOP_NAV_ACTIVE_CLS =
-  'bg-white/20 text-[#FFF6E3] font-semibold shadow-inner border border-[#D4AE67]/40';
-export const DESKTOP_NAV_IDLE_CLS =
-  'text-[#F5EEDC]/85 hover:text-[#FFF6E3] hover:bg-white/10';
-
 export function isLearningActive(pathname: string | null): boolean {
   if (!pathname) return false;
   return (
@@ -117,6 +112,7 @@ export function isExploreActive(pathname: string | null): boolean {
   if (!pathname) return false;
   return (
     pathname.startsWith('/bai-viet') ||
-    pathname.startsWith('/kham-pha-khai-niem')
+    pathname.startsWith('/kham-pha-khai-niem') ||
+    pathname.startsWith('/ban-do-lich-su')
   );
 }

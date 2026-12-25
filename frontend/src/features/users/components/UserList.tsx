@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useState } from 'react';
+import { Info } from 'lucide-react';
 import { DataTable } from '@/components/table/DataTable';
 import { UserCell } from '@/components/common/CommonUi';
 import { Badge } from '@/components/common/CommonUi';
@@ -272,6 +273,10 @@ export function UserList() {
         {notice.text}
       </div>
     )}
+    <div className="mb-3 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+      <Info size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
+      <span>Người dùng tự tạo tài khoản ở trang Đăng ký; sau đó đổi vai trò tại đây.</span>
+    </div>
     <DataTable<UserItem>
       columns={columns}
       data={users}
@@ -283,10 +288,6 @@ export function UserList() {
       currentPage={page}
       totalPages={totalPages}
       onPageChange={setPage}
-      primaryButtonLabel="Thêm người dùng"
-      onPrimaryButtonClick={() =>
-        setNotice({ tone: 'ok', text: 'Người dùng tự tạo tài khoản ở trang Đăng ký; sau đó đổi vai trò tại đây.' })
-      }
       filters={[
         {
           label: 'Vai trò',

@@ -14,6 +14,7 @@ import { NotificationService } from './notification.service';
 const CONTENT_KIND_LABELS: Record<ReviewedContentKind, string> = {
   [ReviewedContentKind.LESSON]: 'Bài học',
   [ReviewedContentKind.ARTICLE]: 'Bài viết',
+  [ReviewedContentKind.TIMELINE]: 'Dòng thời gian',
   [ReviewedContentKind.REVISION]: 'Bản đề xuất chỉnh sửa',
 };
 

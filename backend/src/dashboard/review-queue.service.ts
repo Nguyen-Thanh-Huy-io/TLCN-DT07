@@ -43,7 +43,7 @@ const oldestFirst = {
 };
 
 /**
- * Hàng chờ duyệt gộp mọi loại (bài học, bài viết, bản sửa, blog, báo cáo) để người duyệt xem một chỗ.
+ * Hàng chờ duyệt gộp mọi loại (bài học, bài viết, dòng thời gian, bản sửa, blog, báo cáo) để người duyệt xem một chỗ.
  * Thao tác duyệt vẫn dùng API riêng của từng loại.
  */
 @Injectable()
@@ -52,17 +52,20 @@ export class ReviewQueueService {
 
   /** Số việc chờ duyệt theo loại (tổng thật, không giới hạn). */
   async counts(): Promise<Record<ReviewQueueType, number>> {
-    const [revisions, articles, lessons, blogs, reports] = await Promise.all([
-      this.prisma.contentRevision.count({ where: pendingRevisions }),
-      this.prisma.article.count({ where: { status: PENDING } }),
-      this.prisma.lesson.count({ where: { status: PENDING } }),
-      this.prisma.blogPost.count({ where: { status: PENDING } }),
-      this.prisma.contentReport.count({ where: openReports }),
-    ]);
+    const [revisions, articles, lessons, timelines, blogs, reports] =
+      await Promise.all([
+        this.prisma.contentRevision.count({ where: pendingRevisions }),
+        this.prisma.article.count({ where: { status: PENDING } }),
+        this.prisma.lesson.count({ where: { status: PENDING } }),
+        this.prisma.timeline.count({ where: { status: PENDING } }),
+        this.prisma.blogPost.count({ where: { status: PENDING } }),
+        this.prisma.contentReport.count({ where: openReports }),
+      ]);
     return {
       [ReviewQueueType.REVISION]: revisions,
       [ReviewQueueType.ARTICLE]: articles,
       [ReviewQueueType.LESSON]: lessons,
+      [ReviewQueueType.TIMELINE]: timelines,
       [ReviewQueueType.BLOG]: blogs,
       [ReviewQueueType.REPORT]: reports,
     };
@@ -70,7 +73,7 @@ export class ReviewQueueService {
 
   async getQueue(): Promise<ReviewQueueResponseDto> {
     const titleOnly = { id: true, title: true, updatedAt: true };
-    const [counts, revisions, articles, lessons, blogs, reports] =
+    const [counts, revisions, articles, lessons, timelines, blogs, reports] =
       await Promise.all([
         this.counts(),
         this.prisma.contentRevision.findMany({
@@ -87,6 +90,11 @@ export class ReviewQueueService {
           where: { status: PENDING },
           ...oldestFirst,
           select: { ...titleOnly, createdBy: true },
+        }),
+        this.prisma.timeline.findMany({
+          where: { status: PENDING },
+          ...oldestFirst,
+          select: titleOnly,
         }),
         this.prisma.blogPost.findMany({
           where: { status: PENDING },
@@ -142,6 +150,8 @@ export class ReviewQueueService {
       ...revisions.map((r) => item(ReviewQueueType.REVISION, r, r.authorId)),
       ...articles.map((a) => item(ReviewQueueType.ARTICLE, a, a.createdBy)),
       ...lessons.map((l) => item(ReviewQueueType.LESSON, l, l.createdBy)),
+      // Dòng thời gian chưa lưu người tạo.
+      ...timelines.map((t) => item(ReviewQueueType.TIMELINE, t, null)),
       ...blogs.map((b) => item(ReviewQueueType.BLOG, b, b.authorId)),
       ...reports.map((r) => ({
         id: r.id,

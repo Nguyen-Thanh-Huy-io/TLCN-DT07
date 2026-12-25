@@ -27,12 +27,16 @@ import {
  * Định nghĩa đường dẫn và nhãn tĩnh cho các công cụ khám phá cốt lõi
  */
 export const EXPLORE_STATIC_ROUTES = {
+  HISTORICAL_MAP: '/ban-do-lich-su',
   CONCEPT_MAP: '/kham-pha-khai-niem',
   ALL_ARTICLES: '/bai-viet',
   CATEGORY_FILTER_BASE: '/bai-viet?chuyen-muc=',
 } as const;
 
 export const EXPLORE_STATIC_LABELS = {
+  HISTORICAL_MAP: 'Bản đồ Lịch sử',
+  HISTORICAL_MAP_DESC: 'Địa đồ tương tác 34 tỉnh/thành & văn minh thế giới',
+  HISTORICAL_MAP_BADGE: 'Mới',
   CONCEPT_MAP: 'Bản đồ Khái niệm AI',
   CONCEPT_MAP_DESC: 'Mở rộng mạch liên kết lịch sử trên không gian 2D',
   CONCEPT_MAP_BADGE: 'AI',

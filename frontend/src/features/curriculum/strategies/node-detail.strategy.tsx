@@ -25,6 +25,7 @@ export interface DetailStrategyCallbacks {
   onSelectNode: (node: AnyCurriculumNode) => void;
   onEditNode: (node: AnyCurriculumNode) => void;
   onDeleteNode: (node: AnyCurriculumNode) => void;
+  isReviewer?: boolean;
 }
 
 /**
@@ -125,6 +126,8 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
 
   renderChildList(callbacks: DetailStrategyCallbacks): React.ReactNode {
     const subTopics = this.topic.subTopics || this.topic.children || [];
+    const canAddChildTopic =
+      callbacks.isReviewer !== false && Boolean(callbacks.onAddChildTopic);
 
     return (
       <div className="child-list-section mt-2 space-y-4">
@@ -134,14 +137,16 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
             <h3 className="text-xs font-bold text-slate-900">
               Chủ đề trực thuộc ({subTopics.length})
             </h3>
-            <button
-              type="button"
-              className={SECTION_HEADER_BTN_CLASS}
-              onClick={() => callbacks.onAddChildTopic?.(this.topic.id)}
-            >
-              <Icon name={IconName.PLUS} size={11} />
-              <span>Thêm chủ đề trực thuộc</span>
-            </button>
+            {canAddChildTopic && (
+              <button
+                type="button"
+                className={SECTION_HEADER_BTN_CLASS}
+                onClick={() => callbacks.onAddChildTopic?.(this.topic.id)}
+              >
+                <Icon name={IconName.PLUS} size={11} />
+                <span>Thêm chủ đề trực thuộc</span>
+              </button>
+            )}
           </div>
           {subTopics.length > 0 ? (
             <div className={LIST_BOX_CLASS}>
@@ -244,6 +249,8 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
   }
 
   renderActionButtons(callbacks: DetailStrategyCallbacks): React.ReactNode {
+    const canDeleteTopic = callbacks.isReviewer !== false;
+
     return (
       <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
         <button
@@ -254,14 +261,16 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
           <Icon name={IconName.EDIT} size={12} />
           <span>Sửa chủ đề</span>
         </button>
-        <button
-          type="button"
-          className="secondary-button !h-8 !px-3 !text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-          onClick={() => callbacks.onDeleteNode(this.topic)}
-        >
-          <Icon name={IconName.TRASH} size={12} />
-          <span>Xóa</span>
-        </button>
+        {canDeleteTopic && (
+          <button
+            type="button"
+            className="secondary-button !h-8 !px-3 !text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+            onClick={() => callbacks.onDeleteNode(this.topic)}
+          >
+            <Icon name={IconName.TRASH} size={12} />
+            <span>Xóa</span>
+          </button>
+        )}
       </div>
     );
   }

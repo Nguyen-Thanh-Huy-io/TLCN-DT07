@@ -12,6 +12,7 @@ describe('ReviewQueueService — hàng chờ duyệt gộp', () => {
     contentRevision: { count: jest.fn(), findMany: jest.fn() },
     article: { count: jest.fn(), findMany: jest.fn() },
     lesson: { count: jest.fn(), findMany: jest.fn() },
+    timeline: { count: jest.fn(), findMany: jest.fn() },
     blogPost: { count: jest.fn(), findMany: jest.fn() },
     contentReport: { count: jest.fn(), findMany: jest.fn() },
     authUser: { findMany: jest.fn() },
@@ -30,6 +31,7 @@ describe('ReviewQueueService — hàng chờ duyệt gộp', () => {
     prisma.contentRevision.count.mockResolvedValue(1);
     prisma.article.count.mockResolvedValue(0);
     prisma.lesson.count.mockResolvedValue(60);
+    prisma.timeline.count.mockResolvedValue(1);
     prisma.blogPost.count.mockResolvedValue(0);
     prisma.contentReport.count.mockResolvedValue(2);
     prisma.contentRevision.findMany.mockResolvedValue([
@@ -47,6 +49,13 @@ describe('ReviewQueueService — hàng chờ duyệt gộp', () => {
         title: 'Bạch Đằng 938',
         updatedAt: day(3),
         createdBy: null,
+      },
+    ]);
+    prisma.timeline.findMany.mockResolvedValue([
+      {
+        id: 'tl-1',
+        title: 'Triều đại nhà Trần',
+        updatedAt: day(2),
       },
     ]);
     prisma.blogPost.findMany.mockImplementation(({ where }) =>
@@ -87,16 +96,18 @@ describe('ReviewQueueService — hàng chờ duyệt gộp', () => {
       [ReviewQueueType.REVISION]: 1,
       [ReviewQueueType.ARTICLE]: 0,
       [ReviewQueueType.LESSON]: 60,
+      [ReviewQueueType.TIMELINE]: 1,
       [ReviewQueueType.BLOG]: 0,
       [ReviewQueueType.REPORT]: 2,
     });
-    expect(queue.total).toBe(63);
+    expect(queue.total).toBe(64);
   });
 
   it('gộp việc mọi loại, chờ lâu nhất trước; báo cáo lấy tiêu đề bài, người báo cáo hoặc AI', async () => {
     const { items } = await service.getQueue();
 
     expect(items.map((i) => [i.type, i.title, i.submitterName])).toEqual([
+      [ReviewQueueType.TIMELINE, 'Triều đại nhà Trần', '—'],
       [ReviewQueueType.LESSON, 'Bạch Đằng 938', '—'],
       [ReviewQueueType.REPORT, 'Bài cộng đồng X', 'AI kiểm duyệt'],
       [ReviewQueueType.REVISION, 'Văn hoá nhà Trần', 'bien_tap_vien'],

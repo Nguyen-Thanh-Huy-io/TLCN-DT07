@@ -45,6 +45,8 @@ interface ChapterListProps {
   onDrop: (chapter: ChapterItem, targetLessonId: string) => void;
   /** Chỉ xem: ẩn mọi nút thay đổi cấu trúc (vd. biên tập viên mở lộ trình đã xuất bản). */
   readOnly?: boolean;
+  /** Người duyệt (`ADMIN`/`SUPERADMIN`) mới được thêm/xóa/thay đổi cấu trúc chương. */
+  isReviewer?: boolean;
   /** Sửa tên / mô tả chương — vẫn mở khi chỉ xem cấu trúc (thành bản sửa chờ duyệt). */
   onEditChapter?: (chapter: ChapterItem) => void;
 }
@@ -65,8 +67,10 @@ export function ChapterList(props: ChapterListProps) {
     onDeleteChapter,
     onRemoveLesson,
     readOnly = false,
+    isReviewer,
     onEditChapter,
   } = props;
+  const isReadOnly = readOnly || isReviewer === false;
 
   // Phân trang danh sách Chương — lộ trình nhiều chương trước đây dồn hết 1 lần, cuộn
   // rất dài, khó quét. Về trang 1 mỗi khi đổi sang Lộ trình khác (mảng `chapters` đổi
@@ -121,7 +125,7 @@ export function ChapterList(props: ChapterListProps) {
             </button>
           </div>
 
-          {!readOnly && (
+          {!isReadOnly && (
           <button
             type="button"
             id="btn-add-chapter"
@@ -140,15 +144,17 @@ export function ChapterList(props: ChapterListProps) {
       ) : !chapters || chapters.length === 0 ? (
         <div className="py-12 text-center border-2 border-dashed border-slate-200 rounded-xl">
           <p className="text-sm font-semibold text-slate-800">Chưa có chương nào trong lộ trình này</p>
-          <p className="text-xs text-slate-600 mt-1">Nhấn &quot;Thêm Chương&quot; để bắt đầu xây dựng cấu trúc bài giảng.</p>
-          {!readOnly && (
-          <button
-            type="button"
-            onClick={onOpenCreateChapter}
-            className="primary-button !h-8 !text-xs !px-4 mt-4 font-bold"
-          >
-            + Thêm chương đầu tiên
-          </button>
+          {!isReadOnly && (
+            <>
+              <p className="text-xs text-slate-600 mt-1">Nhấn &quot;Thêm Chương&quot; để bắt đầu xây dựng cấu trúc bài giảng.</p>
+              <button
+                type="button"
+                onClick={onOpenCreateChapter}
+                className="primary-button !h-8 !text-xs !px-4 mt-4 font-bold"
+              >
+                + Thêm chương đầu tiên
+              </button>
+            </>
           )}
         </div>
       ) : viewMode === ChapterViewMode.LIST ? (
@@ -203,7 +209,7 @@ export function ChapterList(props: ChapterListProps) {
                           Sửa
                         </button>
                       )}
-                      {!readOnly && (<>
+                      {!isReadOnly && (<>
                       {onOpenManageQuizzes && (
                         <button
                           type="button"
@@ -297,7 +303,7 @@ export function ChapterList(props: ChapterListProps) {
                   </div>
 
                   {/* Quick Chapter Actions */}
-                  {readOnly && onEditChapter && (
+                  {isReadOnly && onEditChapter && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -309,7 +315,7 @@ export function ChapterList(props: ChapterListProps) {
                       Sửa tên / mô tả
                     </button>
                   )}
-                  {!readOnly && (
+                  {!isReadOnly && (
                   <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
@@ -413,7 +419,7 @@ export function ChapterList(props: ChapterListProps) {
                                 <Icon name={IconName.EDIT} size={13} />
                               </button>
 
-                              {!readOnly && (
+                              {!isReadOnly && (
                               <button
                                 type="button"
                                 onClick={(e) => onRemoveLesson(e, chapter.id, cl.lessonId)}

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentStatus, Prisma, QuizScope } from '@prisma/client';
+import { PRIMARY_PUBLISHED_TIMELINE_SLUG_SELECT } from '../common/constants/timeline-order.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { GamificationEventName } from '../gamification/gamification.constant';
 import { LessonContentStrategyContext } from '../lesson/strategies/content-normalizer.strategy';
@@ -34,12 +35,7 @@ const PUBLIC_QUIZ_SELECT = {
       id: true,
       name: true,
       slug: true,
-      timelines: {
-        where: { status: PUBLISHED },
-        orderBy: { displayOrder: 'asc' },
-        take: 1,
-        select: { slug: true },
-      },
+      timelines: PRIMARY_PUBLISHED_TIMELINE_SLUG_SELECT,
     },
   },
   ...QUIZ_QUESTIONS_INCLUDE,

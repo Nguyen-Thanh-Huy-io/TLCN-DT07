@@ -11,6 +11,7 @@ import {
   type FaqBlockData,
   type ImageBlockData,
   type LessonBlockItem,
+  type MapBlockData,
   type MediaGalleryItem,
   type QuizBlockData,
   type VideoBlockData,
@@ -29,7 +30,8 @@ export type InteractiveBlockItem =
   | FaqBlockData
   | VideoBlockData
   | ImageBlockData
-  | ComparisonTableBlockData;
+  | ComparisonTableBlockData
+  | MapBlockData;
 
 const EXTERNAL_EMBED_VIDEO_RE =
   /(?:youtube(?:-nocookie)?\.com\/|youtu\.be\/|player\.vimeo\.com\/|vimeo\.com\/)/i;
@@ -318,6 +320,8 @@ export function collectInteractiveBlocks(blocks: readonly LessonBlockItem[]): In
       ) {
         result.push(block);
       } else if (block.type === LessonBlockType.FAQ && isInteractiveFaqBlock(block)) {
+        result.push(block);
+      } else if (block.type === LessonBlockType.MAP) {
         result.push(block);
       } else if (block.type === LessonBlockType.SECTION_ROW) {
         block.columns.forEach((col) => visit(col.blocks));

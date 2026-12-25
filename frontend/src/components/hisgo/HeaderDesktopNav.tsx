@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronDown, Sparkles, BookOpen } from 'lucide-react';
+import { ChevronDown, Compass, Sparkles, BookOpen } from 'lucide-react';
 import {
   NAVIGATION_PILLARS,
   isLearningActive,
@@ -306,6 +306,29 @@ export function HeaderDesktopNav({
         >
           {/* 1. Tính năng nổi bật */}
           <div className="space-y-1">
+            <Link
+              href={EXPLORE_STATIC_ROUTES.HISTORICAL_MAP}
+              onClick={closeAll}
+              className={DROPDOWN_LINK_CLS}
+            >
+              <div className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#B8893F] to-[#8A6122] text-[#FFF6E3] shadow-xs transition-transform duration-200 group-hover:scale-105">
+                <Compass size={16} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <strong className="text-xs font-bold text-[var(--ink,#14233F)]">
+                    {EXPLORE_STATIC_LABELS.HISTORICAL_MAP}
+                  </strong>
+                  <span className="rounded bg-[#B8893F]/15 px-1 py-0.2 text-[9px] font-bold text-[#7A5218]">
+                    {EXPLORE_STATIC_LABELS.HISTORICAL_MAP_BADGE}
+                  </span>
+                </div>
+                <span className="block text-[11px] text-[var(--text-muted,#7A6B57)] leading-tight mt-0.5">
+                  {EXPLORE_STATIC_LABELS.HISTORICAL_MAP_DESC}
+                </span>
+              </div>
+            </Link>
+
             <Link
               href={EXPLORE_STATIC_ROUTES.CONCEPT_MAP}
               onClick={closeAll}

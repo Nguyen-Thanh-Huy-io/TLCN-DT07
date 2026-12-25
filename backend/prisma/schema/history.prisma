@@ -8,8 +8,6 @@ model loginHistory {
   ipAddress     String
   userAgent     String
   device_id     String?
-  geo_country   String?
-  geo_city      String?
   action        LoginAction
   success       Boolean
   failureReason String?
@@ -36,7 +34,6 @@ model emailHistory {
   emailProvider EmailProvider?
   messageId     String
   emailStatus   EmailStatus
-  retry_count   Int            @default(0)
   ipAddress     String?
   userAgent     String?
   sentAt        DateTime       @default(now())

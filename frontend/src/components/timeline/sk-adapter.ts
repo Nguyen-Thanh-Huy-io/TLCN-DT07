@@ -60,6 +60,8 @@ export interface SubEra {
   themeColor: string;
   timeNodes: TimeNode[];
   totalItemCount?: number;
+  /** Khi 1 Topic có >= 2 Timeline đang hoạt động, chứa toàn bộ các Timeline anh em (kể cả bản chính). */
+  alternateTimelines?: SubEra[];
 }
 
 export interface Era {
@@ -151,6 +153,130 @@ function hasActiveDescendantNodes(sub: SubEra, allSubs: SubEra[]): boolean {
     .some((child) => hasActiveDescendantNodes(child, allSubs));
 }
 
+function normalizeTopicKey(topicId?: string | null): string | null {
+  const trimmed = topicId?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function groupActiveSubErasByTopic(rawSubEras: SubEra[]): {
+  subEras: SubEra[];
+  byTopicId: Map<string, SubEra>;
+} {
+  const active = rawSubEras.filter((subEra) => subEra.timeNodes.length > 0);
+  const topicGroups = new Map<string, SubEra[]>();
+
+  for (const sub of active) {
+    const key = normalizeTopicKey(sub.topicId);
+    if (!key) continue;
+    const list = topicGroups.get(key) ?? [];
+    list.push(sub);
+    topicGroups.set(key, list);
+  }
+
+  const byTopicId = new Map<string, SubEra>();
+  const subEras: SubEra[] = [];
+  const emittedTopics = new Set<string>();
+
+  for (const sub of active) {
+    const key = normalizeTopicKey(sub.topicId);
+    if (!key) {
+      subEras.push(sub);
+      continue;
+    }
+    if (emittedTopics.has(key)) continue;
+    emittedTopics.add(key);
+
+    const siblings = topicGroups.get(key) ?? [sub];
+    const primary = siblings[0];
+    const representative: SubEra =
+      siblings.length >= 2 ? { ...primary, alternateTimelines: siblings } : primary;
+    byTopicId.set(key, representative);
+    subEras.push(representative);
+  }
+
+  return { subEras, byTopicId };
+}
+
+function resolveSafeParentId(
+  sub: SubEra,
+  droppedToKept: ReadonlyMap<string, string>,
+  originalParentById: ReadonlyMap<string, string | null | undefined>,
+): string | null {
+  let current = sub.parentId ?? null;
+  const visited = new Set<string>([sub.id]);
+  while (current && droppedToKept.has(current)) {
+    if (visited.has(current)) return null;
+    visited.add(current);
+    const mapped = droppedToKept.get(current) ?? null;
+    if (mapped && mapped !== sub.id) {
+      current = mapped;
+      break;
+    }
+    current = originalParentById.get(current) ?? null;
+  }
+  return current === sub.id ? null : current;
+}
+
+function pickTopicRepresentativeId(
+  sub: SubEra,
+  key: string,
+  candidateIds: ReadonlySet<string>,
+  activeRepByTopicId: ReadonlyMap<string, SubEra>,
+  keptByTopic: ReadonlyMap<string, string>,
+): string {
+  const activeRep = activeRepByTopicId.get(key);
+  if (activeRep && candidateIds.has(activeRep.id)) return activeRep.id;
+  return keptByTopic.get(key) ?? sub.id;
+}
+
+function dedupeTocSubErasByTopic(
+  candidates: SubEra[],
+  activeRepByTopicId: ReadonlyMap<string, SubEra>,
+): SubEra[] {
+  const candidateIds = new Set(candidates.map((sub) => sub.id));
+  const originalParentById = new Map<string, string | null | undefined>(
+    candidates.map((sub) => [sub.id, sub.parentId]),
+  );
+  const keptIds = new Set<string>();
+  const keptByTopic = new Map<string, string>();
+  const droppedToKept = new Map<string, string>();
+
+  for (const sub of candidates) {
+    const key = normalizeTopicKey(sub.topicId);
+    if (!key) {
+      keptIds.add(sub.id);
+      continue;
+    }
+    const chosenId = pickTopicRepresentativeId(
+      sub,
+      key,
+      candidateIds,
+      activeRepByTopicId,
+      keptByTopic,
+    );
+    keptByTopic.set(key, chosenId);
+    keptIds.add(chosenId);
+    if (sub.id !== chosenId) {
+      droppedToKept.set(sub.id, chosenId);
+    }
+  }
+
+  return candidates
+    .filter((sub) => keptIds.has(sub.id))
+    .map((sub) => {
+      const key = normalizeTopicKey(sub.topicId);
+      const activeRep = key ? activeRepByTopicId.get(key) : undefined;
+      const safeParentId = resolveSafeParentId(sub, droppedToKept, originalParentById);
+      const alternateTimelines =
+        activeRep && activeRep.id === sub.id ? activeRep.alternateTimelines : undefined;
+      return {
+        ...sub,
+        parentId: safeParentId,
+        ...(alternateTimelines ? { alternateTimelines } : {}),
+      };
+    });
+}
+
 export function buildEraDataset(
   periods: PublicPeriodDto[],
   events: PublicEventSummaryDto[],
@@ -201,10 +327,11 @@ export function buildEraDataset(
         };
       });
 
-      const subEras = rawSubEras.filter((subEra) => subEra.timeNodes.length > 0);
-      const tocSubEras = rawSubEras.filter(
+      const { subEras, byTopicId } = groupActiveSubErasByTopic(rawSubEras);
+      const activeTocSubs = rawSubEras.filter(
         (subEra) => subEra.id !== top.id && hasActiveDescendantNodes(subEra, rawSubEras),
       );
+      const tocSubEras = dedupeTocSubErasByTopic(activeTocSubs, byTopicId);
 
       return {
         id: top.id,

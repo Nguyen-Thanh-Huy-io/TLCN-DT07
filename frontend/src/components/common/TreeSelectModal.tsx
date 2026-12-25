@@ -33,6 +33,8 @@ export interface TreeSelectModalProps {
   /** Hiển thị thanh tìm kiếm nhanh trên cây (mặc định: true) */
   searchable?: boolean;
   searchPlaceholder?: string;
+  /** Lớp z-index cho overlay modal (mặc định: 'z-[60]') */
+  zIndexClassName?: string;
 }
 
 /**
@@ -85,6 +87,7 @@ export function TreeSelectModal({
   unitLabel = 'mục',
   searchable = true,
   searchPlaceholder = 'Tìm kiếm nhanh theo tên chủ đề, bài học...',
+  zIndexClassName = 'z-[60]',
 }: TreeSelectModalProps) {
   const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
   const [searchTerm, setSearchTerm] = useState('');
@@ -230,7 +233,7 @@ export function TreeSelectModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px] animate-in fade-in duration-150"
+      className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px] animate-in fade-in duration-150`}
       onClick={onClose}
     >
       <div

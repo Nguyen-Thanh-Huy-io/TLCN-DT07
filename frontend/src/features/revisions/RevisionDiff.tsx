@@ -200,6 +200,81 @@ function blockTitle(block: Row) {
   return `${getBlockLabel(type, type)}${head ? ` — ${head.slice(0, 90)}${head.length > 90 ? '…' : ''}` : ''}`;
 }
 
+/* ---------- Mốc dòng thời gian (TimelineNode) ---------- */
+
+const TIMELINE_NODE_KEYS = ['dateText', 'year', 'endYear', 'articleIds', 'articleId'] as const;
+
+function isTimelineNode(block: Row): boolean {
+  if (typeof block.type === 'string' && block.type.trim()) return false;
+  return TIMELINE_NODE_KEYS.some((key) => key in block);
+}
+
+function formatTimelineDate(node: Row): string {
+  if (typeof node.dateText === 'string' && node.dateText.trim()) return node.dateText.trim();
+  if (typeof node.year !== 'number') return '';
+  const parts: string[] = [];
+  if (typeof node.day === 'number') parts.push(String(node.day));
+  if (typeof node.month === 'number') parts.push(String(node.month));
+  parts.push(String(node.year));
+  const start = parts.join('/');
+  return typeof node.endYear === 'number' ? `${start} – ${node.endYear}` : start;
+}
+
+function countTimelineArticles(node: Row): number {
+  if (Array.isArray(node.articleIds)) {
+    const ids = node.articleIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+    return new Set(ids).size;
+  }
+  if (typeof node.articleId === 'string' && node.articleId.trim()) return 1;
+  if (Array.isArray(node.articles)) return node.articles.length;
+  return 0;
+}
+
+function timelineNodeTitle(node: Row): string {
+  const title = typeof node.title === 'string' && node.title.trim() ? node.title.trim() : '(chưa đặt tiêu đề)';
+  const date = formatTimelineDate(node);
+  return date ? `Mốc: ${title} (${date})` : `Mốc: ${title}`;
+}
+
+function timelineNodeText(node: Row): string {
+  const lines: string[] = [];
+  const date = formatTimelineDate(node);
+  if (date) lines.push(`Thời gian: ${date}`);
+  if (typeof node.title === 'string' && node.title.trim()) lines.push(`Tiêu đề: ${node.title.trim()}`);
+  if (typeof node.description === 'string' && node.description.trim()) lines.push(stripHtml(node.description));
+  lines.push(`${countTimelineArticles(node)} bài viết`);
+  return lines.join('\n');
+}
+
+function entryTitle(block: Row): string {
+  return isTimelineNode(block) ? timelineNodeTitle(block) : blockTitle(block);
+}
+
+function entryText(block: unknown): string {
+  if (block && typeof block === 'object' && !Array.isArray(block) && isTimelineNode(block as Row)) {
+    return timelineNodeText(block as Row);
+  }
+  return blockText(block);
+}
+
+function renderAddedEntryBody(block: Row): ReactNode {
+  if (isTimelineNode(block)) {
+    const desc = typeof block.description === 'string' ? stripHtml(block.description) : '';
+    return (
+      <div className="space-y-1 text-sm text-slate-700">
+        {desc && (
+          <p className="whitespace-pre-wrap">
+            {desc.slice(0, 600)}
+            {desc.length > 600 ? '…' : ''}
+          </p>
+        )}
+        <p className="text-xs font-medium text-slate-500">{countTimelineArticles(block)} bài viết</p>
+      </div>
+    );
+  }
+  return <p className="whitespace-pre-wrap text-sm text-slate-700">{blockText(block).slice(0, 600)}</p>;
+}
+
 /** Nội dung bài học → danh sách khối: bài cũ lưu chuỗi HTML được coi là một khối "Đoạn văn". */
 function toBlocks(content: unknown): Row[] {
   if (Array.isArray(content)) return content as Row[];
@@ -207,30 +282,53 @@ function toBlocks(content: unknown): Row[] {
   return [];
 }
 
+function renderDiffEntry(r: { mark: DiffMark; before?: Row; after?: Row; key: string }): ReactNode {
+  const target = (r.after ?? r.before) as Row;
+  let body: ReactNode = null;
+  if (r.mark === DiffMark.EDIT) {
+    const beforeText = entryText(r.before);
+    const afterText = entryText(r.after);
+    body =
+      beforeText === afterText ? (
+        <p className="text-xs text-slate-500">Thuộc tính khác (liên kết bài viết, ảnh hoặc thứ tự) đã thay đổi.</p>
+      ) : (
+        <TextDiff before={beforeText} after={afterText} />
+      );
+  } else if (r.mark === DiffMark.ADD) {
+    body = renderAddedEntryBody(r.after as Row);
+  }
+  return (
+    <Marked key={r.key + r.mark} mark={r.mark} title={entryTitle(target)}>
+      {body}
+    </Marked>
+  );
+}
+
 function BlocksDiff({ before, after }: { before: unknown; after: unknown }) {
   const oldBlocks = toBlocks(before);
   const newBlocks = toBlocks(after);
   const rows = matchRows(oldBlocks, newBlocks, (r, i) => String(r.id ?? `#${i}`));
+  const isTimelineList = oldBlocks.some(isTimelineNode) || newBlocks.some(isTimelineNode);
   // Bản sửa làm trống nội dung: cảnh báo rõ, người duyệt không được bỏ sót.
-  const wiped = blockText(oldBlocks).trim() !== '' && blockText(newBlocks).trim() === '';
+  const hasOldContent = oldBlocks.some((b) => entryText(b).trim() !== '');
+  const hasNewContent = newBlocks.some((b) => entryText(b).trim() !== '');
+  const wiped = hasOldContent && !hasNewContent;
   const formatOnly = Array.isArray(before) !== Array.isArray(after) && !wiped;
+  const wipedMessage = isTimelineList
+    ? '⚠ Bản sửa này xóa toàn bộ các mốc trong dòng thời gian.'
+    : '⚠ Bản sửa này làm trống toàn bộ nội dung bài học.';
   return (
     <div className="space-y-2">
       {wiped && (
         <p className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
-          ⚠ Bản sửa này làm trống toàn bộ nội dung bài học.
+          {wipedMessage}
         </p>
       )}
       {formatOnly && (
         <p className="text-xs text-slate-500">Nội dung chuyển giữa dạng văn bản HTML và dạng khối — đối chiếu kỹ phần chữ bên dưới.</p>
       )}
       {!rows.length && <p className="text-xs text-slate-500">Các khối giữ nguyên chữ; chỉ thuộc tính hiển thị của khối thay đổi.</p>}
-      {rows.map((r) => (
-        <Marked key={r.key + r.mark} mark={r.mark} title={blockTitle((r.after ?? r.before) as Row)}>
-          {r.mark === DiffMark.EDIT && <TextDiff before={blockText(r.before)} after={blockText(r.after)} />}
-          {r.mark === DiffMark.ADD && <p className="whitespace-pre-wrap text-sm text-slate-700">{blockText(r.after).slice(0, 600)}</p>}
-        </Marked>
-      ))}
+      {rows.map(renderDiffEntry)}
     </div>
   );
 }

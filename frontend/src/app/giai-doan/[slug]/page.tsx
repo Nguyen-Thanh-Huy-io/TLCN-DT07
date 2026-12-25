@@ -3,11 +3,20 @@ import { Header } from "@/components/hisgo/Header";
 import { Footer } from "@/components/hisgo/Footer";
 import { fetchPeriodBySlug, fetchPeriods } from "@/services/entities/landing.service";
 import { siblingPeriods } from "@/services/entities/landing-graph";
+import {
+  fetchHistoricalMapPins,
+  fetchHistoricalMapTerritories,
+} from "@/services/public/public-content.service";
 import { PeriodDetailView } from "@/features/period-detail/components/PeriodDetailView";
 
 export default async function PeriodDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [period, periods] = await Promise.all([fetchPeriodBySlug(slug), fetchPeriods()]);
+  const [period, periods, mapPins, mapTerritories] = await Promise.all([
+    fetchPeriodBySlug(slug),
+    fetchPeriods(),
+    fetchHistoricalMapPins({ timelineSlug: slug }),
+    fetchHistoricalMapTerritories({ timelineSlug: slug }),
+  ]);
 
   if (!period) {
     return (
@@ -31,5 +40,12 @@ export default async function PeriodDetailPage({ params }: { params: Promise<{ s
     );
   }
 
-  return <PeriodDetailView period={period} siblings={siblingPeriods(period, periods)} />;
+  return (
+    <PeriodDetailView
+      period={period}
+      siblings={siblingPeriods(period, periods)}
+      mapPins={mapPins}
+      mapTerritories={mapTerritories}
+    />
+  );
 }

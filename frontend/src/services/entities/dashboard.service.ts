@@ -14,6 +14,7 @@ export enum ReviewQueueType {
   REVISION = 'REVISION',
   ARTICLE = 'ARTICLE',
   LESSON = 'LESSON',
+  TIMELINE = 'TIMELINE',
   BLOG = 'BLOG',
   REPORT = 'REPORT',
 }

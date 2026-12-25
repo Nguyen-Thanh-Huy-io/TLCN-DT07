@@ -282,7 +282,7 @@ test.describe('Interactive Media Blocks (VIDEO Checkpoints & IMAGE Hotspots / Be
       page.getByTestId('image-hotspot-detail-card').getByRole('link', { name: /Ngô Quyền/i }),
     ).toHaveAttribute('href', '/bai-viet/ngo-quyen');
 
-    await hotspotIsland.getByRole('button', { name: /Phóng to soi chi tiết/i }).click();
+    await hotspotIsland.getByRole('button', { name: 'Phóng to ảnh' }).click();
     const lightbox = page.getByTestId('interactive-image-lightbox');
     await expect(lightbox).toBeVisible();
     await lightbox.getByRole('button', { name: 'Phóng to ảnh' }).click();

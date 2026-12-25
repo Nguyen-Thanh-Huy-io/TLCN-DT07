@@ -32,6 +32,7 @@ interface HeaderProps {
   activeSectionId?: string;
   activeTab?: string;
   categories?: PublicCategory[];
+  compact?: boolean;
 }
 
 function useHeaderScrollState(lockVisible: boolean, reducedMotion: boolean) {
@@ -230,8 +231,19 @@ function HeaderUserMenu({
   );
 }
 
+function resolveHeaderHeightClass(compact: boolean, isScrolled: boolean): string {
+  if (compact) return 'h-14';
+  return isScrolled ? 'h-14 md:h-16' : 'h-16 md:h-[76px]';
+}
+
+function resolveHeaderLogoScaleClass(compact: boolean, isScrolled: boolean): string {
+  if (compact) return 'scale-[0.9]';
+  return isScrolled ? 'scale-[0.94]' : 'scale-100';
+}
+
 export function Header({
   categories: initialCategories,
+  compact = false,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [navDropdownOpen, setNavDropdownOpen] = useState(false);
@@ -242,7 +254,7 @@ export function Header({
   const shouldReduceMotion = Boolean(useReducedMotion());
   const hasAnyMenuOpen = mobileMenuOpen || userMenuOpen || navDropdownOpen;
   const { isScrolled, effectiveHidden } = useHeaderScrollState(
-    hasAnyMenuOpen,
+    hasAnyMenuOpen || compact,
     shouldReduceMotion,
   );
 
@@ -293,16 +305,12 @@ export function Header({
       }`}
     >
       <div
-        className={`max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 xl:gap-3 2xl:gap-4 transition-[height] duration-300 ${
-          isScrolled ? 'h-14 md:h-16' : 'h-16 md:h-[76px]'
-        }`}
+        className={`max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 xl:gap-3 2xl:gap-4 transition-[height] duration-300 ${resolveHeaderHeightClass(compact, isScrolled)}`}
       >
         {/* Left: Logo Hoa Sen + Text HISGO */}
         <Link
           href="/"
-          className={`flex items-center gap-2.5 sm:gap-3 shrink-0 group select-none origin-left transition-transform duration-300 ${
-            isScrolled ? 'scale-[0.94]' : 'scale-100'
-          }`}
+          className={`flex items-center gap-2.5 sm:gap-3 shrink-0 group select-none origin-left transition-transform duration-300 ${resolveHeaderLogoScaleClass(compact, isScrolled)}`}
         >
           <div className="text-[#E7C77E] flex items-center justify-center transition-transform duration-200 group-hover:scale-108 group-hover:-rotate-3 drop-shadow-[0_2px_8px_rgba(231,199,126,0.35)]">
             <svg

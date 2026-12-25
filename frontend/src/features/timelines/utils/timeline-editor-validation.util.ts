@@ -194,12 +194,74 @@ function addWarning(
   else warningsByKey.set(key, [message]);
 }
 
-function evaluateNodePairWarning(
+interface SameYearGroup {
+  readonly yearLabel: string;
+  readonly peerIndices: number[];
+}
+
+interface OverlapPeer {
+  readonly index: number;
+  readonly label: string;
+}
+
+function recordSameYearPeer(
+  map: Map<string, SameYearGroup>,
+  key: string,
+  yearLabel: string,
+  peerIndex: number,
+): void {
+  const existing = map.get(key);
+  if (existing) {
+    existing.peerIndices.push(peerIndex);
+  } else {
+    map.set(key, { yearLabel, peerIndices: [peerIndex] });
+  }
+}
+
+function recordOverlapPeer(
+  map: Map<string, OverlapPeer[]>,
+  key: string,
+  peer: OverlapPeer,
+): void {
+  const existing = map.get(key);
+  if (existing) {
+    existing.push(peer);
+  } else {
+    map.set(key, [peer]);
+  }
+}
+
+function formatPeerList(indices: readonly number[]): string {
+  const preview = indices
+    .slice(0, 3)
+    .map((idx) => `#${idx + 1}`)
+    .join(', ');
+  const extraCount = indices.length - 3;
+  return extraCount > 0 ? `${preview} và ${extraCount} mốc khác` : preview;
+}
+
+function formatSameYearWarning(group: SameYearGroup): string {
+  if (group.peerIndices.length === 1) {
+    return `Cùng mốc năm (${group.yearLabel}) với Mốc #${group.peerIndices[0] + 1} — bạn có thể gắn nhiều bài viết vào cùng một mốc hoặc giữ tách 2 mốc riêng nếu cần.`;
+  }
+  return `Cùng mốc năm (${group.yearLabel}) với ${group.peerIndices.length} mốc khác (${formatPeerList(group.peerIndices)}) — hãy điền thêm Tháng/Ngày để phân biệt hoặc gộp bài viết vào chung mốc.`;
+}
+
+function formatOverlapWarning(peers: readonly OverlapPeer[]): string {
+  if (peers.length === 1) {
+    return `Khoảng thời gian giao nhau với Mốc #${peers[0].index + 1} (${peers[0].label}). Nếu đây là 2 sự kiện diễn ra song song trong lịch sử, bạn vẫn có thể lưu bình thường.`;
+  }
+  const peerIndices = peers.map((p) => p.index);
+  return `Khoảng thời gian giao nhau với ${peers.length} mốc (${formatPeerList(peerIndices)}). Nếu đây là các sự kiện diễn ra song song trong lịch sử, bạn vẫn có thể lưu bình thường.`;
+}
+
+function evaluateNodePair(
   a: TimelineValidationNodeInput,
   i: number,
   b: TimelineValidationNodeInput,
   j: number,
-  warningsByKey: Map<string, string[]>,
+  sameYearMap: Map<string, SameYearGroup>,
+  overlapMap: Map<string, OverlapPeer[]>,
 ): void {
   const aYear = a.year ?? null;
   const bYear = b.year ?? null;
@@ -211,16 +273,8 @@ function evaluateNodePairWarning(
   if (aEndYear === null && bEndYear === null) {
     if (aYear === bYear && !hasDistinctMonthOrDay(a, b)) {
       const yearLabel = formatTimelineYear(aYear);
-      addWarning(
-        warningsByKey,
-        a.key,
-        `Cùng mốc năm (${yearLabel}) với Mốc #${j + 1} — bạn có thể gắn nhiều bài viết vào cùng một mốc hoặc giữ tách 2 mốc riêng nếu cần.`,
-      );
-      addWarning(
-        warningsByKey,
-        b.key,
-        `Cùng mốc năm (${yearLabel}) với Mốc #${i + 1} — bạn có thể gắn nhiều bài viết vào cùng một mốc hoặc giữ tách 2 mốc riêng nếu cần.`,
-      );
+      recordSameYearPeer(sameYearMap, a.key, yearLabel, j);
+      recordSameYearPeer(sameYearMap, b.key, yearLabel, i);
     }
     return;
   }
@@ -230,16 +284,27 @@ function evaluateNodePairWarning(
   if (aYear <= spanBEnd && bYear <= spanAEnd) {
     const labelA = formatYearSpan(aYear, aEndYear);
     const labelB = formatYearSpan(bYear, bEndYear);
-    addWarning(
-      warningsByKey,
-      a.key,
-      `Khoảng thời gian giao nhau với Mốc #${j + 1} (${labelB}). Nếu đây là 2 sự kiện diễn ra song song trong lịch sử, bạn vẫn có thể lưu bình thường.`,
-    );
-    addWarning(
-      warningsByKey,
-      b.key,
-      `Khoảng thời gian giao nhau với Mốc #${i + 1} (${labelA}). Nếu đây là 2 sự kiện diễn ra song song trong lịch sử, bạn vẫn có thể lưu bình thường.`,
-    );
+    recordOverlapPeer(overlapMap, a.key, { index: j, label: labelB });
+    recordOverlapPeer(overlapMap, b.key, { index: i, label: labelA });
+  }
+}
+
+function flushCollapsedDateWarnings(
+  nodes: readonly TimelineValidationNodeInput[],
+  validRangeIndices: readonly number[],
+  sameYearMap: Map<string, SameYearGroup>,
+  overlapMap: Map<string, OverlapPeer[]>,
+  warningsByKey: Map<string, string[]>,
+): void {
+  for (const idx of validRangeIndices) {
+    const key = nodes[idx].key;
+    const sameYearGroup = sameYearMap.get(key);
+    const overlapPeers = overlapMap.get(key);
+    if (sameYearGroup) {
+      addWarning(warningsByKey, key, formatSameYearWarning(sameYearGroup));
+    } else if (overlapPeers && overlapPeers.length > 0) {
+      addWarning(warningsByKey, key, formatOverlapWarning(overlapPeers));
+    }
   }
 }
 
@@ -249,13 +314,24 @@ function collectRangeWarnings(
   warningsByKey: Map<string, string[]>,
   orderWarningKeys: Set<string>,
 ): void {
+  const sameYearMap = new Map<string, SameYearGroup>();
+  const overlapMap = new Map<string, OverlapPeer[]>();
+
   for (let p = 0; p < validRangeIndices.length; p++) {
     const i = validRangeIndices[p];
     for (let q = p + 1; q < validRangeIndices.length; q++) {
       const j = validRangeIndices[q];
-      evaluateNodePairWarning(nodes[i], i, nodes[j], j, warningsByKey);
+      evaluateNodePair(nodes[i], i, nodes[j], j, sameYearMap, overlapMap);
     }
   }
+
+  flushCollapsedDateWarnings(
+    nodes,
+    validRangeIndices,
+    sameYearMap,
+    overlapMap,
+    warningsByKey,
+  );
 
   let prevIdx: number | null = null;
   for (const idx of validRangeIndices) {

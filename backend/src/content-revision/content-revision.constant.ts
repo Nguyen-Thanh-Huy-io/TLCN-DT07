@@ -2,6 +2,7 @@
 export const REVISION_CONTENT_TYPES = {
   LESSON: 'LESSON',
   ARTICLE: 'ARTICLE',
+  TIMELINE: 'TIMELINE',
   TOPIC: 'TOPIC',
   LEARNING_PATH: 'LEARNING_PATH',
   CHAPTER: 'CHAPTER',
@@ -26,6 +27,7 @@ export const REVISION_STATUS = {
 export const VERSIONED_MODELS: Record<string, RevisionContentType> = {
   lesson: REVISION_CONTENT_TYPES.LESSON,
   article: REVISION_CONTENT_TYPES.ARTICLE,
+  timeline: REVISION_CONTENT_TYPES.TIMELINE,
   topic: REVISION_CONTENT_TYPES.TOPIC,
   learningPath: REVISION_CONTENT_TYPES.LEARNING_PATH,
   chapter: REVISION_CONTENT_TYPES.CHAPTER,
@@ -90,6 +92,14 @@ export const REVISION_FIELDS: Record<RevisionContentType, RevisionField[]> = {
     { key: 'endYear', label: 'Năm kết thúc', kind: 'text' },
     { key: 'metadata', label: 'Hồ sơ mở rộng', kind: 'object' },
     ORDER,
+  ],
+  TIMELINE: [
+    { key: 'title', label: 'Tiêu đề', kind: 'text' },
+    { key: 'topicId', label: 'Chủ đề', kind: 'ref', ref: 'topic' },
+    { key: 'description', label: 'Mô tả', kind: 'longtext' },
+    { key: 'coverImageUrl', label: 'Ảnh bìa', kind: 'image' },
+    ORDER,
+    { key: 'nodes', label: 'Danh sách mốc', kind: 'blocks' },
   ],
   TOPIC: [
     { key: 'name', label: 'Tên chủ đề', kind: 'text' },

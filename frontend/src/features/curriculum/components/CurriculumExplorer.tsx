@@ -11,12 +11,21 @@ import { IconName } from '@/constants/enums';
 import { TopicApiService } from '@/services/entities/topic.service';
 import { LessonApiService } from '@/services/entities/learner.service';
 import { extractErrorMessage } from '@/services/api';
+import { useAuthSession } from '@/services/auth/use-auth-session';
+import { isTaxonomyManagerRole } from '@/services/auth/public-auth.service';
 import { mapBackendTopicTreeToCurriculum } from './useCurriculumTree';
 import { NodeDetailStrategyFactory, DetailStrategyCallbacks } from '../strategies/node-detail.strategy';
 import { findNodeAncestorPath } from '../utils/curriculum-metrics.util';
 
-export function CurriculumExplorer() {
+export interface CurriculumExplorerProps {
+  readonly isReviewer?: boolean;
+}
+
+export function CurriculumExplorer({ isReviewer }: CurriculumExplorerProps = {}) {
   const router = useRouter();
+  const sessionUser = useAuthSession();
+  const effectiveIsReviewer =
+    isReviewer ?? Boolean(sessionUser && isTaxonomyManagerRole(sessionUser.role));
 
   const [treeData, setTreeData] = useState<CurriculumTopicNode[]>([]);
   const [loading, setLoading] = useState(false);
@@ -121,6 +130,7 @@ export function CurriculumExplorer() {
   };
 
   const handleAddTopic = (parentId?: string) => {
+    if (!effectiveIsReviewer) return;
     if (parentId) {
       router.push(`${APP_ROUTES.TOPICS.CREATE}?parentId=${parentId}`);
     } else {
@@ -144,6 +154,7 @@ export function CurriculumExplorer() {
   };
 
   const handleDeleteNode = (node: AnyCurriculumNode) => {
+    if (!effectiveIsReviewer && node.type === CurriculumNodeType.TOPIC) return;
     setDeleteTarget(node);
   };
 
@@ -204,6 +215,7 @@ export function CurriculumExplorer() {
               onSelectNode={handleSelectNode}
               onAddTopic={handleAddTopic}
               onAddLesson={(topicId) => handleAddChildLesson('', topicId)}
+              isReviewer={effectiveIsReviewer}
               framed={false}
             />
           )}
@@ -227,11 +239,12 @@ export function CurriculumExplorer() {
             selectedNode={selectedNode}
             ancestors={ancestors}
             callbacks={{
-              onAddChildTopic: (parentId) => handleAddTopic(parentId),
+              onAddChildTopic: effectiveIsReviewer ? (parentId) => handleAddTopic(parentId) : undefined,
               onAddChildLesson: handleAddChildLesson,
               onSelectNode: handleSelectNode,
               onEditNode: handleEditNode,
               onDeleteNode: handleDeleteNode,
+              isReviewer: effectiveIsReviewer,
             }}
           />
         </div>

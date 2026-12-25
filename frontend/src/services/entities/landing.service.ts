@@ -5,14 +5,22 @@
  *   kết hợp các bài gắn trong `TimelineNodeArticle`.
  */
 
+import { cache } from 'react';
 import {
   fetchArticle,
   fetchArticles,
+  fetchCategories,
+  fetchTimelines,
+  fetchTopics,
   findRootCategory,
+  type PublicArticleDetail,
   type PublicArticleSummary,
   type PublicCategory,
+  type PublicSiblingTimeline,
+  type PublicTimeline,
   type PublicTimelineNode,
   type PublicTimelineNodeArticle,
+  type PublicTopicRef,
 } from '@/services/public/public-content.service';
 import { INTERNAL_API_BASE_URL } from '@/constants/api-url';
 import type {
@@ -26,8 +34,10 @@ import type {
   PublicCategoryShowcaseDto,
 } from './landing.dto';
 import {
+  buildPeriods,
   comparePeriodOrder,
   computeConcurrentPeriods,
+  createPeriodSlugResolver,
   loadGraph,
   sanitizeMetadata,
   type PublicGraph,
@@ -616,6 +626,20 @@ export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetai
     };
   });
 
+  const siblingTimelines: PublicSiblingTimeline[] =
+    timeline.siblingTimelines ??
+    (timeline.topicId
+      ? g.timelines
+          .filter((t) => t.topicId === timeline.topicId && t.id !== timeline.id)
+          .sort((a, b) => a.displayOrder - b.displayOrder || a.title.localeCompare(b.title, 'vi'))
+          .map((t) => ({
+            id: t.id,
+            slug: t.slug,
+            title: t.title,
+            displayOrder: t.displayOrder,
+          }))
+      : []);
+
   return {
     ...period,
     topics: [],
@@ -624,49 +648,109 @@ export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetai
     archiveArticles,
     parent,
     children,
+    siblingTimelines,
     locations: [],
     concurrentPeriods: computeConcurrentPeriods(period, g.periods, ownAndDescendantSlugs, 6),
     concurrentEvents: [],
   };
 }
 
-/** Trang đọc chi tiết (/bai-viet/[slug]). */
-export async function fetchEntityBySlug(slug: string): Promise<PublicEntityDetailDto | null> {
-  const [article, g] = await Promise.all([fetchArticle(slug), loadGraph()]);
-  if (!article) return null;
-  const summary = g.bySlug.get(slug) ?? article;
-  const periodSlug = g.periodSlugOf(summary);
-  const rootCategorySlug = g.rootCategorySlugOf(article) || (article.category?.slug ?? '');
-  const meta = sanitizeMetadata(article.metadata) ?? {};
+const RELATED_ARTICLES_DISPLAY_LIMIT = 8;
 
-  // Gợi ý bài viết cùng chủ đề (Topic), cùng thẻ (Tag) hoặc cùng chuyên mục (Category).
+function buildPeriodFromTimelineRef(
+  ref: { slug: string; title: string },
+  topicId: string | null,
+): PublicPeriodDto {
+  return {
+    id: ref.slug,
+    parentId: null,
+    topicId,
+    slug: ref.slug,
+    name: ref.title,
+    timeLabel: '',
+    startYear: 0,
+    endYear: null,
+    description: null,
+    coverImageUrl: null,
+  };
+}
+
+function resolveArticlePeriod(
+  article: PublicArticleDetail,
+  directTimelineRef: { slug: string; title: string } | null,
+  timelines: PublicTimeline[],
+  topics: PublicTopicRef[],
+): PublicPeriodDto | null {
+  if (directTimelineRef) {
+    return buildPeriodFromTimelineRef(directTimelineRef, article.topicId ?? null);
+  }
+  if (timelines.length === 0) return null;
+  const periodSlug = createPeriodSlugResolver(timelines, topics)(article);
+  if (!periodSlug) return null;
+  return buildPeriods(timelines, topics).find((p) => p.slug === periodSlug) ?? null;
+}
+
+function collectRelatedArticles(
+  article: PublicArticleDetail,
+  sameTopicCandidates: PublicArticleSummary[],
+  categories: PublicCategory[],
+) {
   const seen = new Set<string>([article.id]);
-  const sameTopicCandidates = article.topicId
-    ? g.articles.filter((a) => a.id !== article.id && a.topicId === article.topicId)
-    : [];
-  const combinedRelated = [...article.related, ...sameTopicCandidates].filter((r) => {
+  const combined = [...article.related, ...sameTopicCandidates].filter((r) => {
     if (seen.has(r.id)) return false;
     seen.add(r.id);
     return true;
   });
-
-  const relatedByTag = combinedRelated.slice(0, 8).map((r) => ({
+  return combined.slice(0, RELATED_ARTICLES_DISPLAY_LIMIT).map((r) => ({
     id: r.id,
     slug: r.slug,
     name: r.title,
-    type: g.rootCategorySlugOf(r) || (r.category?.slug ?? ''),
+    type: findRootCategory(categories, r.category?.id)?.slug ?? r.category?.slug ?? '',
     categoryName: r.category?.name ?? null,
     summary: r.summary,
     dateLabel: r.dateLabel,
   }));
+}
 
-  const period = g.periods.find((p) => p.slug === periodSlug) ?? null;
+/**
+ * Trang đọc chi tiết (/bai-viet/[slug]).
+ * Không tải `loadGraph()` (tránh kéo 200 bài viết & toàn bộ timelines kèm 900 bài preview mỗi lượt xem):
+ * - Tải song song bài viết chi tiết + chuyên mục.
+ * - Chỉ gọi `fetchArticles({ topicIds, limit: 9 })` khi còn thiếu bài liên quan dưới 8 bài.
+ * - Ưu tiên `adjacentTimeline` / `timelines[0]` có sẵn trên response bài viết; chỉ tải timelines + topics
+ *   khi bài chưa gắn trực tiếp vào mốc nào nhưng có `topicId`.
+ */
+export async function fetchEntityBySlug(slug: string): Promise<PublicEntityDetailDto | null> {
+  const [article, categories] = await Promise.all([
+    fetchArticle(slug),
+    fetchCategories(),
+  ]);
+  if (!article) return null;
+
+  const directTimelineRef = article.adjacentTimeline ?? article.timelines?.[0] ?? null;
+  const needSameTopic = Boolean(article.topicId) && article.related.length < RELATED_ARTICLES_DISPLAY_LIMIT;
+  const needTopicPeriod = !directTimelineRef && Boolean(article.topicId);
+
+  const [sameTopicCandidates, timelines, topics] = await Promise.all([
+    needSameTopic && article.topicId
+      ? fetchArticles({ topicIds: [article.topicId], limit: RELATED_ARTICLES_DISPLAY_LIMIT + 1 })
+      : Promise.resolve([]),
+    needTopicPeriod ? fetchTimelines() : Promise.resolve([]),
+    needTopicPeriod ? fetchTopics() : Promise.resolve([]),
+  ]);
+
+  const rootCategorySlug =
+    findRootCategory(categories, article.category?.id)?.slug ?? article.category?.slug ?? '';
+  const meta = sanitizeMetadata(article.metadata) ?? {};
+  const relatedByTag = collectRelatedArticles(article, sameTopicCandidates, categories);
+  const period = resolveArticlePeriod(article, directTimelineRef, timelines, topics);
+
   return {
     id: article.id,
     slug: article.slug,
     name: article.title,
     type: rootCategorySlug,
-    topicId: article.topicId ?? summary.topicId ?? null,
+    topicId: article.topicId ?? null,
     categoryName: article.category?.name ?? null,
     tagline: article.summary,
     description: article.summary,
@@ -703,6 +787,9 @@ export async function fetchEntityBySlug(slug: string): Promise<PublicEntityDetai
   };
 }
 
+/** Bản memoize theo từng React request để `generateMetadata` và `ArticlePage` dùng chung 1 lần gọi API. */
+export const fetchEntityBySlugCached = cache(fetchEntityBySlug);
+
 /** Danh sách từ endpoint công khai bất kỳ (bài học /public/lessons, lộ trình /learning-paths). */
 export async function fetchPublicList<T>(endpoint: string): Promise<T[]> {
   try {
@@ -728,5 +815,4 @@ export type {
   PublicArticleLibraryItemDto,
   PublicRelatedArticleChipDto,
   PublicCategoryShowcaseDto,
-  PublicCategoryShowcaseItemDto,
 } from './landing.dto';

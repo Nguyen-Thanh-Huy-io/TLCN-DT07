@@ -2,6 +2,11 @@ import api, { parsePaginatedResponse, type PaginatedResult } from '../api';
 import { TagItem, TopicItem } from '@/types/models';
 import { ContentStatus } from '@/constants/enums';
 import type { ContentStatusValue } from './article.service';
+import type { RevisionPendingResponse } from './content-revision.service';
+import type {
+  MapRouteLinePattern,
+  MapRouteStyle,
+} from '@/features/lessons/types/block-builder.types';
 
 export interface CreateTopicDto {
   parentId?: string;
@@ -64,9 +69,13 @@ export class TopicApiService {
   }
 
   /**
-   * Cập nhật thông tin một Chủ đề
+   * Cập nhật thông tin một Chủ đề.
+   * Nội dung đang xuất bản + biên tập viên sửa → trả RevisionPendingResponse (xem isRevisionPending).
    */
-  static async updateTopic(id: string, dto: UpdateTopicDto): Promise<TopicItem> {
+  static async updateTopic(
+    id: string,
+    dto: UpdateTopicDto,
+  ): Promise<TopicItem | RevisionPendingResponse> {
     const res = await api.patch(`/topics/${id}`, dto);
     return res.data?.data || res.data;
   }
@@ -204,6 +213,9 @@ export interface TimelineItem {
   coverImageUrl: string | null;
   displayOrder: number;
   status: ContentStatusValue;
+  authorId?: string | null;
+  author?: { id: string; username: string; fullName?: string | null } | null;
+  rejectionReason?: string | null;
   createdAt: string;
   updatedAt: string;
   nodes?: TimelineNodeItem[];
@@ -218,7 +230,103 @@ export interface TimelinePayload {
   coverImageUrl?: string | null;
   displayOrder?: number;
   status?: ContentStatusValue;
-  nodes?: Array<Omit<TimelineNodeItem, 'id' | 'displayOrder' | 'article' | 'articles'>>;
+  nodes?: Array<Omit<TimelineNodeItem, 'displayOrder' | 'article' | 'articles'>>;
+}
+
+export enum TimelineMapPinKind {
+  PROVINCE = 'PROVINCE',
+  CAPITAL = 'CAPITAL',
+  BATTLE = 'BATTLE',
+  HERITAGE = 'HERITAGE',
+  LANDMARK = 'LANDMARK',
+}
+
+export const TIMELINE_MAP_PIN_PRECISION = {
+  EXACT: 'EXACT',
+  APPROXIMATE: 'APPROXIMATE',
+} as const;
+
+export type TimelineMapPinPrecision =
+  (typeof TIMELINE_MAP_PIN_PRECISION)[keyof typeof TIMELINE_MAP_PIN_PRECISION];
+
+export interface TimelineMapPinMetadata {
+  sourceText?: string | null;
+  sourceUrl?: string | null;
+  precision?: TimelineMapPinPrecision | null;
+  historicalName?: string | null;
+  modernName?: string | null;
+  roleLabel?: string | null;
+  timeLabel?: string | null;
+  articleIds?: string[] | null;
+}
+
+export interface TimelineMapPinItem {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string | null;
+  latitude: number;
+  longitude: number;
+  pinKind: TimelineMapPinKind;
+  topicId: string | null;
+  timelineId: string | null;
+  timelineNodeId?: string | null;
+  timelineNode?: { id: string; title: string; dateText: string | null } | null;
+  articleId: string | null;
+  article?: { id: string; title: string; slug: string } | null;
+  articles?: { id: string; title: string; slug: string }[];
+  isPublished: boolean;
+  displayOrder: number;
+  metadata?: TimelineMapPinMetadata | null;
+}
+
+export interface UpsertTimelineMapPinInput {
+  title: string;
+  slug?: string;
+  summary?: string | null;
+  latitude: number;
+  longitude: number;
+  pinKind?: TimelineMapPinKind;
+  timelineNodeId?: string | null;
+  articleId?: string | null;
+  isPublished?: boolean;
+  displayOrder?: number;
+  metadata?: TimelineMapPinMetadata | null;
+}
+
+export interface TimelineMapTerritoryItem {
+  id: string;
+  name: string;
+  subtitle?: string | null;
+  areaKm2?: number | null;
+  adminCenter?: string | null;
+  changeNote?: string | null;
+  sourceText?: string | null;
+  strokeColor: string;
+  fillColor: string;
+  fillOpacity?: number;
+  dashed?: boolean;
+  startYear?: number | null;
+  endYear?: number | null;
+  labelLat?: number | null;
+  labelLng?: number | null;
+  timelineNodeId?: string | null;
+  boundaryScope?: 'VIETNAM' | 'WORLD' | null;
+  boundaryIds?: string[] | null;
+  geoJson?: Record<string, unknown> | null;
+}
+
+export interface TimelineMapRouteItem {
+  id: string;
+  fromPinId: string;
+  toPinId: string;
+  style: MapRouteStyle;
+  color?: string | null;
+  linePattern?: MapRouteLinePattern | null;
+  animated?: boolean;
+  label?: string | null;
+  curved?: boolean;
+  timelineNodeId?: string | null;
 }
 
 const unwrapTimeline = <T,>(res: { data: { data?: T } & T }): T => (res.data?.data ?? res.data) as T;
@@ -233,10 +341,69 @@ export const TimelineApiService = {
   async create(payload: TimelinePayload): Promise<TimelineItem> {
     return unwrapTimeline(await api.post('/timelines', payload));
   },
-  async update(id: string, payload: Partial<TimelinePayload>): Promise<TimelineItem> {
+  /** Nội dung đang xuất bản + biên tập viên sửa → trả RevisionPendingResponse (xem isRevisionPending). */
+  async update(
+    id: string,
+    payload: Partial<TimelinePayload> & { rejectionReason?: string | null },
+  ): Promise<TimelineItem | RevisionPendingResponse> {
     return unwrapTimeline(await api.patch(`/timelines/${id}`, payload));
   },
   async remove(id: string): Promise<void> {
     await api.delete(`/timelines/${id}`);
+  },
+  async listMapPins(timelineId: string): Promise<TimelineMapPinItem[]> {
+    const payload = unwrapTimeline<TimelineMapPinItem[]>(await api.get(`/timelines/${timelineId}/map-pins`));
+    return Array.isArray(payload) ? payload : [];
+  },
+  async createMapPin(timelineId: string, body: UpsertTimelineMapPinInput): Promise<TimelineMapPinItem> {
+    return unwrapTimeline(await api.post(`/timelines/${timelineId}/map-pins`, body));
+  },
+  async updateMapPin(
+    timelineId: string,
+    pinId: string,
+    body: Partial<UpsertTimelineMapPinInput>,
+  ): Promise<TimelineMapPinItem> {
+    return unwrapTimeline(await api.patch(`/timelines/${timelineId}/map-pins/${pinId}`, body));
+  },
+  async deleteMapPin(timelineId: string, pinId: string): Promise<void> {
+    await api.delete(`/timelines/${timelineId}/map-pins/${pinId}`);
+  },
+  async getMapTerritories(timelineId: string): Promise<TimelineMapTerritoryItem[]> {
+    const payload = unwrapTimeline<TimelineMapTerritoryItem[]>(
+      await api.get(`/timelines/${timelineId}/map-territories`),
+    );
+    return Array.isArray(payload) ? payload : [];
+  },
+  async saveMapTerritories(
+    timelineId: string,
+    territories: TimelineMapTerritoryItem[],
+  ): Promise<TimelineMapTerritoryItem[]> {
+    const payload = unwrapTimeline<TimelineMapTerritoryItem[]>(
+      await api.put(`/timelines/${timelineId}/map-territories`, { territories }),
+    );
+    return Array.isArray(payload) ? payload : [];
+  },
+  async getMapRoutes(timelineId: string): Promise<TimelineMapRouteItem[]> {
+    const payload = unwrapTimeline<TimelineMapRouteItem[]>(
+      await api.get(`/timelines/${timelineId}/map-routes`),
+    );
+    return Array.isArray(payload) ? payload : [];
+  },
+  async saveMapRoutes(
+    timelineId: string,
+    routes: TimelineMapRouteItem[],
+  ): Promise<TimelineMapRouteItem[]> {
+    const payload = unwrapTimeline<TimelineMapRouteItem[]>(
+      await api.put(`/timelines/${timelineId}/map-routes`, { routes }),
+    );
+    return Array.isArray(payload) ? payload : [];
+  },
+  async loadStaticGeoJson(path: string): Promise<unknown> {
+    try {
+      const res = await api.get(path, { baseURL: '' });
+      return res.data ?? null;
+    } catch {
+      return null;
+    }
   },
 };

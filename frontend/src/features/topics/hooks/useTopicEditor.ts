@@ -20,10 +20,10 @@ import {
   PublishActionType,
   type TimelinePreviewItem,
 } from '../components/TopicEditorParts';
+import { flattenTopicTree } from '../components/TopicParentModalPicker';
 
 export const LABEL_ROOT_TOPIC = 'Chủ đề gốc';
 const LABEL_CHILD_TOPIC = 'Chủ đề trực thuộc';
-const TOPIC_OPTIONS_LIMIT = 100;
 const CURRENT_TOPIC_PREVIEW_ID = '__CURRENT__';
 
 export interface ParentBreadcrumb {
@@ -145,16 +145,16 @@ export function useTopicEditor(topicId?: string) {
   );
 
   const reloadAllTopics = useCallback(async () => {
-    const updated = await TopicApiService.getTopics({ limit: TOPIC_OPTIONS_LIMIT });
-    setAllTopics(updated.items || []);
+    const tree = await TopicApiService.getTopicTree();
+    setAllTopics(flattenTopicTree(Array.isArray(tree) ? tree : []));
   }, []);
 
   useEffect(() => {
     let active = true;
-    TopicApiService.getTopics({ limit: TOPIC_OPTIONS_LIMIT })
-      .then(async (topRes) => {
+    TopicApiService.getTopicTree()
+      .then(async (tree) => {
         if (!active) return;
-        setAllTopics(topRes.items || []);
+        setAllTopics(flattenTopicTree(Array.isArray(tree) ? tree : []));
         if (isEditMode && topicId) {
           await fetchTopicDetail(topicId);
         } else if (queryParentId) {

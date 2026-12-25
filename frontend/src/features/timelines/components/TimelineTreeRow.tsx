@@ -12,6 +12,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import { ContentStatus } from '@/constants/enums';
 import type { TimelineItem } from '@/services/entities/topic.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { StatusPill } from '@/features/articles/components/ArticleList';
@@ -35,6 +36,7 @@ const ICON_BTN_CLASS =
 
 export interface TimelineTreeRowProps {
   readonly row: TimelineVisibleRow;
+  readonly isReviewer?: boolean;
   readonly onToggleCollapse: (nodeId: string) => void;
   readonly onCreateUnderTopic: (topicId: string | null) => void;
   readonly onEditTimeline: (timelineId: string) => void;
@@ -47,14 +49,61 @@ function getRowBgClass(isGroupOnly: boolean, isCollapsible: boolean): string {
   return 'hover:bg-slate-50/70';
 }
 
+function getIconBoxClass(row: TimelineVisibleRow): string {
+  if (row.timeline === null) {
+    return 'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-amber-50';
+  }
+  if (row.rowKind === TimelineRowKind.EXTRA_TIMELINE) {
+    return 'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#7A1F24]/20 bg-[#7A1F24]/5';
+  }
+  return 'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white';
+}
+
 function renderRowIcon(row: TimelineVisibleRow) {
-  if (row.isUncategorized && row.rowKind === TimelineRowKind.NODE) {
+  if (row.timeline === null) {
     return <FolderOpen size={15} className="text-amber-600" />;
   }
   if (row.isCollapsible) {
     return <Landmark size={15} className="text-[#7A1F24]" />;
   }
-  return <Clock size={15} className="text-slate-600" />;
+  const clockClass =
+    row.rowKind === TimelineRowKind.EXTRA_TIMELINE
+      ? 'text-[#7A1F24]'
+      : 'text-slate-600';
+  return <Clock size={15} className={clockClass} />;
+}
+
+function renderCreateAction(
+  row: TimelineVisibleRow,
+  onCreateUnderTopic: (topicId: string | null) => void,
+) {
+  if (row.rowKind !== TimelineRowKind.NODE || row.topicId === null) {
+    return null;
+  }
+  const label = row.parentName ?? row.title;
+  if (row.timeline === null) {
+    return (
+      <button
+        type="button"
+        title={`Thêm dòng thời gian trong "${label}"`}
+        onClick={() => onCreateUnderTopic(row.topicId)}
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100 cursor-pointer"
+      >
+        <Plus size={13} />
+        <span>Thêm dòng</span>
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      title={`Thêm dòng thời gian khác trong "${label}"`}
+      onClick={() => onCreateUnderTopic(row.topicId)}
+      className="rounded-lg border border-slate-200 bg-white p-1.5 text-blue-600 transition-colors hover:bg-blue-50 cursor-pointer"
+    >
+      <Plus size={14} />
+    </button>
+  );
 }
 
 function renderCollapseControl(
@@ -160,9 +209,20 @@ function renderNodeCountCell(
   );
 }
 
+function formatTimelineAuthorLabel(tl: TimelineItem | null): string | null {
+  if (!tl?.author) return null;
+  const name = tl.author.fullName || tl.author.username;
+  return name ? `Người tạo: ${name}` : null;
+}
+
+function canDeleteTimeline(tl: TimelineItem, isReviewer: boolean): boolean {
+  return isReviewer || tl.status === ContentStatus.DRAFT;
+}
+
 /** Một dòng trong bảng cây N tầng quản lý dòng thời gian CMS. */
 export function TimelineTreeRow({
   row,
+  isReviewer = true,
   onToggleCollapse,
   onCreateUnderTopic,
   onEditTimeline,
@@ -174,6 +234,7 @@ export function TimelineTreeRow({
   const publicHref = tl ? PUBLIC_ROUTES.TIMELINE(tl.slug) : null;
   const directNodeCount = tl ? tl._count?.nodes ?? 0 : row.nodeCount;
   const rowBgClass = getRowBgClass(tl === null, row.isCollapsible);
+  const authorLabel = formatTimelineAuthorLabel(tl);
 
   const handleRowClick = () => {
     if (tl) {
@@ -202,7 +263,7 @@ export function TimelineTreeRow({
           ))}
           {renderCollapseControl(row, onToggleCollapse)}
 
-          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white">
+          <span className={getIconBoxClass(row)}>
             {renderRowIcon(row)}
           </span>
 
@@ -217,6 +278,12 @@ export function TimelineTreeRow({
               >
                 {row.title}
               </strong>
+
+              {row.rowKind === TimelineRowKind.EXTRA_TIMELINE && (
+                <span className="rounded-md border border-[#7A1F24]/20 bg-[#7A1F24]/5 px-1.5 py-0.5 text-[10px] font-medium text-[#7A1F24]">
+                  Dòng thời gian
+                </span>
+              )}
 
               {!row.isUncategorized &&
                 row.displayOrder < Number.MAX_SAFE_INTEGER && (
@@ -241,6 +308,11 @@ export function TimelineTreeRow({
             {row.description && (
               <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
                 {row.description}
+              </p>
+            )}
+            {authorLabel && (
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                {authorLabel}
               </p>
             )}
           </div>
@@ -273,16 +345,7 @@ export function TimelineTreeRow({
 
       <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-end gap-1.5">
-          {row.rowKind === TimelineRowKind.NODE && row.topicId && (
-            <button
-              type="button"
-              title={`Tạo dòng thời gian trong "${row.parentName ?? row.title}"`}
-              onClick={() => onCreateUnderTopic(row.topicId)}
-              className="rounded-lg border border-slate-200 bg-white p-1.5 text-blue-600 transition-colors hover:bg-blue-50 cursor-pointer"
-            >
-              <Plus size={14} />
-            </button>
-          )}
+          {renderCreateAction(row, onCreateUnderTopic)}
           {tl && publicHref && (
             <>
               <button
@@ -303,14 +366,16 @@ export function TimelineTreeRow({
               >
                 <Pencil size={14} />
               </button>
-              <button
-                type="button"
-                title="Xoá dòng thời gian"
-                onClick={() => onDeleteTimeline(tl)}
-                className="rounded-lg border border-slate-200 bg-white p-1.5 text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
-              >
-                <Trash2 size={14} />
-              </button>
+              {canDeleteTimeline(tl, isReviewer) && (
+                <button
+                  type="button"
+                  title="Xoá dòng thời gian"
+                  onClick={() => onDeleteTimeline(tl)}
+                  className="rounded-lg border border-slate-200 bg-white p-1.5 text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
             </>
           )}
         </div>

@@ -166,7 +166,7 @@ export function CurriculumTreeHeader({
   );
 }
 
-type TreeSelectionProps = Pick<CurriculumTreeProps, 'selectedNode' | 'onSelectNode' | 'onAddTopic' | 'onAddLesson'>;
+type TreeSelectionProps = Pick<CurriculumTreeProps, 'selectedNode' | 'onSelectNode' | 'onAddTopic' | 'onAddLesson' | 'isReviewer'>;
 
 /** Từ cấp 3 (chuyên đề) trở xuống, nút "+" thêm bài học thay vì thêm chủ đề con. */
 const ADD_LESSON_FROM_DEPTH = 2;
@@ -192,7 +192,7 @@ function LessonTreeRow({ lesson, selectedNode, onSelectNode }: { lesson: Curricu
 }
 
 function TopicTreeBranch({ topic, depth, facade, ...selection }: { topic: CurriculumTopicNode; depth: number; facade: CurriculumTreeFacade } & TreeSelectionProps) {
-  const { selectedNode, onSelectNode, onAddTopic, onAddLesson } = selection;
+  const { selectedNode, onSelectNode, onAddTopic, onAddLesson, isReviewer = true } = selection;
   const children = childTopicsOf(topic);
   const lessons = topic.lessons || [];
   const hasChildren = children.length > 0 || lessons.length > 0;
@@ -224,18 +224,20 @@ function TopicTreeBranch({ topic, depth, facade, ...selection }: { topic: Curric
         </div>
         <div className="ml-2 flex items-center gap-1.5 shrink-0">
           <span className="font-mono text-[10px] tabular-nums text-slate-400">{countLabel}</span>
-          <button
-            type="button"
-            title={addsLesson ? 'Thêm bài học vào chủ đề này' : 'Thêm chủ đề trực thuộc chủ đề này'}
-            className={ACTION_BTN_CLASS}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (addsLesson) onAddLesson(topic.id);
-              else onAddTopic(topic.id);
-            }}
-          >
-            <Icon name={IconName.PLUS} size={11} />
-          </button>
+          {(isReviewer || addsLesson) && (
+            <button
+              type="button"
+              title={addsLesson ? 'Thêm bài học vào chủ đề này' : 'Thêm chủ đề trực thuộc chủ đề này'}
+              className={ACTION_BTN_CLASS}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (addsLesson) onAddLesson(topic.id);
+                else onAddTopic(topic.id);
+              }}
+            >
+              <Icon name={IconName.PLUS} size={11} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -274,6 +276,7 @@ export function CurriculumTree({
   onSelectNode,
   onAddTopic,
   onAddLesson,
+  isReviewer = true,
   framed = true,
 }: CurriculumTreeProps & { framed?: boolean }) {
   const facade = useCurriculumTree({ data });
@@ -283,13 +286,14 @@ export function CurriculumTree({
 
   return (
     <div className={containerClass}>
-      <CurriculumTreeHeader facade={facade} onAddTopic={() => onAddTopic()} />
+      <CurriculumTreeHeader facade={facade} onAddTopic={isReviewer ? () => onAddTopic() : undefined} />
       <CurriculumTreeContent
         facade={facade}
         selectedNode={selectedNode}
         onSelectNode={onSelectNode}
         onAddTopic={onAddTopic}
         onAddLesson={onAddLesson}
+        isReviewer={isReviewer}
       />
     </div>
   );

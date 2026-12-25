@@ -234,4 +234,84 @@ describe('timeline-hierarchy.util', () => {
     expect(paged.startIndex).toBe(5);
     expect(paged.endIndex).toBe(5);
   });
+
+  it('1 Topic -> N Timelines: tách riêng hàng Topic cha và toàn bộ dòng thời gian con, sắp xếp theo displayOrder tăng dần', () => {
+    const items = [
+      makeTimeline({
+        id: 'tl-second',
+        title: 'Chiến dịch phụ lục',
+        slug: 'chien-dich-phu-luc',
+        topicId: 'topic-van-lang',
+        displayOrder: 20,
+        _count: { nodes: 2 },
+      }),
+      makeTimeline({
+        id: 'tl-first',
+        title: 'Văn Lang – Âu Lạc',
+        slug: 'van-lang-au-lac',
+        topicId: 'topic-van-lang',
+        displayOrder: 5,
+        _count: { nodes: 7 },
+      }),
+    ];
+
+    const tree = buildTimelineTree(items, MOCK_TREE);
+    const vanLangNode = tree[0].children[0].children[0];
+    expect(vanLangNode.id).toBe('topic-van-lang');
+    expect(vanLangNode.totalTimelines).toBe(2);
+    expect(vanLangNode.totalNodes).toBe(9);
+    // Dù có 1 timeline trùng tên Topic, >= 2 timeline luôn tách khỏi hàng Topic cha
+    expect(vanLangNode.primaryTimeline).toBeNull();
+    expect(vanLangNode.extraTimelines.map((t) => t.id)).toEqual([
+      'tl-first',
+      'tl-second',
+    ]);
+
+    const rows = flattenTimelineTree(tree, {});
+    const topicRow = rows.find((r) => r.nodeId === 'topic-van-lang' && r.rowKind === TimelineRowKind.NODE);
+    expect(topicRow?.timeline).toBeNull();
+    expect(topicRow?.isCollapsible).toBe(true);
+    expect(topicRow?.totalTimelines).toBe(2);
+
+    const childRows = rows.filter(
+      (r) => r.nodeId === 'topic-van-lang' && r.rowKind === TimelineRowKind.EXTRA_TIMELINE,
+    );
+    expect(childRows.map((r) => r.timeline?.id)).toEqual([
+      'tl-first',
+      'tl-second',
+    ]);
+    expect(childRows.every((r) => r.depth === (topicRow?.depth ?? 0) + 1)).toBe(true);
+    expect(childRows.every((r) => r.parentName === 'Văn Lang – Âu Lạc')).toBe(true);
+
+    // Trường hợp cả 2 timeline đều khác tên Topic -> cả 2 là EXTRA_TIMELINE, displayOrder nhỏ hơn đứng trước
+    const twoDistinct = [
+      makeTimeline({
+        id: 'tl-later',
+        title: 'Dòng B',
+        slug: 'dong-b',
+        topicId: 'topic-modern',
+        displayOrder: 30,
+      }),
+      makeTimeline({
+        id: 'tl-earlier',
+        title: 'Dòng A',
+        slug: 'dong-a',
+        topicId: 'topic-modern',
+        displayOrder: 10,
+      }),
+    ];
+    const distinctTree = buildTimelineTree(twoDistinct, MOCK_TREE);
+    const modernNode = distinctTree[0].children[0];
+    expect(modernNode.primaryTimeline).toBeNull();
+    expect(modernNode.extraTimelines.map((t) => t.id)).toEqual([
+      'tl-earlier',
+      'tl-later',
+    ]);
+    const distinctRows = flattenTimelineTree(distinctTree, {});
+    expect(
+      distinctRows
+        .filter((r) => r.rowKind === TimelineRowKind.EXTRA_TIMELINE)
+        .map((r) => r.timeline?.id),
+    ).toEqual(['tl-earlier', 'tl-later']);
+  });
 });

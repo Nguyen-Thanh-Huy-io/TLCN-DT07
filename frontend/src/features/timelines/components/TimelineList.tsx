@@ -25,6 +25,8 @@ import {
   saveRouteScroll,
 } from '@/utils/navigation-state.util';
 import { extractErrorMessage } from '@/services/api';
+import { useAuthSession } from '@/services/auth/use-auth-session';
+import { isTaxonomyManagerRole } from '@/services/auth/public-auth.service';
 import {
   TimelineApiService,
   TopicApiService,
@@ -82,6 +84,8 @@ async function fetchAllTimelines(): Promise<TimelineItem[]> {
 export function TimelineList() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const user = useAuthSession();
+  const isReviewer = Boolean(user && isTaxonomyManagerRole(user.role));
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [topicTree, setTopicTree] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -384,6 +388,7 @@ export function TimelineList() {
                   <TimelineTreeRow
                     key={row.key}
                     row={row}
+                    isReviewer={isReviewer}
                     onToggleCollapse={toggleNodeCollapse}
                     onCreateUnderTopic={(topicId) => navigateToCreate(topicId)}
                     onEditTimeline={(id) =>

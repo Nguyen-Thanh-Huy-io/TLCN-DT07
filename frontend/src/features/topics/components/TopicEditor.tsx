@@ -10,7 +10,7 @@ import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
 import { CurriculumSidePanel } from '@/components/common/CurriculumSidePanel';
 import { ConfirmDialog } from '@/components/common/CommonUi';
 import { useSmartBack } from '@/hooks/useSmartBack';
-import { TopicParentModalPicker } from './TopicParentModalPicker';
+import { TopicParentModalPicker, flattenTopicTree } from './TopicParentModalPicker';
 import { TopicEditorHeader, TopicInspectorSidebar, PublishActionType } from './TopicEditorParts';
 import { TopicChildrenManager, TopicCoreFieldsCard, TopicHierarchyCard } from './TopicEditorFormParts';
 import { LABEL_ROOT_TOPIC, useTopicEditor } from '../hooks/useTopicEditor';
@@ -35,9 +35,9 @@ export function TopicPicker({
 
   useEffect(() => {
     let active = true;
-    TopicApiService.getTopics({ limit: 100 })
+    TopicApiService.getTopicTree()
       .then((res) => {
-        if (active) setTopics(res.items || []);
+        if (active) setTopics(flattenTopicTree(Array.isArray(res) ? res : []));
       })
       .catch(() => {
         if (active) setTopics([]);

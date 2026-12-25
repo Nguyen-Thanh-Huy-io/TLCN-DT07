@@ -38,6 +38,7 @@ export interface LearningPathListPanelProps {
   ) => void;
   readonly onCreateThematicPath?: () => void;
   readonly canManageTracks?: boolean;
+  readonly isReviewer?: boolean;
 }
 
 const SECTION_CARD_CLASS =
@@ -276,7 +277,7 @@ function TrackSection({
           className="flex shrink-0 items-center gap-1.5"
           onClick={(e) => e.stopPropagation()}
         >
-          {onCreateStageInTrack && (
+          {canManageTracks && onCreateStageInTrack && (
             <button
               type="button"
               onClick={() =>
@@ -355,7 +356,9 @@ export function LearningPathListPanel({
   onCreateStageInTrack,
   onCreateThematicPath,
   canManageTracks = false,
+  isReviewer,
 }: LearningPathListPanelProps) {
+  const canManage = isReviewer ?? canManageTracks;
   const [search, setSearch] = useState('');
   const [collapsedTracks, setCollapsedTracks] = useState<Record<string, boolean>>({});
 
@@ -441,7 +444,7 @@ export function LearningPathListPanel({
           Tạo một Mạch tiến trình hoặc Chuyên đề để bắt đầu tổ chức chương trình học.
         </p>
         <div className="mt-4 flex justify-center gap-2">
-          {onCreateTrack && (
+          {canManage && onCreateTrack && (
             <button
               type="button"
               onClick={onCreateTrack}
@@ -450,13 +453,15 @@ export function LearningPathListPanel({
               <Plus size={14} /> Tạo mạch tiến trình
             </button>
           )}
-          <button
-            type="button"
-            onClick={onCreatePath}
-            className="primary-button !h-9 !px-4 !text-xs font-bold"
-          >
-            <Plus size={14} /> Tạo lộ trình đầu tiên
-          </button>
+          {canManage && (
+            <button
+              type="button"
+              onClick={onCreatePath}
+              className="primary-button !h-9 !px-4 !text-xs font-bold"
+            >
+              <Plus size={14} /> Tạo lộ trình đầu tiên
+            </button>
+          )}
         </div>
       </div>
     );
@@ -513,7 +518,7 @@ export function LearningPathListPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {onCreateTrack && (
+          {canManage && onCreateTrack && (
             <button
               type="button"
               onClick={onCreateTrack}
@@ -522,13 +527,15 @@ export function LearningPathListPanel({
               <Plus size={14} /> Tạo mạch mới
             </button>
           )}
-          <button
-            type="button"
-            onClick={onCreatePath}
-            className="primary-button !h-9 !px-3.5 !text-xs font-bold"
-          >
-            <Plus size={14} /> Tạo lộ trình
-          </button>
+          {canManage && (
+            <button
+              type="button"
+              onClick={onCreatePath}
+              className="primary-button !h-9 !px-3.5 !text-xs font-bold"
+            >
+              <Plus size={14} /> Tạo lộ trình
+            </button>
+          )}
         </div>
       </div>
 
@@ -545,7 +552,7 @@ export function LearningPathListPanel({
             onSelectPath={onSelectPath}
             onEditPath={onEditPath}
             onDeletePath={onDeletePath}
-            canManageTracks={canManageTracks}
+            canManageTracks={canManage}
             onEditTrack={onEditTrack}
             onDeleteTrack={onDeleteTrack}
             onCreateStageInTrack={onCreateStageInTrack}
@@ -568,7 +575,7 @@ export function LearningPathListPanel({
                   onSelect={onSelectPath}
                   onEditPath={onEditPath}
                   onDeletePath={onDeletePath}
-                  canDeletePath={canManageTracks}
+                  canDeletePath={canManage}
                 />
               ))}
             </div>
@@ -588,7 +595,7 @@ export function LearningPathListPanel({
                 Các lộ trình học độc lập theo chủ điểm, không ràng buộc thứ tự chặng.
               </p>
             </div>
-            {onCreateThematicPath && (
+            {canManage && onCreateThematicPath && (
               <button
                 type="button"
                 onClick={onCreateThematicPath}
@@ -613,7 +620,7 @@ export function LearningPathListPanel({
                   onSelect={onSelectPath}
                   onEditPath={onEditPath}
                   onDeletePath={onDeletePath}
-                  canDeletePath={canManageTracks}
+                  canDeletePath={canManage}
                 />
               ))}
             </div>

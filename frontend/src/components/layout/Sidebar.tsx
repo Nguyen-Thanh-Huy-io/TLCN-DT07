@@ -190,7 +190,10 @@ export function Sidebar({
             collapsed ? 'sidebar-user-collapsed' : ''
           }`}
         >
-          <Avatar text={displayName.slice(0, 2).toUpperCase()} small />
+          <Avatar
+            text={displayName.slice(0, 2).toUpperCase()}
+            className="flex! h-9! w-9! shrink-0! items-center! justify-center! rounded-full! bg-[#7A1F24]! text-xs! font-bold! leading-none! text-[#FFFBF2]!"
+          />
           {!collapsed && (
             <div>
               <strong>{displayName}</strong>

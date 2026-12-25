@@ -22,11 +22,24 @@ export interface TopicParentModalPickerProps {
 interface TreePickerNode {
   topic: TopicItem;
   depth: number;
-  levelName: string;
   breadcrumbPath: string;
   isSelectable: boolean;
   disabledReason?: string;
   children: TreePickerNode[];
+}
+
+export function flattenTopicTree(
+  nodes: readonly TopicItem[],
+  parentId: string | null = null,
+): TopicItem[] {
+  const flat: TopicItem[] = [];
+  for (const node of nodes) {
+    flat.push({ ...node, parentId: node.parentId ?? parentId });
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      flat.push(...flattenTopicTree(node.children, node.id));
+    }
+  }
+  return flat;
 }
 
 function collectDescendantTopicIds(topics: TopicItem[], rootId?: string): Set<string> {
@@ -68,7 +81,6 @@ function buildTopicTreeNodes(topics: TopicItem[], descendantIds: Set<string>, ma
     return {
       topic,
       depth,
-      levelName: depth === 0 ? 'Chủ đề gốc' : 'Chủ đề con',
       breadcrumbPath: currentPath.join(' › '),
       isSelectable,
       disabledReason,
@@ -119,12 +131,12 @@ export function TopicParentModalPicker({
 
   const selectedSummary = useMemo(() => {
     if (!tempSelectedId) {
-      return { name: rootLabel, hasSelection: false, pathText: rootDescription, levelLabel: 'Không gắn chủ đề' };
+      return { name: rootLabel, hasSelection: false, pathText: rootDescription };
     }
     const byId = new Map(topics.map((t) => [t.id, t]));
     const picked = byId.get(tempSelectedId);
     if (!picked) {
-      return { name: 'Chủ đề đã chọn', hasSelection: true, pathText: 'Chủ đề đã chọn', levelLabel: 'Chủ đề' };
+      return { name: 'Chủ đề đã chọn', hasSelection: true, pathText: 'Chủ đề đã chọn' };
     }
     const path: string[] = [];
     let curr: TopicItem | undefined = picked;
@@ -138,7 +150,6 @@ export function TopicParentModalPicker({
       name: picked.name,
       hasSelection: true,
       pathText: path.join(' › '),
-      levelLabel: picked.parentId ? 'Chủ đề con' : 'Chủ đề gốc',
     };
   }, [tempSelectedId, topics, rootLabel, rootDescription]);
 
@@ -241,7 +252,6 @@ export function TopicParentModalPicker({
             </div>
             <div className="text-sm font-bold text-slate-900 truncate">{selectedSummary.name}</div>
             <div className="text-xs text-slate-600 truncate" title={selectedSummary.pathText}>{selectedSummary.pathText}</div>
-            <div className="text-[11px] text-slate-500">Loại vị trí: <strong className="font-semibold text-slate-700">{selectedSummary.levelLabel}</strong></div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -278,15 +288,15 @@ interface TreeNodeItemProps {
 }
 
 function resolveNodeStyles(node: TreePickerNode, isSelected: boolean) {
+  const hasChildren = node.children.length > 0;
   const rowStyle = !node.isSelectable
     ? 'opacity-60 cursor-not-allowed bg-slate-50/50 text-slate-500'
     : isSelected
       ? 'bg-blue-50/90 border border-blue-300 text-blue-950 font-medium shadow-xs'
       : 'hover:bg-slate-100 text-slate-800 cursor-pointer border border-transparent';
   const radioStyle = !node.isSelectable ? 'border-slate-300 bg-slate-100' : isSelected ? 'border-blue-600 bg-blue-600' : 'border-slate-300';
-  const iconStyle = !node.isSelectable ? 'text-slate-300' : node.depth === 0 ? 'text-amber-500' : 'text-blue-500';
-  const levelBadgeStyle = node.depth === 0 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-blue-50 text-blue-700 border-blue-200';
-  return { rowStyle, radioStyle, iconStyle, levelBadgeStyle };
+  const iconStyle = !node.isSelectable ? 'text-slate-300' : node.depth === 0 ? 'text-amber-500' : hasChildren ? 'text-blue-500' : 'text-emerald-600';
+  return { rowStyle, radioStyle, iconStyle };
 }
 
 function TreeNodeItem({ node, tempSelectedId, onSelectId, expandedMap, onToggleExpand, normalizedTerm }: TreeNodeItemProps) {
@@ -295,7 +305,7 @@ function TreeNodeItem({ node, tempSelectedId, onSelectId, expandedMap, onToggleE
   const visibleChildren = node.children.filter((c) => matchesSearch(c, normalizedTerm));
   const hasChildren = node.children.length > 0;
   const showBreadcrumb = Boolean(normalizedTerm) || isSelected;
-  const { rowStyle, radioStyle, iconStyle, levelBadgeStyle } = resolveNodeStyles(node, isSelected);
+  const { rowStyle, radioStyle, iconStyle } = resolveNodeStyles(node, isSelected);
 
   return (
     <div className="tree-picker-item" data-testid={`chapter-item-${node.topic.id}`}>
@@ -330,12 +340,6 @@ function TreeNodeItem({ node, tempSelectedId, onSelectId, expandedMap, onToggleE
             <div className="truncate font-semibold" title={node.topic.name}>{node.topic.name}</div>
             {showBreadcrumb && node.depth > 0 && <div className="mt-0.5 truncate text-[11px] font-normal text-slate-500">{node.breadcrumbPath}</div>}
           </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0 ml-2">
-          <span className={`text-[10px] px-1.5 py-0.2 rounded border font-mono transition-opacity duration-150 ${isSelected || normalizedTerm ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} ${levelBadgeStyle}`}>
-            {node.levelName}
-          </span>
         </div>
       </div>
 

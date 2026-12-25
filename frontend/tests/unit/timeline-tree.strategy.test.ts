@@ -1,4 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import {
+  buildPeriods,
+  createPeriodSlugResolver,
+} from '@/services/entities/landing-graph';
+import type {
+  PublicArticleSummary,
+  PublicTimeline,
+  PublicTopicRef,
+} from '@/services/public/public-content.service';
 import type { Era, SubEra, TimeNode, TimelineEvent } from '@/components/timeline/sk-adapter';
 import {
   buildTimelineTreeForest,
@@ -226,5 +235,81 @@ describe('timeline-tree.strategy (Historical Editorial N-cấp)', () => {
     expect(shortEditorialBranchTickLabel('Thời kỳ Dựng nước Văn Lang – Âu Lạc', 2)).toBe(
       '02 · Thời kỳ Dựng…',
     );
+  });
+
+  it('1 Topic -> N Timelines: cả 2 timeline cùng topicId đều sống sót trong rừng cây và displayOrder nhỏ nhất luôn làm mặc định', () => {
+    const topics: PublicTopicRef[] = [
+      { id: 'topic-root', name: 'Lịch sử Việt Nam', slug: 'lich-su-vn', parentId: null },
+      { id: 'topic-child', name: 'Nhà Trần', slug: 'nha-tran', parentId: 'topic-root' },
+    ];
+    const tlSecondary: PublicTimeline = {
+      id: 'tl-root-2',
+      slug: 'vn-chuyen-de',
+      title: 'Việt Nam chuyên đề',
+      description: null,
+      coverImageUrl: null,
+      displayOrder: 25,
+      topicId: 'topic-root',
+      topic: { id: 'topic-root', name: 'Lịch sử Việt Nam', slug: 'lich-su-vn', parentId: null },
+      nodes: [],
+    };
+    const tlPrimary: PublicTimeline = {
+      id: 'tl-root-1',
+      slug: 'vn-thong-su',
+      title: 'Việt Nam thông sử',
+      description: null,
+      coverImageUrl: null,
+      displayOrder: 5,
+      topicId: 'topic-root',
+      topic: { id: 'topic-root', name: 'Lịch sử Việt Nam', slug: 'lich-su-vn', parentId: null },
+      nodes: [],
+    };
+    const tlChild: PublicTimeline = {
+      id: 'tl-child-1',
+      slug: 'nha-tran',
+      title: 'Nhà Trần',
+      description: null,
+      coverImageUrl: null,
+      displayOrder: 10,
+      topicId: 'topic-child',
+      topic: { id: 'topic-child', name: 'Nhà Trần', slug: 'nha-tran', parentId: 'topic-root' },
+      nodes: [],
+    };
+
+    // Dù thứ tự đầu vào đảo ngược, cả 2 timeline gốc đều sống sót và con gắn vào timeline có displayOrder nhỏ nhất
+    const periods = buildPeriods([tlSecondary, tlPrimary, tlChild], topics);
+    expect(periods.map((p) => p.id)).toEqual(['tl-root-1', 'tl-child-1', 'tl-root-2']);
+    expect(periods.find((p) => p.id === 'tl-child-1')?.parentId).toBe('tl-root-1');
+
+    // Resolver bài viết luôn chọn timeline có displayOrder nhỏ nhất cho topicId
+    const resolveSlug = createPeriodSlugResolver([tlSecondary, tlPrimary, tlChild], topics);
+    expect(resolveSlug({ topicId: 'topic-root' } as PublicArticleSummary)).toBe('vn-thong-su');
+
+    // Trong cây TimelineTreeForest, 2 SubEra dùng chung 1 topicId đều hiển thị đầy đủ
+    const subA: SubEra = {
+      ...makeSubEra('sub-a', 'era-vn', 'era-vn', 'Kháng chiến 1', '1258', [
+        makeTimeNode('tn-a', 'sub-a', 1258, 'Bình Lệ Nguyên'),
+      ]),
+      topicId: 'topic-child',
+    };
+    const subB: SubEra = {
+      ...makeSubEra('sub-b', 'era-vn', 'era-vn', 'Kháng chiến 2', '1285', [
+        makeTimeNode('tn-b', 'sub-b', 1285, 'Chương Dương'),
+      ]),
+      topicId: 'topic-child',
+    };
+    const era: Era = {
+      id: 'era-vn',
+      slug: 'vn-thong-su',
+      title: 'Việt Nam thông sử',
+      periodLabel: 'Thông sử',
+      overview: '',
+      subEras: [subA, subB],
+      tocSubEras: [subA, subB],
+    };
+
+    const forest = buildTimelineTreeForest([era]);
+    expect(forest[0].children.map((c) => c.rawId)).toEqual(['sub-a', 'sub-b']);
+    expect(forest[0].topicIds).toEqual(['topic-child']);
   });
 });

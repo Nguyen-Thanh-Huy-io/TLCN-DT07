@@ -227,9 +227,11 @@ function PinSourceAndCoordsDetails({ pin }: { pin: ResolvedAtlasPin }) {
 function TerritoryBoundaryCard({
   territory,
   previousTerritory,
+  hideDuplicateSource = false,
 }: {
   territory: PublicHistoricalMapTerritory;
   previousTerritory: PublicHistoricalMapTerritory | null;
+  hideDuplicateSource?: boolean;
 }) {
   const prevForDelta =
     previousTerritory && previousTerritory.id !== territory.id
@@ -241,7 +243,7 @@ function TerritoryBoundaryCard({
   );
   const adminCenter = territory.adminCenter?.trim();
   const changeNote = territory.changeNote?.trim();
-  const sourceText = territory.sourceText?.trim();
+  const sourceText = hideDuplicateSource ? '' : territory.sourceText?.trim();
 
   return (
     <div className="space-y-2 rounded-xl border border-[#B8893F]/35 bg-[#FAF4E6]/85 p-3 text-xs text-[#4F3B2C]">
@@ -313,20 +315,29 @@ function TerritoryBoundaryCard({
 function TerritoryBoundarySection({
   territories,
   previousTerritory,
+  pinSourceText,
 }: {
   territories: readonly PublicHistoricalMapTerritory[];
   previousTerritory: PublicHistoricalMapTerritory | null;
+  pinSourceText?: string | null;
 }) {
   if (territories.length === 0) return null;
+  const normalizedPinSource = pinSourceText?.trim().toLowerCase() ?? '';
   return (
     <div className="space-y-2.5">
-      {territories.map((territory) => (
-        <TerritoryBoundaryCard
-          key={territory.id}
-          territory={territory}
-          previousTerritory={previousTerritory}
-        />
-      ))}
+      {territories.map((territory) => {
+        const territorySource = territory.sourceText?.trim().toLowerCase() ?? '';
+        const hideDuplicateSource =
+          Boolean(normalizedPinSource) && territorySource === normalizedPinSource;
+        return (
+          <TerritoryBoundaryCard
+            key={territory.id}
+            territory={territory}
+            previousTerritory={previousTerritory}
+            hideDuplicateSource={hideDuplicateSource}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -700,6 +711,7 @@ function DrawerDetailBody({
         <TerritoryBoundarySection
           territories={activeTerritories}
           previousTerritory={previousTerritory}
+          pinSourceText={activePin?.metadata?.sourceText ?? null}
         />
       )}
       {activePin && (

@@ -355,7 +355,7 @@ function AssistantLinkCard({
             </span>
           </div>
           {link.subtitle && (
-            <div className="mt-0.5 truncate text-xs text-stone-500">
+            <div className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-stone-500">
               {link.subtitle}
             </div>
           )}

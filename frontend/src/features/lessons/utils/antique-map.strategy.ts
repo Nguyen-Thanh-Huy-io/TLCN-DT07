@@ -1,9 +1,13 @@
+import axios from 'axios';
+import { MAP_EXTERNAL_URLS } from '@/constants/routes';
 import {
   MapDisplayMode,
   MapPinKind,
+  MapRouteStyle,
   MapTilePreset,
   type MapBlockData,
   type MapPinItem,
+  type MapRouteEdge,
 } from '../types/block-builder.types';
 
 export const INTERACTIVE_MAP_PLACEHOLDER_ATTR = 'data-interactive-map';
@@ -20,19 +24,27 @@ export interface MapTileConfig {
 export const MAP_TILE_CONFIGS: Readonly<Record<MapTilePreset, MapTileConfig>> = {
   [MapTilePreset.ANTIQUE_TERRAIN]: {
     id: MapTilePreset.ANTIQUE_TERRAIN,
-    label: 'Địa hình cổ',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
+    label: 'Bản đồ nền đơn giản',
+    url: MAP_EXTERNAL_URLS.ARCGIS_LIGHT_GRAY_TILES,
     attribution: 'Tiles &copy; Esri',
-    maxZoom: 13,
+    maxZoom: 16,
     filterClass: 'hisgo-leaflet-antique',
   },
   [MapTilePreset.ANTIQUE_LABELS]: {
     id: MapTilePreset.ANTIQUE_LABELS,
-    label: 'Có địa danh',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    maxZoom: 18,
+    label: 'Có địa danh (OSM)',
+    url: MAP_EXTERNAL_URLS.OSM_STANDARD_TILES,
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
     filterClass: 'hisgo-leaflet-antique-soft',
+  },
+  [MapTilePreset.ANTIQUE_TOPO]: {
+    id: MapTilePreset.ANTIQUE_TOPO,
+    label: 'Địa hình có màu',
+    url: MAP_EXTERNAL_URLS.ARCGIS_WORLD_TOPO_TILES,
+    attribution: 'Tiles &copy; Esri',
+    maxZoom: 17,
+    filterClass: 'hisgo-leaflet-topo',
   },
 };
 
@@ -55,11 +67,373 @@ export interface MapPinKindMeta {
 }
 
 export const MAP_PIN_KIND_META: Readonly<Record<MapPinKind, MapPinKindMeta>> = {
-  [MapPinKind.CAPITAL]: { label: 'Kinh đô', color: '#7A1F24', bg: '#FBECEB' },
-  [MapPinKind.BATTLE]: { label: 'Chiến địa', color: '#991B1B', bg: '#FEE2E2' },
-  [MapPinKind.HERITAGE]: { label: 'Di tích', color: '#92400E', bg: '#FEF3C7' },
-  [MapPinKind.LANDMARK]: { label: 'Cứ điểm', color: '#1F4E5F', bg: '#E6F2F5' },
+  [MapPinKind.CAPITAL]: { label: 'Kinh đô', color: '#9B1B20', bg: '#FBECEB' },
+  [MapPinKind.BATTLE]: { label: 'Chiến địa', color: '#B91C1C', bg: '#FEE2E2' },
+  [MapPinKind.HERITAGE]: { label: 'Di tích', color: '#B45309', bg: '#FEF3C7' },
+  [MapPinKind.LANDMARK]: { label: 'Địa danh', color: '#C2410C', bg: '#FFEDD5' },
+  [MapPinKind.PROVINCE]: { label: 'Tỉnh / Địa bàn', color: '#DB2777', bg: '#FCE7F3' },
 };
+
+export interface MapRouteStyleMeta {
+  readonly label: string;
+  readonly description: string;
+  readonly color: string;
+  readonly weight: number;
+  readonly dashArray?: string;
+  readonly arrowHead: boolean;
+  readonly bidirectional?: boolean;
+}
+
+export const MAP_ROUTE_STYLE_META: Readonly<Record<MapRouteStyle, MapRouteStyleMeta>> = {
+  [MapRouteStyle.NONE]: {
+    label: 'Điểm độc lập',
+    description: 'Không nối đường — dùng cho các sự kiện đồng thời',
+    color: '#64748B',
+    weight: 0,
+    arrowHead: false,
+  },
+  [MapRouteStyle.SEQUENCE]: {
+    label: 'Trình tự sự kiện',
+    description: 'Nối các mốc theo thứ tự thời gian diễn ra',
+    color: '#7A1F24',
+    weight: 2.8,
+    dashArray: '8 6',
+    arrowHead: true,
+  },
+  [MapRouteStyle.ADVANCE]: {
+    label: 'Tiến công / Hành quân',
+    description: 'Mũi tiến công, đường hành quân chiến dịch',
+    color: '#B91C2E',
+    weight: 3.6,
+    arrowHead: true,
+  },
+  [MapRouteStyle.TRADE]: {
+    label: 'Giao thương / Ngoại giao',
+    description: 'Tuyến thương mại, giao lưu và ngoại giao hai chiều',
+    color: '#B45309',
+    weight: 2.8,
+    dashArray: '10 5 2 5',
+    arrowHead: true,
+    bidirectional: true,
+  },
+  [MapRouteStyle.MIGRATION]: {
+    label: 'Di cư / Lan tỏa',
+    description: 'Luồng di cư, truyền bá văn hóa và tôn giáo',
+    color: '#0F766E',
+    weight: 3,
+    dashArray: '2 8',
+    arrowHead: true,
+  },
+};
+
+export interface RouteColorPreset {
+  readonly label: string;
+  readonly value: string;
+}
+
+export const ROUTE_COLOR_PRESETS: readonly RouteColorPreset[] = [
+  { label: 'Đỏ son', value: '#B91C2E' },
+  { label: 'Cam đồng', value: '#B45309' },
+  { label: 'Xanh ngọc', value: '#0F766E' },
+  { label: 'Xanh lam', value: '#1D4ED8' },
+  { label: 'Tím', value: '#7C3AED' },
+  { label: 'Nâu cổ', value: '#7A1F24' },
+];
+
+const MAX_MERCATOR_LAT = 85.05112878;
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
+const ANTIMERIDIAN_DEG = 180;
+const FULL_CIRCLE_DEG = 360;
+const CURVED_ROUTE_OFFSET_RATIO = 0.16;
+
+function toMercatorY(latDeg: number): number {
+  const clamped = Math.max(-MAX_MERCATOR_LAT, Math.min(MAX_MERCATOR_LAT, latDeg));
+  const rad = clamped * DEG_TO_RAD;
+  return Math.log(Math.tan(Math.PI / 4 + rad / 2));
+}
+
+export function buildCurvedRoutePoints(
+  a: [number, number],
+  b: [number, number],
+  steps = 18,
+): [number, number][] {
+  const safeSteps = Math.max(1, Math.floor(steps));
+  const dLat = b[0] - a[0];
+  const dLng = b[1] - a[1];
+
+  if (dLat === 0 && dLng === 0) {
+    return Array.from({ length: safeSteps + 1 }, () => [a[0], a[1]] as [number, number]);
+  }
+
+  const midLat = (a[0] + b[0]) / 2;
+  const midLng = (a[1] + b[1]) / 2;
+  const ctrlLat = Math.max(
+    -MAX_MERCATOR_LAT,
+    Math.min(MAX_MERCATOR_LAT, midLat - dLng * CURVED_ROUTE_OFFSET_RATIO),
+  );
+  const ctrlLng = midLng + dLat * CURVED_ROUTE_OFFSET_RATIO;
+
+  const points: [number, number][] = [];
+  for (let i = 0; i <= safeSteps; i += 1) {
+    if (i === 0) {
+      points.push([a[0], a[1]]);
+      continue;
+    }
+    if (i === safeSteps) {
+      points.push([b[0], b[1]]);
+      continue;
+    }
+    const t = i / safeSteps;
+    const u = 1 - t;
+    const lat = u * u * a[0] + 2 * u * t * ctrlLat + t * t * b[0];
+    const lng = u * u * a[1] + 2 * u * t * ctrlLng + t * t * b[1];
+    points.push([lat, lng]);
+  }
+
+  return points;
+}
+
+export function splitAntimeridianSegment(
+  a: [number, number],
+  b: [number, number],
+): Array<[[number, number], [number, number]]> {
+  const deltaLng = b[1] - a[1];
+  if (Math.abs(deltaLng) <= ANTIMERIDIAN_DEG) {
+    return [[a, b]];
+  }
+
+  const crossingEast = deltaLng < -ANTIMERIDIAN_DEG;
+  const exitLng = crossingEast ? ANTIMERIDIAN_DEG : -ANTIMERIDIAN_DEG;
+  const enterLng = -exitLng;
+  const unwrappedBLng = crossingEast ? b[1] + FULL_CIRCLE_DEG : b[1] - FULL_CIRCLE_DEG;
+  const totalDeltaLng = unwrappedBLng - a[1];
+
+  if (totalDeltaLng === 0) {
+    return [[a, b]];
+  }
+
+  const fraction = (exitLng - a[1]) / totalDeltaLng;
+  const midLat = a[0] + fraction * (b[0] - a[0]);
+
+  return [
+    [a, [midLat, exitLng]],
+    [[midLat, enterLng], b],
+  ];
+}
+
+export function buildContinuousRouteSegments(
+  points: readonly [number, number][],
+): Array<[[number, number], [number, number]]> {
+  if (points.length < 2) {
+    return [];
+  }
+
+  const segments: Array<[[number, number], [number, number]]> = [];
+
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const a = points[i];
+    const b = points[i + 1];
+    const deltaLng = b[1] - a[1];
+
+    if (Math.abs(deltaLng) <= ANTIMERIDIAN_DEG) {
+      segments.push([a, b]);
+      continue;
+    }
+
+    const crossingEast = deltaLng < -ANTIMERIDIAN_DEG;
+    if (crossingEast) {
+      segments.push([a, [b[0], b[1] + FULL_CIRCLE_DEG]]);
+      segments.push([[a[0], a[1] - FULL_CIRCLE_DEG], b]);
+    } else {
+      segments.push([a, [b[0], b[1] - FULL_CIRCLE_DEG]]);
+      segments.push([[a[0], a[1] + FULL_CIRCLE_DEG], b]);
+    }
+  }
+
+  return segments;
+}
+
+export function computeBearingDeg(a: [number, number], b: [number, number]): number {
+  let deltaLng = b[1] - a[1];
+  if (deltaLng > ANTIMERIDIAN_DEG) {
+    deltaLng -= FULL_CIRCLE_DEG;
+  } else if (deltaLng < -ANTIMERIDIAN_DEG) {
+    deltaLng += FULL_CIRCLE_DEG;
+  }
+
+  const dx = deltaLng * DEG_TO_RAD;
+  const dy = toMercatorY(b[0]) - toMercatorY(a[0]);
+  if (dx === 0 && dy === 0) {
+    return 0;
+  }
+
+  const rawDeg = Math.atan2(dx, dy) * RAD_TO_DEG;
+  return (rawDeg + FULL_CIRCLE_DEG) % FULL_CIRCLE_DEG;
+}
+
+export interface PolylineSliceResult {
+  readonly points: [number, number][];
+  readonly tip: [number, number];
+  readonly angleDeg: number;
+}
+
+function buildPolylineCumulativeLengths(
+  points: readonly [number, number][],
+): number[] {
+  const cumulative: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const prev = points[i - 1];
+    const curr = points[i];
+    total += Math.hypot(curr[0] - prev[0], curr[1] - prev[1]);
+    cumulative.push(total);
+  }
+  return cumulative;
+}
+
+/**
+ * Cắt polyline theo tỷ lệ tiến độ [0, 1] và trả về tọa độ/góc hướng tại đầu mút.
+ */
+export function slicePolylineByProgress(
+  points: readonly [number, number][],
+  progress: number,
+): PolylineSliceResult {
+  if (points.length === 0) {
+    return { points: [], tip: [0, 0], angleDeg: 0 };
+  }
+  if (points.length === 1) {
+    const only: [number, number] = [points[0][0], points[0][1]];
+    return { points: [only], tip: only, angleDeg: 0 };
+  }
+
+  const clamped = Math.min(1, Math.max(0, progress));
+  const cumulative = buildPolylineCumulativeLengths(points);
+  const totalLen = cumulative[cumulative.length - 1];
+
+  if (totalLen <= 0 || clamped <= 0) {
+    const start: [number, number] = [points[0][0], points[0][1]];
+    return {
+      points: [start],
+      tip: start,
+      angleDeg: computeBearingDeg(points[0], points[1]),
+    };
+  }
+
+  if (clamped >= 1) {
+    const copied = points.map(([lat, lng]): [number, number] => [lat, lng]);
+    const lastIdx = copied.length - 1;
+    return {
+      points: copied,
+      tip: copied[lastIdx],
+      angleDeg: computeBearingDeg(copied[lastIdx - 1], copied[lastIdx]),
+    };
+  }
+
+  const targetLen = totalLen * clamped;
+  const sliced: [number, number][] = [[points[0][0], points[0][1]]];
+  for (let i = 1; i < points.length; i += 1) {
+    const segEndDist = cumulative[i];
+    if (segEndDist < targetLen) {
+      sliced.push([points[i][0], points[i][1]]);
+      continue;
+    }
+    const segStartDist = cumulative[i - 1];
+    const segLen = segEndDist - segStartDist;
+    const localT = segLen > 0 ? (targetLen - segStartDist) / segLen : 0;
+    const p0 = points[i - 1];
+    const p1 = points[i];
+    const tip: [number, number] = [
+      p0[0] + (p1[0] - p0[0]) * localT,
+      p0[1] + (p1[1] - p0[1]) * localT,
+    ];
+    sliced.push(tip);
+    return {
+      points: sliced,
+      tip,
+      angleDeg: computeBearingDeg(p0, p1),
+    };
+  }
+
+  const lastIdx = points.length - 1;
+  const tip: [number, number] = [points[lastIdx][0], points[lastIdx][1]];
+  return {
+    points: sliced,
+    tip,
+    angleDeg: computeBearingDeg(points[lastIdx - 1], tip),
+  };
+}
+
+/**
+ * Tính độ sâu animation cho từng cạnh:
+ * - Cạnh không có cạnh đi vào (kể cả phân nhánh A→B & A→C hay độc lập) có depth = 0 (chạy song song).
+ * - Cạnh nối tiếp (prev.toPinId === next.fromPinId) có depth = max(depth(prev)) + 1 (chạy tuyến tính).
+ * - Có bảo vệ chống chu trình vô hạn.
+ */
+export function computeRouteAnimationDepths(
+  edges: readonly Pick<MapRouteEdge, 'id' | 'fromPinId' | 'toPinId'>[],
+): ReadonlyMap<string, number> {
+  const edgeById = new Map<string, Pick<MapRouteEdge, 'id' | 'fromPinId' | 'toPinId'>>();
+  const incomingByPin = new Map<string, string[]>();
+
+  for (const edge of edges) {
+    edgeById.set(edge.id, edge);
+    const list = incomingByPin.get(edge.toPinId);
+    if (list) {
+      list.push(edge.id);
+    } else {
+      incomingByPin.set(edge.toPinId, [edge.id]);
+    }
+  }
+
+  const memo = new Map<string, number>();
+  const visiting = new Set<string>();
+
+  const resolveDepth = (edgeId: string): number => {
+    const cached = memo.get(edgeId);
+    if (cached !== undefined) return cached;
+    if (visiting.has(edgeId)) return 0;
+
+    const edge = edgeById.get(edgeId);
+    if (!edge) return 0;
+
+    visiting.add(edgeId);
+    const prevIds = incomingByPin.get(edge.fromPinId) ?? [];
+    let maxPrevDepth = -1;
+    for (const prevId of prevIds) {
+      if (prevId === edgeId || visiting.has(prevId)) continue;
+      const prevDepth = resolveDepth(prevId);
+      if (prevDepth > maxPrevDepth) {
+        maxPrevDepth = prevDepth;
+      }
+    }
+    visiting.delete(edgeId);
+
+    const depth = maxPrevDepth >= 0 ? maxPrevDepth + 1 : 0;
+    memo.set(edgeId, depth);
+    return depth;
+  };
+
+  for (const edge of edges) {
+    resolveDepth(edge.id);
+  }
+  return memo;
+}
+
+export function getMapPinInnerIconSvg(kind: MapPinKind): string {
+  switch (kind) {
+    case MapPinKind.CAPITAL:
+      return '<path d="M15 7.2l1.85 3.75 4.15.6-3 2.92.71 4.13L15 16.65 11.29 18.6l.71-4.13-3-2.92 4.15-.6L15 7.2z" fill="#FDE047"/>';
+    case MapPinKind.BATTLE:
+      return '<g stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M10.5 18.5l9-9"/><path d="M17.5 9.5h2v2"/><path d="M11.5 15.5l2 2"/><path d="M19.5 18.5l-9-9"/><path d="M12.5 9.5h-2v2"/><path d="M18.5 15.5l-2 2"/></g>';
+    case MapPinKind.HERITAGE:
+      return '<g fill="#FEF3C7"><path d="M15 7.8l-6.2 4h12.4L15 7.8z"/><rect x="9.8" y="12.6" width="1.7" height="4.8" rx="0.4"/><rect x="14.15" y="12.6" width="1.7" height="4.8" rx="0.4"/><rect x="18.5" y="12.6" width="1.7" height="4.8" rx="0.4"/><rect x="8.6" y="18" width="12.8" height="1.5" rx="0.5"/></g>';
+    case MapPinKind.PROVINCE:
+      return '<g fill="none"><circle cx="15" cy="14" r="5" fill="#FFFFFF" fill-opacity="0.28" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="15" cy="14" r="2.2" fill="#FFFFFF"/></g>';
+    default:
+      return '<g fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 19.5V8.5"/><path d="M11.5 9h7l-1.8 2.8 1.8 2.8h-7z" fill="#FFFFFF"/></g>';
+  }
+}
 
 export interface HistoricalMapPreset {
   readonly id: string;
@@ -281,14 +655,16 @@ export function isValidGeoCoord(lat: unknown, lng: unknown): boolean {
   );
 }
 
+const VALID_MAP_TILE_PRESETS = new Set<string>(Object.values(MapTilePreset));
+
 export function normalizeMapBlock(block: MapBlockData): NormalizedMapBlock {
   const mode =
     block.mode === MapDisplayMode.IMAGE_MAP
       ? MapDisplayMode.IMAGE_MAP
       : MapDisplayMode.GEO_MAP;
   const tilePreset =
-    block.tilePreset === MapTilePreset.ANTIQUE_LABELS
-      ? MapTilePreset.ANTIQUE_LABELS
+    block.tilePreset && VALID_MAP_TILE_PRESETS.has(block.tilePreset)
+      ? block.tilePreset
       : MapTilePreset.ANTIQUE_TERRAIN;
   const pins = Array.isArray(block.pins) ? block.pins : [];
   const hasCenter = isValidGeoCoord(block.centerLat, block.centerLng);
@@ -349,13 +725,14 @@ export async function searchPlaceNominatim(
 ): Promise<NominatimSearchResult[]> {
   const q = query.trim();
   if (!q) return [];
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=vi&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, {
+  const url = `${MAP_EXTERNAL_URLS.NOMINATIM_SEARCH_API}?format=json&limit=5&accept-language=vi&q=${encodeURIComponent(q)}`;
+  const res = await axios.get<RawNominatimItem[]>(url, {
     signal,
     headers: { Accept: 'application/json' },
+    validateStatus: () => true,
   });
-  if (!res.ok) return [];
-  const rows = (await res.json()) as RawNominatimItem[];
+  if (res.status < 200 || res.status >= 300) return [];
+  const rows = res.data;
   if (!Array.isArray(rows)) return [];
   return rows
     .map((item) => {

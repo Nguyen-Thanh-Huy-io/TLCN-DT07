@@ -18,9 +18,8 @@ import {
 import { BlockPlugin, BlockWidth, escapeHtml, renderSafeRichTextHtml, safeUrl, normalizeVideoEmbedUrl, renderCollapsibleDetail } from './block-plugin.registry';
 import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
-import { sanitizeRichHtml } from '@/utils/common';
+import { getInitials, sanitizeRichHtml } from '@/utils/common';
 import {
-  HISTORICAL_MAP_PRESETS,
   INTERACTIVE_MAP_PLACEHOLDER_ATTR,
   normalizeMapBlock,
 } from '../utils/antique-map.strategy';
@@ -53,6 +52,35 @@ const CHARACTER_CARD_CLASSES = {
   BODY: 'hisgo-character-body',
 } as const;
 
+const CHARACTER_FALLBACK_ICON_SVG =
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path></svg>';
+
+function renderCharacterAvatar(name: string, avatarUrl?: string): {
+  html: string;
+  initialsAttr: string;
+} {
+  const trimmedName = name.trim();
+  const initials = trimmedName ? getInitials(trimmedName) : '';
+  const initialsAttr = initials ? ` data-initials="${escapeHtml(initials)}"` : '';
+  const safeAvatarUrl = safeUrl(avatarUrl);
+  if (safeAvatarUrl !== '#') {
+    return {
+      html: `<img src="${safeAvatarUrl}" alt="${escapeHtml(trimmedName || 'Nhân vật lịch sử')}" />`,
+      initialsAttr,
+    };
+  }
+  if (initials) {
+    return {
+      html: `<span class="hisgo-character-avatar-fallback" aria-hidden="true">${escapeHtml(initials)}</span>`,
+      initialsAttr,
+    };
+  }
+  return {
+    html: CHARACTER_FALLBACK_ICON_SVG,
+    initialsAttr: '',
+  };
+}
+
 export const characterBlockPlugin: BlockPlugin<CharacterBlockData> = {
   type: LessonBlockType.CHARACTER,
   createDefault: (id: string, defaultWidth: BlockWidth): CharacterBlockData => ({
@@ -68,7 +96,7 @@ export const characterBlockPlugin: BlockPlugin<CharacterBlockData> = {
     const safeName = escapeHtml(block.name);
     const safeYears = escapeHtml(block.years);
     const safeSummary = renderSafeRichTextHtml(block.summary);
-    const avatarHtml = block.avatarUrl ? `<img src="${safeUrl(block.avatarUrl)}" alt="${safeName}" />` : '👤';
+    const avatar = renderCharacterAvatar(block.name || '', block.avatarUrl);
     const bodyHtml =
       safeSummary || block.detailContent
         ? `<div class="${CHARACTER_CARD_CLASSES.BODY}">
@@ -80,7 +108,7 @@ export const characterBlockPlugin: BlockPlugin<CharacterBlockData> = {
     return `
       <div class="${CHARACTER_CARD_CLASSES.ROOT}">
         <div class="${CHARACTER_CARD_CLASSES.HEADER}">
-          <div class="${CHARACTER_CARD_CLASSES.AVATAR}">${avatarHtml}</div>
+          <div class="${CHARACTER_CARD_CLASSES.AVATAR}"${avatar.initialsAttr}>${avatar.html}</div>
           <div class="${CHARACTER_CARD_CLASSES.META}">
             <div class="hisgo-character-eyebrow">Nhân vật lịch sử</div>
             <h4 class="hisgo-character-name">${safeName}</h4>
@@ -244,25 +272,22 @@ export const imageBlockPlugin: BlockPlugin<ImageBlockData> = {
 // --- map-block.plugin.ts ---
 export const mapBlockPlugin: BlockPlugin<MapBlockData> = {
   type: LessonBlockType.MAP,
-  createDefault: (id: string, defaultWidth: BlockWidth): MapBlockData => {
-    const preset = HISTORICAL_MAP_PRESETS[0];
-    return {
-      id,
-      type: LessonBlockType.MAP,
-      width: defaultWidth,
-      locationName: preset.locationName,
-      description: preset.description,
-      mode: MapDisplayMode.GEO_MAP,
-      tilePreset: MapTilePreset.ANTIQUE_TERRAIN,
-      eraText: preset.eraText,
-      coordinatesText: preset.coordinatesText,
-      centerLat: preset.centerLat,
-      centerLng: preset.centerLng,
-      zoom: preset.zoom,
-      showRoute: preset.showRoute,
-      pins: preset.pins.map((pin) => ({ ...pin, id: createBlockUUID() })),
-    };
-  },
+  createDefault: (id: string, defaultWidth: BlockWidth): MapBlockData => ({
+    id,
+    type: LessonBlockType.MAP,
+    width: defaultWidth,
+    locationName: '',
+    description: '',
+    mode: MapDisplayMode.GEO_MAP,
+    tilePreset: MapTilePreset.ANTIQUE_TERRAIN,
+    eraText: '',
+    coordinatesText: '',
+    centerLat: undefined,
+    centerLng: undefined,
+    zoom: 5,
+    showRoute: false,
+    pins: [],
+  }),
   toHtml: (block: MapBlockData): string => {
     const norm = normalizeMapBlock(block);
     const metaParts: string[] = [];

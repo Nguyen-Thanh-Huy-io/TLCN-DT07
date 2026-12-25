@@ -32,12 +32,26 @@ import { InteractiveMediaGalleryView } from './InteractiveMediaGalleryView';
 
 const FRAME_STYLE_CLASSES: Record<ImageFrameStyle, string> = {
   [ImageFrameStyle.CLEAN]:
-    'rounded-2xl border border-[var(--hisgo-block-border)] bg-transparent p-3 sm:p-4',
+    'rounded-2xl border border-[#B8893F]/30 bg-[#FFFBF2] p-3 text-[#4F3B2C] shadow-[0_2px_12px_rgba(45,26,16,0.04)] sm:p-4',
   [ImageFrameStyle.MUSEUM]:
-    'rounded-2xl border-2 border-[#C8A97E] bg-gradient-to-b from-[#2A1D15] to-[#1D140E] p-3.5 text-[#F5EFE6] shadow-md sm:p-5',
+    'rounded-2xl border border-[#B8893F]/35 bg-[#FFFBF2] p-3.5 text-[#4F3B2C] shadow-[0_4px_20px_rgba(45,26,16,0.06)] sm:p-5',
   [ImageFrameStyle.ARCHIVE]:
-    'rounded-xl border border-[#D4C4A3] bg-[#F7F1E1] p-3.5 shadow-[0_6px_20px_rgba(45,26,16,0.08)] sm:p-5',
+    'rounded-xl border border-[#B8893F]/30 bg-[#FFFFFF] p-3.5 text-[#4F3B2C] shadow-[0_4px_16px_rgba(45,26,16,0.05)] sm:p-5',
 };
+
+function ZoomOverlayButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Phóng to ảnh"
+      title="Phóng to ảnh"
+      className="absolute top-2.5 right-2.5 z-10 grid size-8 cursor-pointer place-items-center rounded-full border border-[#B8893F]/30 bg-white/80 text-[#4F3B2C] opacity-70 shadow-xs backdrop-blur-xs transition group-hover:opacity-100 hover:bg-white hover:text-[#7A1F24] hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A1F24]/40"
+    >
+      <Maximize2 size={14} />
+    </button>
+  );
+}
 
 const ZOOM_STEPS = [1, 1.75, 2.5] as const;
 
@@ -148,7 +162,7 @@ function HotspotsCanvas({
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-xl bg-stone-900/5">
+      <div className="group relative overflow-hidden rounded-xl bg-[#FAF6EE]">
         <RemoteImage src={src} alt={alt} className="block max-h-[540px] w-full object-contain" />
 
         {hotspots.map((pin, idx) => {
@@ -173,16 +187,7 @@ function HotspotsCanvas({
           );
         })}
 
-        {enableLightbox && (
-          <button
-            type="button"
-            onClick={onOpenLightbox}
-            aria-label="Phóng to soi chi tiết"
-            className="absolute top-2.5 right-2.5 inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs transition hover:bg-black/85"
-          >
-            <Maximize2 size={12} /> Soi chi tiết
-          </button>
-        )}
+        {enableLightbox && <ZoomOverlayButton onClick={onOpenLightbox} />}
       </div>
 
       {hotspots.length > 0 && (
@@ -264,7 +269,7 @@ function BeforeAfterSliderCanvas({
     <div className="space-y-2">
       <div
         data-testid="image-before-after-slider"
-        className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-stone-900 select-none"
+        className="group relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-[#FAF6EE] select-none"
       >
         <RemoteImage
           src={afterSrc}
@@ -309,16 +314,7 @@ function BeforeAfterSliderCanvas({
           className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
         />
 
-        {enableLightbox && (
-          <button
-            type="button"
-            onClick={onOpenLightbox}
-            aria-label="Phóng to soi chi tiết"
-            className="absolute top-2.5 right-2.5 z-10 inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs transition hover:bg-black/85"
-          >
-            <Maximize2 size={12} /> Soi chi tiết
-          </button>
-        )}
+        {enableLightbox && <ZoomOverlayButton onClick={onOpenLightbox} />}
       </div>
     </div>
   );
@@ -336,7 +332,6 @@ export function InteractiveImageBlockView({ block }: { block: ImageBlockData }) 
     ? resolveBackendAssetUrl(block.beforeAfter.compareSrc) || block.beforeAfter.compareSrc
     : '';
   const frameStyle = block.frameStyle ?? ImageFrameStyle.CLEAN;
-  const isMuseumDark = frameStyle === ImageFrameStyle.MUSEUM;
   const enableLightbox = block.enableLightbox !== false;
   const mode = block.interactionMode ?? ImageInteractionMode.STANDARD;
   const altText = block.alt?.trim() || block.caption?.trim() || 'Tư liệu lịch sử';
@@ -370,7 +365,7 @@ export function InteractiveImageBlockView({ block }: { block: ImageBlockData }) 
     }
 
     return (
-      <div className="relative overflow-hidden rounded-xl">
+      <div className="group relative overflow-hidden rounded-xl">
         <RemoteImage
           src={resolvedPrimarySrc}
           alt={altText}
@@ -381,16 +376,7 @@ export function InteractiveImageBlockView({ block }: { block: ImageBlockData }) 
             enableLightbox ? 'cursor-zoom-in' : ''
           }`}
         />
-        {enableLightbox && (
-          <button
-            type="button"
-            onClick={() => setLightboxOpen(true)}
-            aria-label="Phóng to soi chi tiết"
-            className="absolute top-2.5 right-2.5 inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs transition hover:bg-black/85"
-          >
-            <Maximize2 size={12} /> Soi chi tiết
-          </button>
-        )}
+        {enableLightbox && <ZoomOverlayButton onClick={() => setLightboxOpen(true)} />}
       </div>
     );
   };
@@ -405,22 +391,14 @@ export function InteractiveImageBlockView({ block }: { block: ImageBlockData }) 
       {(block.caption?.trim() || block.yearLabel?.trim() || block.credit?.trim()) && (
         <figcaption className="mt-3 space-y-1">
           {block.caption?.trim() && (
-            <div
-              className={`m-0 text-center font-serif text-xs leading-relaxed italic ${
-                isMuseumDark ? '!text-[#F3E5AB]' : '!text-stone-700'
-              }`}
-            >
+            <div className="m-0 text-center font-serif text-xs leading-relaxed italic !text-[#4F3B2C]">
               {block.caption}
             </div>
           )}
           {(block.yearLabel?.trim() || block.credit?.trim()) && (
-            <div
-              className={`flex flex-wrap items-center justify-center gap-3 text-[11px] font-medium ${
-                isMuseumDark ? 'text-[#C8BBA8]' : 'text-stone-500'
-              }`}
-            >
+            <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-medium text-[#6E5846]">
               {block.yearLabel?.trim() && (
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 lining-nums tabular-nums">
                   <Calendar size={11} /> {block.yearLabel}
                 </span>
               )}

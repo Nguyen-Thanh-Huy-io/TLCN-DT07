@@ -40,7 +40,6 @@ import {
   QuizBriefingAttemptsCard,
   QuizSidebarAttemptsList,
 } from '@/features/quiz/components/QuizMyAttemptsPanel';
-import { QuizAttemptReviewModal } from '@/features/account/components/QuizAttemptReviewModal';
 import { useQuizAttemptHistory } from '@/features/quiz/hooks/useQuizAttemptHistory';
 import {
   DEFAULT_TIME_LIMIT_MINUTES,
@@ -58,6 +57,7 @@ import {
   PRACTICE_WORKSPACE_TAB_PARAM,
   PracticeWorkspaceTab,
   practiceWorkspaceRoute,
+  quizAttemptReviewRoute,
 } from '@/constants/routes';
 import { FlashcardsSection } from '@/features/flashcards/components/FlashcardsSection';
 import { MindmapsSection } from '@/features/mindmap/components/MindmapsSection';
@@ -797,6 +797,7 @@ function PracticeExamStage({
   returnContext,
   onOpenStatistics,
 }: PracticeExamStageProps) {
+  const router = useRouter();
   const { questions, result, submitted } = exam;
   const timeLimitMinutes = quiz.timeLimitMinutes ?? DEFAULT_TIME_LIMIT_MINUTES;
   const passingScorePercent = quiz.passingScorePercent ?? DEFAULT_PASSING_SCORE_PERCENT;
@@ -806,10 +807,18 @@ function PracticeExamStage({
     fallbackBestScore: bestQuizScore,
     refreshKey: result?.attemptId ?? null,
   });
-  const [inspectingAttemptId, setInspectingAttemptId] = useState<string | null>(null);
   const [questionFilter, setQuestionFilter] = useState<ExamQuestionFilter>(ExamQuestionFilter.ALL);
   const [currentPage, setCurrentPage] = useState(1);
   const questionListRef = useRef<HTMLDivElement | null>(null);
+
+  const openAttemptReview = (attemptId: string) => {
+    router.push(
+      quizAttemptReviewRoute(
+        attemptId,
+        `${LEARNING_ROUTES.PRACTICE}?quizId=${encodeURIComponent(quiz.id)}`,
+      ),
+    );
+  };
 
   const passed = Boolean(result && result.scorePercent >= passingScorePercent);
   const questionIds = useMemo(() => questions.map((q) => q.id), [questions]);
@@ -914,7 +923,6 @@ function PracticeExamStage({
           guestName={guestName}
           onGuestNameChange={onGuestNameChange}
           onStartExam={() => {
-            setInspectingAttemptId(null);
             setQuestionFilter(ExamQuestionFilter.ALL);
             setCurrentPage(1);
             exam.start();
@@ -924,12 +932,7 @@ function PracticeExamStage({
           quizId={quiz.id}
           isLoggedIn={isLoggedIn}
           history={attemptHistory}
-          onInspectAttempt={setInspectingAttemptId}
-        />
-        <QuizAttemptReviewModal
-          attemptId={inspectingAttemptId}
-          onClose={() => setInspectingAttemptId(null)}
-          hideRetryLink
+          onInspectAttempt={openAttemptReview}
         />
       </>
     );
@@ -1094,16 +1097,10 @@ function PracticeExamStage({
             <QuizSidebarAttemptsList
               history={attemptHistory}
               currentAttemptId={result?.attemptId}
-              onInspectAttempt={setInspectingAttemptId}
+              onInspectAttempt={openAttemptReview}
             />
           ) : null
         }
-      />
-
-      <QuizAttemptReviewModal
-        attemptId={inspectingAttemptId}
-        onClose={() => setInspectingAttemptId(null)}
-        hideRetryLink
       />
 
       <ExamMobileBar

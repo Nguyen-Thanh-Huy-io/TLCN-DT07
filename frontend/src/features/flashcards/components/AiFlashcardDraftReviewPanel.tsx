@@ -13,6 +13,7 @@ import type {
   FlashcardDeck,
   GeneratedCardDraft,
 } from '../services/flashcard.service';
+import { FlashcardCardFieldEditor } from './FlashcardCardFieldEditor';
 
 export interface EditableFlashcardDraft extends GeneratedCardDraft {
   selected: boolean;
@@ -193,24 +194,20 @@ export function AiFlashcardDraftReviewPanel({
                 </span>
               </span>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <textarea
-                rows={3}
+            <div className="space-y-3">
+              <FlashcardCardFieldEditor
+                label="Mặt trước"
                 value={card.front}
-                onChange={(e) =>
-                  onUpdateDraft(idx, { front: e.target.value })
-                }
-                placeholder="Mặt trước"
-                className="rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 p-2 text-xs leading-relaxed outline-none"
+                onChange={(next) => onUpdateDraft(idx, { front: next })}
+                placeholder="Câu hỏi / thuật ngữ"
+                rows={2}
               />
-              <textarea
-                rows={4}
+              <FlashcardCardFieldEditor
+                label="Mặt sau"
                 value={card.back}
-                onChange={(e) =>
-                  onUpdateDraft(idx, { back: e.target.value })
-                }
-                placeholder="Mặt sau"
-                className="rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 p-2 text-xs leading-relaxed outline-none"
+                onChange={(next) => onUpdateDraft(idx, { back: next })}
+                placeholder="Đáp án / giải thích"
+                rows={3}
               />
             </div>
           </li>

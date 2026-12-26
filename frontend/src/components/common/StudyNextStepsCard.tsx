@@ -92,7 +92,7 @@ function buildStudyActionItems(params: {
         }
       : {
           key: 'canvas',
-          label: 'Bản đồ Khái niệm AI',
+          label: 'Sơ đồ Khái niệm AI',
           description: 'Mở rộng mạng lưới sự kiện & nhân vật liên đới',
           icon: Sparkles,
           iconBoxClass: 'bg-amber-500/12 text-[#8A5A19]',

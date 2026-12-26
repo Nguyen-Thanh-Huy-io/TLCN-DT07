@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { TextAlignMode, TextCaseMode } from '@/components/common/TextStyleControls';
+import { getSafeExternalHref } from '@/utils/common';
 import {
   type BranchPaletteToken,
   IMAGE_HEIGHT_PX,
@@ -515,6 +516,7 @@ function NodeMetadataChips({
   onOpenArticleInReader: (slug: string) => void;
 }) {
   const tags = node.tags ?? [];
+  const safeExternalUrl = getSafeExternalHref(node.externalUrl);
   return (
     <>
       {chipText && (
@@ -542,10 +544,10 @@ function NodeMetadataChips({
         </div>
       )}
 
-      {node.externalUrl && (
+      {safeExternalUrl && (
         <div className="mt-1">
           <a
-            href={node.externalUrl}
+            href={safeExternalUrl}
             target="_blank"
             rel="noopener noreferrer"
             onMouseDown={stopCanvasGesture}
@@ -554,7 +556,7 @@ function NodeMetadataChips({
             className="nodrag nopan inline-flex max-w-full items-center gap-1 rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 hover:underline"
           >
             <Link2 size={9} className="shrink-0" />
-            <span className="truncate">{node.externalUrl.replace(/^https?:\/\//i, '')}</span>
+            <span className="truncate">{safeExternalUrl.replace(/^https?:\/\//i, '')}</span>
           </a>
         </div>
       )}

@@ -5,7 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { type CommunityReferenceItem, type SharedBlogEmbed } from '../api';
 import { MessageSquare, Check, Clock, MapPin, Share2, UserPlus, BookOpen, ExternalLink } from 'lucide-react';
-import { getAuthorTint, getInitials } from '../community-content.util';
+import { getAuthorTint } from '../community-content.util';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import { COMMUNITY_ROUTES } from '@/constants/routes';
 import { buildUrlWithReturnTo } from '@/utils/navigation-state.util';
 
@@ -73,6 +74,7 @@ export function PostTypeBadge({
 
 export interface PostAuthorHeaderProps {
   authorName: string;
+  authorAvatarUrl?: string | null;
   authorProfileHref: string;
   publishedAt?: string | null;
   showFollowButton: boolean;
@@ -88,6 +90,7 @@ export interface PostAuthorHeaderProps {
 
 export function PostAuthorHeader({
   authorName,
+  authorAvatarUrl,
   authorProfileHref,
   publishedAt,
   showFollowButton,
@@ -108,13 +111,15 @@ export function PostAuthorHeader({
         <Link
           href={authorProfileHref}
           aria-label={`Xem trang cá nhân của ${authorName}`}
-          style={{
-            backgroundColor: tint.bg,
-            color: tint.ink,
-          }}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold transition-opacity hover:opacity-85"
+          className="shrink-0 rounded-full transition-opacity hover:opacity-85"
         >
-          {getInitials(authorName)}
+          <UserAvatar
+            src={authorAvatarUrl}
+            name={authorName}
+            alt=""
+            fallbackStyle={{ backgroundColor: tint.bg, color: tint.ink }}
+            className="h-11 w-11 text-[14px] font-semibold"
+          />
         </Link>
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -188,6 +193,7 @@ export interface PostPreviewCommentBoxProps {
   previewComment: {
     id: string;
     authorName: string;
+    authorAvatarUrl?: string | null;
     content: string;
     createdAt: string;
   };
@@ -207,15 +213,13 @@ export function PostPreviewCommentBox({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span
-              style={{
-                backgroundColor: tint.bg,
-                color: tint.ink,
-              }}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
-            >
-              {getInitials(previewComment.authorName)}
-            </span>
+            <UserAvatar
+              src={previewComment.authorAvatarUrl}
+              name={previewComment.authorName}
+              alt=""
+              fallbackStyle={{ backgroundColor: tint.bg, color: tint.ink }}
+              className="h-6 w-6 text-[10px] font-bold"
+            />
             <span className="font-semibold text-[#14233F]">
               {previewComment.authorName}
             </span>

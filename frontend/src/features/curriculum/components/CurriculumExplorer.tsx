@@ -299,7 +299,7 @@ export function CurriculumDetailPane({
 
   return (
     <div className="flex h-full flex-col p-5">
-      {ancestors.length > 0 && (
+      {ancestors.length > 1 && (
         <div className="ancestor-trail mb-3 flex flex-wrap items-center gap-1 border-b border-slate-100 pb-2.5 text-xs text-slate-500">
           {ancestors.map((item, index) => {
             const isLast = index === ancestors.length - 1;

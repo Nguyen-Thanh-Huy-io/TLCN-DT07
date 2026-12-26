@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useAuthSession } from '@/services/auth/use-auth-session';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   CalendarDays,
@@ -21,21 +22,18 @@ import {
 export function BlogComposerBar({ className = '' }: { className?: string }) {
   const currentUser = useAuthSession();
   const name = currentUser?.displayName?.trim() || currentUser?.username?.trim() || 'Bạn';
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('') || 'U';
 
   return (
     <div
       className={`rounded-[28px] border border-[#d8d0c5] bg-[#f4efe9] p-2.5 shadow-[0_12px_28px_rgba(32,29,20,0.06)] ${className}`}
     >
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#f3e2c8] to-[#d0d9d2] text-sm font-bold text-[#2a352f] shadow-inner">
-          {initials}
-        </div>
+        <UserAvatar
+          src={currentUser?.avatarUrl}
+          name={name}
+          className="h-11 w-11 text-sm font-bold shadow-inner"
+          fallbackClassName="bg-gradient-to-br from-[#f3e2c8] to-[#d0d9d2] text-[#2a352f]"
+        />
 
         <Link
           href="/blog/create"
@@ -55,6 +53,7 @@ export interface BlogCardItem {
   excerpt: string;
   category: string;
   author: string;
+  authorAvatarUrl?: string | null;
   date: string;
   image: string;
   accent: string;
@@ -275,14 +274,23 @@ export function BlogFeaturedSlider({
         </p>
 
         <div className="flex flex-col gap-4 border-t border-[#efe3d8] pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm text-[#536560]">
-            Viết bởi{' '}
-            <Link
-              href={`/blog?author=${encodeURIComponent(currentPost.author)}`}
-              className="font-semibold text-[#1f2a2b] transition hover:text-[#8a4d2d] hover:underline"
-            >
-              {currentPost.author}
-            </Link>
+          <div className="flex items-center gap-2 text-sm text-[#536560]">
+            <UserAvatar
+              src={currentPost.authorAvatarUrl}
+              name={currentPost.author}
+              alt=""
+              className="h-7 w-7 border border-[#d7c7b2] text-[10px] font-bold"
+              fallbackClassName="bg-[#efe3d8] text-[#7A1F24]"
+            />
+            <span>
+              Viết bởi{' '}
+              <Link
+                href={`/blog?author=${encodeURIComponent(currentPost.author)}`}
+                className="font-semibold text-[#1f2a2b] transition hover:text-[#8a4d2d] hover:underline"
+              >
+                {currentPost.author}
+              </Link>
+            </span>
           </div>
 
           <div className="flex items-center gap-4">
@@ -487,9 +495,16 @@ export function BlogPostRow({
 
             <Link
               href={`/blog?author=${encodeURIComponent(post.author)}`}
-              className="text-xs font-medium uppercase tracking-[0.12em] text-[#536560] transition hover:text-[#8a4d2d] hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.12em] text-[#536560] transition hover:text-[#8a4d2d] hover:underline"
             >
-              {post.author}
+              <UserAvatar
+                src={post.authorAvatarUrl}
+                name={post.author}
+                alt=""
+                className="h-5 w-5 border border-[#d7c7b2] text-[9px] font-bold normal-case tracking-normal"
+                fallbackClassName="bg-[#efe3d8] text-[#7A1F24]"
+              />
+              <span>{post.author}</span>
             </Link>
           </div>
 

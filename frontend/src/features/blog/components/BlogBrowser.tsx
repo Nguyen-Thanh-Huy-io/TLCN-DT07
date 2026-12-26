@@ -8,6 +8,7 @@ import { KeyboardKey } from '@/constants/enums';
 import { useInfiniteScrollObserver } from '@/features/community/hooks/useCommunityFeedHooks';
 import { GuidedTourButton } from '@/features/guided-tour/components/GuidedTourTrigger';
 import { TourId } from '@/features/guided-tour/utils/tour.registry';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import {
   BlogComposerBar,
   BlogPostRow,
@@ -158,8 +159,17 @@ function BlogSearchDropdownInput({
                       <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#1f2a2b] transition group-hover:text-[#8a4d2d]">
                         {post.title}
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] text-[#7d5d3d]">
-                        {post.author} · {post.date}
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-[#7d5d3d]">
+                        <UserAvatar
+                          src={post.authorAvatarUrl}
+                          name={post.author}
+                          alt=""
+                          className="h-4 w-4 border border-[#dfd2be] text-[8px] font-bold"
+                          fallbackClassName="bg-[#efe3d8] text-[#7A1F24]"
+                        />
+                        <span className="truncate">
+                          {post.author} · {post.date}
+                        </span>
                       </p>
                     </div>
                     <ArrowRight

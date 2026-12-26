@@ -33,6 +33,7 @@ export function PostCommentModal({
   const {
     currentUserId,
     currentUserName,
+    currentUserAvatarUrl,
     sortedComments,
     totalCommentCount,
     isLoadingComments,
@@ -175,6 +176,7 @@ export function PostCommentModal({
           replyingTo={replyingTo}
           onCancelReply={() => setReplyingTo(null)}
           currentUserName={currentUserName}
+          currentUserAvatarUrl={currentUserAvatarUrl}
           currentUserTint={currentUserTint}
           composerText={composerText}
           onComposerTextChange={setComposerText}
@@ -211,7 +213,7 @@ interface BackendRawCommentNode {
   id: string;
   parentId?: string | null;
   authorId?: string;
-  author?: { id?: string; username?: string };
+  author?: { id?: string; username?: string; avatarUrl?: string | null };
   authorName?: string;
   content: string;
   createdAt?: string;
@@ -227,6 +229,7 @@ function toCommentItem(c: BackendRawCommentNode): CommunityCommentItem {
     id: c.id,
     authorId: c.author?.id || c.authorId,
     authorName: c.author?.username || c.authorName || DEFAULT_MEMBER_NAME,
+    authorAvatarUrl: c.author?.avatarUrl ?? null,
     content: c.content,
     createdAt: c.createdAt || new Date().toISOString(),
     likes: c.likeCount ?? c.likesCount ?? c.likes ?? 0,

@@ -71,11 +71,6 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
               <Badge tone={STATUS_TONE_MAP[this.topic.status]}>
                 {STATUS_LABEL_MAP[this.topic.status]}
               </Badge>
-              {this.topic.isSequential ? (
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                  Tuần tự
-                </span>
-              ) : null}
             </div>
             <h2 className="mt-1 text-base font-bold text-slate-900">
               {this.topic.name}
@@ -97,12 +92,6 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
     return (
       <div className="my-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-y border-slate-100 py-2.5 text-xs text-slate-600 tabular-nums">
         <span>
-          Chế độ:{' '}
-          <strong className={METRIC_VALUE_CLASS}>
-            {this.topic.isSequential ? 'Tuần tự' : 'Tự do'}
-          </strong>
-        </span>
-        <span>
           Toàn nhánh:{' '}
           <strong className={METRIC_VALUE_CLASS}>
             {this.stats.totalLessons} bài
@@ -113,12 +102,6 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
               ({this.stats.directLessons} trực tiếp)
             </span>
           ) : null}
-        </span>
-        <span>
-          Có Quiz:{' '}
-          <strong className={METRIC_VALUE_CLASS}>
-            {this.stats.totalQuizLessons} bài
-          </strong>
         </span>
       </div>
     );

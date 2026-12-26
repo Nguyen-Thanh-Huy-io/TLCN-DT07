@@ -2,7 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { CornerDownRight, Send, Smile, Edit3, Heart, Trash2 } from 'lucide-react';
-import { getAuthorTint, getInitials } from '../community-content.util';
+import { getAuthorTint } from '../community-content.util';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import { KEYBOARD_KEYS } from '@/constants/enums';
 
 const COMMENT_EMOJI_LIST = [
@@ -80,6 +81,7 @@ export interface CommunityCommentItem {
   id: string;
   authorId?: string;
   authorName: string;
+  authorAvatarUrl?: string | null;
   authorBadge?: string;
   content: string;
   createdAt: string;
@@ -111,6 +113,7 @@ export interface CommentComposerBarProps {
   replyingTo: { commentId: string; authorName: string } | null;
   onCancelReply: () => void;
   currentUserName: string;
+  currentUserAvatarUrl?: string | null;
   currentUserTint: { bg: string; ink: string };
   composerText: string;
   onComposerTextChange: (val: string) => void;
@@ -124,6 +127,7 @@ export const CommentComposerBar: React.FC<CommentComposerBarProps> = ({
   replyingTo,
   onCancelReply,
   currentUserName,
+  currentUserAvatarUrl,
   currentUserTint,
   composerText,
   onComposerTextChange,
@@ -181,12 +185,12 @@ export const CommentComposerBar: React.FC<CommentComposerBarProps> = ({
       ) : null}
 
       <div className="flex items-end gap-3">
-        <div
-          style={{ backgroundColor: currentUserTint.bg, color: currentUserTint.ink }}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold"
-        >
-          {getInitials(currentUserName)}
-        </div>
+        <UserAvatar
+          src={currentUserAvatarUrl}
+          name={currentUserName}
+          fallbackStyle={{ backgroundColor: currentUserTint.bg, color: currentUserTint.ink }}
+          className="h-9 w-9 text-[13px] font-semibold"
+        />
 
         <div className="flex flex-1 items-end gap-1.5 rounded-[18px] border border-[#D8C8AA] bg-[#FDF9F0] px-3.5 py-2 focus-within:border-[#8A5A19]">
           <textarea
@@ -267,14 +271,12 @@ export function CommentItemRow({
 
   return (
     <div key={item.id} className="group/item flex items-start gap-2.5 sm:gap-3">
-      <div
-        style={{ backgroundColor: tint.bg, color: tint.ink }}
-        className={`flex shrink-0 items-center justify-center rounded-full font-semibold ${
-          isReply ? 'h-8 w-8 text-[12px]' : 'h-9 w-9 text-[13px]'
-        }`}
-      >
-        {getInitials(item.authorName)}
-      </div>
+      <UserAvatar
+        src={item.authorAvatarUrl}
+        name={item.authorName}
+        fallbackStyle={{ backgroundColor: tint.bg, color: tint.ink }}
+        className={`font-semibold ${isReply ? 'h-8 w-8 text-[12px]' : 'h-9 w-9 text-[13px]'}`}
+      />
 
       <div className="min-w-0 flex-1">
         {/* Bong bóng bình luận kiểu Facebook trên nền giấy dó ấm */}

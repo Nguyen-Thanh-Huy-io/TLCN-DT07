@@ -21,7 +21,8 @@ import {
   type PaginatedCommunityMembers,
 } from '../api';
 import { useCommunityMembers } from '../hooks/useCommunityFeedHooks';
-import { getAuthorTint, getInitials } from '../community-content.util';
+import { getAuthorTint } from '../community-content.util';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import { getRoleLabel } from './CommunityProfileParts';
 
 const FILTER_OPTIONS: Array<{
@@ -71,10 +72,14 @@ function DirectoryMemberCard({
           <div className="flex min-w-0 items-center gap-3.5">
             <Link
               href={profileHref}
-              style={{ backgroundColor: tint.bg, color: tint.ink }}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[15px] font-bold transition-opacity hover:opacity-85"
+              className="shrink-0 rounded-full transition-opacity hover:opacity-85"
             >
-              {getInitials(member.displayName)}
+              <UserAvatar
+                src={member.avatarUrl}
+                name={member.displayName}
+                fallbackStyle={{ backgroundColor: tint.bg, color: tint.ink }}
+                className="h-12 w-12 text-[15px] font-bold"
+              />
             </Link>
             <div className="min-w-0">
               <span className="inline-flex h-5 items-center rounded-[4px] bg-[#E5EFE6] px-2 text-[11px] font-semibold text-[#1E4620]">

@@ -98,7 +98,7 @@ export function useCurriculumTree({ data }: Pick<CurriculumTreeProps, 'data'>) {
   const totalRootTopics = data.length;
   const totalSubTopics = countTopics(data) - data.length;
   const totalLessons = countLessons(data);
-  const missingQuizLessons = countLessons(data, (l) => !l.hasQuiz);
+  const hasExpanded = Object.values(expanded).some(Boolean);
 
   return {
     searchTerm,
@@ -106,6 +106,7 @@ export function useCurriculumTree({ data }: Pick<CurriculumTreeProps, 'data'>) {
     activeFilter,
     setActiveFilter,
     expanded,
+    hasExpanded,
     toggleNode,
     expandAll,
     collapseAll,
@@ -113,7 +114,6 @@ export function useCurriculumTree({ data }: Pick<CurriculumTreeProps, 'data'>) {
     totalRootTopics,
     totalSubTopics,
     totalLessons,
-    missingQuizLessons,
   };
 }
 

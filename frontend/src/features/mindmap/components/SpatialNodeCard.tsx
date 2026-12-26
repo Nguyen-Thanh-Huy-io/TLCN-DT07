@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
+import { getSafeExternalHref } from '@/utils/common';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import {
   ConceptCanvasEngine,
@@ -532,11 +533,12 @@ function MatchedSourcesFooter({
                   </button>
                 ))}
 
-                {(version.ragCitations ?? []).map((cit, idx) =>
-                  cit.href ? (
+                {(version.ragCitations ?? []).map((cit, idx) => {
+                  const safeHref = getSafeExternalHref(cit.href);
+                  return safeHref ? (
                     <a
                       key={`rag-cit-${idx}`}
-                      href={cit.href}
+                      href={safeHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
@@ -555,8 +557,8 @@ function MatchedSourcesFooter({
                       <BookMarked size={11} className="shrink-0 text-amber-800" />
                       <span className="truncate">{cit.title}</span>
                     </span>
-                  ),
-                )}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -583,36 +585,40 @@ function MatchedSourcesFooter({
 
               {version.webSources.length > 0 && (
                 <div className="space-y-1.5">
-                  {version.webSources.map((src, idx) => (
-                    <a
-                      key={`${src.uri}-${idx}`}
-                      href={src.uri}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex flex-col gap-0.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-left transition hover:border-blue-600 hover:bg-sky-50/50"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <Globe size={12} className="shrink-0 text-blue-700" />
-                          <span className="truncate text-xs font-bold text-slate-900">
-                            {src.title}
-                          </span>
-                          {src.domain && src.domain !== src.title && (
-                            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                              {src.domain}
+                  {version.webSources.map((src, idx) => {
+                    const safeUri = getSafeExternalHref(src.uri);
+                    if (!safeUri) return null;
+                    return (
+                      <a
+                        key={`${src.uri}-${idx}`}
+                        href={safeUri}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex flex-col gap-0.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-left transition hover:border-blue-600 hover:bg-sky-50/50"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <Globe size={12} className="shrink-0 text-blue-700" />
+                            <span className="truncate text-xs font-bold text-slate-900">
+                              {src.title}
                             </span>
-                          )}
+                            {src.domain && src.domain !== src.title && (
+                              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                {src.domain}
+                              </span>
+                            )}
+                          </div>
+                          <ExternalLink size={11} className="shrink-0 text-blue-700" />
                         </div>
-                        <ExternalLink size={11} className="shrink-0 text-blue-700" />
-                      </div>
-                      {src.snippet && (
-                        <p className="line-clamp-2 pl-4 text-[11px] leading-snug text-slate-600">
-                          {src.snippet}
-                        </p>
-                      )}
-                    </a>
-                  ))}
+                        {src.snippet && (
+                          <p className="line-clamp-2 pl-4 text-[11px] leading-snug text-slate-600">
+                            {src.snippet}
+                          </p>
+                        )}
+                      </a>
+                    );
+                  })}
                 </div>
               )}
             </div>

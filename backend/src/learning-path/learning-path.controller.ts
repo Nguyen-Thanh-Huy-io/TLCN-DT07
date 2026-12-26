@@ -8,6 +8,7 @@ import {
   Body,
   Param,
   Req,
+  UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -31,7 +32,9 @@ import {
 } from './dto/chapter-lesson-action.dto';
 import { ROLE_GROUPS } from '../common/access/access.constant';
 import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
+import { isStaffActor } from '../common/access/content-ownership.policy';
 import { currentUser } from '../common/access/roles.guard';
+import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 
 @ApiTags('Learning Paths - Lộ trình học & Cấu trúc chương')
 @Controller('learning-paths')
@@ -43,6 +46,8 @@ export class LearningPathController {
   // ==========================================
 
   @Get('tracks')
+  @RequireRoles(...ROLE_GROUPS.STAFF)
+  @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Lấy danh sách các mạch tiến trình cốt lõi' })
   findAllTracks() {
     return this.service.findAllTracks();
@@ -81,17 +86,27 @@ export class LearningPathController {
   // ==========================================
 
   @Get()
-  @ApiOperation({ summary: 'Lấy danh sách tất cả các lộ trình học' })
-  findAllPaths() {
-    return this.service.findAllPaths();
+  @UseGuards(OptionalAuthGuard)
+  @ApiOperation({
+    summary:
+      'Lấy danh sách tất cả các lộ trình học (khách chỉ nhận lộ trình PUBLISHED)',
+  })
+  findAllPaths(@Req() req: Request) {
+    return this.service.findAllPaths({
+      publishedOnly: !isStaffActor(currentUser(req)),
+    });
   }
 
   @Get(':id')
+  @UseGuards(OptionalAuthGuard)
   @ApiOperation({
-    summary: 'Lấy chi tiết một lộ trình học kèm các chương và bài học',
+    summary:
+      'Lấy chi tiết một lộ trình học kèm các chương và bài học (khách chỉ nhận nội dung PUBLISHED)',
   })
-  findPathById(@Param('id') id: string) {
-    return this.service.findPathById(id);
+  findPathById(@Param('id') id: string, @Req() req: Request) {
+    return this.service.findPathById(id, {
+      publishedOnly: !isStaffActor(currentUser(req)),
+    });
   }
 
   @Post()

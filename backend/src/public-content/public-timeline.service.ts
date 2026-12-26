@@ -164,6 +164,14 @@ type PublicTimelinePayload = Prisma.TimelineGetPayload<{
   include: typeof TIMELINE_INCLUDE;
 }>;
 
+type PublicTimelineNodeUnion =
+  | PublicTimelineListPayload['nodes'][number]
+  | PublicTimelinePayload['nodes'][number];
+
+type PublicTimelineNodeArticleLinkUnion =
+  | PublicTimelineListPayload['nodes'][number]['articles'][number]
+  | PublicTimelinePayload['nodes'][number]['articles'][number];
+
 type TimelineListArticleRow = Prisma.ArticleGetPayload<{
   select: typeof TIMELINE_LIST_ARTICLE_SELECT;
 }>;
@@ -601,14 +609,17 @@ export class PublicTimelineService {
     if ('_count' in cleanedRest) {
       delete cleanedRest._count;
     }
+    const typedNodes: readonly PublicTimelineNodeUnion[] = nodes;
     return {
       ...cleanedRest,
       ...(count && typeof count.nodes === 'number'
         ? { totalNodeCount: count.nodes }
         : {}),
       ...(siblingTimelines !== undefined ? { siblingTimelines } : {}),
-      nodes: nodes.map(({ articles = [], ...node }) => {
-        const publishedArticles = articles
+      nodes: typedNodes.map(({ articles = [], ...node }) => {
+        const articleLinks: readonly PublicTimelineNodeArticleLinkUnion[] =
+          articles;
+        const publishedArticles = articleLinks
           .map((link) => link.article)
           .filter((a) => a.status === PUBLISHED)
           .map(toPublicNodeArticle);

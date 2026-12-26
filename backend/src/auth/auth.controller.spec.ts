@@ -1,10 +1,11 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthUtilsService } from './services/auth-utils.service';
 import { GoogleOAuthService } from './services/google-oauth.service';
 import { CreateAuthDto } from './dto/create-auth.dto';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { CustomLoggerService } from '../common/services/custom-logger.service';
 import { AuthGuard } from '../common/guards/auth.guard';
 
@@ -307,6 +308,71 @@ describe('AuthController', () => {
         controller.resendVerificationEmail({ email }, mockRequest),
       ).rejects.toThrow('User not found');
       expect(mockAuthService.resendVerificationEmail).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('googleOAuthCallback (C1)', () => {
+    it('redirects only to allowlisted origins and rejects tampered redirectUrl', async () => {
+      const mockReq = {
+        ip: '127.0.0.1',
+        headers: { 'user-agent': 'jest' },
+      } as unknown as Request;
+      const mockRes = {
+        redirect: jest.fn(),
+      } as unknown as Response;
+
+      mockGoogleOAuthService.handleCallback.mockResolvedValueOnce({
+        accessToken: 'acc',
+        refreshToken: 'ref',
+        user: {
+          id: 'u-1',
+          email: 'a@b.com',
+          username: 'user1',
+          role: 'USER',
+          verified: true,
+        },
+        isNewUser: false,
+        redirectUrl: 'http://localhost:3000/auth/google/callback',
+      });
+
+      await controller.googleOAuthCallback(
+        'code-1',
+        'state-1',
+        '',
+        '',
+        mockReq,
+        mockRes,
+      );
+      expect(mockRes.redirect).toHaveBeenCalledWith(
+        expect.stringContaining('http://localhost:3000/auth/google/callback?'),
+      );
+
+      mockRes.redirect = jest.fn();
+      mockGoogleOAuthService.handleCallback.mockResolvedValueOnce({
+        accessToken: 'acc',
+        refreshToken: 'ref',
+        user: {
+          id: 'u-1',
+          email: 'a@b.com',
+          username: 'user1',
+          role: 'USER',
+          verified: true,
+        },
+        isNewUser: false,
+        redirectUrl: ['https:/', 'evil.example', 'steal'].join('/'),
+      });
+
+      await expect(
+        controller.googleOAuthCallback(
+          'code-1',
+          'state-1',
+          '',
+          '',
+          mockReq,
+          mockRes,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockRes.redirect).not.toHaveBeenCalled();
     });
   });
 });

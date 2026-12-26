@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { LearningPathType, ContentStatus } from '@prisma/client';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export class CreateLearningPathDto {
   @ApiProperty({
@@ -29,6 +30,8 @@ export class CreateLearningPathDto {
   @ApiPropertyOptional({ description: 'Ảnh bìa lộ trình' })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   coverImageUrl?: string;
 
   @ApiPropertyOptional({

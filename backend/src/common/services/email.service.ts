@@ -14,6 +14,18 @@ export interface EmailOptions {
   html?: string;
 }
 
+const HTML_ESCAPE_MAP: Readonly<Record<string, string>> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => HTML_ESCAPE_MAP[char]);
+}
+
 @Injectable()
 export class EmailService {
   private transporter: nodemailer.Transporter;
@@ -80,16 +92,13 @@ export class EmailService {
         'emails',
         filePath,
       );
-      let template = fs.readFileSync(absolutePath, { encoding: 'utf-8' });
+      const template = fs.readFileSync(absolutePath, { encoding: 'utf-8' });
 
-      for (const key in replacements) {
-        template = template.replace(
-          new RegExp(`{{${key}}}`, 'g'),
-          replacements[key],
-        );
-      }
-
-      return template;
+      return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) =>
+        Object.prototype.hasOwnProperty.call(replacements, key)
+          ? escapeHtml(String(replacements[key]))
+          : match,
+      );
     } catch (error) {
       console.error('Error reading email template:', error);
       throw new AppError(

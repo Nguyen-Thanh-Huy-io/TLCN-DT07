@@ -3,10 +3,10 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUrl,
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 /** Người dùng tự sửa hồ sơ — không gồm email, vai trò hay trạng thái. */
 export class UpdateMyProfileDto {
@@ -30,7 +30,9 @@ export class UpdateMyProfileDto {
 
   @ApiPropertyOptional({ example: `https://${'example.com/avatar.jpg'}` })
   @IsOptional()
-  @IsUrl({ require_tld: false })
+  @IsString()
+  @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   avatarUrl?: string;
 }
 

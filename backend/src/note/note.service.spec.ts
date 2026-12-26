@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { NoteColor, NoteKind, NoteTargetType } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -79,7 +83,20 @@ describe('NoteService', () => {
         content: 'Nội dung ghi chú',
       };
 
-      await expect(service.create(dto)).rejects.toThrow(NotFoundException);
+      await expect(service.create(dto, 'user-123')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('từ chối tạo ghi chú khi thiếu cả userId lẫn guestId (H7)', async () => {
+      const dto = {
+        targetType: NoteTargetType.ARTICLE,
+        targetId: 'art-123',
+        content: 'Ghi chú vô danh',
+      };
+
+      await expect(service.create(dto)).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.note.create).not.toHaveBeenCalled();
     });
 
     it('lưu vị trí đoạn bôi đen để tô lại trong bài', async () => {
@@ -599,6 +616,58 @@ describe('NoteService', () => {
       expect(mockPrisma.note.delete).toHaveBeenCalledWith({
         where: { id: 'note-1' },
       });
+    });
+
+    it('chặn guestId vượt quyền ghi chú của user đã đăng nhập (H7)', async () => {
+      mockPrisma.note.findUnique.mockResolvedValue({
+        id: 'note-auth-1',
+        userId: 'user-owner',
+        guestId: 'shared-guest',
+      });
+
+      await expect(
+        service.findOne('note-auth-1', undefined, 'shared-guest'),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.remove('note-auth-1', 'other-user', 'shared-guest'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.note.delete).not.toHaveBeenCalled();
+    });
+
+    it('từ chối thao tác lên ghi chú mồ côi không có owner (H7)', async () => {
+      mockPrisma.note.findUnique.mockResolvedValue({
+        id: 'note-orphan',
+        userId: null,
+        guestId: null,
+      });
+
+      await expect(
+        service.findOne('note-orphan', 'user-1', 'guest-1'),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.remove('note-orphan', undefined, undefined),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.note.delete).not.toHaveBeenCalled();
+    });
+
+    it('findAll luôn giới hạn ghi chú khách ở userId = null (H7)', async () => {
+      mockPrisma.note.findMany.mockResolvedValue([]);
+
+      await service.findAll(undefined, { guestId: 'guest-1' });
+      expect(mockPrisma.note.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { userId: null, guestId: 'guest-1' },
+        }),
+      );
+
+      await service.findAll('user-1', { guestId: 'guest-1' });
+      expect(mockPrisma.note.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [{ userId: 'user-1' }, { userId: null, guestId: 'guest-1' }],
+          },
+        }),
+      );
     });
   });
 });

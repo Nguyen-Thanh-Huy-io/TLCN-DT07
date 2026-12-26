@@ -9,6 +9,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export const COMMUNITY_MEMBERS_DEFAULT_LIMIT = 18;
 export const COMMUNITY_MEMBERS_MAX_LIMIT = 50;
@@ -116,5 +117,6 @@ export class UpdateCommunityProfileDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   avatarUrl?: string;
 }

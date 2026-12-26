@@ -60,7 +60,7 @@ export class NoteService {
     if (!userId && !guestId) return [];
     const owner = userId
       ? Prisma.sql`user_id = ${userId}`
-      : Prisma.sql`guest_id = ${guestId}`;
+      : Prisma.sql`user_id IS NULL AND guest_id = ${guestId}`;
     const rows = await this.prisma.$queryRaw<{ label: string }[]>`
       SELECT DISTINCT unnest(labels) AS label FROM notes WHERE ${owner} ORDER BY 1`;
     return rows.map((row) => row.label);
@@ -78,13 +78,14 @@ export class NoteService {
       where.targetId = query.targetId;
     }
 
-    // Lọc theo người dùng hoặc mã khách
+    // Lọc theo người dùng hoặc mã khách (ghi chú khách luôn phải có userId = null)
     if (userId) {
       where.OR = [
         { userId },
-        ...(query?.guestId ? [{ guestId: query.guestId }] : []),
+        ...(query?.guestId ? [{ userId: null, guestId: query.guestId }] : []),
       ];
     } else if (query?.guestId) {
+      where.userId = null;
       where.guestId = query.guestId;
     }
 
@@ -173,6 +174,14 @@ export class NoteService {
   }
 
   async create(dto: CreateNoteDto, userId?: string) {
+    const normalizedUserId = userId?.trim() || undefined;
+    const normalizedGuestId = dto.guestId?.trim() || undefined;
+    if (!normalizedUserId && !normalizedGuestId) {
+      throw new ForbiddenException(
+        'Cần đăng nhập hoặc cung cấp mã khách (guestId) để tạo ghi chú',
+      );
+    }
+
     const strategy = this.strategyRegistry.getStrategy(dto.targetType);
     const isValid = await strategy.validateTarget(dto.targetId);
 
@@ -192,8 +201,8 @@ export class NoteService {
       data: {
         targetType: dto.targetType,
         targetId: dto.targetId,
-        userId: userId || null,
-        guestId: dto.guestId || null,
+        userId: normalizedUserId ?? null,
+        guestId: normalizedUserId ? null : (normalizedGuestId ?? null),
         title: dto.title?.trim() || meta?.title || 'Ghi chú học tập',
         kind: dto.kind ?? (content ? NoteKind.NOTE : NoteKind.HIGHLIGHT),
         content,
@@ -215,9 +224,9 @@ export class NoteService {
       },
     });
 
-    if (userId) {
+    if (normalizedUserId) {
       this.eventEmitter?.emit(GamificationEventName.NOTE_CREATED, {
-        userId,
+        userId: normalizedUserId,
         noteId: note.id,
         targetType: dto.targetType,
         targetId: dto.targetId,
@@ -313,22 +322,26 @@ export class NoteService {
     userId?: string,
     guestId?: string,
   ) {
-    if (userId && note.userId === userId) {
-      return;
-    }
-    if (guestId && note.guestId === guestId) {
-      return;
-    }
-    // Nếu note không có owner hoặc người gọi không khớp
-    if (note.userId && note.userId !== userId) {
+    if (note.userId) {
+      if (userId && note.userId === userId) {
+        return;
+      }
       throw new ForbiddenException(
         'Bạn không có quyền thao tác trên ghi chú này',
       );
     }
-    if (!note.userId && note.guestId && note.guestId !== guestId) {
+
+    if (note.guestId) {
+      if (guestId && note.guestId === guestId) {
+        return;
+      }
       throw new ForbiddenException(
         'Bạn không có quyền thao tác trên ghi chú này',
       );
     }
+
+    throw new ForbiddenException(
+      'Bạn không có quyền thao tác trên ghi chú này',
+    );
   }
 }

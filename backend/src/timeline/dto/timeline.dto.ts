@@ -15,6 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export class TimelineNodeInputDto {
   @ApiPropertyOptional({
@@ -56,6 +57,7 @@ export class TimelineNodeInputDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   imageUrl?: string | null;
 
   @ApiPropertyOptional({ example: 'Tháng 4/1288', nullable: true })
@@ -130,6 +132,7 @@ export class CreateTimelineDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   coverImageUrl?: string | null;
 
   @ApiPropertyOptional({ default: 0 })

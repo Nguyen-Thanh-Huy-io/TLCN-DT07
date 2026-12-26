@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { EmailStatus, EmailType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { tokenVersionCacheKey } from '../../common/constants/cache-keys.constant';
 import AppError from '../../common/errors/app.error';
 import { EmailQueueService } from '../../common/queues/email/email.queue';
 import { CustomLoggerService } from '../../common/services/custom-logger.service';
 import { PrismaService } from '../../common/services/prisma.service';
 import { RedisService } from '../../common/services/redis.service';
 import { AUTH_CONFIG } from '../config/auth.config';
+import { AuthSessionService } from './auth-session.service';
 import { AuthUtilsService } from './auth-utils.service';
 import {
   buildPasswordResetCacheKey,
@@ -17,7 +19,16 @@ import {
 const LOG_CONTEXT = 'AuthService';
 const RESEND_MAX_ATTEMPTS = 3;
 const RESEND_WINDOW_MS = 15 * 60 * 1000;
+const VERIFICATION_MAX_OTP_ATTEMPTS = 5;
 const PASSWORD_RESET_MAX_OTP_ATTEMPTS = 5;
+
+interface VerificationCachePayload {
+  code: string;
+  userId: string;
+  email: string;
+  expiresAt: string;
+  attempts?: number;
+}
 
 interface PasswordResetCachePayload {
   code: string;
@@ -35,6 +46,7 @@ export class AuthVerificationService {
     private readonly redisService: RedisService,
     private readonly emailQueueService: EmailQueueService,
     private readonly customLogger: CustomLoggerService,
+    private readonly authSessionService: AuthSessionService,
   ) {}
 
   /**
@@ -52,12 +64,8 @@ export class AuthVerificationService {
     const verificationKey = buildVerificationCacheKey(email);
 
     // Get verification data from Redis
-    const verificationData = await this.redisService.get<{
-      code: string;
-      userId: string;
-      email: string;
-      expiresAt: string;
-    }>(verificationKey);
+    const verificationData =
+      await this.redisService.get<VerificationCachePayload>(verificationKey);
 
     if (!verificationData) {
       this.customLogger.warn(
@@ -69,12 +77,35 @@ export class AuthVerificationService {
       );
     }
 
-    // Validate code (case-insensitive for better OTP UX)
+    // Validate code (case-insensitive for better OTP UX) with per-OTP brute-force lockout
     if (
       verificationData.code.trim().toUpperCase() !== code.trim().toUpperCase()
     ) {
+      const nextAttempts = (verificationData.attempts ?? 0) + 1;
+      if (nextAttempts >= VERIFICATION_MAX_OTP_ATTEMPTS) {
+        await this.redisService.del(verificationKey);
+        this.customLogger.warn(
+          `Verification locked after ${nextAttempts} invalid attempts for ${email}`,
+          LOG_CONTEXT,
+        );
+        throw AppError.badRequest(
+          'Too many invalid verification attempts. Please request a new code.',
+        );
+      }
+
+      const remainingSeconds = Math.max(
+        60,
+        Math.floor(
+          (new Date(verificationData.expiresAt).getTime() - Date.now()) / 1000,
+        ),
+      );
+      await this.redisService.set(
+        verificationKey,
+        { ...verificationData, attempts: nextAttempts },
+        remainingSeconds,
+      );
       this.customLogger.warn(
-        `Verification failed: Invalid code for ${email}`,
+        `Verification failed: Invalid code for ${email} (attempt ${nextAttempts}/${VERIFICATION_MAX_OTP_ATTEMPTS})`,
         LOG_CONTEXT,
       );
       throw AppError.badRequest('Invalid verification code');
@@ -179,7 +210,8 @@ export class AuthVerificationService {
         userId: user.id,
         email: user.email,
         expiresAt: expiresAt.toISOString(),
-      },
+        attempts: 0,
+      } satisfies VerificationCachePayload,
       ttlSeconds,
     );
 
@@ -427,7 +459,11 @@ export class AuthVerificationService {
       });
     });
 
-    await this.redisService.del(cacheKey);
+    await Promise.all([
+      this.redisService.del(cacheKey),
+      this.authSessionService.revokeAllUserTokens(record.userId),
+      this.redisService.del(tokenVersionCacheKey(record.userId)),
+    ]);
     this.customLogger.log(
       `Password reset completed for ${email} (ip: ${meta.ip})`,
       LOG_CONTEXT,

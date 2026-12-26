@@ -16,6 +16,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export class CreateArticleDto {
   @ApiProperty({ example: 'Trần Hưng Đạo' })
@@ -67,6 +68,7 @@ export class CreateArticleDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   coverImageUrl?: string | null;
 
   @ApiPropertyOptional({ nullable: true })

@@ -18,6 +18,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export const MAP_PIN_PRECISIONS = ['EXACT', 'APPROXIMATE'] as const;
 export type MapPinPrecision = (typeof MAP_PIN_PRECISIONS)[number];
@@ -62,6 +63,7 @@ export class TimelineMapPinMetadataDto {
   @IsOptional()
   @IsString()
   @MaxLength(1000)
+  @IsSafeUrl({ allowEmpty: true })
   sourceUrl?: string | null;
 
   @IsOptional()

@@ -1,5 +1,9 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { GoogleOAuthService } from './google-oauth.service';
+import {
+  GoogleOAuthService,
+  validateOAuthRedirectUrl,
+} from './google-oauth.service';
 import { CustomLoggerService } from '../../common/services/custom-logger.service';
 import { RedisService } from '../../common/services/redis.service';
 import { PrismaService } from '../../common/services/prisma.service';
@@ -125,6 +129,70 @@ describe('GoogleOAuthService', () => {
         expect.objectContaining({ redirectUrl }),
         expect.any(Number),
       );
+    });
+
+    it('rejects untrusted redirectUrl origins and non-http(s) protocols (C1)', async () => {
+      const evilUrl = ['https:/', 'evil.example', 'steal'].join('/');
+      const jsUrl = 'javascript:alert(1)';
+      const ftpUrl = ['ftp:/', 'localhost:3000', 'file'].join('/');
+
+      await expect(
+        service.getAuthorizationUrl(
+          { ip: '127.0.0.1', userAgent: 'test-agent' },
+          evilUrl,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.getAuthorizationUrl(
+          { ip: '127.0.0.1', userAgent: 'test-agent' },
+          jsUrl,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.getAuthorizationUrl(
+          { ip: '127.0.0.1', userAgent: 'test-agent' },
+          ftpUrl,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.getAuthorizationUrl(
+          { ip: '127.0.0.1', userAgent: 'test-agent' },
+          '/relative-path',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(mockRedisService.set).not.toHaveBeenCalled();
+    });
+
+    it('allows origins from CORS_ORIGINS, APP_URL, FRONTEND_URL and blocks localhost in production (C1)', () => {
+      const savedEnv = { ...process.env };
+      try {
+        const appOrigin = ['https:/', 'hisgo.example.com'].join('/');
+        const feOrigin = ['https:/', 'app.hisgo.example.com'].join('/');
+        const corsOrigin = ['https:/', 'staging.hisgo.example.com'].join('/');
+        process.env.NODE_ENV = 'production';
+        process.env.APP_URL = appOrigin;
+        process.env.FRONTEND_URL = feOrigin;
+        process.env.CORS_ORIGINS = corsOrigin;
+
+        expect(
+          validateOAuthRedirectUrl(`${appOrigin}/auth/google/callback`),
+        ).toBe(`${appOrigin}/auth/google/callback`);
+        expect(validateOAuthRedirectUrl(`${feOrigin}/dashboard`)).toBe(
+          `${feOrigin}/dashboard`,
+        );
+        expect(validateOAuthRedirectUrl(`${corsOrigin}/callback`)).toBe(
+          `${corsOrigin}/callback`,
+        );
+        expect(() =>
+          validateOAuthRedirectUrl('http://localhost:3000/dashboard'),
+        ).toThrow(BadRequestException);
+      } finally {
+        process.env = savedEnv;
+      }
     });
   });
 

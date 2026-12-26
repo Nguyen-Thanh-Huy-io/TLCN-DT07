@@ -167,6 +167,29 @@ describe('TopicService', () => {
       expect(leaf.id).toBe('leaf');
       expect(leaf.lessons).toEqual([lesson]);
     });
+
+    it('chỉ trả chủ đề và bài học PUBLISHED khi publishedOnly = true', async () => {
+      mockPrismaService.topic.findMany.mockResolvedValueOnce([]);
+
+      await service.getTopicTree({ publishedOnly: true });
+
+      expect(mockPrismaService.topic.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: ContentStatus.PUBLISHED },
+          include: expect.objectContaining({
+            lessons: expect.objectContaining({
+              where: { status: ContentStatus.PUBLISHED },
+            }),
+            _count: {
+              select: {
+                children: { where: { status: ContentStatus.PUBLISHED } },
+                lessons: { where: { status: ContentStatus.PUBLISHED } },
+              },
+            },
+          }),
+        }),
+      );
+    });
   });
 
   describe('remove', () => {

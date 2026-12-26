@@ -378,7 +378,10 @@ export class AuthSessionService {
     await this.redisService.set(userSessionsKey, updatedSessions, ttl);
   }
 
-  private async revokeAllUserTokens(userId: string): Promise<void> {
+  /**
+   * Revoke all stored refresh tokens and session records for a user.
+   */
+  async revokeAllUserTokens(userId: string): Promise<void> {
     const userSessionsKey = buildUserSessionsCacheKey(userId);
     const sessions =
       (await this.redisService.get<string[]>(userSessionsKey)) || [];

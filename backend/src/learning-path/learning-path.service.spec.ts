@@ -811,4 +811,53 @@ describe('LearningPathService', () => {
       });
     });
   });
+
+  describe('giới hạn nội dung PUBLISHED cho khách (M5)', () => {
+    it('findAllPaths({ publishedOnly: true }) lọc lộ trình, bài học và successorPaths theo PUBLISHED', async () => {
+      prisma.learningPath.findMany.mockResolvedValueOnce([]);
+
+      await service.findAllPaths({ publishedOnly: true });
+
+      expect(prisma.learningPath.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: ContentStatus.PUBLISHED },
+          include: expect.objectContaining({
+            successorPaths: expect.objectContaining({
+              where: { status: ContentStatus.PUBLISHED },
+            }),
+            chapters: expect.objectContaining({
+              include: expect.objectContaining({
+                chapterLessons: expect.objectContaining({
+                  where: { lesson: { status: ContentStatus.PUBLISHED } },
+                }),
+              }),
+            }),
+          }),
+        }),
+      );
+    });
+
+    it('findPathById({ publishedOnly: true }) ném 404 với lộ trình chưa xuất bản và trả lộ trình PUBLISHED', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce({
+        id: 'path-draft',
+        status: ContentStatus.DRAFT,
+      });
+
+      await expect(
+        service.findPathById('path-draft', { publishedOnly: true }),
+      ).rejects.toThrow(NotFoundException);
+
+      prisma.learningPath.findUnique.mockResolvedValueOnce({
+        id: 'path-pub',
+        status: ContentStatus.PUBLISHED,
+      });
+
+      await expect(
+        service.findPathById('path-pub', { publishedOnly: true }),
+      ).resolves.toMatchObject({
+        id: 'path-pub',
+        status: ContentStatus.PUBLISHED,
+      });
+    });
+  });
 });

@@ -24,8 +24,8 @@ async function bootstrap() {
   app.useBodyParser('json', { limit: '5mb' });
   app.useBodyParser('urlencoded', { extended: true, limit: '5mb' });
 
-  // Tin cậy reverse proxy (GCP Load Balancer + Next.js /api-proxy) để đọc đúng IP thật từ X-Forwarded-For
-  app.set('trust proxy', true);
+  // Tin cậy đúng 1 hop reverse proxy đứng trước backend để Express tính req.ip an toàn, chống giả mạo X-Forwarded-For
+  app.set('trust proxy', 1);
 
   // Use Winston logger
   const nestLogger = app.get<LoggerService>(WINSTON_MODULE_NEST_PROVIDER);

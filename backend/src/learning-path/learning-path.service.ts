@@ -244,72 +244,75 @@ export class LearningPathService {
   // 1. LEARNING PATH (LỘ TRÌNH HỌC)
   // ==========================================
 
-  async findAllPaths() {
-    return this.prisma.learningPath.findMany({
-      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
-      include: {
-        track: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            description: true,
-            displayOrder: true,
-            status: true,
-            createdBy: true,
-          },
+  private buildLearningPathDetailInclude(publishedOnly: boolean) {
+    return {
+      track: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          description: true,
+          displayOrder: true,
+          status: true,
+          createdBy: true,
         },
-        stageExamQuiz: {
-          select: {
-            id: true,
-            title: true,
-            passingScorePercent: true,
-            timeLimitMinutes: true,
-          },
+      },
+      stageExamQuiz: {
+        select: {
+          id: true,
+          title: true,
+          passingScorePercent: true,
+          timeLimitMinutes: true,
         },
-        prerequisitePath: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
+      },
+      prerequisitePath: {
+        select: {
+          id: true,
+          title: true,
+          slug: true,
         },
-        successorPaths: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
+      },
+      successorPaths: {
+        ...(publishedOnly
+          ? { where: { status: ContentStatus.PUBLISHED } }
+          : {}),
+        select: {
+          id: true,
+          title: true,
+          slug: true,
         },
-        chapters: {
-          orderBy: { displayOrder: 'asc' },
-          include: {
-            chapterQuizzes: CHAPTER_QUIZZES_INCLUDE,
-            chapterLessons: {
-              orderBy: { displayOrder: 'asc' },
-              include: {
-                lesson: {
-                  select: {
-                    id: true,
-                    title: true,
-                    slug: true,
-                    status: true,
-                    difficulty: true,
-                    thumbnailUrl: true,
-                    description: true,
-                    topicId: true,
-                    topic: {
-                      select: {
-                        id: true,
-                        name: true,
-                        slug: true,
-                        parentId: true,
-                      },
+      },
+      chapters: {
+        orderBy: { displayOrder: 'asc' as const },
+        include: {
+          chapterQuizzes: CHAPTER_QUIZZES_INCLUDE,
+          chapterLessons: {
+            ...(publishedOnly
+              ? { where: { lesson: { status: ContentStatus.PUBLISHED } } }
+              : {}),
+            orderBy: { displayOrder: 'asc' as const },
+            include: {
+              lesson: {
+                select: {
+                  id: true,
+                  title: true,
+                  slug: true,
+                  status: true,
+                  difficulty: true,
+                  thumbnailUrl: true,
+                  description: true,
+                  topicId: true,
+                  topic: {
+                    select: {
+                      id: true,
+                      name: true,
+                      slug: true,
+                      parentId: true,
                     },
-                    lessonTags: {
-                      include: {
-                        tag: true,
-                      },
+                  },
+                  lessonTags: {
+                    include: {
+                      tag: true,
                     },
                   },
                 },
@@ -318,86 +321,26 @@ export class LearningPathService {
           },
         },
       },
+    };
+  }
+
+  async findAllPaths(options?: { publishedOnly?: boolean }) {
+    const publishedOnly = Boolean(options?.publishedOnly);
+    return this.prisma.learningPath.findMany({
+      ...(publishedOnly ? { where: { status: ContentStatus.PUBLISHED } } : {}),
+      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+      include: this.buildLearningPathDetailInclude(publishedOnly),
     });
   }
 
-  async findPathById(id: string) {
+  async findPathById(id: string, options?: { publishedOnly?: boolean }) {
+    const publishedOnly = Boolean(options?.publishedOnly);
     const path = await this.prisma.learningPath.findUnique({
       where: { id },
-      include: {
-        track: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-            description: true,
-            displayOrder: true,
-            status: true,
-            createdBy: true,
-          },
-        },
-        stageExamQuiz: {
-          select: {
-            id: true,
-            title: true,
-            passingScorePercent: true,
-            timeLimitMinutes: true,
-          },
-        },
-        prerequisitePath: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        successorPaths: {
-          select: {
-            id: true,
-            title: true,
-            slug: true,
-          },
-        },
-        chapters: {
-          orderBy: { displayOrder: 'asc' },
-          include: {
-            chapterQuizzes: CHAPTER_QUIZZES_INCLUDE,
-            chapterLessons: {
-              orderBy: { displayOrder: 'asc' },
-              include: {
-                lesson: {
-                  select: {
-                    id: true,
-                    title: true,
-                    slug: true,
-                    status: true,
-                    difficulty: true,
-                    thumbnailUrl: true,
-                    description: true,
-                    topicId: true,
-                    topic: {
-                      select: {
-                        id: true,
-                        name: true,
-                        slug: true,
-                        parentId: true,
-                      },
-                    },
-                    lessonTags: {
-                      include: {
-                        tag: true,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+      include: this.buildLearningPathDetailInclude(publishedOnly),
     });
 
-    if (!path) {
+    if (!path || (publishedOnly && path.status !== ContentStatus.PUBLISHED)) {
       throw new NotFoundException(`Lộ trình học với ID "${id}" không tồn tại`);
     }
 

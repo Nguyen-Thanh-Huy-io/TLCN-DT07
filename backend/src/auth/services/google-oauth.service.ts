@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { LoginAction } from '@prisma/client';
 import crypto from 'crypto';
 import * as jwt from 'jsonwebtoken';
@@ -22,6 +22,69 @@ import {
 import { IStoredRefreshToken, UserRole } from '../interfaces/auth.interface';
 import AppError from '../../common/errors/app.error';
 import config from '../../common/config/app.config';
+
+const DEV_ALLOWED_REDIRECT_ORIGINS = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+] as const;
+
+const ALLOWED_REDIRECT_PROTOCOLS = new Set(['http:', 'https:']);
+
+function collectOriginFromCandidate(raw: string | undefined, out: Set<string>) {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (ALLOWED_REDIRECT_PROTOCOLS.has(parsed.protocol)) {
+      out.add(parsed.origin);
+    }
+  } catch {
+    // Ignore malformed environment variable entries
+  }
+}
+
+export function getAllowedOAuthRedirectOrigins(): Set<string> {
+  const origins = new Set<string>();
+  const corsList = process.env.CORS_ORIGINS?.split(',') ?? [];
+  for (const entry of corsList) {
+    collectOriginFromCandidate(entry, origins);
+  }
+  collectOriginFromCandidate(process.env.APP_URL, origins);
+  collectOriginFromCandidate(process.env.FRONTEND_URL, origins);
+
+  if (process.env.NODE_ENV !== 'production') {
+    for (const devOrigin of DEV_ALLOWED_REDIRECT_ORIGINS) {
+      origins.add(devOrigin);
+    }
+  }
+
+  return origins;
+}
+
+/**
+ * Strictly validate an OAuth redirect URL against the configured origin allowlist.
+ */
+export function validateOAuthRedirectUrl(redirectUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(redirectUrl);
+  } catch {
+    throw new BadRequestException('Invalid redirectUrl');
+  }
+
+  if (!ALLOWED_REDIRECT_PROTOCOLS.has(parsed.protocol)) {
+    throw new BadRequestException('Invalid redirectUrl protocol');
+  }
+
+  const allowedOrigins = getAllowedOAuthRedirectOrigins();
+  if (!allowedOrigins.has(parsed.origin)) {
+    throw new BadRequestException('redirectUrl origin is not allowed');
+  }
+
+  return parsed.toString();
+}
 
 /**
  * Google OAuth Service
@@ -178,6 +241,10 @@ export class GoogleOAuthService {
     meta: { ip: string; userAgent: string },
     redirectUrl?: string,
   ): Promise<{ url: string; state: string }> {
+    const validatedRedirectUrl = redirectUrl
+      ? validateOAuthRedirectUrl(redirectUrl)
+      : undefined;
+
     const { clientId, redirectUri } = getGoogleOAuthCredentials();
 
     // Generate state and PKCE parameters
@@ -189,7 +256,7 @@ export class GoogleOAuthService {
     const stateData: IGoogleOAuthState = {
       state,
       codeVerifier,
-      redirectUrl,
+      redirectUrl: validatedRedirectUrl,
       ip: meta.ip,
       userAgent: meta.userAgent,
       createdAt: new Date().toISOString(),
@@ -384,10 +451,15 @@ export class GoogleOAuthService {
       this.context,
     );
 
+    // Re-validate redirectUrl from state as defense-in-depth before returning
+    const safeRedirectUrl = stateData.redirectUrl
+      ? validateOAuthRedirectUrl(stateData.redirectUrl)
+      : undefined;
+
     // Include redirectUrl from state if it exists
     return {
       ...result,
-      redirectUrl: stateData.redirectUrl,
+      redirectUrl: safeRedirectUrl,
     };
   }
 

@@ -108,7 +108,10 @@ describe('GoogleOAuthService — luồng đăng nhập Google (PKCE + kiểm ch�
 
   /** Bắt đầu đăng nhập rồi giả Google trả về token cho đúng `state` vừa cấp. */
   const startLogin = async (tokenBody: object) => {
-    const { state } = await service.getAuthorizationUrl(META, '/hoc-tap');
+    const { state } = await service.getAuthorizationUrl(
+      META,
+      'http://localhost:3000/hoc-tap',
+    );
     fetchMock.mockResolvedValueOnce(jsonResponse(tokenBody));
     return state;
   };
@@ -206,7 +209,7 @@ describe('GoogleOAuthService — luồng đăng nhập Google (PKCE + kiểm ch�
     expect(result).toMatchObject({
       isNewUser: true,
       accessToken: 'access',
-      redirectUrl: '/hoc-tap',
+      redirectUrl: 'http://localhost:3000/hoc-tap',
     });
 
     await expect(

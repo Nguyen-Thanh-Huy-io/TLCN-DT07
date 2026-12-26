@@ -41,6 +41,13 @@ export function isSuperAdminActor(actor?: ContentActor): boolean {
   );
 }
 
+export function isStaffActor(actor?: ContentActor): boolean {
+  return Boolean(
+    actor?.role &&
+    (ROLE_GROUPS.STAFF as readonly string[]).includes(actor.role),
+  );
+}
+
 export function isReviewerActor(actor?: ContentActor): boolean {
   return Boolean(
     actor?.role &&

@@ -1,20 +1,15 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import {
   BookOpen,
   CalendarDays,
-  CheckCircle2,
-  ExternalLink,
   Eye,
   Layers,
-  Loader2,
   RotateCcw,
   Sparkles,
   X,
 } from 'lucide-react';
-import { LEARNING_ROUTES } from '@/constants/routes';
 import {
   MindmapRecallRating,
   MindmapStudyPhase,
@@ -38,7 +33,7 @@ const RATING_ACTIONS: ReadonlyArray<{
   {
     rating: MindmapRecallRating.FUZZY,
     shortcut: '2',
-    label: 'Mơ hồ',
+    label: 'Khó',
     cls: 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100',
   },
   {
@@ -46,6 +41,12 @@ const RATING_ACTIONS: ReadonlyArray<{
     shortcut: '3',
     label: 'Nhớ',
     cls: 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
+  },
+  {
+    rating: MindmapRecallRating.EASY,
+    shortcut: '4',
+    label: 'Dễ',
+    cls: 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100',
   },
 ];
 
@@ -57,7 +58,8 @@ function StudySidebarHeader({
   onExit: () => void;
 }) {
   const { phase, currentIndex, totalQueue, stats } = context;
-  const doneCount = stats.rememberedCount + stats.fuzzyCount + stats.forgotCount;
+  const doneCount =
+    stats.easyCount + stats.rememberedCount + stats.fuzzyCount + stats.forgotCount;
   const percent = totalQueue > 0 ? Math.round((doneCount / totalQueue) * 100) : 100;
   const isSummary = phase === MindmapStudyPhase.SUMMARY;
 
@@ -200,7 +202,7 @@ function RevealedStepView({
 
       <div className="space-y-2">
         <p className="text-xs font-bold text-slate-700">Mức độ nhớ nhánh này:</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {RATING_ACTIONS.map((item) => (
             <button
               key={item.rating}
@@ -234,7 +236,7 @@ function SummaryStepView({
   onExportWeakFlashcards: () => void;
   onFocusNode: (nodeId: string) => void;
 }) {
-  const { stats, weakNodes, creatingDeck, createdDeck, deckError } = context;
+  const { stats, weakNodes } = context;
   const total = Math.max(1, stats.total);
 
   return (
@@ -242,11 +244,14 @@ function SummaryStepView({
       <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
         <p className="text-xs font-extrabold text-slate-900">Bản đồ nhiệt kết quả</p>
         <div className="flex flex-wrap gap-1.5 text-[11px]">
+          <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-bold text-sky-800">
+            {stats.easyCount} Dễ
+          </span>
           <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
-            {stats.rememberedCount}/{stats.total} Nhớ
+            {stats.rememberedCount} Nhớ
           </span>
           <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-900">
-            {stats.fuzzyCount} Mơ hồ
+            {stats.fuzzyCount} Khó
           </span>
           <span className="rounded-full bg-rose-100 px-2.5 py-0.5 font-bold text-rose-800">
             {stats.forgotCount} Quên
@@ -254,6 +259,7 @@ function SummaryStepView({
         </div>
 
         <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-200">
+          <div style={{ width: `${(stats.easyCount / total) * 100}%` }} className="bg-sky-500" />
           <div style={{ width: `${(stats.rememberedCount / total) * 100}%` }} className="bg-emerald-500" />
           <div style={{ width: `${(stats.fuzzyCount / total) * 100}%` }} className="bg-amber-400" />
           <div style={{ width: `${(stats.forgotCount / total) * 100}%` }} className="bg-rose-500" />
@@ -281,7 +287,7 @@ function SummaryStepView({
                         isForgot ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
                       }`}
                     >
-                      {isForgot ? 'Quên' : 'Mơ hồ'}
+                      {isForgot ? 'Quên' : 'Khó'}
                     </span>
                   </button>
                 </li>
@@ -303,15 +309,14 @@ function SummaryStepView({
           </button>
         )}
 
-        {stats.weakCount > 0 && !createdDeck && (
+        {stats.weakCount > 0 && (
           <button
             type="button"
-            disabled={creatingDeck}
             onClick={onExportWeakFlashcards}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 cursor-pointer"
           >
-            {creatingDeck ? <Loader2 size={13} className="animate-spin" /> : <Layers size={13} />}
-            <span>Thêm nút yếu vào Flashcard ({stats.weakCount})</span>
+            <Layers size={13} />
+            <span>Xem trước &amp; xuất Flashcard ({stats.weakCount} nút yếu)</span>
           </button>
         )}
 
@@ -324,27 +329,6 @@ function SummaryStepView({
           <span>Ôn lại cả sơ đồ</span>
         </button>
       </div>
-
-      {createdDeck && (
-        <div className="space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
-          <div className="flex items-center gap-1.5">
-            <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
-            <span className="truncate">Đã lưu bộ thẻ &ldquo;{createdDeck.title}&rdquo;</span>
-          </div>
-          <Link
-            href={LEARNING_ROUTES.FLASHCARDS}
-            className="inline-flex items-center gap-1 font-bold underline"
-          >
-            Mở Flashcard để ôn dài hạn <ExternalLink size={11} />
-          </Link>
-        </div>
-      )}
-
-      {deckError && (
-        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-          {deckError}
-        </p>
-      )}
     </div>
   );
 }

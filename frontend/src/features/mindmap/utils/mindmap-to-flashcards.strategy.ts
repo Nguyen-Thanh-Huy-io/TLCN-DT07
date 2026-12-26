@@ -8,6 +8,12 @@ export interface ExtractedMindmapFlashcard extends GeneratedCardDraft {
   needsEnrichment: boolean;
 }
 
+export interface ExtractMindmapFlashcardsOptions {
+  targetNodeIds?: ReadonlySet<string>;
+}
+
+const MAX_MINDMAP_ARTICLE_IDS = 10;
+
 function formatNodeBackDetails(node: MindmapNode, childNodes: MindmapNode[]): {
   back: string;
   needsEnrichment: boolean;
@@ -38,7 +44,7 @@ function formatNodeBackDetails(node: MindmapNode, childNodes: MindmapNode[]): {
   }
 
   return {
-    back: `Ý trọng tâm thuộc sơ đồ (${node.title.trim()}) — bạn có thể nhập bổ sung chi tiết hoặc bấm "Nhờ AI làm giàu mặt sau".`,
+    back: `Ý trọng tâm thuộc sơ đồ (${node.title.trim()}) — bạn có thể bổ sung chi tiết hoặc chèn ảnh minh họa.`,
     needsEnrichment: true,
   };
 }
@@ -48,10 +54,44 @@ function buildQuestionFront(
   parentTitle: string | null,
   rootTitle: string,
 ): string {
-  if (!parentTitle || parentTitle === rootTitle) {
-    return `Trong chủ đề "${rootTitle}", hãy trình bày nội dung & ý nghĩa của "${nodeTitle}"?`;
+  if (!parentTitle && nodeTitle === rootTitle) {
+    return `Hãy trình bày tổng quan nội dung & ý nghĩa của chủ đề "${nodeTitle}"?`;
   }
-  return `Thuộc nhánh "${parentTitle}" (${rootTitle}): "${nodeTitle}" có nội dung trọng tâm là gì?`;
+  if (!parentTitle || parentTitle === rootTitle) {
+    return `Trong chủ đề "${rootTitle}", "${nodeTitle}" có nội dung trọng tâm là gì?`;
+  }
+  return `[${rootTitle} → ${parentTitle}] "${nodeTitle}" có nội dung trọng tâm là gì?`;
+}
+
+function getNodeArticleIds(node: MindmapNode): string[] {
+  const refs = node.articleRefs ? [node.articleRef, ...node.articleRefs] : [node.articleRef];
+  return refs
+    .map((ref) => ref?.id?.trim() ?? '')
+    .filter((id) => id.length > 0);
+}
+
+/**
+ * Thu thập danh sách duy nhất các article ID gắn trên node (từ `articleRef.id` và `articleRefs[].id`),
+ * bỏ qua sticky note, lọc theo `targetNodeIds` nếu được truyền và giới hạn tối đa 10 ID.
+ */
+export function collectMindmapArticleIds(
+  graph: MindmapGraph,
+  targetNodeIds?: ReadonlySet<string>,
+): string[] {
+  const seen = new Set<string>();
+
+  for (const node of graph.nodes) {
+    if (seen.size >= MAX_MINDMAP_ARTICLE_IDS) break;
+    if (node.isStickyNote) continue;
+    if (targetNodeIds && !targetNodeIds.has(node.id)) continue;
+
+    for (const id of getNodeArticleIds(node)) {
+      seen.add(id);
+      if (seen.size >= MAX_MINDMAP_ARTICLE_IDS) break;
+    }
+  }
+
+  return Array.from(seen);
 }
 
 /**
@@ -62,13 +102,16 @@ export function extractFlashcardsFromMindmap(
   mindmapTitle: string,
   graph: MindmapGraph,
   tree: MindmapTreeModel,
+  options?: ExtractMindmapFlashcardsOptions,
 ): ExtractedMindmapFlashcard[] {
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
   const rootNode = tree.rootId ? nodeById.get(tree.rootId) : graph.nodes[0];
   const rootTitle = (rootNode?.title || mindmapTitle || 'Lịch sử').trim();
+  const targetNodeIds = options?.targetNodeIds;
 
   const cards: ExtractedMindmapFlashcard[] = [];
   for (const node of graph.nodes) {
+    if (targetNodeIds && !targetNodeIds.has(node.id)) continue;
     if (node.isStickyNote) continue;
     const cleanTitle = node.title.trim();
     if (!cleanTitle) continue;
@@ -78,8 +121,9 @@ export function extractFlashcardsFromMindmap(
       .map((cid) => nodeById.get(cid))
       .filter((c): c is MindmapNode => Boolean(c && !c.isStickyNote && c.title.trim()));
 
-    // Bỏ qua node gốc nếu đã có các nhánh con đóng vai trò câu hỏi chi tiết
-    if (node.id === rootNode?.id && childNodes.length > 0) {
+    // Bỏ qua node gốc khi xuất toàn sơ đồ nếu đã có các nhánh con đóng vai trò câu hỏi chi tiết;
+    // vẫn giữ lại nếu người dùng chủ động chọn root trong targetNodeIds.
+    if (!targetNodeIds && node.id === rootNode?.id && childNodes.length > 0) {
       continue;
     }
 

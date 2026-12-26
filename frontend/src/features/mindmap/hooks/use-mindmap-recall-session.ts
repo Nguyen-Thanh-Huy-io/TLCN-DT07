@@ -2,11 +2,6 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import {
-  FlashcardApiService,
-  type FlashcardDeck,
-} from '@/features/flashcards/services/flashcard.service';
-import { extractErrorMessage } from '@/services/api';
-import {
   MindmapRecallRating,
   MindmapStudyPhase,
 } from '../constants/mindmap.constants';
@@ -16,7 +11,6 @@ import {
   buildAncestorBreadcrumb,
   buildDfsReviewOrder,
   buildEdgeHintMap,
-  buildFlashcardsFromMindmapNodes,
   buildGuidedVirtualGraph,
   collectAncestorsForNodes,
   evaluateGuidedNodeMask,
@@ -25,6 +19,7 @@ import type { MindmapTreeModel } from '../utils/mindmap-tree.util';
 
 export interface GuidedStudySummaryStats {
   readonly total: number;
+  readonly easyCount: number;
   readonly rememberedCount: number;
   readonly fuzzyCount: number;
   readonly forgotCount: number;
@@ -45,20 +40,15 @@ export interface GuidedStudyContext {
   readonly currentEdgeHint?: string;
   readonly stats: GuidedStudySummaryStats;
   readonly weakNodes: GuidedWeakNodeItem[];
-  readonly creatingDeck: boolean;
-  readonly createdDeck: FlashcardDeck | null;
-  readonly deckError: string | null;
 }
 
 export function useMindmapRecallSession({
-  mindmapTitle,
   baseGraph,
   baseTree,
   onFocusNode,
   onFitSummary,
   onAfterModeChange,
 }: {
-  mindmapTitle: string;
   baseGraph: MindmapGraph;
   baseTree: MindmapTreeModel;
   onFocusNode?: (nodeId: string) => void;
@@ -70,9 +60,6 @@ export function useMindmapRecallSession({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [ratings, setRatings] = useState<Record<string, MindmapRecallRating>>({});
-  const [creatingDeck, setCreatingDeck] = useState(false);
-  const [createdDeck, setCreatedDeck] = useState<FlashcardDeck | null>(null);
-  const [deckError, setDeckError] = useState<string | null>(null);
 
   const isStudyMode = phase !== MindmapStudyPhase.IDLE;
   const edgeHints = useMemo(() => buildEdgeHintMap(baseGraph), [baseGraph]);
@@ -113,17 +100,20 @@ export function useMindmapRecallSession({
   }, [baseGraph.nodes, baseTree, currentNodeId, edgeHints, isStudyMode, phase, queueIds, ratings, revealedIds]);
 
   const stats = useMemo<GuidedStudySummaryStats>(() => {
+    let easyCount = 0;
     let rememberedCount = 0;
     let fuzzyCount = 0;
     let forgotCount = 0;
     for (const id of queue) {
       const r = ratings[id];
-      if (r === MindmapRecallRating.REMEMBERED) rememberedCount += 1;
+      if (r === MindmapRecallRating.EASY) easyCount += 1;
+      else if (r === MindmapRecallRating.REMEMBERED) rememberedCount += 1;
       else if (r === MindmapRecallRating.FUZZY) fuzzyCount += 1;
       else if (r === MindmapRecallRating.FORGOT) forgotCount += 1;
     }
     return {
       total: queue.length,
+      easyCount,
       rememberedCount,
       fuzzyCount,
       forgotCount,
@@ -137,8 +127,6 @@ export function useMindmapRecallSession({
     setCurrentIndex(0);
     setRevealedIds(new Set());
     setRatings({});
-    setCreatedDeck(null);
-    setDeckError(null);
     setPhase(dfsOrder.length > 0 ? MindmapStudyPhase.THINKING : MindmapStudyPhase.SUMMARY);
     onAfterModeChange?.();
     if (dfsOrder[0]) {
@@ -157,23 +145,25 @@ export function useMindmapRecallSession({
     if (weakSet.size === 0) return;
 
     const weakOrder = buildDfsReviewOrder(baseTree, weakSet);
-    const preservedRemembered = new Set(
-      queue.filter((id) => ratings[id] === MindmapRecallRating.REMEMBERED),
+    const preservedStrong = new Set(
+      queue.filter(
+        (id) =>
+          ratings[id] === MindmapRecallRating.REMEMBERED ||
+          ratings[id] === MindmapRecallRating.EASY,
+      ),
     );
     const neededAncestors = collectAncestorsForNodes(weakSet, baseTree);
-    const initialRevealed = new Set<string>([...preservedRemembered, ...neededAncestors]);
+    const initialRevealed = new Set<string>([...preservedStrong, ...neededAncestors]);
 
     const nextRatings: Record<string, MindmapRecallRating> = {};
-    for (const id of preservedRemembered) {
-      nextRatings[id] = MindmapRecallRating.REMEMBERED;
+    for (const id of preservedStrong) {
+      nextRatings[id] = ratings[id];
     }
 
     setQueue(weakOrder);
     setCurrentIndex(0);
     setRevealedIds(initialRevealed);
     setRatings(nextRatings);
-    setCreatedDeck(null);
-    setDeckError(null);
     setPhase(MindmapStudyPhase.THINKING);
     onAfterModeChange?.();
     if (weakOrder[0]) {
@@ -221,49 +211,12 @@ export function useMindmapRecallSession({
     [onFocusNode, phase, queue, revealedIds],
   );
 
-  const exportWeakNodesToFlashcards = useCallback(async () => {
-    const weakSet = new Set(
-      queue.filter(
-        (id) =>
-          ratings[id] === MindmapRecallRating.FORGOT ||
-          ratings[id] === MindmapRecallRating.FUZZY,
-      ),
-    );
-    if (weakSet.size === 0) return;
-
-    const cards = buildFlashcardsFromMindmapNodes(mindmapTitle, baseGraph, baseTree, weakSet);
-    if (cards.length === 0) return;
-
-    setCreatingDeck(true);
-    setDeckError(null);
-    try {
-      const cleanTitle = mindmapTitle.trim() || 'Sơ đồ tư duy';
-      const deck = await FlashcardApiService.createDeckBatch({
-        title: `Ôn nút yếu: ${cleanTitle}`.slice(0, 140),
-        description: `Trích xuất ${cards.length} thẻ từ các nhánh Mơ hồ & Quên trong "${cleanTitle}".`,
-        cards,
-      });
-      setCreatedDeck(deck);
-    } catch (err) {
-      setDeckError(
-        extractErrorMessage(
-          err,
-          'Không thể tạo bộ thẻ ghi nhớ lúc này. Vui lòng thử lại.',
-        ),
-      );
-    } finally {
-      setCreatingDeck(false);
-    }
-  }, [baseGraph, baseTree, mindmapTitle, queue, ratings]);
-
   const exitStudyMode = useCallback(() => {
     setPhase(MindmapStudyPhase.IDLE);
     setQueue([]);
     setCurrentIndex(0);
     setRevealedIds(new Set());
     setRatings({});
-    setCreatedDeck(null);
-    setDeckError(null);
     onAfterModeChange?.();
   }, [onAfterModeChange]);
 
@@ -296,18 +249,12 @@ export function useMindmapRecallSession({
       currentEdgeHint: currentNodeId ? edgeHints.get(currentNodeId) : undefined,
       stats,
       weakNodes,
-      creatingDeck,
-      createdDeck,
-      deckError,
     }),
     [
-      createdDeck,
-      creatingDeck,
       currentBreadcrumb,
       currentIndex,
       currentNode,
       currentNodeId,
-      deckError,
       edgeHints,
       phase,
       queue.length,
@@ -328,7 +275,6 @@ export function useMindmapRecallSession({
     revealCurrent,
     rateCurrent,
     jumpToNode,
-    exportWeakNodesToFlashcards,
     exitStudyMode,
   };
 }

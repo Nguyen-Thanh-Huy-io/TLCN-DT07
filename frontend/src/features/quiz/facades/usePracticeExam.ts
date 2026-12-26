@@ -80,6 +80,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
   const [timeLeft, setTimeLeft] = useState(0);
   const [answers, setAnswers] = useState<Record<string, UserQuizAnswer>>({});
   const [touchedIds, setTouchedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [flaggedIds, setFlaggedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [sessionQuestions, setSessionQuestions] = useState<QuizQuestion[] | null>(null);
   const [result, setResult] = useState<QuizAttemptResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -93,6 +94,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
   const startedAtRef = useRef<number>(0);
   const expiresAtRef = useRef<number>(0);
   const clockOffsetRef = useRef<number>(0);
+  const flaggedIdsRef = useRef<ReadonlySet<string>>(new Set());
   const briefingRef = useRef<QuizQuestion[]>(briefingQuestions);
 
   useEffect(() => {
@@ -160,6 +162,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
       quizId: string,
       nextAnswers: Record<string, UserQuizAnswer>,
       nextTouched: ReadonlySet<string>,
+      nextFlagged: ReadonlySet<string>,
       currentQuestions: QuizQuestion[],
     ) => {
       if (!expiresAtRef.current) return;
@@ -169,6 +172,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
         expiresAt: expiresAtRef.current,
         answers: nextAnswers,
         touchedIds: Array.from(nextTouched),
+        flaggedIds: Array.from(nextFlagged),
         sessionQuestions: currentQuestions,
         updatedAt: Date.now(),
       });
@@ -185,10 +189,13 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
       }
       startedAtRef.current = 0;
       expiresAtRef.current = 0;
+      const emptyFlagged = new Set<string>();
+      flaggedIdsRef.current = emptyFlagged;
       setExamStarted(false);
       setTimeLeft(timeLimitSecondsOf(quiz));
       setAnswers({});
       setTouchedIds(new Set());
+      setFlaggedIds(emptyFlagged);
       setSessionQuestions(null);
       setResult(null);
       setSubmitError(null);
@@ -209,12 +216,15 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
       questions: briefingRef.current,
     });
     const emptyTouched = new Set<string>();
+    const emptyFlagged = new Set<string>();
+    flaggedIdsRef.current = emptyFlagged;
     setTimeLeft(limitSec);
     setExamStarted(true);
     setResult(null);
     setSessionQuestions(preparedQuiz.questions);
     setAnswers(initialAnswers);
     setTouchedIds(emptyTouched);
+    setFlaggedIds(emptyFlagged);
 
     if (!quiz?.id) return;
     writeLocalExamSession({
@@ -223,6 +233,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
       expiresAt,
       answers: initialAnswers,
       touchedIds: [],
+      flaggedIds: [],
       sessionQuestions: preparedQuiz.questions,
       updatedAt: now,
     });
@@ -243,6 +254,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
             expiresAt: res.session.expiresAt,
             answers: initialAnswers,
             touchedIds: [],
+            flaggedIds: Array.from(flaggedIdsRef.current),
             sessionQuestions: preparedQuiz.questions,
             updatedAt: Date.now(),
           });
@@ -309,11 +321,14 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
       startedAtRef.current = local.startedAt;
       expiresAtRef.current = local.expiresAt;
       clockOffsetRef.current = 0;
+      const restoredFlags = new Set(local.flaggedIds ?? []);
+      flaggedIdsRef.current = restoredFlags;
       setSessionQuestions(
         local.sessionQuestions.length > 0 ? local.sessionQuestions : briefingRef.current,
       );
       setAnswers(local.answers);
       setTouchedIds(new Set(local.touchedIds));
+      setFlaggedIds(restoredFlags);
       setTimeLeft(computeRemainingSeconds(local.expiresAt));
       setResult(null);
       setExamStarted(true);
@@ -352,6 +367,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
           expiresAt: srv.expiresAt,
           answers: mergedAnswers,
           touchedIds: mergedTouched,
+          flaggedIds: Array.from(flaggedIdsRef.current),
           sessionQuestions: mergedQuestions,
           updatedAt: Math.max(local?.updatedAt ?? 0, srv.updatedAt),
         });
@@ -412,10 +428,28 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
     setAnswers(nextAnswers);
     setTouchedIds(nextTouched);
     if (quiz?.id) {
-      persistLocalSnapshot(quiz.id, nextAnswers, nextTouched, questions);
+      persistLocalSnapshot(quiz.id, nextAnswers, nextTouched, flaggedIdsRef.current, questions);
       scheduleServerDraftSync(quiz.id, nextAnswers, nextTouched, questions);
     }
   };
+
+  const toggleFlag = useCallback(
+    (questionId: string) => {
+      if (submitted) return;
+      const nextFlagged = new Set(flaggedIdsRef.current);
+      if (nextFlagged.has(questionId)) {
+        nextFlagged.delete(questionId);
+      } else {
+        nextFlagged.add(questionId);
+      }
+      flaggedIdsRef.current = nextFlagged;
+      setFlaggedIds(nextFlagged);
+      if (quiz?.id) {
+        persistLocalSnapshot(quiz.id, answers, touchedIds, nextFlagged, questions);
+      }
+    },
+    [answers, persistLocalSnapshot, questions, quiz, submitted, touchedIds],
+  );
 
   const moveOrderingItem = (questionId: string, fromIdx: number, direction: 'UP' | 'DOWN') => {
     const question = questions.find((q) => q.id === questionId);
@@ -481,6 +515,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
     questions,
     answers,
     answered,
+    flaggedIds,
     result,
     submitted,
     submitting,
@@ -497,6 +532,7 @@ export function usePracticeExam({ quiz, briefingQuestions, guestLearnerName }: U
     confirmDiscard,
     closeDialog,
     setAnswer,
+    toggleFlag,
     moveOrderingItem,
   };
 }

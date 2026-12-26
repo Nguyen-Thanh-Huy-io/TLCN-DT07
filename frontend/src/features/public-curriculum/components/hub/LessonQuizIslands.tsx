@@ -2,12 +2,10 @@
 
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import { LearnerApiService, type LearnerOverview } from '@/services/entities/learner.service';
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import type { LessonInteractiveIslandsSlotProps } from '@/components/common/CmsFeatureSlots';
-import { MoveDirection } from '@/features/lessons/components/quiz/QuizQuestionEditors';
 import { InteractiveComparisonTableView } from '@/features/lessons/components/islands/InteractiveComparisonTableView';
 import { InteractiveFaqBlockView } from '@/features/lessons/components/islands/InteractiveFaqBlockView';
 import { InteractiveImageBlockView } from '@/features/lessons/components/islands/InteractiveImageBlockView';
@@ -35,134 +33,114 @@ import {
   type InteractiveBlockItem,
 } from '@/features/lessons/utils/interactive-media.strategy';
 import {
-  LESSON_QUIZ_DEFAULT_TITLE,
   LESSON_QUIZ_PLACEHOLDER_ATTR,
-  isLessonAnswerCorrect,
-  quizBlockQuestions,
 } from '@/features/lessons/utils/lesson-quiz.util';
+import type { UserQuizAnswer } from '../../strategies/public-curriculum.strategies';
 import {
-  prepareQuizSessionForLearner,
-  type UserQuizAnswer,
-} from '../../strategies/public-curriculum.strategies';
-import { QuestionBody } from './HubLessonQuiz';
+  LESSON_QUICK_QUIZ_OPEN_EVENT,
+  LessonQuickQuizModal,
+  LessonQuizCompactCard,
+  QUICK_QUIZ_PREVIEW_SCOPE_TOKEN,
+  buildQuizBlockScopeKey,
+  countQuizQuestions,
+  createQuizSession,
+  dispatchLessonQuickQuizCount,
+  extractQuizBlocks,
+  moveOrderingItem,
+  summarizeQuizSession,
+  type QuizAttemptSummary,
+  type QuizSession,
+} from './LessonQuickQuizParts';
 
-interface QuizSession {
-  questions: QuizQuestion[];
-  answers: Record<string, UserQuizAnswer>;
-}
+/** Khối Ôn tập ở trang đọc bài: hiển thị thẻ gọn 1 dòng và mở modal làm bài. */
+export function LessonQuizBlockView({
+  block,
+  attempt,
+  onOpen,
+}: {
+  block: QuizBlockData;
+  attempt?: QuizAttemptSummary;
+  onOpen?: () => void;
+}) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const [localSessions, setLocalSessions] = useState<Record<string, QuizSession>>(() => ({
+    [buildQuizBlockScopeKey('standalone', block.id)]: createQuizSession(block),
+  }));
 
-/** Mỗi lượt làm: xáo lựa chọn / thứ tự / vế ghép, khởi tạo thứ tự cho câu sắp xếp. */
-function newSession(block: QuizBlockData): QuizSession {
-  const { preparedQuiz, initialAnswers } = prepareQuizSessionForLearner({ questions: quizBlockQuestions(block) });
-  return { questions: preparedQuiz.questions, answers: initialAnswers };
-}
+  const localKey = buildQuizBlockScopeKey('standalone', block.id);
+  const resolvedAttempt = attempt ?? summarizeQuizSession(block, localSessions[localKey]);
+  if (resolvedAttempt.totalCount === 0) return null;
 
-function moveItem(order: string[], fromIdx: number, direction: 'UP' | 'DOWN'): string[] {
-  const target = direction === MoveDirection.UP ? fromIdx - 1 : fromIdx + 1;
-  if (target < 0 || target >= order.length) return order;
-  const next = [...order];
-  const [moved] = next.splice(fromIdx, 1);
-  next.splice(target, 0, moved);
-  return next;
-}
-
-/** Khối Ôn tập ở trang đọc bài: người học tự làm, bấm Kiểm tra để xem đúng/sai và giải thích — không lưu. */
-export function LessonQuizBlockView({ block }: { block: QuizBlockData }) {
-  const [session, setSession] = useState(() => newSession(block));
-  const [checked, setChecked] = useState(false);
-  const { questions, answers } = session;
-  if (questions.length === 0) return null;
-
-  const setAnswer = (questionId: string, answer: UserQuizAnswer) => {
-    if (checked) return;
-    setSession((prev) => ({ ...prev, answers: { ...prev.answers, [questionId]: answer } }));
-  };
-
-  const moveOrderingItem = (questionId: string, fromIdx: number, direction: 'UP' | 'DOWN') => {
-    const question = questions.find((q) => q.id === questionId);
-    if (checked || !question || question.type !== QuizQuestionType.ORDERING) return;
-    const current = answers[questionId];
-    const order = Array.isArray(current) ? current : question.items.map((item) => item.id);
-    setAnswer(questionId, moveItem(order, fromIdx, direction));
-  };
-
-  const results = questions.map((q) => isLessonAnswerCorrect(q, answers[q.id]));
-  const correctCount = results.filter(Boolean).length;
+  if (onOpen) {
+    return <LessonQuizCompactCard block={block} attempt={resolvedAttempt} onOpen={onOpen} />;
+  }
 
   return (
-    <div className="not-prose space-y-4 font-sans">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 text-xs font-bold uppercase tracking-wide text-amber-700">
-          ❓ {block.title || LESSON_QUIZ_DEFAULT_TITLE} · {questions.length} câu
-        </p>
-        {checked && (
-          <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-stone-800 shadow-2xs">
-            Đúng {correctCount}/{questions.length}
-          </span>
-        )}
-      </div>
-
-      {questions.map((question, index) => (
-        <div key={question.id} className="rounded-xl border border-stone-200 bg-white p-4">
-          <div className="mb-2 flex items-start justify-between gap-3">
-            <p className="m-0 text-sm font-semibold text-stone-900">
-              {index + 1}. {question.prompt}
-            </p>
-            {checked && (
-              <span
-                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                  results[index] ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-                }`}
-              >
-                {results[index] ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                {results[index] ? 'Chính xác' : 'Chưa đúng'}
-              </span>
-            )}
-          </div>
-          <QuestionBody
-            question={question}
-            answer={answers[question.id]}
-            submitted={checked}
-            setAnswer={setAnswer}
-            moveOrderingItem={moveOrderingItem}
-          />
-          {checked && question.explanation && (
-            <p className="mb-0 mt-3 rounded-lg border border-slate-200 border-l-4 border-l-amber-500 bg-white p-3 text-xs text-stone-700">
-              {question.explanation}
-            </p>
-          )}
-        </div>
-      ))}
-
-      <div className="flex justify-end">
-        {checked ? (
-          <button
-            type="button"
-            onClick={() => {
-              setSession(newSession(block));
-              setChecked(false);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
-          >
-            <RotateCcw size={14} /> Làm lại
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setChecked(true)}
-            className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800"
-          >
-            Kiểm tra
-          </button>
-        )}
-      </div>
-    </div>
+    <>
+      <LessonQuizCompactCard
+        block={block}
+        attempt={resolvedAttempt}
+        onOpen={() => setLocalOpen(true)}
+      />
+      <LessonQuickQuizModal
+        isOpen={localOpen}
+        blocks={[block]}
+        activeBlockId={block.id}
+        sessionScopeKey="standalone"
+        sessions={localSessions}
+        onSelectBlock={() => undefined}
+        onUpdateAnswer={(key, questionId, answer) =>
+          setLocalSessions((prev) => {
+            const current = prev[key] ?? createQuizSession(block);
+            return {
+              ...prev,
+              [key]: { ...current, answers: { ...current.answers, [questionId]: answer } },
+            };
+          })
+        }
+        onMoveOrderingItem={(key, question, fromIdx, direction) =>
+          setLocalSessions((prev) => {
+            const current = prev[key] ?? createQuizSession(block);
+            if (question.type !== QuizQuestionType.ORDERING) return prev;
+            const raw = current.answers[question.id];
+            const order = Array.isArray(raw) ? raw : question.items.map((item) => item.id);
+            return {
+              ...prev,
+              [key]: {
+                ...current,
+                answers: { ...current.answers, [question.id]: moveOrderingItem(order, fromIdx, direction) },
+              },
+            };
+          })
+        }
+        onCheck={(key) =>
+          setLocalSessions((prev) => {
+            const current = prev[key] ?? createQuizSession(block);
+            return { ...prev, [key]: { ...current, checked: true } };
+          })
+        }
+        onReset={(key, targetBlock) =>
+          setLocalSessions((prev) => ({ ...prev, [key]: createQuizSession(targetBlock) }))
+        }
+        onClose={() => setLocalOpen(false)}
+      />
+    </>
   );
+}
+
+interface QuizIslandContext {
+  sessionScopeKey: string;
+  sessions: Record<string, QuizSession>;
+  onOpenBlock: (blockId: string) => void;
 }
 
 interface BlockIslandDescriptor {
   attr: string;
-  render: (block: InteractiveBlockItem, sessionScopeKey: string) => React.ReactElement;
+  render: (
+    block: InteractiveBlockItem,
+    sessionScopeKey: string,
+    quizCtx: QuizIslandContext,
+  ) => React.ReactElement;
 }
 
 type RegisteredIslandBlockType =
@@ -176,7 +154,17 @@ type RegisteredIslandBlockType =
 const BLOCK_ISLAND_REGISTRY: Record<RegisteredIslandBlockType, BlockIslandDescriptor> = {
   [LessonBlockType.QUIZ]: {
     attr: LESSON_QUIZ_PLACEHOLDER_ATTR,
-    render: (block) => <LessonQuizBlockView block={block as QuizBlockData} />,
+    render: (block, scopeKey, quizCtx) => {
+      const quizBlock = block as QuizBlockData;
+      const key = buildQuizBlockScopeKey(scopeKey, quizBlock.id);
+      return (
+        <LessonQuizBlockView
+          block={quizBlock}
+          attempt={summarizeQuizSession(quizBlock, quizCtx.sessions[key])}
+          onOpen={() => quizCtx.onOpenBlock(quizBlock.id)}
+        />
+      );
+    },
   },
   [LessonBlockType.FAQ]: {
     attr: INTERACTIVE_FAQ_PLACEHOLDER_ATTR,
@@ -228,6 +216,102 @@ export function useInteractiveBlockIslands(
   sessionScopeKey = 'preview',
 ): React.ReactNode {
   const [islands, setIslands] = useState<MountedBlockIsland[]>([]);
+  const [quizSessions, setQuizSessions] = useState<Record<string, QuizSession>>({});
+  const [openQuizBlockId, setOpenQuizBlockId] = useState<string | null>(null);
+
+  const quizBlocks = useMemo(
+    () => extractQuizBlocks(interactiveBlocks),
+    [interactiveBlocks],
+  );
+  const quizBlocksById = useMemo(
+    () => new Map(quizBlocks.map((b) => [buildQuizBlockScopeKey(sessionScopeKey, b.id), b])),
+    [quizBlocks, sessionScopeKey],
+  );
+  const totalQuizQuestions = useMemo(() => countQuizQuestions(quizBlocks), [quizBlocks]);
+  const checkedQuizBlocksCount = useMemo(
+    () =>
+      quizBlocks.filter((b) => {
+        const key = buildQuizBlockScopeKey(sessionScopeKey, b.id);
+        return Boolean(quizSessions[key]?.checked);
+      }).length,
+    [quizBlocks, quizSessions, sessionScopeKey],
+  );
+
+  const ensureSession = useCallback(
+    (prev: Record<string, QuizSession>, key: string): QuizSession | null => {
+      if (prev[key]) return prev[key];
+      const block = quizBlocksById.get(key);
+      return block ? createQuizSession(block) : null;
+    },
+    [quizBlocksById],
+  );
+
+  const handleOpenQuizBlock = useCallback(
+    (blockId: string) => {
+      const key = buildQuizBlockScopeKey(sessionScopeKey, blockId);
+      setQuizSessions((prev) => {
+        if (prev[key]) return prev;
+        const block = quizBlocksById.get(key);
+        return block ? { ...prev, [key]: createQuizSession(block) } : prev;
+      });
+      setOpenQuizBlockId(blockId);
+    },
+    [quizBlocksById, sessionScopeKey],
+  );
+
+  const handleUpdateAnswer = useCallback(
+    (key: string, questionId: string, answer: UserQuizAnswer) => {
+      setQuizSessions((prev) => {
+        const current = ensureSession(prev, key);
+        if (!current || current.checked) return prev;
+        return { ...prev, [key]: { ...current, answers: { ...current.answers, [questionId]: answer } } };
+      });
+    },
+    [ensureSession],
+  );
+
+  const handleMoveOrderingItem = useCallback(
+    (key: string, question: QuizQuestion, fromIdx: number, direction: 'UP' | 'DOWN') => {
+      if (question.type !== QuizQuestionType.ORDERING) return;
+      setQuizSessions((prev) => {
+        const current = ensureSession(prev, key);
+        if (!current || current.checked) return prev;
+        const raw = current.answers[question.id];
+        const order = Array.isArray(raw) ? raw : question.items.map((item) => item.id);
+        return {
+          ...prev,
+          [key]: {
+            ...current,
+            answers: { ...current.answers, [question.id]: moveOrderingItem(order, fromIdx, direction) },
+          },
+        };
+      });
+    },
+    [ensureSession],
+  );
+
+  const handleCheckQuiz = useCallback(
+    (key: string) => {
+      setQuizSessions((prev) => {
+        const current = ensureSession(prev, key);
+        return current ? { ...prev, [key]: { ...current, checked: true } } : prev;
+      });
+    },
+    [ensureSession],
+  );
+
+  const handleResetQuiz = useCallback((key: string, targetBlock: QuizBlockData) => {
+    setQuizSessions((prev) => ({ ...prev, [key]: createQuizSession(targetBlock) }));
+  }, []);
+
+  const quizContext = useMemo<QuizIslandContext>(
+    () => ({
+      sessionScopeKey,
+      sessions: quizSessions,
+      onOpenBlock: handleOpenQuizBlock,
+    }),
+    [handleOpenQuizBlock, quizSessions, sessionScopeKey],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -269,18 +353,66 @@ export function useInteractiveBlockIslands(
     };
   }, [containerRef, html, interactiveBlocks]);
 
-  return islands.map(({ element, block }) => {
-    if (!element.isConnected) return null;
-    const descriptor =
-      BLOCK_ISLAND_REGISTRY[block.type as RegisteredIslandBlockType];
-    if (!descriptor) return null;
-    const portalKey = `${sessionScopeKey}:${block.id}`;
-    return createPortal(
-      descriptor.render(block, sessionScopeKey),
-      element,
-      portalKey,
-    );
-  });
+  const showToolbarQuizAction =
+    quizBlocks.length > 0 && !sessionScopeKey.includes(QUICK_QUIZ_PREVIEW_SCOPE_TOKEN);
+
+  useEffect(() => {
+    if (!showToolbarQuizAction) return;
+    dispatchLessonQuickQuizCount({
+      scopeKey: sessionScopeKey,
+      totalQuestions: totalQuizQuestions,
+      checkedBlocksCount: checkedQuizBlocksCount,
+      totalBlocksCount: quizBlocks.length,
+    });
+  }, [
+    showToolbarQuizAction,
+    sessionScopeKey,
+    totalQuizQuestions,
+    checkedQuizBlocksCount,
+    quizBlocks.length,
+  ]);
+
+  useEffect(() => {
+    if (!showToolbarQuizAction) return;
+    const onOpenQuiz = () => {
+      const firstBlock = quizBlocks[0];
+      if (firstBlock) handleOpenQuizBlock(firstBlock.id);
+    };
+    window.addEventListener(LESSON_QUICK_QUIZ_OPEN_EVENT, onOpenQuiz);
+    return () => window.removeEventListener(LESSON_QUICK_QUIZ_OPEN_EVENT, onOpenQuiz);
+  }, [showToolbarQuizAction, quizBlocks, handleOpenQuizBlock]);
+
+  return (
+    <>
+      {islands.map(({ element, block }) => {
+        if (!element.isConnected) return null;
+        const descriptor =
+          BLOCK_ISLAND_REGISTRY[block.type as RegisteredIslandBlockType];
+        if (!descriptor) return null;
+        const portalKey = `${sessionScopeKey}:${block.id}`;
+        return createPortal(
+          descriptor.render(block, sessionScopeKey, quizContext),
+          element,
+          portalKey,
+        );
+      })}
+      {quizBlocks.length > 0 && (
+        <LessonQuickQuizModal
+          isOpen={openQuizBlockId !== null}
+          blocks={quizBlocks}
+          activeBlockId={openQuizBlockId ?? quizBlocks[0].id}
+          sessionScopeKey={sessionScopeKey}
+          sessions={quizSessions}
+          onSelectBlock={handleOpenQuizBlock}
+          onUpdateAnswer={handleUpdateAnswer}
+          onMoveOrderingItem={handleMoveOrderingItem}
+          onCheck={handleCheckQuiz}
+          onReset={handleResetQuiz}
+          onClose={() => setOpenQuizBlockId(null)}
+        />
+      )}
+    </>
+  );
 }
 
 /**

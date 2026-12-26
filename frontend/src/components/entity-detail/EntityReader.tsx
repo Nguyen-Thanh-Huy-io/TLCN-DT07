@@ -2,18 +2,28 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, HelpCircle } from 'lucide-react';
 import { EntityReaderModel } from './entity-reader-adapter';
 import { EntityRelatedByTag, EntitySourcesSection } from './EntityReaderParts';
 import { useNoteFacade } from '@/features/notes/facades/useNoteFacade';
 import { NoteReaderLayer } from '@/features/notes/components/NoteReaderLayer';
-import { ReadingAidsPanel } from '@/features/reading-aids/components/ReadingAidsPanel';
+import {
+  ReadingAidsPanel,
+  type ReadingDockAction,
+} from '@/features/reading-aids/components/ReadingAidsPanel';
 import { useReadingControls } from '@/features/reading-aids/components/ReadingAidsParts';
 import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotations';
 import {
   useInteractiveBlockIslands,
   useLessonMedia,
 } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
+import {
+  LESSON_QUICK_QUIZ_ACTION_KEY,
+  dispatchLessonQuickQuizOpen,
+  extractQuizBlocks,
+  formatQuickQuizTooltip,
+  useLessonQuickQuizStatus,
+} from '@/features/public-curriculum/components/hub/LessonQuickQuizParts';
 import type { InteractiveBlockItem } from '@/features/lessons/utils/interactive-media.strategy';
 import { NOTE_TARGET_TYPE } from '@/features/notes/services/note.service';
 import { ArticleReadCompleteButton } from '@/features/gamification/components/ArticleReadCompleteButton';
@@ -38,11 +48,32 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
   const [rightRailOpen, setRightRailOpen] = useState(true);
   useLessonMedia(contentRef, model.html);
   const interactiveBlocks = model.interactiveBlocks ?? EMPTY_INTERACTIVE_BLOCKS;
+  const quizScopeKey = `article:${model.id || model.slug}`;
+  const quizBlocksList = useMemo(
+    () => extractQuizBlocks(interactiveBlocks),
+    [interactiveBlocks],
+  );
+  const { totalQuestions: quizCount, allDone: allQuizzesDone } = useLessonQuickQuizStatus(
+    quizScopeKey,
+    quizBlocksList,
+  );
+  const toolbarExtraActions = useMemo<readonly ReadingDockAction[] | undefined>(() => {
+    if (quizCount <= 0) return undefined;
+    return [
+      {
+        key: LESSON_QUICK_QUIZ_ACTION_KEY,
+        icon: HelpCircle,
+        label: formatQuickQuizTooltip(quizCount, allQuizzesDone),
+        badge: quizCount,
+        onClick: dispatchLessonQuickQuizOpen,
+      },
+    ];
+  }, [quizCount, allQuizzesDone]);
   const interactiveIslands = useInteractiveBlockIslands(
     contentRef,
     model.html,
     interactiveBlocks,
-    `article:${model.id || model.slug}`,
+    quizScopeKey,
   );
   const sanitizedHtmlMarkup = useMemo(
     () => ({ __html: sanitizeRichHtml(model.html) }),
@@ -233,6 +264,7 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
           noteFacade={noteFacade}
           articleId={model.id || model.slug}
           readingControls={readingControls}
+          extraActions={toolbarExtraActions}
         />
         <NoteReaderLayer
           contentRef={contentRef}

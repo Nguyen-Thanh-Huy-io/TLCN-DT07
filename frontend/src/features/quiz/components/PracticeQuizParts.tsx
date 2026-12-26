@@ -20,6 +20,9 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
+  Flag,
+  BarChart3,
+  RotateCcw,
 } from 'lucide-react';
 import { ALL_TOPICS_ID, QuizTopicOption, formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
 import { TopicFilterDropdown } from './TopicFilterDropdown';
@@ -139,7 +142,14 @@ export function QuizFilterBar({
 // --- QuizSelectorGrid ---
 const SKELETON_CARD_COUNT = 6;
 export const PRACTICE_QUIZZES_PER_PAGE = 9;
+export const EXAM_QUESTIONS_PER_PAGE = 5;
 const ELLIPSIS_TOKEN = -1;
+
+export enum ExamQuestionFilter {
+  ALL = 'all',
+  UNANSWERED = 'unanswered',
+  FLAGGED = 'flagged',
+}
 
 function buildPaginationTokens(currentPage: number, totalPages: number): number[] {
   if (totalPages <= 7) {
@@ -613,6 +623,8 @@ interface PracticeQuestionCardProps {
   submitted: boolean;
   /** Kết quả đúng/sai do server chấm; chưa nộp bài thì undefined. */
   isCorrect: boolean | undefined;
+  flagged?: boolean;
+  onToggleFlag?: (questionId: string) => void;
   setAnswer: (questionId: string, answer: UserQuizAnswer) => void;
   moveOrderingItem: (questionId: string, fromIdx: number, direction: 'UP' | 'DOWN') => void;
 }
@@ -624,13 +636,20 @@ export function PracticeQuestionCard({
   answer,
   submitted,
   isCorrect,
+  flagged = false,
+  onToggleFlag,
   setAnswer,
   moveOrderingItem,
 }: PracticeQuestionCardProps) {
+  const cardBorderClass =
+    flagged && !submitted
+      ? 'border-amber-300/90 bg-amber-50/20 hover:border-amber-400'
+      : 'border-stone-200/80 bg-stone-50/40 hover:border-stone-300';
+
   return (
     <div
       id={domId}
-      className="p-5 rounded-xl border border-stone-200/80 bg-stone-50/40 hover:border-stone-300 transition-colors"
+      className={`p-5 rounded-xl border transition-colors ${cardBorderClass}`}
     >
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-2">
@@ -641,16 +660,40 @@ export function PracticeQuestionCard({
             {QUIZ_QUESTION_TYPE_META[question.type]?.label ?? question.type}
           </span>
         </div>
-        {submitted && isCorrect !== undefined && (
-          <span
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold ${
-              isCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-            }`}
-          >
-            {isCorrect ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-            {isCorrect ? 'Chính xác' : 'Chưa đúng'}
-          </span>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {!submitted && onToggleFlag && (
+            <button
+              type="button"
+              onClick={() => onToggleFlag(question.id)}
+              aria-pressed={flagged}
+              aria-label={flagged ? 'Bỏ ghim câu hỏi' : 'Ghim câu hỏi để xem lại'}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                flagged
+                  ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                  : 'border-stone-200 bg-white text-stone-500 hover:border-amber-300 hover:text-amber-700'
+              }`}
+            >
+              <Flag size={13} className={flagged ? 'fill-current' : undefined} />
+              <span>{flagged ? 'Đã ghim' : 'Ghim'}</span>
+            </button>
+          )}
+          {submitted && flagged && (
+            <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+              <Flag size={11} className="fill-current" />
+              Đã ghim
+            </span>
+          )}
+          {submitted && isCorrect !== undefined && (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold ${
+                isCorrect ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+              }`}
+            >
+              {isCorrect ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+              {isCorrect ? 'Chính xác' : 'Chưa đúng'}
+            </span>
+          )}
+        </div>
       </div>
 
       <div
@@ -671,6 +714,507 @@ export function PracticeQuestionCard({
           {question.explanation}
         </p>
       )}
+    </div>
+  );
+}
+
+// --- ExamPaginationBar ---
+interface ExamPaginationBarProps {
+  currentPage: number;
+  totalPages: number;
+  startItem: number;
+  endItem: number;
+  totalItems: number;
+  onPageChange: (page: number) => void;
+}
+
+export function ExamPaginationBar({
+  currentPage,
+  totalPages,
+  startItem,
+  endItem,
+  totalItems,
+  onPageChange,
+}: ExamPaginationBarProps) {
+  if (totalPages <= 1) return null;
+
+  return (
+    <nav
+      aria-label="Phân trang câu hỏi bài thi"
+      className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2.5"
+    >
+      <button
+        type="button"
+        disabled={currentPage <= 1}
+        onClick={() => onPageChange(currentPage - 1)}
+        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:border-[#8B261E]/40 hover:text-[#8B261E] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <ChevronLeft size={14} />
+        <span>Trang trước</span>
+      </button>
+
+      <div className="text-center text-xs text-stone-600 tabular-nums">
+        <strong className="font-bold text-stone-900">
+          Trang {currentPage} / {totalPages}
+        </strong>
+        <span className="hidden sm:inline text-stone-400">
+          {' '}· Câu {startItem}–{endItem}/{totalItems}
+        </span>
+      </div>
+
+      <button
+        type="button"
+        disabled={currentPage >= totalPages}
+        onClick={() => onPageChange(currentPage + 1)}
+        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:border-[#8B261E]/40 hover:text-[#8B261E] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <span>Trang sau</span>
+        <ChevronRight size={14} />
+      </button>
+    </nav>
+  );
+}
+
+// --- PracticeExamSidebar ---
+const EXAM_TIME_WARNING_SECONDS = 60;
+
+interface PracticeExamSidebarProps {
+  timeLeft: number;
+  totalTimeMinutes: number;
+  examStarted: boolean;
+  submitted: boolean;
+  submitting: boolean;
+  submitError: string | null;
+  onStartExam: () => void;
+  onSubmitExam: () => void;
+  onResetExam: () => void;
+  answered: boolean[];
+  questionIds: string[];
+  flaggedIds: ReadonlySet<string>;
+  activeFilter: ExamQuestionFilter;
+  onFilterChange: (filter: ExamQuestionFilter) => void;
+  currentPageQuestionIndices?: ReadonlySet<number>;
+  correctness: boolean[] | null;
+  scorePercent: number;
+  correctCount: number;
+  wrongCount: number;
+  showWrongOnly: boolean;
+  onToggleWrongOnly: () => void;
+  onJumpToQuestion: (index: number) => void;
+  isStaff: boolean;
+  onOpenStatistics: () => void;
+  returnHref?: string | null;
+  returnLabel?: string;
+  passed?: boolean;
+  pastAttemptsSlot?: React.ReactNode;
+}
+
+function resolveNavigatorCellClass(
+  isAnswered: boolean,
+  isFlagged: boolean,
+  isCorrect: boolean | undefined,
+  isOnCurrentPage: boolean,
+): string {
+  const pageRing = isOnCurrentPage ? 'ring-2 ring-offset-1 ring-[#8B261E]/40' : '';
+  if (isCorrect === true) return `bg-emerald-600 text-white border-emerald-600 ${pageRing}`;
+  if (isCorrect === false) return `bg-rose-600 text-white border-rose-600 ${pageRing}`;
+  if (isAnswered) {
+    return isFlagged
+      ? 'bg-[#8B261E] text-white border-amber-400 ring-2 ring-amber-400/80'
+      : `bg-[#8B261E] text-white border-[#8B261E] ${pageRing}`;
+  }
+  if (isFlagged) {
+    return 'bg-amber-50 text-amber-900 border-amber-400 ring-1 ring-amber-400/70 hover:border-amber-500';
+  }
+  return `bg-stone-50 text-stone-600 border-stone-200 hover:border-stone-300 ${pageRing}`;
+}
+
+function buildNavigatorAriaLabel(
+  index: number,
+  isAnswered: boolean,
+  isFlagged: boolean,
+  submitted: boolean,
+): string {
+  const parts = [`Câu ${index + 1}`];
+  if (isFlagged) parts.push('đã ghim');
+  if (!submitted) parts.push(isAnswered ? 'đã làm' : 'chưa làm');
+  return parts.join(', ');
+}
+
+function NavigatorFilterStrip({
+  activeFilter,
+  totalCount,
+  unansweredCount,
+  flaggedCount,
+  onFilterChange,
+}: {
+  readonly activeFilter: ExamQuestionFilter;
+  readonly totalCount: number;
+  readonly unansweredCount: number;
+  readonly flaggedCount: number;
+  readonly onFilterChange: (filter: ExamQuestionFilter) => void;
+}) {
+  const options: ReadonlyArray<{
+    readonly key: ExamQuestionFilter;
+    readonly label: string;
+    readonly count: number;
+    readonly activeClass: string;
+  }> = [
+    {
+      key: ExamQuestionFilter.ALL,
+      label: 'Tất cả',
+      count: totalCount,
+      activeClass: 'bg-[#8B261E] text-white border-[#8B261E]',
+    },
+    {
+      key: ExamQuestionFilter.UNANSWERED,
+      label: 'Chưa làm',
+      count: unansweredCount,
+      activeClass: 'bg-[#8B261E] text-white border-[#8B261E]',
+    },
+    {
+      key: ExamQuestionFilter.FLAGGED,
+      label: 'Đã ghim',
+      count: flaggedCount,
+      activeClass: 'bg-amber-500 text-white border-amber-500',
+    },
+  ];
+
+  return (
+    <div
+      role="group"
+      aria-label="Lọc câu hỏi trong bài thi"
+      className="grid grid-cols-3 gap-1.5 mb-3"
+    >
+      {options.map((opt) => {
+        const isActive = activeFilter === opt.key;
+        return (
+          <button
+            key={opt.key}
+            type="button"
+            onClick={() => onFilterChange(opt.key)}
+            aria-pressed={isActive}
+            className={`rounded-lg border px-1.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              isActive
+                ? opt.activeClass
+                : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100'
+            }`}
+          >
+            {opt.label} ({opt.count})
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ExamTimerCard({
+  displaySeconds,
+  examStarted,
+  submitted,
+  isTimeRunningOut,
+  onStartExam,
+}: {
+  readonly displaySeconds: number;
+  readonly examStarted: boolean;
+  readonly submitted: boolean;
+  readonly isTimeRunningOut: boolean;
+  readonly onStartExam: () => void;
+}) {
+  return (
+    <div className="hidden lg:block p-5 rounded-2xl bg-white border border-stone-200/90 shadow-sm text-center">
+      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1 flex items-center justify-center gap-1.5">
+        <Clock size={14} className="text-[#8B261E]" /> Thời gian làm bài
+      </div>
+      <div
+        className={`text-4xl font-mono font-bold my-2 tracking-tight ${
+          isTimeRunningOut ? 'text-rose-600 animate-pulse' : 'text-stone-900'
+        }`}
+      >
+        {formatExamTime(displaySeconds)}
+      </div>
+      {!examStarted && !submitted && (
+        <button
+          type="button"
+          onClick={onStartExam}
+          className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 text-white font-bold text-sm hover:bg-emerald-800 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+        >
+          <Play size={16} /> Bắt đầu tính giờ làm bài
+        </button>
+      )}
+      {examStarted && !submitted && (
+        <div className="text-xs text-emerald-700 font-medium flex items-center justify-center gap-1">
+          <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping" />
+          Đang tính giờ thi trực tiếp
+        </div>
+      )}
+      {submitted && (
+        <div className="text-xs text-stone-500 font-medium">Bài thi đã nộp thành công</div>
+      )}
+    </div>
+  );
+}
+
+function ExamSubmittedFooter({
+  scorePercent,
+  correctCount,
+  wrongCount,
+  totalQuestions,
+  showWrongOnly,
+  onToggleWrongOnly,
+  onResetExam,
+  isStaff,
+  onOpenStatistics,
+  returnHref,
+  returnLabel,
+  passed,
+}: {
+  readonly scorePercent: number;
+  readonly correctCount: number;
+  readonly wrongCount: number;
+  readonly totalQuestions: number;
+  readonly showWrongOnly: boolean;
+  readonly onToggleWrongOnly: () => void;
+  readonly onResetExam: () => void;
+  readonly isStaff: boolean;
+  readonly onOpenStatistics: () => void;
+  readonly returnHref?: string | null;
+  readonly returnLabel?: string;
+  readonly passed?: boolean;
+}) {
+  return (
+    <div className="pt-3 border-t border-stone-100">
+      <div className="flex items-center justify-between text-xs text-stone-600 mb-1">
+        <span>Điểm số đạt được:</span>
+        <strong className="text-base text-stone-900">{scorePercent}%</strong>
+      </div>
+      <div className="flex items-center justify-between text-xs text-stone-600 mb-3">
+        <span>Số câu đúng:</span>
+        <strong className="text-emerald-700 font-bold">
+          {correctCount}/{totalQuestions} câu
+        </strong>
+      </div>
+
+      {returnHref && returnLabel && (
+        <Link
+          href={returnHref}
+          className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 mb-2 shadow-2xs ${
+            passed
+              ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+              : 'bg-[#7A1F24] text-[#FFF8EC] hover:bg-[#5E161A]'
+          }`}
+        >
+          <span>{returnLabel}</span>
+          <ArrowRight size={14} />
+        </Link>
+      )}
+
+      {wrongCount > 0 && (
+        <button
+          type="button"
+          onClick={onToggleWrongOnly}
+          aria-pressed={showWrongOnly}
+          className={`w-full py-2.5 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer mb-2 border ${
+            showWrongOnly
+              ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
+              : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+          }`}
+        >
+          <Filter size={14} />
+          {showWrongOnly ? 'Xem tất cả câu hỏi' : `Chỉ xem ${wrongCount} câu sai`}
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={onResetExam}
+        className="w-full py-2.5 rounded-xl bg-stone-100 text-stone-800 font-bold text-xs hover:bg-stone-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer mb-2"
+      >
+        <RotateCcw size={14} /> Làm lại đề này
+      </button>
+
+      {isStaff && (
+        <button
+          type="button"
+          onClick={onOpenStatistics}
+          className="w-full py-2 rounded-xl border border-stone-200 bg-white text-stone-700 font-bold text-xs hover:bg-stone-50 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+          title="Chỉ hiển thị cho Ban biên tập & Quản trị viên"
+        >
+          <BarChart3 size={14} className="text-[#8B261E]" /> Xem Phổ Điểm & Thống Kê (Editor)
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ExamSubmitButtonFooter({
+  submitting,
+  submitError,
+  onSubmitExam,
+}: {
+  readonly submitting: boolean;
+  readonly submitError: string | null;
+  readonly onSubmitExam: () => void;
+}) {
+  const label = submitting
+    ? 'Đang nộp bài…'
+    : submitError
+      ? 'Thử nộp lại'
+      : 'Nộp bài & Xem điểm';
+  return (
+    <div>
+      {submitError && (
+        <p className="mb-2 text-xs font-semibold text-red-600 text-center">{submitError}</p>
+      )}
+      <button
+        type="button"
+        onClick={onSubmitExam}
+        disabled={submitting}
+        className="w-full py-3 rounded-xl bg-[#8B261E] text-white font-bold text-sm hover:bg-[#721F18] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+      >
+        {submitting ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}{' '}
+        {label}
+      </button>
+    </div>
+  );
+}
+
+export function PracticeExamSidebar({
+  timeLeft,
+  totalTimeMinutes,
+  examStarted,
+  submitted,
+  submitting,
+  submitError,
+  onStartExam,
+  onSubmitExam,
+  onResetExam,
+  answered,
+  questionIds,
+  flaggedIds,
+  activeFilter,
+  onFilterChange,
+  currentPageQuestionIndices,
+  correctness,
+  scorePercent,
+  correctCount,
+  wrongCount,
+  showWrongOnly,
+  onToggleWrongOnly,
+  onJumpToQuestion,
+  isStaff,
+  onOpenStatistics,
+  returnHref,
+  returnLabel,
+  passed,
+  pastAttemptsSlot,
+}: PracticeExamSidebarProps) {
+  const displaySeconds = examStarted ? timeLeft : totalTimeMinutes * 60;
+  const isTimeRunningOut = timeLeft <= EXAM_TIME_WARNING_SECONDS && examStarted && !submitted;
+  const totalQuestions = answered.length;
+  const answeredCount = answered.filter(Boolean).length;
+  const unansweredCount = totalQuestions - answeredCount;
+  const flaggedCount = questionIds.filter((id) => flaggedIds.has(id)).length;
+
+  return (
+    <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+      <ExamTimerCard
+        displaySeconds={displaySeconds}
+        examStarted={examStarted}
+        submitted={submitted}
+        isTimeRunningOut={isTimeRunningOut}
+        onStartExam={onStartExam}
+      />
+
+      <div className="p-5 rounded-2xl bg-white border border-stone-200/90 shadow-sm">
+        <div className="flex items-center justify-between mb-3 text-xs font-bold text-stone-700">
+          <span>Mục lục câu hỏi</span>
+          <span>
+            {submitted
+              ? `${correctCount} đúng · ${wrongCount} sai`
+              : `${answeredCount}/${totalQuestions} đã làm`}
+          </span>
+        </div>
+
+        {!submitted && (
+          <NavigatorFilterStrip
+            activeFilter={activeFilter}
+            totalCount={totalQuestions}
+            unansweredCount={unansweredCount}
+            flaggedCount={flaggedCount}
+            onFilterChange={onFilterChange}
+          />
+        )}
+
+        <div className="grid grid-cols-5 gap-2 mb-3">
+          {answered.map((isAnswered, idx) => {
+            const qId = questionIds[idx];
+            const isFlagged = Boolean(qId && flaggedIds.has(qId));
+            const isOnCurrentPage = Boolean(currentPageQuestionIndices?.has(idx));
+            return (
+              <button
+                key={qId ?? idx}
+                type="button"
+                onClick={() => onJumpToQuestion(idx)}
+                aria-label={buildNavigatorAriaLabel(idx, isAnswered, isFlagged, submitted)}
+                className={`relative h-9 rounded-lg font-bold text-xs flex items-center justify-center transition-all cursor-pointer border ${resolveNavigatorCellClass(
+                  isAnswered,
+                  isFlagged,
+                  correctness?.[idx],
+                  isOnCurrentPage,
+                )}`}
+              >
+                {idx + 1}
+                {isFlagged && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {!submitted && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-xs bg-[#8B261E]" /> Đã làm
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-xs border border-stone-300 bg-stone-50" /> Chưa làm
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Đã ghim
+            </span>
+          </div>
+        )}
+
+        {submitted ? (
+          <ExamSubmittedFooter
+            scorePercent={scorePercent}
+            correctCount={correctCount}
+            wrongCount={wrongCount}
+            totalQuestions={totalQuestions}
+            showWrongOnly={showWrongOnly}
+            onToggleWrongOnly={onToggleWrongOnly}
+            onResetExam={onResetExam}
+            isStaff={isStaff}
+            onOpenStatistics={onOpenStatistics}
+            returnHref={returnHref}
+            returnLabel={returnLabel}
+            passed={passed}
+          />
+        ) : (
+          <ExamSubmitButtonFooter
+            submitting={submitting}
+            submitError={submitError}
+            onSubmitExam={onSubmitExam}
+          />
+        )}
+      </div>
+
+      {submitted && pastAttemptsSlot}
     </div>
   );
 }

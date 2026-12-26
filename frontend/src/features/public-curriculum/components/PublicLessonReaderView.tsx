@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  HelpCircle,
   Menu,
 } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
@@ -24,12 +25,19 @@ import {
   HubButton,
 } from './hub/HubReaderParts';
 import { useLessonProgress, useLessonMedia } from './hub/LessonQuizIslands';
+import {
+  LESSON_QUICK_QUIZ_ACTION_KEY,
+  dispatchLessonQuickQuizOpen,
+  formatQuickQuizTooltip,
+  useLessonQuickQuizStatus,
+} from './hub/LessonQuickQuizParts';
 import { useLessonRelated, type RelatedEntities } from './hub/HubReaderParts';
 import { useNoteFacade } from '@/features/notes/facades/useNoteFacade';
 import { NoteReaderLayer } from '@/features/notes/components/NoteReaderLayer';
 import '@/components/entity-detail/entity-reader.css';
 import {
   ReadingAidsPanel,
+  type ReadingDockAction,
   type ReadingEntity,
 } from '@/features/reading-aids/components/ReadingAidsPanel';
 import { useReadingControls } from '@/features/reading-aids/components/ReadingAidsParts';
@@ -148,6 +156,25 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
   const { isCompleted, markCompleted, enroll } = useLessonProgress();
   const [mobileSyllabus, setMobileSyllabus] = useState(false);
   const { prefs, focusMode, setFocusMode, readingControls } = useReadingControls();
+
+  const quizBlocksList = useMemo(() => [...quizBlocks.values()], [quizBlocks]);
+  const quizScopeKey = lesson?.id ? `lesson:${lesson.id}` : 'lesson';
+  const { totalQuestions: quizCount, allDone: allQuizzesDone } = useLessonQuickQuizStatus(
+    quizScopeKey,
+    quizBlocksList,
+  );
+  const toolbarExtraActions = useMemo<readonly ReadingDockAction[] | undefined>(() => {
+    if (quizCount <= 0) return undefined;
+    return [
+      {
+        key: LESSON_QUICK_QUIZ_ACTION_KEY,
+        icon: HelpCircle,
+        label: formatQuickQuizTooltip(quizCount, allQuizzesDone),
+        badge: quizCount,
+        onClick: dispatchLessonQuickQuizOpen,
+      },
+    ];
+  }, [quizCount, allQuizzesDone]);
 
   const [syllabusOpen, setSyllabusOpen] = useState(true);
 
@@ -342,6 +369,7 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
               noteFacade={noteFacade}
               articleId={lesson.id || lesson.slug}
               readingControls={readingControls}
+              extraActions={toolbarExtraActions}
             />
             <NoteReaderLayer
               contentRef={contentRef}

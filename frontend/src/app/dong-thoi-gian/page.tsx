@@ -2,47 +2,32 @@ import { Header } from "@/components/hisgo/Header";
 import { Footer } from "@/components/hisgo/Footer";
 import { TimelineExplorer } from "@/components/timeline/TimelineExplorer";
 import { buildEraDataset } from "@/components/timeline/sk-adapter";
-import { fetchEvents, fetchPeriods } from "@/services/entities/landing.service";
-import { fetchCategories, extractEventCategories } from "@/services/public/public-content.service";
+import { fetchTimelineRealmBundle } from "@/services/entities/landing.service";
+import { extractEventCategories } from "@/services/public/public-content.service";
 import "@/components/timeline/sk-timeline.css";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
-interface DongThoiGianPageProps {
-  readonly searchParams?: Promise<{
-    focus?: string | string[];
-    scope?: string | string[];
-  }>;
-}
+const INITIAL_SSR_NODE_LIMIT = 5;
 
-export default async function DongThoiGianPage({ searchParams }: DongThoiGianPageProps) {
-  const [resolvedParams, events, periods, categories] = await Promise.all([
-    searchParams ?? Promise.resolve<{ focus?: string | string[]; scope?: string | string[] }>({}),
-    fetchEvents(),
-    fetchPeriods(),
-    fetchCategories(),
-  ]);
-
-  const rawFocus = Array.isArray(resolvedParams.focus)
-    ? resolvedParams.focus[0]
-    : resolvedParams.focus;
-  const initialFocusTocId = rawFocus?.trim() || null;
-
-  const rawScope = Array.isArray(resolvedParams.scope)
-    ? resolvedParams.scope[0]
-    : resolvedParams.scope;
-  const initialScopeSlug = rawScope?.trim() || null;
+export default async function DongThoiGianPage() {
+  const { periods, events, availableRealms, categories, resolvedRealmId } =
+    await fetchTimelineRealmBundle(undefined, { nodeLimit: INITIAL_SSR_NODE_LIMIT });
 
   const eras = buildEraDataset(periods, events, extractEventCategories(categories));
+  const initialEra = resolvedRealmId
+    ? eras.find((era) => era.id === resolvedRealmId) ?? eras[0]
+    : eras[0];
+  const initialEras = initialEra ? [initialEra] : [];
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-body)]">
       <Header activeSectionId="timeline" />
       <TimelineExplorer
-        eras={eras}
+        eras={initialEras}
+        availableRealms={availableRealms}
         categories={categories}
-        initialFocusTocId={initialFocusTocId}
-        initialScopeSlug={initialScopeSlug}
+        initialRealmPartial
       />
       <Footer />
     </div>

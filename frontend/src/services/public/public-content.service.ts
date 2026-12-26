@@ -456,9 +456,23 @@ export interface PublicTimeline {
     parentId: string | null;
   } | null;
   nodes: PublicTimelineNode[];
+  /** Tổng số mốc thực tế của dòng thời gian khi gọi kèm `nodeLimit`. */
+  totalNodeCount?: number;
+  /** Trường tóm tắt nhẹ khi gọi `/public/timelines?summary=1`. */
+  nodeCount?: number;
+  mapPinCount?: number;
+  mapTerritoryCount?: number;
+  minYear?: number | null;
+  maxYear?: number | null;
   previewArticles?: PublicTimelineNodeArticle[];
   totalTopicArticles?: number;
   siblingTimelines?: PublicSiblingTimeline[];
+}
+
+export interface FetchTimelinesParams {
+  summary?: boolean;
+  rootTopicId?: string;
+  nodeLimit?: number;
 }
 
 export interface PublicLibraryLesson {
@@ -472,9 +486,13 @@ export interface PublicLibraryLesson {
   tags: PublicTag[];
 }
 
+const PUBLIC_REVALIDATE_SECONDS = 60;
+
 async function getJson<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(`${API_URL}${path}`, { cache: 'no-store' });
+    const res = await fetch(`${API_URL}${path}`, {
+      next: { revalidate: PUBLIC_REVALIDATE_SECONDS },
+    });
     if (!res.ok) return null;
     const body = await res.json();
     return (body?.data ?? body) as T;
@@ -518,15 +536,38 @@ export const fetchBlogPosts = () => list<PublicBlogPostSummary>('/public/blog');
 export const fetchBlogPost = (slug: string) => getJson<PublicBlogPostSummary>(`/public/blog/${enc(slug)}`);
 export type HistoricalMapPinPrecision = 'EXACT' | 'APPROXIMATE';
 
+export const DEFAULT_HISTORICAL_MAP_CAMPAIGN_SLUG = 'cach-mang-thang-tam';
+
 export interface PublicHistoricalMapPinMetadata {
   readonly sourceText?: string | null;
   readonly sourceUrl?: string | null;
   readonly precision?: HistoricalMapPinPrecision | null;
-  readonly historicalName?: string | null;
-  readonly modernName?: string | null;
   readonly roleLabel?: string | null;
   readonly timeLabel?: string | null;
+  readonly emoji?: string | null;
   readonly articleIds?: readonly string[] | null;
+}
+
+export interface HistoricalMapCampaignCatalogItem {
+  readonly slug: string;
+  readonly title: string;
+  readonly pinCount: number;
+  readonly territoryCount: number;
+  readonly nodeCount: number;
+  readonly dateRangeLabel: string | null;
+  readonly topic: {
+    readonly id: string;
+    readonly name: string;
+    readonly slug: string;
+    readonly parentId: string | null;
+  } | null;
+}
+
+export interface HistoricalMapCampaignBundle {
+  readonly timeline: PublicTimeline | null;
+  readonly pins: readonly PublicHistoricalMapPin[];
+  readonly territories: readonly PublicHistoricalMapTerritory[];
+  readonly routes: readonly PublicHistoricalMapRoute[];
 }
 
 export interface PublicHistoricalMapPin {
@@ -593,7 +634,27 @@ export interface PublicHistoricalMapRoute {
   timelineNodeId: string | null;
 }
 
-export const fetchTimelines = () => list<PublicTimeline>('/public/timelines');
+export const fetchTimelines = (params?: FetchTimelinesParams) => {
+  const qs = new URLSearchParams();
+  if (params?.summary) {
+    qs.set('summary', '1');
+  }
+  const trimmedRootTopicId = params?.rootTopicId?.trim();
+  if (trimmedRootTopicId) {
+    qs.set('rootTopicId', trimmedRootTopicId);
+  }
+  if (
+    typeof params?.nodeLimit === 'number' &&
+    Number.isInteger(params.nodeLimit) &&
+    params.nodeLimit > 0
+  ) {
+    qs.set('nodeLimit', String(params.nodeLimit));
+  }
+  const query = qs.toString();
+  return list<PublicTimeline>(`/public/timelines${query ? `?${query}` : ''}`);
+};
+export const fetchTimelineBySlug = (slug: string) =>
+  getJson<PublicTimeline>(`/public/timelines/${enc(slug)}`);
 export const fetchHistoricalMapPins = (params?: { timelineSlug?: string }) => {
   const qs = params?.timelineSlug?.trim()
     ? `?timelineSlug=${enc(params.timelineSlug.trim())}`
@@ -612,6 +673,103 @@ export const fetchHistoricalMapRoutes = (params?: { timelineSlug?: string }) => 
     : '';
   return list<PublicHistoricalMapRoute>(`/public/historical-map/routes${qs}`);
 };
+
+const API_PROXY_PUBLIC_PREFIX = '/api-proxy/public';
+const historicalMapCampaignCache = new Map<string, HistoricalMapCampaignBundle>();
+
+export function clearHistoricalMapCampaignCacheForTests(): void {
+  historicalMapCampaignCache.clear();
+}
+
+async function fetchProxyJsonOrThrow<T>(
+  path: string,
+  allowNotFound = false,
+): Promise<T | null> {
+  const res = await fetch(`${API_PROXY_PUBLIC_PREFIX}${path}`, {
+    method: 'GET',
+    headers: JSON_ACCEPT_HEADERS,
+    cache: 'no-store',
+  });
+  if (allowNotFound && res.status === 404) {
+    return null;
+  }
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: Failed to fetch ${path}`);
+  }
+  const body = (await res.json()) as { data?: T } | T;
+  if (body && typeof body === 'object' && 'data' in body && body.data !== undefined) {
+    return body.data as T;
+  }
+  return body as T;
+}
+
+async function fetchProxyListOrThrow<T>(path: string): Promise<T[]> {
+  const data = await fetchProxyJsonOrThrow<T[]>(path);
+  return Array.isArray(data) ? data : [];
+}
+
+/** Tải chi tiết 1 dòng thời gian từ client qua proxy /api-proxy. */
+export function fetchTimelineClient(slug: string): Promise<PublicTimeline | null> {
+  const trimmedSlug = slug.trim();
+  if (!trimmedSlug) return Promise.resolve(null);
+  return fetchProxyJsonOrThrow<PublicTimeline>(`/timelines/${enc(trimmedSlug)}`, true);
+}
+
+/** Tải ghim Bản đồ Lịch sử theo `timelineSlug` từ client qua proxy /api-proxy. */
+export function fetchHistoricalMapPinsClient(
+  timelineSlug: string,
+): Promise<PublicHistoricalMapPin[]> {
+  const trimmedSlug = timelineSlug.trim();
+  if (!trimmedSlug) return Promise.resolve([]);
+  return fetchProxyListOrThrow<PublicHistoricalMapPin>(
+    `/historical-map/pins?timelineSlug=${enc(trimmedSlug)}`,
+  );
+}
+
+/** Tải ranh giới lãnh thổ theo `timelineSlug` từ client qua proxy /api-proxy. */
+export function fetchHistoricalMapTerritoriesClient(
+  timelineSlug: string,
+): Promise<PublicHistoricalMapTerritory[]> {
+  const trimmedSlug = timelineSlug.trim();
+  if (!trimmedSlug) return Promise.resolve([]);
+  return fetchProxyListOrThrow<PublicHistoricalMapTerritory>(
+    `/historical-map/territories?timelineSlug=${enc(trimmedSlug)}`,
+  );
+}
+
+/** Tải mũi tên diễn tiến theo `timelineSlug` từ client qua proxy /api-proxy. */
+export function fetchHistoricalMapRoutesClient(
+  timelineSlug: string,
+): Promise<PublicHistoricalMapRoute[]> {
+  const trimmedSlug = timelineSlug.trim();
+  if (!trimmedSlug) return Promise.resolve([]);
+  return fetchProxyListOrThrow<PublicHistoricalMapRoute>(
+    `/historical-map/routes?timelineSlug=${enc(trimmedSlug)}`,
+  );
+}
+
+/** Tải trọn bộ dữ liệu chi tiết 1 chiến dịch trên bản đồ kèm cache Map phía client. */
+export async function fetchHistoricalMapCampaignBundleClient(
+  timelineSlug: string,
+): Promise<HistoricalMapCampaignBundle> {
+  const trimmedSlug = timelineSlug.trim();
+  if (!trimmedSlug) {
+    return { timeline: null, pins: [], territories: [], routes: [] };
+  }
+  const cached = historicalMapCampaignCache.get(trimmedSlug);
+  if (cached) return cached;
+
+  const [timeline, pins, territories, routes] = await Promise.all([
+    fetchTimelineClient(trimmedSlug),
+    fetchHistoricalMapPinsClient(trimmedSlug),
+    fetchHistoricalMapTerritoriesClient(trimmedSlug),
+    fetchHistoricalMapRoutesClient(trimmedSlug),
+  ]);
+
+  const bundle: HistoricalMapCampaignBundle = { timeline, pins, territories, routes };
+  historicalMapCampaignCache.set(trimmedSlug, bundle);
+  return bundle;
+}
 
 export type PublicMapQuickCheckQuestionType =
   | 'SINGLE_CHOICE'

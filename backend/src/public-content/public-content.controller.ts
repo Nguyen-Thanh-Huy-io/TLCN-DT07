@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Header,
   Post,
   Body,
   Param,
@@ -16,6 +17,10 @@ import { PublicArticleCatalogService } from './public-article-catalog.service';
 import { PublicRevisionHistoryService } from './public-revision-history.service';
 import { PublicHistoricalMapService } from './public-historical-map.service';
 import {
+  CACHE_CONTROL_HEADER,
+  PUBLIC_CACHE_CONTROL_HEADER,
+} from './public-ttl-cache';
+import {
   ARTICLE_CATALOG_LIMITS,
   PublicArticleCatalogQueryDto,
   PublicArticleCatalogResponseDto,
@@ -24,6 +29,8 @@ import { PublicQuizQueryDto } from './dto/public-quiz-query.dto';
 import { SubmitQuizAttemptDto } from './dto/submit-quiz-attempt.dto';
 import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 import type { AuthenticatedRequest } from '../common/access/roles.guard';
+
+const SUMMARY_TRUE_VALUES = new Set(['1', 'true']);
 
 class CheckMapQuickCheckAnswerDto {
   @Allow()
@@ -42,6 +49,7 @@ export class PublicContentController {
   ) {}
 
   @Get('categories')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
   @ApiOperation({ summary: 'Chuyên mục kèm số bài đã xuất bản' })
   getCategories() {
     return this.service.getCategories();
@@ -56,6 +64,7 @@ export class PublicContentController {
   }
 
   @Get('articles')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
   @ApiOperation({
     summary: 'Danh sách bài viết (lọc chuyên mục / tag / từ khoá / nổi bật)',
   })
@@ -192,9 +201,48 @@ export class PublicContentController {
   }
 
   @Get('timelines')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
   @ApiOperation({ summary: 'Mọi dòng thời gian đã xuất bản kèm mốc' })
-  getTimelines() {
-    return this.service.getTimelines();
+  @ApiQuery({
+    name: 'summary',
+    required: false,
+    description: 'Truyền 1 hoặc true để chỉ lấy thông tin tóm tắt nhẹ',
+  })
+  @ApiQuery({
+    name: 'rootTopicId',
+    required: false,
+    description: 'Chỉ lấy dòng thời gian thuộc nhánh chủ đề gốc',
+  })
+  @ApiQuery({
+    name: 'nodeLimit',
+    required: false,
+    type: Number,
+    description: 'Giới hạn số mốc trả về trên mỗi dòng thời gian (1–100)',
+  })
+  getTimelines(
+    @Query('summary') summary?: string,
+    @Query('rootTopicId') rootTopicId?: string,
+    @Query('nodeLimit') nodeLimit?: string,
+  ) {
+    const isSummary = summary
+      ? SUMMARY_TRUE_VALUES.has(summary.trim().toLowerCase())
+      : false;
+    const normalizedRootTopicId = rootTopicId?.trim() || undefined;
+    const trimmedLimit = nodeLimit?.trim();
+    const parsedNodeLimit =
+      trimmedLimit && /^\d+$/.test(trimmedLimit)
+        ? Number.parseInt(trimmedLimit, 10)
+        : undefined;
+    const validNodeLimit =
+      parsedNodeLimit && parsedNodeLimit > 0 ? parsedNodeLimit : undefined;
+    if (!isSummary && !normalizedRootTopicId && !validNodeLimit) {
+      return this.service.getTimelines();
+    }
+    return this.service.getTimelines({
+      ...(isSummary ? { summary: true } : {}),
+      ...(normalizedRootTopicId ? { rootTopicId: normalizedRootTopicId } : {}),
+      ...(validNodeLimit ? { nodeLimit: validNodeLimit } : {}),
+    });
   }
 
   @Get('timelines/:slug')
@@ -218,6 +266,7 @@ export class PublicContentController {
   }
 
   @Get('historical-map/pins')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
   @ApiOperation({
     summary: 'Danh sách ghim Bản đồ Lịch sử đã xuất bản từ PostgreSQL',
   })
@@ -226,6 +275,7 @@ export class PublicContentController {
   }
 
   @Get('historical-map/territories')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
   @ApiOperation({
     summary:
       'Danh sách vùng ranh giới lãnh thổ (GeoJSON) đã xuất bản theo Timeline',
@@ -235,6 +285,7 @@ export class PublicContentController {
   }
 
   @Get('historical-map/routes')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
   @ApiOperation({
     summary:
       'Danh sách tuyến đường / mũi tên diễn tiến đã xuất bản theo Timeline',
@@ -274,6 +325,7 @@ export class PublicContentController {
   }
 
   @Get('topics')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
   @ApiOperation({
     summary: 'Toàn bộ cây Chủ đề đã xuất bản (phẳng, FE tự ráp qua parentId)',
   })

@@ -1,8 +1,20 @@
 "use client";
 
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import axios from "axios";
 import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
-import { ArrowDownUp, ArrowRight, BookOpen, Columns2, Landmark, Search, X } from "lucide-react";
+import {
+  ArrowDownUp,
+  ArrowRight,
+  BookOpen,
+  Columns2,
+  Landmark,
+  Loader2,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import {
   computeRecursiveCategoryBranchCounts,
   resolveEffectiveCategorySelectionIds,
@@ -36,12 +48,158 @@ import {
   promoteRootEraToChildEras,
   resolveInitialRealmId,
   TimelineRealmSwitch,
+  type TimelineRealmSummary,
 } from "./TimelineRealmSwitch";
 import { TimelineViewMode } from "./timeline-tree.strategy";
 import { SK_SELECTED_CLASS, type Era, type SubEra, type TimeNode, type TimelineEvent } from "./sk-adapter";
 import type { TimelineDetailPayload } from "./TimelineNodes";
 
 const SAVED_STORAGE_KEY = "hisgo:timeline:saved-events";
+const TIMELINE_REALM_API_PATH = "/api/public/timeline-realm";
+const TIMELINE_REALM_ALL_PARAM = "all";
+const URL_QUERY_SCOPE = "scope";
+const URL_QUERY_FOCUS = "focus";
+const REALM_LOAD_ERROR_MESSAGE = "Không thể tải dữ liệu nhánh lịch sử này. Vui lòng thử lại.";
+const BACKGROUND_HYDRATION_TIMEOUT_MS = 1500;
+const BACKGROUND_HYDRATION_FALLBACK_MS = 150;
+
+type IdleCallbackHandle = number;
+type IdleWindow = Window & {
+  requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => IdleCallbackHandle;
+  cancelIdleCallback?: (handle: IdleCallbackHandle) => void;
+};
+
+interface TimelineRealmApiResponse {
+  readonly eras: Era[];
+}
+
+export interface TimelineExplorerProps {
+  eras: Era[];
+  availableRealms?: TimelineRealmSummary[];
+  categories?: PublicCategory[];
+  hero?: ReactNode;
+  initialFocusTocId?: string | null;
+  initialScopeSlug?: string | null;
+  initialRealmPartial?: boolean;
+}
+
+function toRealmSummariesFromEras(eras: readonly Era[]): TimelineRealmSummary[] {
+  return eras.map((era) => ({
+    id: era.id,
+    slug: era.slug,
+    title: era.title,
+    periodLabel: era.periodLabel,
+    subEraCount: era.subEras.length,
+  }));
+}
+
+function mergeLoadedEras(prev: ReadonlyMap<string, Era>, incoming: readonly Era[]): Map<string, Era> {
+  const next = new Map(prev);
+  for (const era of incoming) {
+    next.set(era.id, era);
+  }
+  return next;
+}
+
+function buildOrderedRootEras(
+  initialEras: readonly Era[],
+  realmSummaries: readonly TimelineRealmSummary[],
+  loadedErasById: ReadonlyMap<string, Era>,
+  hasExternalRealms: boolean,
+): Era[] {
+  if (!hasExternalRealms) return [...initialEras];
+  const ordered: Era[] = [];
+  const seenIds = new Set<string>();
+  for (const summary of realmSummaries) {
+    const loaded = loadedErasById.get(summary.id);
+    if (loaded) {
+      ordered.push(loaded);
+      seenIds.add(loaded.id);
+    }
+  }
+  for (const [id, era] of loadedErasById) {
+    if (!seenIds.has(id)) ordered.push(era);
+  }
+  return ordered;
+}
+
+function eraOwnsFocusTocId(era: Era, tocId: string): boolean {
+  if (tocId.startsWith(TOC_ERA_PREFIX)) {
+    const targetId = tocId.slice(TOC_ERA_PREFIX.length);
+    if (era.id === targetId) return true;
+    return (era.tocSubEras ?? era.subEras).some((s) => s.id === targetId);
+  }
+  if (tocId.startsWith(TOC_SUB_PREFIX)) {
+    const targetId = tocId.slice(TOC_SUB_PREFIX.length);
+    return (era.tocSubEras ?? era.subEras).some((s) => s.id === targetId);
+  }
+  return false;
+}
+
+function TimelineSearchParamsReader({
+  onInitialParams,
+}: {
+  onInitialParams: (scope: string | null, focus: string | null) => void;
+}) {
+  const searchParams = useSearchParams();
+  const didReadRef = useRef(false);
+
+  useEffect(() => {
+    if (didReadRef.current) return;
+    didReadRef.current = true;
+    const scope = searchParams.get(URL_QUERY_SCOPE)?.trim() || null;
+    const focus = searchParams.get(URL_QUERY_FOCUS)?.trim() || null;
+    if (!scope && !focus) return;
+    void Promise.resolve().then(() => {
+      onInitialParams(scope, focus);
+    });
+  }, [searchParams, onInitialParams]);
+
+  return null;
+}
+
+function TimelineRealmStatusCard({
+  isLoading,
+  errorMessage,
+  onRetry,
+}: {
+  isLoading: boolean;
+  errorMessage: string | null;
+  onRetry: () => void;
+}) {
+  if (isLoading) {
+    return (
+      <div
+        className="rounded-2xl border border-[#E2D5B8] bg-[#FFFDF8]/95 p-6 shadow-[0_8px_24px_rgba(61,32,20,0.05)]"
+        role="status"
+        aria-live="polite"
+      >
+        <div className="mb-5 flex items-center gap-2.5 text-sm font-semibold text-[#7A1F24]">
+          <Loader2 size={18} className="animate-spin" />
+          <span>Đang tải dữ liệu nhánh lịch sử...</span>
+        </div>
+        <div className="space-y-4">
+          <div className="h-5 w-52 animate-pulse rounded bg-[#E8DEC5]" />
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="h-28 animate-pulse rounded-xl border border-[#EAE0C8] bg-[#FAF5E6]" />
+            <div className="h-28 animate-pulse rounded-xl border border-[#EAE0C8] bg-[#FAF5E6]" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="sk-empty" role="alert">
+      <Landmark size={36} />
+      <Heading>Không thể tải nhánh lịch sử</Heading>
+      <p>{errorMessage ?? REALM_LOAD_ERROR_MESSAGE}</p>
+      <Button className="sk-primary" onClick={onRetry}>
+        <RotateCcw size={15} /> Thử lại
+      </Button>
+    </div>
+  );
+}
 
 function readSaved(): string[] {
   try {
@@ -386,6 +544,9 @@ function TimelineFloatingTocButton({
 
 function TimelineExplorerMainView({
   viewMode,
+  isRealmLoading,
+  realmLoadError,
+  onRetryRealmLoad,
   rootEras,
   compareEventPredicate,
   allNodesCount,
@@ -408,6 +569,9 @@ function TimelineExplorerMainView({
   onReset,
 }: {
   viewMode: TimelineViewMode;
+  isRealmLoading: boolean;
+  realmLoadError: string | null;
+  onRetryRealmLoad: () => void;
   rootEras: Era[];
   compareEventPredicate: (ev: TimelineEvent) => boolean;
   allNodesCount: number;
@@ -429,9 +593,28 @@ function TimelineExplorerMainView({
   onActive: (id: string) => void;
   onReset: () => void;
 }) {
+  if (isRealmLoading) {
+    return (
+      <TimelineRealmStatusCard
+        isLoading
+        errorMessage={null}
+        onRetry={onRetryRealmLoad}
+      />
+    );
+  }
+  if (realmLoadError) {
+    return (
+      <TimelineRealmStatusCard
+        isLoading={false}
+        errorMessage={realmLoadError}
+        onRetry={onRetryRealmLoad}
+      />
+    );
+  }
   if (viewMode === TimelineViewMode.COMPARE) {
     return (
       <TimelineCompareView
+        key={rootEras.length}
         rootEras={rootEras}
         matchesEventPredicate={compareEventPredicate}
         onDetail={onDetail}
@@ -524,43 +707,342 @@ function TimelineExplorerMainView({
   );
 }
 
+function resolveValidatedTocFocus(ownerEra: Era, rawFocusTocId: string): string | null {
+  const scopedEras = promoteRootEraToChildEras(ownerEra);
+  const normalized = normalizeFocusTocIdForScopedEras(rawFocusTocId, ownerEra.id, scopedEras);
+  if (!normalized) return null;
+  return resolveTocSelection(scopedEras, normalized).label ? normalized : null;
+}
+
+function areAllRealmsInitiallyLoaded(
+  initialEras: readonly Era[],
+  availableRealms: readonly TimelineRealmSummary[] | undefined,
+  hasExternalRealms: boolean,
+): boolean {
+  if (!hasExternalRealms || !availableRealms) return true;
+  const loadedIds = new Set(initialEras.map((era) => era.id));
+  return availableRealms.every((realm) => loadedIds.has(realm.id));
+}
+
+function computeInitialActiveRealmId(
+  hasRealmSwitch: boolean,
+  initialEras: readonly Era[],
+  realmSummaries: readonly TimelineRealmSummary[],
+  initialScopeSlug: string | null,
+  initialFocusTocId: string | null,
+): string | null {
+  if (!hasRealmSwitch) return null;
+  const fromLoaded = resolveInitialRealmId(initialEras, initialScopeSlug, initialFocusTocId);
+  if (initialFocusTocId && fromLoaded) return fromLoaded;
+  if (initialScopeSlug) {
+    return resolveInitialRealmId(realmSummaries, initialScopeSlug, null) ?? realmSummaries[0]?.id ?? null;
+  }
+  return fromLoaded ?? initialEras[0]?.id ?? realmSummaries[0]?.id ?? null;
+}
+
+function computeInitialFocusedTocId(
+  initialEras: readonly Era[],
+  activeRealm: Era | null,
+  initialFocusTocId: string | null,
+): string | null {
+  if (!initialFocusTocId) return null;
+  const owner = activeRealm ?? initialEras.find((era) => eraOwnsFocusTocId(era, initialFocusTocId));
+  return owner ? resolveValidatedTocFocus(owner, initialFocusTocId) : null;
+}
+
+function useTimelineRealmLoader({
+  initialEras,
+  availableRealms,
+  initialFocusTocId,
+  initialScopeSlug,
+  initialRealmPartial = false,
+  onApplyFocusFromEra,
+}: {
+  initialEras: Era[];
+  availableRealms?: TimelineRealmSummary[];
+  initialFocusTocId: string | null;
+  initialScopeSlug: string | null;
+  initialRealmPartial?: boolean;
+  onApplyFocusFromEra: (owner: Era, focusTocId: string) => void;
+}) {
+  const hasExternalRealms = Boolean(availableRealms && availableRealms.length > 0);
+  const realmSummaries = useMemo<TimelineRealmSummary[]>(
+    () => (hasExternalRealms && availableRealms ? availableRealms : toRealmSummariesFromEras(initialEras)),
+    [hasExternalRealms, availableRealms, initialEras],
+  );
+  const hasRealmSwitch = realmSummaries.length >= 2;
+
+  const [loadedErasById, setLoadedErasById] = useState<ReadonlyMap<string, Era>>(
+    () => new Map(initialEras.map((era) => [era.id, era])),
+  );
+  const [allRealmsLoaded, setAllRealmsLoaded] = useState<boolean>(() =>
+    areAllRealmsInitiallyLoaded(initialEras, availableRealms, hasExternalRealms),
+  );
+  const [loadingRealmKey, setLoadingRealmKey] = useState<string | null>(null);
+  const [realmLoadError, setRealmLoadError] = useState<string | null>(null);
+  const [failedRealmKey, setFailedRealmKey] = useState<string | null>(null);
+  const [pendingFocusTocId, setPendingFocusTocId] = useState<string | null>(null);
+  const inFlightRealmKeysRef = useRef<Set<string>>(new Set());
+  const hydratedRealmIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!initialRealmPartial) return;
+    const initialEra = initialEras[0];
+    if (!initialEra || hydratedRealmIdsRef.current.has(initialEra.id)) return;
+    hydratedRealmIdsRef.current.add(initialEra.id);
+
+    const controller = new AbortController();
+    const realmParam = initialEra.slug || initialEra.id;
+    const idleWindow = window as IdleWindow;
+
+    const runHydration = () => {
+      axios
+        .get<TimelineRealmApiResponse>(TIMELINE_REALM_API_PATH, {
+          params: { realm: realmParam },
+          signal: controller.signal,
+        })
+        .then((response) => {
+          if (controller.signal.aborted) return;
+          const incoming = Array.isArray(response.data?.eras) ? response.data.eras : [];
+          if (incoming.length === 0) return;
+          setLoadedErasById((prev) => mergeLoadedEras(prev, incoming));
+        })
+        .catch(() => {
+          // Silently ignore background hydration cancellation or transient errors.
+        });
+    };
+
+    let idleHandle: IdleCallbackHandle | undefined;
+    let timeoutHandle: number | undefined;
+    if (typeof idleWindow.requestIdleCallback === "function") {
+      idleHandle = idleWindow.requestIdleCallback(runHydration, {
+        timeout: BACKGROUND_HYDRATION_TIMEOUT_MS,
+      });
+    } else {
+      timeoutHandle = window.setTimeout(runHydration, BACKGROUND_HYDRATION_FALLBACK_MS);
+    }
+
+    return () => {
+      controller.abort();
+      if (idleHandle !== undefined && typeof idleWindow.cancelIdleCallback === "function") {
+        idleWindow.cancelIdleCallback(idleHandle);
+      }
+      if (timeoutHandle !== undefined) {
+        window.clearTimeout(timeoutHandle);
+      }
+    };
+  }, [initialRealmPartial, initialEras]);
+
+  const rootEras = useMemo(
+    () => buildOrderedRootEras(initialEras, realmSummaries, loadedErasById, hasExternalRealms),
+    [initialEras, realmSummaries, loadedErasById, hasExternalRealms],
+  );
+
+  const [activeRealmId, setActiveRealmId] = useState<string | null>(() =>
+    computeInitialActiveRealmId(hasRealmSwitch, initialEras, realmSummaries, initialScopeSlug, initialFocusTocId),
+  );
+
+  const activeRealm = useMemo(() => {
+    if (!hasRealmSwitch) return rootEras[0] ?? null;
+    return activeRealmId ? loadedErasById.get(activeRealmId) ?? null : null;
+  }, [hasRealmSwitch, activeRealmId, loadedErasById, rootEras]);
+
+  const baseEras = useMemo(() => {
+    if (hasRealmSwitch) {
+      return activeRealm ? promoteRootEraToChildEras(activeRealm) : [];
+    }
+    return rootEras;
+  }, [hasRealmSwitch, activeRealm, rootEras]);
+
+  const loadRealm = useCallback(
+    async (realmKey: string) => {
+      if (realmKey === TIMELINE_REALM_ALL_PARAM && allRealmsLoaded) return;
+      if (realmKey !== TIMELINE_REALM_ALL_PARAM && loadedErasById.has(realmKey)) return;
+      if (inFlightRealmKeysRef.current.has(realmKey)) return;
+
+      inFlightRealmKeysRef.current.add(realmKey);
+      setLoadingRealmKey(realmKey);
+      setRealmLoadError(null);
+      setFailedRealmKey(null);
+
+      try {
+        const response = await axios.get<TimelineRealmApiResponse>(TIMELINE_REALM_API_PATH, {
+          params: { realm: realmKey },
+        });
+        const incoming = Array.isArray(response.data?.eras) ? response.data.eras : [];
+        if (incoming.length === 0) {
+          throw new Error(REALM_LOAD_ERROR_MESSAGE);
+        }
+        setLoadedErasById((prev) => mergeLoadedEras(prev, incoming));
+        if (realmKey === TIMELINE_REALM_ALL_PARAM) {
+          setAllRealmsLoaded(true);
+        }
+      } catch {
+        setRealmLoadError(REALM_LOAD_ERROR_MESSAGE);
+        setFailedRealmKey(realmKey);
+      } finally {
+        inFlightRealmKeysRef.current.delete(realmKey);
+        setLoadingRealmKey((current) => (current === realmKey ? null : current));
+      }
+    },
+    [allRealmsLoaded, loadedErasById],
+  );
+
+  const handleInitialUrlParams = useCallback(
+    (scope: string | null, focus: string | null) => {
+      const effectiveFocus = focus ?? initialFocusTocId;
+      const effectiveScope = scope ?? initialScopeSlug;
+
+      if (effectiveFocus) {
+        const owner = rootEras.find((era) => eraOwnsFocusTocId(era, effectiveFocus));
+        if (owner) {
+          setActiveRealmId(owner.id);
+          onApplyFocusFromEra(owner, effectiveFocus);
+          return;
+        }
+        if (!allRealmsLoaded) {
+          setPendingFocusTocId(effectiveFocus);
+          void loadRealm(TIMELINE_REALM_ALL_PARAM);
+          return;
+        }
+      }
+
+      if (effectiveScope && hasRealmSwitch) {
+        const targetId = resolveInitialRealmId(realmSummaries, effectiveScope, null);
+        if (!targetId) return;
+        setActiveRealmId(targetId);
+        if (!loadedErasById.has(targetId)) {
+          void loadRealm(targetId);
+        }
+      }
+    },
+    [
+      initialFocusTocId,
+      initialScopeSlug,
+      rootEras,
+      allRealmsLoaded,
+      hasRealmSwitch,
+      realmSummaries,
+      loadedErasById,
+      onApplyFocusFromEra,
+      loadRealm,
+    ],
+  );
+
+  useEffect(() => {
+    if (!pendingFocusTocId) return;
+    const owner = rootEras.find((era) => eraOwnsFocusTocId(era, pendingFocusTocId));
+    if (owner) {
+      void Promise.resolve().then(() => {
+        setActiveRealmId(owner.id);
+        onApplyFocusFromEra(owner, pendingFocusTocId);
+        setPendingFocusTocId(null);
+      });
+      return;
+    }
+    if (allRealmsLoaded) {
+      void Promise.resolve().then(() => {
+        setPendingFocusTocId(null);
+      });
+    }
+  }, [pendingFocusTocId, rootEras, allRealmsLoaded, onApplyFocusFromEra]);
+
+  const clearRealmError = useCallback(() => {
+    setRealmLoadError(null);
+    setFailedRealmKey(null);
+  }, []);
+
+  const ensureRealmLoaded = useCallback(
+    (realmId: string) => {
+      setActiveRealmId(realmId);
+      clearRealmError();
+      const targetRealm = realmSummaries.find((e) => e.id === realmId);
+      syncRealmScopeToUrl(targetRealm?.slug);
+      if (!loadedErasById.has(realmId)) {
+        void loadRealm(realmId);
+      }
+    },
+    [clearRealmError, realmSummaries, loadedErasById, loadRealm],
+  );
+
+  const ensureAllRealmsLoaded = useCallback(() => {
+    if (!allRealmsLoaded) {
+      void loadRealm(TIMELINE_REALM_ALL_PARAM);
+    }
+  }, [allRealmsLoaded, loadRealm]);
+
+  const retryRealmLoad = useCallback(
+    (isCompareMode: boolean) => {
+      const keyToRetry =
+        failedRealmKey ?? (isCompareMode ? TIMELINE_REALM_ALL_PARAM : activeRealmId);
+      if (keyToRetry) {
+        void loadRealm(keyToRetry);
+      }
+    },
+    [failedRealmKey, activeRealmId, loadRealm],
+  );
+
+  return {
+    realmSummaries,
+    hasRealmSwitch,
+    rootEras,
+    activeRealmId,
+    activeRealm,
+    baseEras,
+    allRealmsLoaded,
+    loadingRealmKey,
+    realmLoadError,
+    handleInitialUrlParams,
+    ensureRealmLoaded,
+    ensureAllRealmsLoaded,
+    retryRealmLoad,
+  };
+}
+
+function getBlockingRealmState(
+  isCompareMode: boolean,
+  hasRealmSwitch: boolean,
+  allRealmsLoaded: boolean,
+  activeRealm: Era | null,
+  realmLoadError: string | null,
+) {
+  const isWaitingCompareRealms = isCompareMode && !allRealmsLoaded;
+  const isWaitingActiveRealm = hasRealmSwitch && !isCompareMode && !activeRealm;
+  const isBlockingRealmError =
+    Boolean(realmLoadError) && (isWaitingCompareRealms || isWaitingActiveRealm);
+  const isBlockingRealmLoading =
+    !isBlockingRealmError && (isWaitingCompareRealms || isWaitingActiveRealm);
+  return { isBlockingRealmError, isBlockingRealmLoading };
+}
+
 export function TimelineExplorer({
-  eras: rootEras,
+  eras: initialEras,
+  availableRealms,
   categories = [],
   hero,
   initialFocusTocId = null,
   initialScopeSlug = null,
-}: {
-  eras: Era[];
-  categories?: PublicCategory[];
-  hero?: ReactNode;
-  initialFocusTocId?: string | null;
-  initialScopeSlug?: string | null;
-}) {
-  const hasRealmSwitch = rootEras.length >= 2;
-  const [activeRealmId, setActiveRealmId] = useState<string | null>(() =>
-    resolveInitialRealmId(rootEras, initialScopeSlug, initialFocusTocId),
-  );
-  const activeRealm = useMemo(
-    () => (hasRealmSwitch ? rootEras.find((e) => e.id === activeRealmId) ?? rootEras[0] : null),
-    [hasRealmSwitch, rootEras, activeRealmId],
-  );
-  const baseEras = useMemo(
-    () => (activeRealm ? promoteRootEraToChildEras(activeRealm) : rootEras),
-    [activeRealm, rootEras],
-  );
-
+  initialRealmPartial = false,
+}: TimelineExplorerProps) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<TimelineFilters>(EMPTY_FILTERS);
   const [focusedTocId, setFocusedTocId] = useState<string | null>(() => {
-    const normalized = normalizeFocusTocIdForScopedEras(
+    const hasSwitch = (availableRealms?.length ?? initialEras.length) >= 2;
+    const summaries =
+      availableRealms && availableRealms.length > 0
+        ? availableRealms
+        : toRealmSummariesFromEras(initialEras);
+    const initialRealmId = computeInitialActiveRealmId(
+      hasSwitch,
+      initialEras,
+      summaries,
+      initialScopeSlug,
       initialFocusTocId,
-      activeRealm?.id ?? null,
-      baseEras,
     );
-    if (!normalized) return null;
-    const resolved = resolveTocSelection(baseEras, normalized);
-    return resolved.label ? normalized : null;
+    const initialActive = initialRealmId
+      ? initialEras.find((era) => era.id === initialRealmId) ?? null
+      : (initialEras[0] ?? null);
+    return computeInitialFocusedTocId(initialEras, initialActive, initialFocusTocId);
   });
   const [viewMode, setViewMode] = useState<TimelineViewMode>(TimelineViewMode.VERTICAL);
   const [compact, setCompact] = useState(false);
@@ -574,6 +1056,35 @@ export function TimelineExplorer({
   const [bookmarksOnly, setBookmarksOnly] = useState(false);
 
   const isOverlayOpen = Boolean(detail || sheetOpen || tocOpen);
+
+  const applyFocusFromEra = useCallback((owner: Era, focusTocId: string) => {
+    setFocusedTocId(resolveValidatedTocFocus(owner, focusTocId));
+    setSelected("");
+    setFilters((prev) => ({ ...prev, eras: [], subs: [] }));
+  }, []);
+
+  const {
+    realmSummaries,
+    hasRealmSwitch,
+    rootEras,
+    activeRealmId,
+    activeRealm,
+    baseEras,
+    allRealmsLoaded,
+    loadingRealmKey,
+    realmLoadError,
+    handleInitialUrlParams,
+    ensureRealmLoaded,
+    ensureAllRealmsLoaded,
+    retryRealmLoad,
+  } = useTimelineRealmLoader({
+    initialEras,
+    availableRealms,
+    initialFocusTocId,
+    initialScopeSlug,
+    initialRealmPartial,
+    onApplyFocusFromEra: applyFocusFromEra,
+  });
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -739,13 +1250,22 @@ export function TimelineExplorer({
   };
 
   const handleSelectRealm = (nextRealmId: string) => {
-    if (nextRealmId === activeRealm?.id) return;
-    setActiveRealmId(nextRealmId);
+    if (nextRealmId === activeRealmId) return;
     setFocusedTocId(null);
     setSelected("");
     setFilters((prev) => ({ ...prev, eras: [], subs: [] }));
-    const targetRealm = rootEras.find((e) => e.id === nextRealmId);
-    syncRealmScopeToUrl(targetRealm?.slug);
+    ensureRealmLoaded(nextRealmId);
+  };
+
+  const handleChangeViewMode = (nextMode: TimelineViewMode) => {
+    setViewMode(nextMode);
+    if (nextMode === TimelineViewMode.COMPARE) {
+      ensureAllRealmsLoaded();
+    }
+  };
+
+  const handleRetryRealmLoad = () => {
+    retryRealmLoad(isCompareMode);
   };
 
   const jump = (id: string) => {
@@ -783,6 +1303,15 @@ export function TimelineExplorer({
   );
 
   const isCompareMode = viewMode === TimelineViewMode.COMPARE;
+  const { isBlockingRealmError, isBlockingRealmLoading } = getBlockingRealmState(
+    isCompareMode,
+    hasRealmSwitch,
+    allRealmsLoaded,
+    activeRealm,
+    realmLoadError,
+  );
+  const activeSwitchLoadingId =
+    loadingRealmKey && loadingRealmKey !== TIMELINE_REALM_ALL_PARAM ? loadingRealmKey : null;
 
   const moveEvent = (direction: 1 | -1) => {
     if (!detail) return;
@@ -807,6 +1336,9 @@ export function TimelineExplorer({
 
   return (
     <div className="sk-app">
+      <Suspense fallback={null}>
+        <TimelineSearchParamsReader onInitialParams={handleInitialUrlParams} />
+      </Suspense>
       {hero}
       <div className={`sk-explorer ${hasRealmSwitch && !isCompareMode ? "pb-24" : ""}`}>
         <div className="sk-explorer-intro">
@@ -827,19 +1359,19 @@ export function TimelineExplorer({
             <div className="sk-view-toggle" data-tour="timeline-view-toggle">
               <Button
                 className={viewMode === TimelineViewMode.VERTICAL ? SK_SELECTED_CLASS : ""}
-                onClick={() => setViewMode(TimelineViewMode.VERTICAL)}
+                onClick={() => handleChangeViewMode(TimelineViewMode.VERTICAL)}
               >
                 <ArrowDownUp size={15} /> Trục dọc
               </Button>
               <Button
                 className={viewMode === TimelineViewMode.HORIZONTAL ? SK_SELECTED_CLASS : ""}
-                onClick={() => setViewMode(TimelineViewMode.HORIZONTAL)}
+                onClick={() => handleChangeViewMode(TimelineViewMode.HORIZONTAL)}
               >
                 <ArrowRight size={16} /> Trục ngang
               </Button>
               <Button
                 className={isCompareMode ? SK_SELECTED_CLASS : ""}
-                onClick={() => setViewMode(TimelineViewMode.COMPARE)}
+                onClick={() => handleChangeViewMode(TimelineViewMode.COMPARE)}
               >
                 <Columns2 size={15} /> So sánh
               </Button>
@@ -909,6 +1441,9 @@ export function TimelineExplorer({
           <main className="sk-timeline-main" ref={canvas} data-tour="timeline-canvas">
             <TimelineExplorerMainView
               viewMode={viewMode}
+              isRealmLoading={isBlockingRealmLoading}
+              realmLoadError={isBlockingRealmError ? realmLoadError : null}
+              onRetryRealmLoad={handleRetryRealmLoad}
               rootEras={compareRootEras}
               compareEventPredicate={compareEventPredicate}
               allNodesCount={allNodes.length}
@@ -956,10 +1491,11 @@ export function TimelineExplorer({
         onOpen={() => setTocOpen(true)}
       />
 
-      {hasRealmSwitch && activeRealm && (
+      {hasRealmSwitch && activeRealmId && (
         <TimelineRealmSwitch
-          realms={rootEras}
-          activeRealmId={activeRealm.id}
+          realms={realmSummaries}
+          activeRealmId={activeRealmId}
+          loadingRealmId={activeSwitchLoadingId}
           hidden={Boolean(tocOpen || detail || sheetOpen || isCompareMode)}
           onSelectRealm={handleSelectRealm}
         />

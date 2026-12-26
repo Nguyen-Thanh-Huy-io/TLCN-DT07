@@ -12,7 +12,11 @@ import {
 import { PublicQuizQueryDto } from './dto/public-quiz-query.dto';
 import { SubmitQuizAttemptDto } from './dto/submit-quiz-attempt.dto';
 import { PublicQuizService, QuizAttemptResult } from './public-quiz.service';
-import { PublicTimelineService } from './public-timeline.service';
+import {
+  PublicTimelineService,
+  type PublicTimelinesQueryOptions,
+} from './public-timeline.service';
+import { PUBLIC_CACHE_KEYS, PublicTtlCache } from './public-ttl-cache';
 
 const PUBLISHED = ContentStatus.PUBLISHED;
 const RELATED_LIMIT = 6;
@@ -39,6 +43,8 @@ export interface PublicArticleQuery {
 
 @Injectable()
 export class PublicContentService {
+  private readonly cache = new PublicTtlCache();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly adjacency: ArticleAdjacencyService,
@@ -47,6 +53,12 @@ export class PublicContentService {
   ) {}
 
   async getCategories() {
+    return this.cache.getOrLoad(PUBLIC_CACHE_KEYS.CATEGORIES_ALL, () =>
+      this.fetchCategories(),
+    );
+  }
+
+  private async fetchCategories() {
     const categories = await this.prisma.category.findMany({
       where: { isActive: true },
       orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
@@ -106,6 +118,12 @@ export class PublicContentService {
   }
 
   async getArticles(query: PublicArticleQuery) {
+    return this.cache.getOrLoad(PUBLIC_CACHE_KEYS.articles(query), () =>
+      this.fetchArticles(query),
+    );
+  }
+
+  private async fetchArticles(query: PublicArticleQuery) {
     const tagQuery = query.tag?.trim();
     const q = query.q?.trim();
     const parsedYear =
@@ -332,8 +350,8 @@ export class PublicContentService {
     };
   }
 
-  getTimelines() {
-    return this.publicTimeline.getTimelines();
+  getTimelines(options?: PublicTimelinesQueryOptions) {
+    return this.publicTimeline.getTimelines(options);
   }
 
   getTimelineBySlug(slug: string) {
@@ -375,7 +393,9 @@ export class PublicContentService {
   }
 
   getTopics() {
-    return this.publicQuiz.getTopics();
+    return this.cache.getOrLoad(PUBLIC_CACHE_KEYS.TOPICS_ALL, () =>
+      this.publicQuiz.getTopics(),
+    );
   }
 
   getTopicBySlug(slug: string) {

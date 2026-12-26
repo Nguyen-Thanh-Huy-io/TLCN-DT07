@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -8,6 +8,7 @@ import {
   Compass,
   Layers,
   LayoutGrid,
+  Loader2,
   Map as MapIcon,
   MoveHorizontal,
   PanelRightOpen,
@@ -24,8 +25,12 @@ import {
 } from '@/features/lessons/types/block-builder.types';
 import { MAP_TILE_CONFIGS } from '@/features/lessons/utils/antique-map.strategy';
 import {
+  DEFAULT_HISTORICAL_MAP_CAMPAIGN_SLUG,
   PUBLIC_ROUTES,
+  fetchHistoricalMapCampaignBundleClient,
   fetchHistoricalMapQuestionsClient,
+  type HistoricalMapCampaignBundle,
+  type HistoricalMapCampaignCatalogItem,
   type PublicHistoricalMapPin,
   type PublicHistoricalMapRoute,
   type PublicHistoricalMapTerritory,
@@ -82,11 +87,112 @@ const AntiqueLeafletCanvas = dynamic(
   },
 );
 
-const DEFAULT_CAMPAIGN_SLUG = 'cach-mang-thang-tam';
 const TILE_PRESET_OPTIONS: readonly MapTilePreset[] = [
   MapTilePreset.ANTIQUE_TOPO,
   MapTilePreset.ANTIQUE_TERRAIN,
 ];
+
+type CampaignEntry = TimelineMapSummary & {
+  readonly dateRangeLabel?: string | null;
+};
+
+function mergeUniqueByKey<T>(
+  base: readonly T[],
+  additions: readonly T[],
+  getKey: (item: T) => string,
+): T[] {
+  if (additions.length === 0) return [...base];
+  const seen = new Set(base.map(getKey));
+  const merged = [...base];
+  for (const item of additions) {
+    const key = getKey(item);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+  return merged;
+}
+
+function buildCampaignsFromCatalog(
+  catalog: readonly HistoricalMapCampaignCatalogItem[],
+  timelinesBySlug: ReadonlyMap<string, PublicTimeline>,
+): CampaignEntry[] {
+  return catalog.map((item) => {
+    const loadedTimeline = timelinesBySlug.get(item.slug) ?? null;
+    const fallbackTimeline: PublicTimeline | null = loadedTimeline
+      ? loadedTimeline
+      : item.topic
+        ? {
+            id: item.slug,
+            slug: item.slug,
+            title: item.title,
+            description: null,
+            coverImageUrl: null,
+            displayOrder: 0,
+            topicId: item.topic.id,
+            topic: {
+              id: item.topic.id,
+              name: item.topic.name,
+              slug: item.topic.slug,
+              parentId: item.topic.parentId,
+            },
+            nodes: [],
+          }
+        : null;
+    return {
+      slug: item.slug,
+      title: item.title,
+      pinCount: item.pinCount,
+      territoryCount: item.territoryCount,
+      nodeCount: item.nodeCount,
+      dateRangeLabel: item.dateRangeLabel,
+      timeline: fallbackTimeline,
+    };
+  });
+}
+
+function resolveCampaignDateRange(campaign: CampaignEntry): string | null {
+  return campaign.dateRangeLabel ?? extractTimelineDateRange(campaign.timeline);
+}
+
+function CampaignLoadingPill({
+  isLoading,
+  hasError,
+  onRetry,
+}: {
+  isLoading: boolean;
+  hasError: boolean;
+  onRetry: () => void;
+}) {
+  if (!isLoading && !hasError) return null;
+  if (isLoading) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none absolute left-1/2 top-3 z-[485] inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#B8893F]/45 bg-[#FFFBF2]/95 px-3 py-1 text-[11px] font-semibold text-[#5C191C] shadow-md backdrop-blur-md"
+      >
+        <Loader2 size={12} className="animate-spin text-[#7A1F24]" aria-hidden="true" />
+        <span>Đang tải chiến dịch…</span>
+      </div>
+    );
+  }
+  return (
+    <div
+      role="alert"
+      className="pointer-events-auto absolute left-1/2 top-3 z-[485] inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#9B1B20]/40 bg-[#FFF5F5]/95 px-3 py-1 text-[11px] font-semibold text-[#7A1F24] shadow-md backdrop-blur-md"
+    >
+      <span>Không tải được dữ liệu chiến dịch</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="cursor-pointer rounded-full bg-[#7A1F24] px-2 py-0.5 text-[10.5px] font-bold text-white hover:bg-[#5C191C]"
+      >
+        Thử lại
+      </button>
+    </div>
+  );
+}
 const CAMPAIGN_SEARCH_THRESHOLD = 6;
 function getPlayableStops(
   campaignStops: readonly CampaignNodeStop[],
@@ -169,13 +275,13 @@ function extractTimelineDateRange(
   return `${startLabel} – ${endLabel}`;
 }
 
-function buildCampaignOptionSubtitle(campaign: TimelineMapSummary): string {
+function buildCampaignOptionSubtitle(campaign: CampaignEntry): string {
   const parts: string[] = [];
   const topicName = campaign.timeline?.topic?.name?.trim();
   if (topicName) parts.push(topicName);
   if (campaign.nodeCount > 0) parts.push(`${campaign.nodeCount} mốc`);
   else if (campaign.pinCount > 0) parts.push(`${campaign.pinCount} điểm`);
-  const range = extractTimelineDateRange(campaign.timeline);
+  const range = resolveCampaignDateRange(campaign);
   if (range) parts.push(range);
   return parts.join(' · ');
 }
@@ -267,16 +373,35 @@ const MAX_SPLIT_PERCENT = 95;
 const SPLIT_KEYBOARD_STEP = 2;
 const KEY_ARROW_LEFT = 'ArrowLeft';
 const KEY_ARROW_RIGHT = 'ArrowRight';
-const COMPARE_SIDE_COLORS = {
-  LEFT: { stroke: '#1D4ED8', fill: '#3B82F6' },
-  RIGHT: { stroke: '#7A1F24', fill: '#B91C1C' },
+const COMPARE_SIDE_THEMES = {
+  LEFT: {
+    sideLabel: 'Trái',
+    stroke: '#1D4ED8',
+    fill: '#3B82F6',
+    badgeClass: 'border-white/60 bg-[#1D4ED8]/95 text-white',
+    dotClass: 'bg-white',
+  },
+  RIGHT: {
+    sideLabel: 'Phải',
+    stroke: '#7A1F24',
+    fill: '#B91C1C',
+    badgeClass: 'border-white/60 bg-[#7A1F24]/95 text-white',
+    dotClass: 'bg-white',
+  },
+} as const;
+
+type CompareSideKey = keyof typeof COMPARE_SIDE_THEMES;
+
+const COMPARE_UI_COPY = {
+  DRAG_HINT: 'Kéo thanh giữa để đối chiếu',
+  SLIDER_ARIA: 'Thanh chia so sánh mốc A và B',
 } as const;
 
 function toCompareCanvasTerritory(
   t: PublicHistoricalMapTerritory,
-  sideKey: keyof typeof COMPARE_SIDE_COLORS,
+  sideKey: CompareSideKey,
 ): TerritoryOverlayItem {
-  const palette = COMPARE_SIDE_COLORS[sideKey];
+  const palette = COMPARE_SIDE_THEMES[sideKey];
   return {
     id: `compare-${sideKey.toLowerCase()}-${t.id}`,
     name: t.name,
@@ -296,7 +421,7 @@ function clampSplitPercent(value: number): number {
 }
 
 function buildCampaignLibraryItems(
-  campaigns: readonly TimelineMapSummary[],
+  campaigns: readonly CampaignEntry[],
 ): CampaignLibraryItem[] {
   return campaigns.map((campaign) => ({
     slug: campaign.slug,
@@ -304,7 +429,7 @@ function buildCampaignLibraryItems(
     topicId: campaign.timeline?.topic?.id ?? null,
     topicName: campaign.timeline?.topic?.name?.trim() || null,
     nodeCount: campaign.nodeCount,
-    dateRangeLabel: extractTimelineDateRange(campaign.timeline),
+    dateRangeLabel: resolveCampaignDateRange(campaign),
   }));
 }
 
@@ -356,17 +481,57 @@ function resolveActiveTopicSlug(
   return campaignPins.find((p) => p.topicSlug?.trim())?.topicSlug?.trim() || null;
 }
 
+function CompareCornerBadge({
+  sideKey,
+  label,
+  dateLabel,
+  className,
+}: {
+  sideKey: CompareSideKey;
+  label: string;
+  dateLabel: string;
+  className: string;
+}) {
+  const theme = COMPARE_SIDE_THEMES[sideKey];
+  const heading = label ? `${theme.sideLabel} · ${label}` : theme.sideLabel;
+
+  return (
+    <div
+      className={`pointer-events-none max-w-[min(240px,44%)] rounded-xl border px-2.5 py-1.5 shadow-lg backdrop-blur-sm ${theme.badgeClass} ${className}`}
+    >
+      <div className="flex items-center gap-1.5">
+        <span
+          className={`h-2 w-2 shrink-0 rounded-full ${theme.dotClass}`}
+          aria-hidden="true"
+        />
+        <span className="truncate text-[11px] font-bold leading-tight">{heading}</span>
+      </div>
+      {dateLabel ? (
+        <span className="mt-0.5 block truncate pl-3.5 text-[10px] font-medium leading-tight text-white/90">
+          {dateLabel}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function CompareSplitDivider({
   containerRef,
   splitPercent,
+  labelA,
   dateLabelA,
+  labelB,
   dateLabelB,
+  drawerOpen,
   onChangeSplitPercent,
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>;
   splitPercent: number;
+  labelA: string;
   dateLabelA: string;
+  labelB: string;
   dateLabelB: string;
+  drawerOpen: boolean;
   onChangeSplitPercent: (next: number) => void;
 }) {
   const draggingRef = useRef(false);
@@ -409,40 +574,55 @@ function CompareSplitDivider({
     }
   };
 
-  const labelA = dateLabelA ? `A · ${dateLabelA}` : 'A';
-  const labelB = dateLabelB ? `B · ${dateLabelB}` : 'B';
+  const rightBadgeOffsetClass = drawerOpen ? 'right-3' : 'right-3 lg:right-14';
 
   return (
-    <div
-      style={{ left: `${splitPercent}%` }}
-      className="pointer-events-none absolute inset-y-0 z-[470] -translate-x-1/2"
-    >
-      <div className="h-full w-0.5 bg-white/95 shadow-[0_0_8px_rgba(30,24,18,0.45)]" />
+    <>
+      <div className="pointer-events-none absolute inset-0 z-[475]">
+        <CompareCornerBadge
+          sideKey="LEFT"
+          label={labelA}
+          dateLabel={dateLabelA}
+          className="absolute left-3 top-[5.25rem]"
+        />
 
-      <div className="absolute top-16 right-full mr-2 whitespace-nowrap rounded-full bg-[#1D4ED8] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-md">
-        {labelA}
-      </div>
-      <div className="absolute top-16 left-full ml-2 whitespace-nowrap rounded-full bg-[#7A1F24] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-md">
-        {labelB}
+        <CompareCornerBadge
+          sideKey="RIGHT"
+          label={labelB}
+          dateLabel={dateLabelB}
+          className={`absolute top-[5.25rem] ${rightBadgeOffsetClass}`}
+        />
+
+        <div className="pointer-events-none absolute bottom-3.5 left-1/2 inline-flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#B8893F]/55 bg-[#FFFBF2]/95 px-2.5 py-1 text-[11px] font-semibold text-[#5C191C] shadow-md backdrop-blur-md xl:bottom-auto xl:top-3">
+          <MoveHorizontal size={12} className="shrink-0 text-[#7A1F24]" aria-hidden="true" />
+          <span>{COMPARE_UI_COPY.DRAG_HINT}</span>
+        </div>
       </div>
 
-      <button
-        type="button"
-        role="slider"
-        aria-label="Thanh chia so sánh mốc A và B"
-        aria-valuemin={MIN_SPLIT_PERCENT}
-        aria-valuemax={MAX_SPLIT_PERCENT}
-        aria-valuenow={Math.round(splitPercent)}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
-        onKeyDown={handleKeyDown}
-        className="pointer-events-auto absolute top-1/2 left-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full border-2 border-[#7A1F24]/70 bg-[#FFFBF2] text-[#5C191C] shadow-lg transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+      <div
+        style={{ left: `${splitPercent}%` }}
+        className="pointer-events-none absolute inset-y-0 z-[470] -translate-x-1/2"
       >
-        <MoveHorizontal size={16} aria-hidden="true" />
-      </button>
-    </div>
+        <div className="h-full w-0.5 bg-white/95 shadow-[0_0_8px_rgba(30,24,18,0.45)]" />
+
+        <button
+          type="button"
+          role="slider"
+          aria-label={COMPARE_UI_COPY.SLIDER_ARIA}
+          aria-valuemin={MIN_SPLIT_PERCENT}
+          aria-valuemax={MAX_SPLIT_PERCENT}
+          aria-valuenow={Math.round(splitPercent)}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onKeyDown={handleKeyDown}
+          className="pointer-events-auto absolute top-1/2 left-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full border-2 border-[#7A1F24]/70 bg-[#FFFBF2] text-[#5C191C] shadow-lg transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+        >
+          <MoveHorizontal size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -453,7 +633,7 @@ function MapNowViewingCard({
   onSelectCampaign,
   onOpenLibrary,
 }: {
-  campaigns: readonly TimelineMapSummary[];
+  campaigns: readonly CampaignEntry[];
   activeCampaignSlug: string;
   subtitle: string;
   onSelectCampaign: (slug: string) => void;
@@ -818,8 +998,8 @@ function resolveInitialCampaignSlug(
       return pinCampaignSlug;
     }
   }
-  if (campaigns.some((c) => c.slug === DEFAULT_CAMPAIGN_SLUG)) {
-    return DEFAULT_CAMPAIGN_SLUG;
+  if (campaigns.some((c) => c.slug === DEFAULT_HISTORICAL_MAP_CAMPAIGN_SLUG)) {
+    return DEFAULT_HISTORICAL_MAP_CAMPAIGN_SLUG;
   }
   return campaigns[0]?.slug ?? '';
 }
@@ -878,32 +1058,317 @@ function syncMapQueryParams(params: {
   }
 }
 
+interface PendingCampaignDeepLink {
+  readonly timelineSlug: string;
+  readonly nodeId: string | null;
+  readonly pinSlug: string | null;
+}
+
+function createInitialPendingDeepLink(
+  isLazyMode: boolean,
+  initialTimelineParam: string | null,
+  preloadedCampaignSlug: string | null,
+  initialNodeParam: string | null,
+  initialPinParam: string | null,
+): PendingCampaignDeepLink | null {
+  if (
+    !isLazyMode ||
+    !initialTimelineParam ||
+    !preloadedCampaignSlug ||
+    initialTimelineParam === preloadedCampaignSlug
+  ) {
+    return null;
+  }
+  if (!initialNodeParam && !initialPinParam) return null;
+  return {
+    timelineSlug: initialTimelineParam,
+    nodeId: initialNodeParam,
+    pinSlug: initialPinParam,
+  };
+}
+
+function resolveLoadedBundleSelection(
+  bundle: HistoricalMapCampaignBundle,
+  deepLink: PendingCampaignDeepLink | null,
+): {
+  readonly validNodeId: string | null;
+  readonly activePinId: string | null;
+  readonly bounds: GeoJsonBounds | null;
+} {
+  const validNodeId =
+    deepLink?.nodeId && bundle.timeline?.nodes?.some((n) => n.id === deepLink.nodeId)
+      ? deepLink.nodeId
+      : null;
+  const matchedPin = deepLink?.pinSlug
+    ? bundle.pins.find((p) => p.slug === deepLink.pinSlug)
+    : undefined;
+  const scopedPins = validNodeId
+    ? bundle.pins.filter((p) => p.timelineNodeId === validNodeId)
+    : bundle.pins;
+  const scopedTerritories = validNodeId
+    ? bundle.territories.filter((t) => t.timelineNodeId === validNodeId)
+    : bundle.territories;
+  return {
+    validNodeId,
+    activePinId: matchedPin?.slug ?? bundle.pins[0]?.slug ?? null,
+    bounds: computeRawBundleBounds(scopedPins, scopedTerritories),
+  };
+}
+
+interface MergedCampaignData {
+  readonly timelines: PublicTimeline[];
+  readonly mapPins: PublicHistoricalMapPin[];
+  readonly mapTerritories: PublicHistoricalMapTerritory[];
+  readonly mapRoutes: PublicHistoricalMapRoute[];
+}
+
+function mergeCampaignBundleData(
+  timelines: readonly PublicTimeline[],
+  mapPins: readonly PublicHistoricalMapPin[],
+  mapTerritories: readonly PublicHistoricalMapTerritory[],
+  mapRoutes: readonly PublicHistoricalMapRoute[],
+  loadedBundlesBySlug: Readonly<Record<string, HistoricalMapCampaignBundle>>,
+): MergedCampaignData {
+  const bundles = Object.values(loadedBundlesBySlug);
+  if (bundles.length === 0) {
+    return {
+      timelines: [...timelines],
+      mapPins: [...mapPins],
+      mapTerritories: [...mapTerritories],
+      mapRoutes: [...mapRoutes],
+    };
+  }
+  const extraTimelines = bundles
+    .map((bundle) => bundle.timeline)
+    .filter((tl): tl is PublicTimeline => tl !== null);
+  return {
+    timelines: mergeUniqueByKey(timelines, extraTimelines, (tl) => tl.slug),
+    mapPins: mergeUniqueByKey(
+      mapPins,
+      bundles.flatMap((bundle) => bundle.pins),
+      (pin) => pin.id,
+    ),
+    mapTerritories: mergeUniqueByKey(
+      mapTerritories,
+      bundles.flatMap((bundle) => bundle.territories),
+      (t) => t.id,
+    ),
+    mapRoutes: mergeUniqueByKey(
+      mapRoutes,
+      bundles.flatMap((bundle) => bundle.routes),
+      (r) => r.id,
+    ),
+  };
+}
+
+function resolveCampaignEntries(
+  campaignCatalog: readonly HistoricalMapCampaignCatalogItem[] | undefined,
+  merged: MergedCampaignData,
+): CampaignEntry[] {
+  if (Array.isArray(campaignCatalog) && campaignCatalog.length > 0) {
+    const timelinesBySlug = new Map(merged.timelines.map((tl) => [tl.slug, tl]));
+    return buildCampaignsFromCatalog(campaignCatalog, timelinesBySlug);
+  }
+  return extractTimelinesWithMapData(
+    merged.timelines,
+    merged.mapPins,
+    merged.mapTerritories,
+  );
+}
+
+function resolveCompareState(
+  compareOpen: boolean,
+  compareNodeOptions: readonly CompareTerritoryOption[],
+  compareNodeAId: string | null,
+  compareNodeBId: string | null,
+  splitPercent: number,
+) {
+  const compareAvailable = compareNodeOptions.length >= 2;
+  const compareOptionA = compareOpen
+    ? (compareNodeOptions.find((o) => o.id === compareNodeAId) ?? compareNodeOptions[0] ?? null)
+    : null;
+  const compareOptionB = compareOpen
+    ? (compareNodeOptions.find((o) => o.id === compareNodeBId) ??
+      compareNodeOptions[compareNodeOptions.length - 1] ??
+      null)
+    : null;
+  const isCompareActive = Boolean(compareOpen && compareOptionA && compareOptionB);
+  const compareSplit =
+    isCompareActive && compareOptionA && compareOptionB
+      ? {
+          leftTerritories: [toCompareCanvasTerritory(compareOptionA.territory, 'LEFT')],
+          rightTerritories: [toCompareCanvasTerritory(compareOptionB.territory, 'RIGHT')],
+          splitPercent,
+        }
+      : null;
+  return {
+    compareAvailable,
+    compareOptionA,
+    compareOptionB,
+    effectiveCompareAId: compareOptionA?.id ?? null,
+    effectiveCompareBId: compareOptionB?.id ?? null,
+    isCompareActive,
+    compareSplit,
+  };
+}
+
+function resolveCampaignLoadIndicator(
+  activeSlug: string | undefined,
+  loadingSlug: string | null,
+  errorSlug: string | null,
+): { isLoading: boolean; hasError: boolean } {
+  if (!activeSlug) return { isLoading: false, hasError: false };
+  return {
+    isLoading: loadingSlug === activeSlug,
+    hasError: errorSlug === activeSlug,
+  };
+}
+
+function useHydratedMapTerritories(
+  territories: readonly PublicHistoricalMapTerritory[],
+): PublicHistoricalMapTerritory[] {
+  const [hydratedGeoByKey, setHydratedGeoByKey] = useState<Record<string, GeoJsonObjectLike>>({});
+
+  useEffect(() => {
+    const pending = territories
+      .map((t) => {
+        const key = getTerritoryHydrationKey(t);
+        const scope = resolveBoundaryScopeEnum(t.boundaryScope);
+        if (!key || !scope || !t.boundaryIds?.length || hydratedGeoByKey[key]) return null;
+        return { key, scope, boundaryIds: t.boundaryIds };
+      })
+      .filter(
+        (
+          entry,
+        ): entry is { key: string; scope: BoundaryCatalogScope; boundaryIds: string[] } =>
+          entry !== null,
+      );
+    if (pending.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const results = await Promise.all(
+        pending.map(async (item) => {
+          try {
+            const geoJson = await resolveBoundaryIdsToGeoJson(item.scope, item.boundaryIds);
+            return geoJson ? ([item.key, geoJson] as const) : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (cancelled) return;
+      const additions = results.filter(
+        (entry): entry is readonly [string, GeoJsonObjectLike] => entry !== null,
+      );
+      if (additions.length === 0) return;
+      setHydratedGeoByKey((prev) => {
+        const next = { ...prev };
+        for (const [k, geo] of additions) {
+          next[k] = geo;
+        }
+        return next;
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [territories, hydratedGeoByKey]);
+
+  return useMemo(
+    () =>
+      territories.map((t) => {
+        if (t.geoJson) return t;
+        const key = getTerritoryHydrationKey(t);
+        const hydrated = key ? hydratedGeoByKey[key] : undefined;
+        return hydrated ? { ...t, geoJson: hydrated as Record<string, unknown> } : t;
+      }),
+    [territories, hydratedGeoByKey],
+  );
+}
+
+function computeRawBundleBounds(
+  pins: readonly PublicHistoricalMapPin[],
+  territories: readonly PublicHistoricalMapTerritory[],
+): GeoJsonBounds | null {
+  const boxes: GeoJsonBounds[] = [];
+  const pinBounds = computePointsBounds(
+    pins.map((p) => ({ lat: p.latitude, lng: p.longitude })),
+  );
+  if (pinBounds) boxes.push(pinBounds);
+  for (const territory of territories) {
+    const tBounds = computeGeoJsonBounds(territory.geoJson);
+    if (tBounds) boxes.push(tBounds);
+  }
+  return mergeGeoJsonBounds(boxes);
+}
+
 export function HistoricalMapExplorer({
   timelines,
   topics = [],
   mapPins = [],
   mapTerritories = [],
   mapRoutes = [],
+  campaignCatalog,
+  preloadedCampaignSlug = null,
 }: {
   timelines: readonly PublicTimeline[];
   topics?: readonly PublicTopicRef[];
   mapPins?: readonly PublicHistoricalMapPin[];
   mapTerritories?: readonly PublicHistoricalMapTerritory[];
   mapRoutes?: readonly PublicHistoricalMapRoute[];
+  campaignCatalog?: readonly HistoricalMapCampaignCatalogItem[];
+  preloadedCampaignSlug?: string | null;
 }) {
   const searchParams = useSearchParams();
   const initialPinParam = searchParams.get(URL_QUERY_KEYS.PIN);
   const initialTimelineParam = searchParams.get(URL_QUERY_KEYS.TIMELINE);
   const initialNodeParam = searchParams.get(URL_QUERY_KEYS.NODE);
 
-  const allPins = useMemo(
-    () => resolveAtlasPins(timelines, mapPins),
-    [timelines, mapPins],
+  const isLazyMode = Array.isArray(campaignCatalog) && campaignCatalog.length > 0;
+  const [loadedBundlesBySlug, setLoadedBundlesBySlug] = useState<
+    Record<string, HistoricalMapCampaignBundle>
+  >({});
+  const [loadingCampaignSlug, setLoadingCampaignSlug] = useState<string | null>(null);
+  const [loadErrorCampaignSlug, setLoadErrorCampaignSlug] = useState<string | null>(null);
+  const loadedSlugsRef = useRef<Set<string>>(
+    new Set(preloadedCampaignSlug ? [preloadedCampaignSlug] : []),
+  );
+  const inFlightSlugsRef = useRef<Set<string>>(new Set());
+  const pendingFocusSlugRef = useRef<string | null>(null);
+  const pendingDeepLinkRef = useRef<PendingCampaignDeepLink | null>(
+    createInitialPendingDeepLink(
+      isLazyMode,
+      initialTimelineParam,
+      preloadedCampaignSlug,
+      initialNodeParam,
+      initialPinParam,
+    ),
   );
 
-  const campaigns = useMemo(
-    () => extractTimelinesWithMapData(timelines, mapPins, mapTerritories),
-    [timelines, mapPins, mapTerritories],
+  const mergedCampaignData = useMemo(
+    () =>
+      mergeCampaignBundleData(
+        timelines,
+        mapPins,
+        mapTerritories,
+        mapRoutes,
+        loadedBundlesBySlug,
+      ),
+    [timelines, mapPins, mapTerritories, mapRoutes, loadedBundlesBySlug],
+  );
+  const effectiveMapTerritories = mergedCampaignData.mapTerritories;
+  const effectiveMapRoutes = mergedCampaignData.mapRoutes;
+
+  const allPins = useMemo(
+    () => resolveAtlasPins(mergedCampaignData.timelines, mergedCampaignData.mapPins),
+    [mergedCampaignData],
+  );
+
+  const campaigns: CampaignEntry[] = useMemo(
+    () => resolveCampaignEntries(campaignCatalog, mergedCampaignData),
+    [campaignCatalog, mergedCampaignData],
   );
 
   const [selectedCampaignSlug, setSelectedCampaignSlug] = useState<string>(() =>
@@ -914,6 +1379,11 @@ export function HistoricalMapExplorer({
       allPins,
     ),
   );
+  const selectedCampaignSlugRef = useRef<string>(selectedCampaignSlug);
+  useEffect(() => {
+    selectedCampaignSlugRef.current = selectedCampaignSlug;
+  }, [selectedCampaignSlug]);
+
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(() => {
     const initialSlug = resolveInitialCampaignSlug(
       initialTimelineParam,
@@ -963,65 +1433,89 @@ export function HistoricalMapExplorer({
   const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
   const [focusBounds, setFocusBounds] = useState<GeoJsonBounds | null>(null);
   const [focusTrigger, setFocusTrigger] = useState(0);
-  const [hydratedGeoByKey, setHydratedGeoByKey] = useState<Record<string, GeoJsonObjectLike>>({});
+
+  const applyLoadedBundleSelection = useCallback(
+    (slug: string, bundle: HistoricalMapCampaignBundle) => {
+      if (selectedCampaignSlugRef.current !== slug) return;
+
+      const deepLink = pendingDeepLinkRef.current;
+      const isDeepLinkMatch = deepLink?.timelineSlug === slug;
+      if (!isDeepLinkMatch && pendingFocusSlugRef.current !== slug) return;
+
+      pendingFocusSlugRef.current = null;
+      if (isDeepLinkMatch) {
+        pendingDeepLinkRef.current = null;
+      }
+
+      const selection = resolveLoadedBundleSelection(
+        bundle,
+        isDeepLinkMatch ? deepLink : null,
+      );
+      if (isDeepLinkMatch) {
+        setSelectedNodeId(selection.validNodeId);
+      }
+      setActivePinId(selection.activePinId);
+      if (selection.bounds) {
+        setFocusBounds(selection.bounds);
+        setFocusTrigger((t) => t + 1);
+      }
+    },
+    [],
+  );
+
+  const loadCampaignBundle = useCallback(
+    async (slug: string) => {
+      if (
+        !isLazyMode ||
+        !slug ||
+        loadedSlugsRef.current.has(slug) ||
+        inFlightSlugsRef.current.has(slug)
+      ) {
+        return;
+      }
+      inFlightSlugsRef.current.add(slug);
+      setLoadErrorCampaignSlug((prev) => (prev === slug ? null : prev));
+      setLoadingCampaignSlug(slug);
+      try {
+        const bundle = await fetchHistoricalMapCampaignBundleClient(slug);
+        loadedSlugsRef.current.add(slug);
+        setLoadedBundlesBySlug((prev) => ({ ...prev, [slug]: bundle }));
+        setLoadErrorCampaignSlug((prev) => (prev === slug ? null : prev));
+        applyLoadedBundleSelection(slug, bundle);
+      } catch {
+        if (selectedCampaignSlugRef.current === slug) {
+          setLoadErrorCampaignSlug(slug);
+        }
+      } finally {
+        inFlightSlugsRef.current.delete(slug);
+        setLoadingCampaignSlug((prev) => (prev === slug ? null : prev));
+      }
+    },
+    [
+      isLazyMode,
+      applyLoadedBundleSelection,
+      setLoadErrorCampaignSlug,
+      setLoadedBundlesBySlug,
+      setLoadingCampaignSlug,
+    ],
+  );
 
   useEffect(() => {
-    const pending = mapTerritories
-      .map((t) => {
-        const key = getTerritoryHydrationKey(t);
-        const scope = resolveBoundaryScopeEnum(t.boundaryScope);
-        if (!key || !scope || !t.boundaryIds?.length || hydratedGeoByKey[key]) return null;
-        return { key, scope, boundaryIds: t.boundaryIds };
-      })
-      .filter(
-        (
-          entry,
-        ): entry is { key: string; scope: BoundaryCatalogScope; boundaryIds: string[] } =>
-          entry !== null,
-      );
-    if (pending.length === 0) return;
-
+    if (!isLazyMode || !selectedCampaignSlug || loadedSlugsRef.current.has(selectedCampaignSlug)) {
+      return;
+    }
     let cancelled = false;
-    (async () => {
-      const results = await Promise.all(
-        pending.map(async (item) => {
-          try {
-            const geoJson = await resolveBoundaryIdsToGeoJson(item.scope, item.boundaryIds);
-            return geoJson ? ([item.key, geoJson] as const) : null;
-          } catch {
-            return null;
-          }
-        }),
-      );
-      if (cancelled) return;
-      const additions = results.filter(
-        (entry): entry is readonly [string, GeoJsonObjectLike] => entry !== null,
-      );
-      if (additions.length === 0) return;
-      setHydratedGeoByKey((prev) => {
-        const next = { ...prev };
-        for (const [k, geo] of additions) {
-          next[k] = geo;
-        }
-        return next;
-      });
-    })();
-
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void loadCampaignBundle(selectedCampaignSlug);
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [mapTerritories, hydratedGeoByKey]);
+  }, [isLazyMode, selectedCampaignSlug, loadCampaignBundle]);
 
-  const resolvedMapTerritories = useMemo<PublicHistoricalMapTerritory[]>(
-    () =>
-      mapTerritories.map((t) => {
-        if (t.geoJson) return t;
-        const key = getTerritoryHydrationKey(t);
-        const hydrated = key ? hydratedGeoByKey[key] : undefined;
-        return hydrated ? { ...t, geoJson: hydrated as Record<string, unknown> } : t;
-      }),
-    [mapTerritories, hydratedGeoByKey],
-  );
+  const resolvedMapTerritories = useHydratedMapTerritories(effectiveMapTerritories);
 
   const activeCampaign = useMemo(
     () => campaigns.find((c) => c.slug === selectedCampaignSlug) ?? campaigns[0] ?? null,
@@ -1043,37 +1537,38 @@ export function HistoricalMapExplorer({
     return resolvedMapTerritories.filter((t) => t.timelineSlug === activeCampaign.slug);
   }, [resolvedMapTerritories, activeCampaign]);
 
-  const campaignStops = useMemo(
-    () => buildCampaignNodeStops(activeCampaign?.timeline ?? null, campaignPins, campaignTerritories),
-    [activeCampaign, campaignPins, campaignTerritories],
-  );
+  const campaignStops = useMemo(() => {
+    const allStops = buildCampaignNodeStops(
+      activeCampaign?.timeline ?? null,
+      campaignPins,
+      campaignTerritories,
+    );
+    const mappedStops = allStops.filter((stop) => stop.hasMapData);
+    return mappedStops.length > 0 ? mappedStops : allStops;
+  }, [activeCampaign, campaignPins, campaignTerritories]);
 
   const compareNodeOptions = useMemo(
     () => buildCompareNodeOptions(campaignTerritories, campaignStops),
     [campaignTerritories, campaignStops],
   );
-  const compareAvailable = compareNodeOptions.length >= 2;
-  const compareOptionA = compareOpen
-    ? (compareNodeOptions.find((o) => o.id === compareNodeAId) ?? compareNodeOptions[0] ?? null)
-    : null;
-  const compareOptionB = compareOpen
-    ? (compareNodeOptions.find((o) => o.id === compareNodeBId) ??
-      compareNodeOptions[compareNodeOptions.length - 1] ??
-      null)
-    : null;
-  const effectiveCompareAId = compareOptionA?.id ?? null;
-  const effectiveCompareBId = compareOptionB?.id ?? null;
-  const isCompareActive = Boolean(compareOpen && compareOptionA && compareOptionB);
-  const compareSplit = useMemo(
+  const {
+    compareAvailable,
+    compareOptionA,
+    compareOptionB,
+    effectiveCompareAId,
+    effectiveCompareBId,
+    isCompareActive,
+    compareSplit,
+  } = useMemo(
     () =>
-      isCompareActive && compareOptionA && compareOptionB
-        ? {
-            leftTerritories: [toCompareCanvasTerritory(compareOptionA.territory, 'LEFT')],
-            rightTerritories: [toCompareCanvasTerritory(compareOptionB.territory, 'RIGHT')],
-            splitPercent,
-          }
-        : null,
-    [isCompareActive, compareOptionA, compareOptionB, splitPercent],
+      resolveCompareState(
+        compareOpen,
+        compareNodeOptions,
+        compareNodeAId,
+        compareNodeBId,
+        splitPercent,
+      ),
+    [compareOpen, compareNodeOptions, compareNodeAId, compareNodeBId, splitPercent],
   );
 
   const activeNodeStop = useMemo(
@@ -1189,8 +1684,14 @@ export function HistoricalMapExplorer({
   );
 
   const campaignRoutes = useMemo(
-    () => filterCampaignRoutes(mapRoutes, activeCampaign?.slug, selectedNodeId, visibleMapPins),
-    [mapRoutes, activeCampaign?.slug, selectedNodeId, visibleMapPins],
+    () =>
+      filterCampaignRoutes(
+        effectiveMapRoutes,
+        activeCampaign?.slug,
+        selectedNodeId,
+        visibleMapPins,
+      ),
+    [effectiveMapRoutes, activeCampaign?.slug, selectedNodeId, visibleMapPins],
   );
 
   const mappedEdges: MapRouteEdge[] = useMemo(
@@ -1242,6 +1743,9 @@ export function HistoricalMapExplorer({
       : null;
 
   useEffect(() => {
+    if (pendingDeepLinkRef.current?.timelineSlug === activeCampaign?.slug) {
+      return;
+    }
     syncMapQueryParams({
       timeline: activeCampaign?.slug ?? null,
       node: selectedNodeId,
@@ -1269,6 +1773,7 @@ export function HistoricalMapExplorer({
         label: pin.title,
         yearText: pin.dateText,
         kind: pin.pinKind,
+        emoji: pin.metadata?.emoji ?? null,
         lat: pin.lat,
         lng: pin.lng,
         description: pin.summary,
@@ -1376,6 +1881,8 @@ export function HistoricalMapExplorer({
   };
 
   const handleSelectCampaign = (slug: string) => {
+    pendingDeepLinkRef.current = null;
+    selectedCampaignSlugRef.current = slug;
     setSelectedCampaignSlug(slug);
     setSelectedNodeId(null);
     setReadingArticleSlug(null);
@@ -1387,6 +1894,13 @@ export function HistoricalMapExplorer({
     setIsPlaying(false);
     setIsTimelinePlaying(false);
     setRevealCount(null);
+    if (isLazyMode && !loadedSlugsRef.current.has(slug)) {
+      pendingFocusSlugRef.current = slug;
+      setActivePinId(null);
+      void loadCampaignBundle(slug);
+      return;
+    }
+    pendingFocusSlugRef.current = null;
     const nextPins = allPins.filter((p) => p.timelineSlug === slug);
     const nextTerritories = resolvedMapTerritories.filter((t) => t.timelineSlug === slug);
     setActivePinId(nextPins[0]?.id ?? null);
@@ -1533,6 +2047,11 @@ export function HistoricalMapExplorer({
     activeNodeStop,
     displayedPins.length,
   );
+  const campaignLoadIndicator = resolveCampaignLoadIndicator(
+    activeCampaign?.slug,
+    loadingCampaignSlug,
+    loadErrorCampaignSlug,
+  );
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[#EFE6D2]">
@@ -1572,8 +2091,11 @@ export function HistoricalMapExplorer({
             <CompareSplitDivider
               containerRef={mapContainerRef}
               splitPercent={splitPercent}
-              dateLabelA={compareOptionA.dateLabel || compareOptionA.label}
-              dateLabelB={compareOptionB.dateLabel || compareOptionB.label}
+              labelA={compareOptionA.label}
+              dateLabelA={compareOptionA.dateLabel}
+              labelB={compareOptionB.label}
+              dateLabelB={compareOptionB.dateLabel}
+              drawerOpen={drawerOpen}
               onChangeSplitPercent={setSplitPercent}
             />
           )}
@@ -1588,6 +2110,16 @@ export function HistoricalMapExplorer({
               onOpenLibrary={() => setCampaignLibraryOpen(true)}
             />
           </div>
+
+          <CampaignLoadingPill
+            isLoading={campaignLoadIndicator.isLoading}
+            hasError={campaignLoadIndicator.hasError}
+            onRetry={() => {
+              if (activeCampaign?.slug) {
+                void loadCampaignBundle(activeCampaign.slug);
+              }
+            }}
+          />
 
           {/* Nút biểu tượng Hiển thị ở góc phải trên bản đồ */}
           <div className="absolute right-3 top-3 z-[480]">
@@ -1692,14 +2224,10 @@ export function HistoricalMapExplorer({
             selectedNodeId={selectedNodeId}
             isPlaying={isTimelinePlaying || isPlaying}
             playbackSpeed={playbackSpeed}
-            compareAvailable={compareAvailable}
-            compareOpen={isCompareActive}
+            drawerOpen={drawerOpen}
             onSelectNode={handleSelectCampaignNode}
             onTogglePlay={handleToggleTimelinePlay}
             onChangeSpeed={setPlaybackSpeed}
-            onToggleCompare={() =>
-              isCompareActive ? setCompareOpen(false) : handleOpenCompare()
-            }
           />
         </div>
       )}

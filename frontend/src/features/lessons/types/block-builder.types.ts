@@ -355,6 +355,7 @@ export interface MapPinItem {
   yPercent?: number;
   yearText?: string;
   kind?: MapPinKind;
+  emoji?: string | null;
 }
 
 export interface MapBlockData extends BaseBlockData {

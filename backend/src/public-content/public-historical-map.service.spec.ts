@@ -11,6 +11,12 @@ import type { PrismaService } from '../common/services/prisma.service';
 describe('PublicHistoricalMapService', () => {
   it('trả về đúng ghim đã xuất bản và chỉ lộ slug liên kết khi Topic/Timeline/Article PUBLISHED', async () => {
     const sampleUrl = ['https:', '', 'example.org', 'thang-long'].join('/');
+    const sampleCoverUrl = [
+      'https:',
+      '',
+      'cdn.example.org',
+      'thang-long.jpg',
+    ].join('/');
     const findMany = jest.fn().mockResolvedValue([
       {
         id: 'pin-1',
@@ -25,8 +31,6 @@ describe('PublicHistoricalMapService', () => {
           sourceText: 'Đại Việt sử ký toàn thư',
           sourceUrl: sampleUrl,
           precision: 'EXACT',
-          historicalName: 'Kinh đô Thăng Long',
-          modernName: 'Thành phố Hà Nội',
           roleLabel: '  Kinh đô  ',
           timeLabel: '  1010 – 1802  ',
         },
@@ -49,6 +53,7 @@ describe('PublicHistoricalMapService', () => {
           id: 'a-1',
           slug: 'hoang-thanh-thang-long',
           title: 'Hoàng thành Thăng Long',
+          coverImageUrl: sampleCoverUrl,
           status: ContentStatus.PUBLISHED,
         },
       },
@@ -110,6 +115,7 @@ describe('PublicHistoricalMapService', () => {
         id: 'a-1',
         slug: 'hoang-thanh-thang-long',
         title: 'Hoàng thành Thăng Long',
+        coverImageUrl: sampleCoverUrl,
       },
     ]);
     expect(result[0].topicSlug).toBe('lich-su-ha-noi');
@@ -117,8 +123,6 @@ describe('PublicHistoricalMapService', () => {
       sourceText: 'Đại Việt sử ký toàn thư',
       sourceUrl: sampleUrl,
       precision: 'EXACT',
-      historicalName: 'Kinh đô Thăng Long',
-      modernName: 'Thành phố Hà Nội',
       roleLabel: 'Kinh đô',
       timeLabel: '1010 – 1802',
       articleIds: null,
@@ -222,8 +226,6 @@ describe('PublicHistoricalMapService', () => {
       sourceText: null,
       sourceUrl: null,
       precision: null,
-      historicalName: null,
-      modernName: null,
       roleLabel: 'Thủ đô Khu giải phóng',
       timeLabel: null,
       articleIds: null,
@@ -232,8 +234,6 @@ describe('PublicHistoricalMapService', () => {
       sourceText: null,
       sourceUrl: null,
       precision: null,
-      historicalName: null,
-      modernName: null,
       roleLabel: null,
       timeLabel: '02/09/1945',
       articleIds: null,
@@ -242,8 +242,6 @@ describe('PublicHistoricalMapService', () => {
       sourceText: null,
       sourceUrl: null,
       precision: null,
-      historicalName: null,
-      modernName: null,
       roleLabel: null,
       timeLabel: null,
       articleIds: ['art-1'],
@@ -296,9 +294,17 @@ describe('PublicHistoricalMapService', () => {
         },
       },
     ]);
+    const bai1CoverUrl = ['https:', '', 'cdn.example.org', 'bai-1.jpg'].join(
+      '/',
+    );
     const articleFindMany = jest.fn().mockResolvedValue([
-      { id: 'a-1', slug: 'bai-1', title: 'Bài 1' },
-      { id: 'a-3', slug: 'bai-3', title: 'Bài 3' },
+      {
+        id: 'a-1',
+        slug: 'bai-1',
+        title: 'Bài 1',
+        coverImageUrl: bai1CoverUrl,
+      },
+      { id: 'a-3', slug: 'bai-3', title: 'Bài 3', coverImageUrl: null },
       { id: 'a-2', slug: 'bai-2', title: 'Bài 2' },
     ]);
 
@@ -316,7 +322,7 @@ describe('PublicHistoricalMapService', () => {
         id: { in: ['a-draft', 'a-2', 'a-1', 'a-3', 'a-4'] },
         status: ContentStatus.PUBLISHED,
       },
-      select: { id: true, title: true, slug: true },
+      select: { id: true, title: true, slug: true, coverImageUrl: true },
     });
     expect(result[0].metadata?.articleIds).toEqual([
       'a-draft',
@@ -326,9 +332,14 @@ describe('PublicHistoricalMapService', () => {
       'a-4',
     ]);
     expect(result[0].linkedArticles).toEqual([
-      { id: 'a-2', slug: 'bai-2', title: 'Bài 2' },
-      { id: 'a-1', slug: 'bai-1', title: 'Bài 1' },
-      { id: 'a-3', slug: 'bai-3', title: 'Bài 3' },
+      { id: 'a-2', slug: 'bai-2', title: 'Bài 2', coverImageUrl: null },
+      {
+        id: 'a-1',
+        slug: 'bai-1',
+        title: 'Bài 1',
+        coverImageUrl: bai1CoverUrl,
+      },
+      { id: 'a-3', slug: 'bai-3', title: 'Bài 3', coverImageUrl: null },
     ]);
     expect(result[0].articleSlug).toBe('bai-2');
     expect(result[0].articleTitle).toBe('Bài 2');

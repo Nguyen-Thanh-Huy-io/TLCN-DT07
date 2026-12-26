@@ -119,8 +119,6 @@ describe('TimelineMapPinService', () => {
         sourceText: '  Văn kiện Đảng toàn tập  ',
         sourceUrl: `  ${sampleUrl}  `,
         precision: 'EXACT',
-        historicalName: ' Vườn hoa Puginier (1945) ',
-        modernName: ' Quảng trường Ba Đình, Hà Nội ',
         roleLabel: ' Nơi đọc Tuyên ngôn ',
         timeLabel: ' 02/09/1945 ',
       },
@@ -133,8 +131,6 @@ describe('TimelineMapPinService', () => {
             sourceText: 'Văn kiện Đảng toàn tập',
             sourceUrl: sampleUrl,
             precision: 'EXACT',
-            historicalName: 'Vườn hoa Puginier (1945)',
-            modernName: 'Quảng trường Ba Đình, Hà Nội',
             roleLabel: 'Nơi đọc Tuyên ngôn',
             timeLabel: '02/09/1945',
           },
@@ -199,7 +195,6 @@ describe('TimelineMapPinService', () => {
     await service.update('tl-1', 'pin-1', {
       metadata: {
         sourceText: '   ',
-        historicalName: '',
         roleLabel: '   ',
         timeLabel: '',
       },

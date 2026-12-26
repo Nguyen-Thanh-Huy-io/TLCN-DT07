@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   BoundaryCatalogScope,
-  VIETNAM_GEO_REGIONS,
   buildTerritoryGeoJsonFromProvinces,
   searchBoundaryFeatures,
   type ProvinceFeatureItem,
@@ -43,6 +42,9 @@ function darkenHexColor(hex: string): string {
 }
 
 const DEFAULT_PRESET = TERRITORY_COLOR_PRESETS[0];
+const VISIBLE_COLOR_PRESET_COUNT = 6;
+const VISIBLE_COLOR_PRESETS = TERRITORY_COLOR_PRESETS.slice(0, VISIBLE_COLOR_PRESET_COUNT);
+const CUSTOM_COLOR_LABEL = 'Chọn màu tự do';
 const SCOPE_ACTIVE = 'bg-[#7A1F24] text-white';
 const SCOPE_IDLE = 'text-[#5C4432] hover:bg-[#FAF4E6]';
 const UNLINKED_NODE_VALUE = '';
@@ -348,6 +350,79 @@ function TerritoryAdvancedSection({
   );
 }
 
+function isPresetActive(
+  preset: (typeof TERRITORY_COLOR_PRESETS)[number],
+  fillColor: string,
+  strokeColor: string,
+): boolean {
+  return (
+    fillColor.toLowerCase() === preset.fillColor.toLowerCase() &&
+    strokeColor.toLowerCase() === preset.strokeColor.toLowerCase()
+  );
+}
+
+function TerritoryColorPickerRow({
+  fillColor,
+  strokeColor,
+  onSelectPreset,
+  onPickCustomColor,
+}: {
+  fillColor: string;
+  strokeColor: string;
+  onSelectPreset: (preset: (typeof TERRITORY_COLOR_PRESETS)[number]) => void;
+  onPickCustomColor: (hex: string) => void;
+}) {
+  const hasMatchingVisiblePreset = VISIBLE_COLOR_PRESETS.some((preset) =>
+    isPresetActive(preset, fillColor, strokeColor),
+  );
+
+  return (
+    <div className="flex flex-nowrap items-center gap-1.5">
+      {VISIBLE_COLOR_PRESETS.map((preset) => {
+        const active = isPresetActive(preset, fillColor, strokeColor);
+        return (
+          <button
+            key={preset.id}
+            type="button"
+            title={preset.label}
+            aria-label={preset.label}
+            aria-pressed={active}
+            onClick={() => onSelectPreset(preset)}
+            className={`h-5 w-5 shrink-0 cursor-pointer rounded-full border-2 transition ${
+              active
+                ? 'scale-110 ring-2 ring-[#7A1F24]/60 ring-offset-1'
+                : 'opacity-90 hover:scale-105 hover:opacity-100'
+            }`}
+            style={{
+              backgroundColor: preset.fillColor,
+              borderColor: preset.strokeColor,
+              borderStyle: preset.dashed ? 'dashed' : 'solid',
+            }}
+          />
+        );
+      })}
+      <label
+        title={CUSTOM_COLOR_LABEL}
+        aria-label={CUSTOM_COLOR_LABEL}
+        className={`inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 bg-white text-slate-700 transition hover:scale-105 hover:border-[#7A1F24] ${
+          !hasMatchingVisiblePreset
+            ? 'scale-110 ring-2 ring-[#7A1F24]/60 ring-offset-1'
+            : 'border-slate-300'
+        }`}
+        style={{ backgroundColor: fillColor, borderColor: strokeColor }}
+      >
+        <Palette size={11} className="drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]" />
+        <input
+          type="color"
+          value={fillColor}
+          onChange={(e) => onPickCustomColor(e.target.value)}
+          className="sr-only"
+        />
+      </label>
+    </div>
+  );
+}
+
 export function TimelineTerritoryFloatingCard({
   editingItem,
   saving,
@@ -365,7 +440,6 @@ export function TimelineTerritoryFloatingCard({
   onFocusItem,
   onFocusSelected,
   onToggleProvince,
-  onToggleRegion,
   onClearProvinces,
   drawMode,
   onToggleDrawMode,
@@ -393,7 +467,8 @@ export function TimelineTerritoryFloatingCard({
   onFocusItem: (item: ProvinceFeatureItem) => void;
   onFocusSelected: () => void;
   onToggleProvince: (id: string, item?: ProvinceFeatureItem) => void;
-  onToggleRegion: (regionId: VietnamGeoRegionId) => void;
+  /** Giữ tùy chọn để tương thích caller cũ (`TimelineMapPinsTab`) sau khi bỏ chip vùng miền. */
+  onToggleRegion?: (regionId: VietnamGeoRegionId) => void;
   onClearProvinces: () => void;
   drawMode: boolean;
   onToggleDrawMode: (active: boolean) => void;
@@ -619,31 +694,6 @@ export function TimelineTerritoryFloatingCard({
             )}
           </div>
 
-          {/* 6 vùng VN chọn nhanh */}
-          {boundaryScope === BoundaryCatalogScope.VIETNAM && (
-            <div className="flex flex-wrap gap-1">
-              {VIETNAM_GEO_REGIONS.map((region) => {
-                const ids = provinces.filter((p) => p.regionId === region.id).map((p) => p.id);
-                const allPicked = ids.length > 0 && ids.every((id) => selectedProvinceIds.has(id));
-                return (
-                  <button
-                    key={region.id}
-                    type="button"
-                    disabled={provincesLoading || ids.length === 0}
-                    onClick={() => onToggleRegion(region.id)}
-                    className={`cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition disabled:opacity-40 ${
-                      allPicked
-                        ? 'border-[#7A1F24] bg-[#7A1F24] text-white'
-                        : 'border-[#B8893F]/40 bg-white text-[#4F3B2C] hover:bg-[#F3E7CC]'
-                    }`}
-                  >
-                    {region.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           {/* Chip vùng đang chọn + Focus/Lọc đỡ rối */}
           {selectedBoundaries.length > 0 && (
             <div className="space-y-1.5 rounded-lg bg-[#FFFBF2] p-2">
@@ -716,7 +766,7 @@ export function TimelineTerritoryFloatingCard({
         </>
       )}
 
-      {/* Mặt chính: Tên vùng, Mốc liên kết, Ghi chú thay đổi, Nguồn sử liệu, 5 chấm màu */}
+      {/* Mặt chính: Tên vùng, Mốc liên kết, Ghi chú thay đổi, Nguồn sử liệu, 6 chấm màu */}
       <div>
         <label className="mb-1 block text-[11px] font-semibold text-slate-600">
           Tên vùng lãnh thổ *
@@ -762,53 +812,20 @@ export function TimelineTerritoryFloatingCard({
       </div>
 
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {TERRITORY_COLOR_PRESETS.map((preset) => {
-            const active =
-              fillColor.toLowerCase() === preset.fillColor.toLowerCase() &&
-              strokeColor.toLowerCase() === preset.strokeColor.toLowerCase();
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                title={preset.label}
-                aria-label={preset.label}
-                onClick={() => {
-                  setFillColor(preset.fillColor);
-                  setStrokeColor(preset.strokeColor);
-                  setFillOpacity(preset.fillOpacity);
-                  setDashed(preset.dashed);
-                }}
-                className={`h-6 w-6 cursor-pointer rounded-full border-2 transition ${
-                  active ? 'scale-110 ring-2 ring-[#7A1F24]/40' : 'hover:scale-105'
-                }`}
-                style={{
-                  backgroundColor: preset.fillColor,
-                  borderColor: preset.strokeColor,
-                  borderStyle: preset.dashed ? 'dashed' : 'solid',
-                }}
-              />
-            );
-          })}
-          <label
-            title="Chọn màu tự do"
-            aria-label="Chọn màu tự do"
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-2 border-slate-300 bg-white text-slate-700 transition hover:scale-105 hover:border-[#7A1F24]"
-            style={{ backgroundColor: fillColor, borderColor: strokeColor }}
-          >
-            <Palette size={12} className="drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]" />
-            <input
-              type="color"
-              value={fillColor}
-              onChange={(e) => {
-                const picked = e.target.value;
-                setFillColor(picked);
-                setStrokeColor(darkenHexColor(picked));
-              }}
-              className="sr-only"
-            />
-          </label>
-        </div>
+        <TerritoryColorPickerRow
+          fillColor={fillColor}
+          strokeColor={strokeColor}
+          onSelectPreset={(preset) => {
+            setFillColor(preset.fillColor);
+            setStrokeColor(preset.strokeColor);
+            setFillOpacity(preset.fillOpacity);
+            setDashed(preset.dashed);
+          }}
+          onPickCustomColor={(picked) => {
+            setFillColor(picked);
+            setStrokeColor(darkenHexColor(picked));
+          }}
+        />
 
         <div className="flex justify-end">
           <button

@@ -25,14 +25,13 @@ import {
 import { formatCoordinatesLabel } from '@/features/lessons/utils/antique-map.strategy';
 import {
   PUBLIC_ROUTES,
-  type HistoricalMapPinPrecision,
-  type PublicHistoricalMapPinMetadata,
   type PublicHistoricalMapTerritory,
   type PublicMapQuickCheckQuestion,
+  type PublicTimelineNodeArticle,
 } from '@/services/public/public-content.service';
 import {
+  mergePinAndNodeArticles,
   PinArticleListMode,
-  resolvePinArticles,
   resolvePinRoleLabel,
   resolvePinTimeLabel,
   type CampaignNodeStop,
@@ -45,20 +44,14 @@ import {
 } from './HistoricalMapComparePanel';
 import { HistoricalMapQuickCheck } from './HistoricalMapQuickCheck';
 
-const PRECISION_BADGE_CONFIG: Readonly<
-  Record<HistoricalMapPinPrecision, { label: string; className: string }>
-> = {
-  EXACT: {
-    label: 'Tọa độ chính xác',
-    className: 'border-emerald-300/80 bg-emerald-50 text-emerald-800',
-  },
-  APPROXIMATE: {
-    label: 'Vị trí đại diện / ước tính',
-    className: 'border-amber-300/80 bg-amber-50 text-amber-800',
-  },
-};
-
 const HTTP_URL_REGEX = /^https?:\/\//i;
+const SAFE_IMAGE_URL_REGEX = /^(?:https?:\/\/|\/(?!\/))/i;
+
+function getSafeImageUrl(url: string | null | undefined): string | null {
+  const trimmed = url?.trim();
+  if (!trimmed || !SAFE_IMAGE_URL_REGEX.test(trimmed)) return null;
+  return trimmed;
+}
 
 const VI_NUMBER_FORMATTER = new Intl.NumberFormat('vi-VN', {
   maximumFractionDigits: 1,
@@ -112,115 +105,62 @@ function buildAreaDeltaBadge(
   };
 }
 
-function PinPrecisionBadge({
-  precision,
-}: {
-  precision: HistoricalMapPinPrecision | null | undefined;
-}) {
-  if (!precision) return null;
-  const config = PRECISION_BADGE_CONFIG[precision];
-  if (!config) return null;
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${config.className}`}
-    >
-      {config.label}
-    </span>
-  );
-}
-
-function PinPlaceNamesRow({
-  metadata,
-}: {
-  metadata: PublicHistoricalMapPinMetadata | null;
-}) {
-  const historicalName = metadata?.historicalName?.trim();
-  const modernName = metadata?.modernName?.trim();
-  if (!historicalName && !modernName) return null;
-
-  return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-[#B8893F]/25 bg-[#FAF4E6]/75 px-2.5 py-1.5 text-[11px] text-[#4F3B2C]">
-      {historicalName && (
-        <span>
-          <span className="font-semibold text-[#6B4C1F]">Địa danh xưa:</span>{' '}
-          {historicalName}
-        </span>
-      )}
-      {historicalName && modernName && (
-        <span aria-hidden="true" className="font-semibold text-[#B8893F]">
-          →
-        </span>
-      )}
-      {modernName && (
-        <span>
-          <span className="font-semibold text-[#6B4C1F]">Hiện nay:</span>{' '}
-          {modernName}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function PinSourceBox({
-  metadata,
-}: {
-  metadata: PublicHistoricalMapPinMetadata | null;
-}) {
-  const sourceText = metadata?.sourceText?.trim();
-  if (!sourceText) return null;
-  const safeUrl = getSafeExternalUrl(metadata?.sourceUrl);
-
-  return (
-    <div className="rounded-lg border border-[#B8893F]/30 bg-white/80 px-2.5 py-2 text-[11px] text-[#4F3B2C]">
-      <div className="mb-0.5 flex items-center justify-between gap-2">
-        <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#7A1F24]">
-          Nguồn sử liệu
-        </span>
-        {safeUrl && (
-          <a
-            href={safeUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1 font-semibold text-[#7A1F24] underline decoration-[#7A1F24]/40 underline-offset-2 hover:text-[#5C191C]"
-          >
-            <span>Xem nguồn</span>
-            <ExternalLink size={11} aria-hidden="true" />
-          </a>
-        )}
-      </div>
-      <p className="m-0 leading-relaxed text-[#4F3B2C]">{sourceText}</p>
-    </div>
-  );
-}
+const DRAWER_SOURCE_NOTE =
+  'Lưu ý: Ranh giới tỉnh nền trên bản đồ theo địa giới trước 2025; tọa độ chỉ mang tính định vị không gian lịch sử.';
 
 function PinSourceAndCoordsDetails({ pin }: { pin: ResolvedAtlasPin }) {
+  const [expanded, setExpanded] = useState(false);
+  const sourceText = pin.metadata?.sourceText?.trim();
+  const safeUrl = getSafeExternalUrl(pin.metadata?.sourceUrl);
+
   return (
-    <details
-      open
-      className="group rounded-xl border border-[#B8893F]/30 bg-[#FAF4E6]/75 px-3 py-2 text-[11px] text-[#4F3B2C]"
-    >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-bold uppercase tracking-wider text-[#7A1F24] [&::-webkit-details-marker]:hidden">
+    <div className="rounded-xl border border-[#B8893F]/30 bg-[#FAF4E6]/75 px-3 py-2 text-[11px] text-[#4F3B2C]">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+        className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[10.5px] font-bold uppercase tracking-wider text-[#7A1F24]"
+      >
         <span>Nguồn và tọa độ</span>
         <ChevronDown
           size={13}
           aria-hidden="true"
-          className="shrink-0 transition-transform group-open:rotate-180"
+          className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
         />
-      </summary>
-      <div className="mt-2 space-y-2 border-t border-[#B8893F]/20 pt-2">
-        <PinSourceBox metadata={pin.metadata} />
-        <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold text-[#6B4C1F]">Tọa độ:</span>
-          <span className="font-mono text-[#4F3B2C]">
-            {formatCoordinatesLabel(pin.lat, pin.lng)}
-          </span>
+      </button>
+      {expanded && (
+        <div className="mt-2 space-y-2 border-t border-[#B8893F]/20 pt-2">
+          {sourceText && (
+            <p className="m-0 leading-relaxed text-[#4F3B2C]">
+              {sourceText}
+              {safeUrl && (
+                <>
+                  {' '}
+                  <a
+                    href={safeUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-0.5 font-semibold text-[#7A1F24] underline decoration-[#7A1F24]/40 underline-offset-2 hover:text-[#5C191C]"
+                  >
+                    <span>Xem nguồn</span>
+                    <ExternalLink size={10} aria-hidden="true" />
+                  </a>
+                </>
+              )}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-[#6B4C1F]">Tọa độ:</span>
+            <span className="font-mono text-[#4F3B2C]">
+              {formatCoordinatesLabel(pin.lat, pin.lng)}
+            </span>
+          </div>
+          <p className="m-0 text-[10.5px] italic leading-snug text-[#8A6D4F]">
+            {DRAWER_SOURCE_NOTE}
+          </p>
         </div>
-        <p className="m-0 text-[10.5px] italic leading-snug text-[#8A6D4F]">
-          Lưu ý: Ranh giới tỉnh nền trên bản đồ theo địa giới trước 2025; tọa độ
-          chỉ mang tính định vị không gian lịch sử.
-        </p>
-      </div>
-    </details>
+      )}
+    </div>
   );
 }
 
@@ -346,64 +286,41 @@ function PinActionRow({
   pin,
   copied,
   onCopyShareLink,
-  onOpenArticle,
 }: {
   pin: ResolvedAtlasPin;
   copied: boolean;
   onCopyShareLink: () => Promise<void>;
-  onOpenArticle?: (slug: string) => void;
 }) {
-  const resolvedArticles = resolvePinArticles(pin);
-  const linkedSlug =
-    resolvedArticles.mode === PinArticleListMode.PIN_LINKED
-      ? resolvedArticles.items[0]?.slug ?? null
-      : null;
-
   return (
-    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-      {pin.articleHref &&
-        (linkedSlug && onOpenArticle ? (
-          <button
-            type="button"
-            onClick={() => onOpenArticle(linkedSlug)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#7A1F24] px-3 py-1.5 text-xs font-bold text-[#FFF6E3] hover:bg-[#5C191C]"
-          >
-            <BookOpen size={12} aria-hidden="true" /> Đọc bài viết
-          </button>
-        ) : (
+    <div className="pt-1">
+      <div className="flex flex-nowrap items-center gap-1.5">
+        {pin.timelineHref && (
           <Link
-            href={pin.articleHref}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#7A1F24] px-3 py-1.5 text-xs font-bold text-[#FFF6E3] hover:bg-[#5C191C]"
+            href={pin.timelineHref}
+            className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#B8893F]/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#7A1F24] transition hover:bg-[#FBECEB]"
           >
-            <BookOpen size={12} aria-hidden="true" /> Đọc bài viết
+            <Clock size={11} aria-hidden="true" /> Dòng thời gian
           </Link>
-        ))}
-      {pin.timelineHref && (
-        <Link
-          href={pin.timelineHref}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#7A1F24]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#7A1F24] hover:bg-[#FBECEB]"
-        >
-          <Clock size={12} aria-hidden="true" /> Dòng thời gian
-        </Link>
-      )}
-      <Link
-        href={pin.searchHref}
-        className="inline-flex items-center gap-1.5 rounded-full border border-[#B8893F]/55 bg-white px-2.5 py-1.5 text-xs font-bold text-[#5C191C] hover:bg-[#F3E7CC]"
-      >
-        <Search size={12} aria-hidden="true" /> Tư liệu
-      </Link>
-      <button
-        type="button"
-        onClick={() => void onCopyShareLink()}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#B8893F]/45 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#6B4C1F] hover:bg-[#F3E7CC]"
-      >
-        {copied ? (
-          <Check size={12} className="text-emerald-700" aria-hidden="true" />
-        ) : (
-          <Link2 size={12} aria-hidden="true" />
         )}
-        {copied ? 'Đã chép' : 'Chia sẻ'}
-      </button>
+        <Link
+          href={pin.searchHref}
+          className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#B8893F]/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#5C191C] transition hover:bg-[#F3E7CC]"
+        >
+          <Search size={11} aria-hidden="true" /> Tư liệu
+        </Link>
+        <button
+          type="button"
+          onClick={() => void onCopyShareLink()}
+          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#B8893F]/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#6B4C1F] transition hover:bg-[#F3E7CC]"
+        >
+          {copied ? (
+            <Check size={11} className="text-emerald-700" aria-hidden="true" />
+          ) : (
+            <Link2 size={11} aria-hidden="true" />
+          )}
+          {copied ? 'Đã chép' : 'Chia sẻ'}
+        </button>
+      </div>
     </div>
   );
 }
@@ -413,49 +330,91 @@ const PIN_ARTICLE_SECTION_TITLES: Readonly<Record<PinArticleListMode, string>> =
   [PinArticleListMode.TOPIC_FALLBACK]: 'Bài cùng chủ đề',
 };
 
-function PinPreviewArticles({
-  pin,
-  onOpenArticle,
+function ArticleCoverThumbnail({
+  src,
 }: {
-  pin: ResolvedAtlasPin;
-  onOpenArticle?: (slug: string) => void;
+  src: string | null | undefined;
 }) {
-  const { mode, items } = resolvePinArticles(pin);
-  if (items.length === 0) return null;
-  const headingLabel = PIN_ARTICLE_SECTION_TITLES[mode];
+  const safeSrc = getSafeImageUrl(src);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showImage = Boolean(safeSrc) && failedSrc !== safeSrc;
 
   return (
-    <div className="space-y-1.5 border-t border-[#B8893F]/25 pt-3">
-      <h3 className="m-0 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#7A1F24]">
+    <span
+      aria-hidden="true"
+      className="flex h-9 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#E2D5B8] bg-[#FAF5E6] text-[#9A7A4B]"
+    >
+      {showImage && safeSrc ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={safeSrc}
+          alt=""
+          loading="lazy"
+          onError={() => setFailedSrc(safeSrc)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <BookOpen size={14} aria-hidden="true" />
+      )}
+    </span>
+  );
+}
+
+function ArticleRowContent({
+  article,
+}: {
+  article: PublicTimelineNodeArticle;
+}) {
+  return (
+    <>
+      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+        <ArticleCoverThumbnail src={article.coverImageUrl} />
+        <span className="line-clamp-2 min-w-0 flex-1 leading-snug">
+          {article.title}
+        </span>
+      </span>
+      <ArrowRight
+        size={13}
+        aria-hidden="true"
+        className="shrink-0 text-[#7A1F24] transition-transform group-hover:translate-x-0.5"
+      />
+    </>
+  );
+}
+
+function ArticleCardList({
+  headingLabel,
+  items,
+  onOpenArticle,
+}: {
+  headingLabel: string;
+  items: readonly PublicTimelineNodeArticle[];
+  onOpenArticle?: (slug: string) => void;
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="space-y-2 border-t border-[#B8893F]/25 pt-3.5">
+      <h3 className="m-0 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A1F24]">
         <BookOpen size={12} aria-hidden="true" /> {headingLabel}
       </h3>
-      <ul className="m-0 list-none space-y-1 p-0">
+      <ul className="m-0 list-none space-y-1.5 p-0">
         {items.map((art) => (
           <li key={art.slug}>
             {onOpenArticle ? (
               <button
                 type="button"
                 onClick={() => onOpenArticle(art.slug)}
-                className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#B8893F]/20 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#3D2B1F] hover:bg-[#F3E7CC]"
+                className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#B8893F]/25 bg-white px-2.5 py-2 text-left text-xs font-medium text-[#3D2B1F] transition hover:bg-[#F3E7CC]"
               >
-                <span className="line-clamp-1">{art.title}</span>
-                <ArrowRight
-                  size={12}
-                  aria-hidden="true"
-                  className="shrink-0 text-[#7A1F24] transition-transform group-hover:translate-x-0.5"
-                />
+                <ArticleRowContent article={art} />
               </button>
             ) : (
               <Link
                 href={PUBLIC_ROUTES.ARTICLE(art.slug)}
-                className="group flex items-center justify-between gap-2 rounded-lg border border-[#B8893F]/20 bg-white px-2.5 py-1.5 text-xs font-medium text-[#3D2B1F] hover:bg-[#F3E7CC]"
+                className="group flex items-center justify-between gap-2 rounded-lg border border-[#B8893F]/25 bg-white px-2.5 py-2 text-xs font-medium text-[#3D2B1F] transition hover:bg-[#F3E7CC]"
               >
-                <span className="line-clamp-1">{art.title}</span>
-                <ArrowRight
-                  size={12}
-                  aria-hidden="true"
-                  className="shrink-0 text-[#7A1F24] transition-transform group-hover:translate-x-0.5"
-                />
+                <ArticleRowContent article={art} />
               </Link>
             )}
           </li>
@@ -465,41 +424,67 @@ function PinPreviewArticles({
   );
 }
 
+function PinPreviewArticles({
+  pin,
+  nodeArticles,
+  onOpenArticle,
+}: {
+  pin: ResolvedAtlasPin;
+  nodeArticles?: readonly PublicTimelineNodeArticle[];
+  onOpenArticle?: (slug: string) => void;
+}) {
+  const { mode, items } = mergePinAndNodeArticles(pin, nodeArticles);
+  if (items.length === 0) return null;
+  return (
+    <ArticleCardList
+      headingLabel={PIN_ARTICLE_SECTION_TITLES[mode]}
+      items={items}
+      onOpenArticle={onOpenArticle}
+    />
+  );
+}
+
 function PinDetailBody({
   pin,
+  nodeArticles,
   copied,
   onCopyShareLink,
   onOpenArticle,
 }: {
   pin: ResolvedAtlasPin;
+  nodeArticles?: readonly PublicTimelineNodeArticle[];
   copied: boolean;
   onCopyShareLink: () => Promise<void>;
   onOpenArticle?: (slug: string) => void;
 }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {pin.summary && (
-        <p className="m-0 text-sm leading-relaxed text-[#4F3B2C]">
+        <p className="m-0 text-[14px] leading-[1.7] text-[#3D2B1F]">
           {pin.summary}
         </p>
       )}
-      <PinPlaceNamesRow metadata={pin.metadata} />
-      <PinSourceAndCoordsDetails pin={pin} />
+      <PinPreviewArticles
+        pin={pin}
+        nodeArticles={nodeArticles}
+        onOpenArticle={onOpenArticle}
+      />
       <PinActionRow
         pin={pin}
         copied={copied}
         onCopyShareLink={onCopyShareLink}
-        onOpenArticle={onOpenArticle}
       />
-      <PinPreviewArticles pin={pin} onOpenArticle={onOpenArticle} />
+      <PinSourceAndCoordsDetails key={pin.id} pin={pin} />
     </div>
   );
 }
 
 function NodeOnlyDetailBody({
   activeNodeStop,
+  onOpenArticle,
 }: {
   activeNodeStop: CampaignNodeStop;
+  onOpenArticle?: (slug: string) => void;
 }) {
   return (
     <div className="space-y-3 text-sm text-[#4F3B2C]">
@@ -516,6 +501,11 @@ function NodeOnlyDetailBody({
           {activeNodeStop.summary}
         </p>
       )}
+      <ArticleCardList
+        headingLabel="Bài viết gắn với mốc thời gian"
+        items={activeNodeStop.articles}
+        onOpenArticle={onOpenArticle}
+      />
       <p className="m-0 rounded-lg border border-dashed border-[#B8893F]/45 bg-[#FAF4E6] px-3 py-2 text-xs text-[#6E5846]">
         Mốc này tập trung vào bối cảnh lịch sử chung và hiện chưa gắn tọa độ cụ
         thể trên bản đồ.
@@ -552,7 +542,6 @@ function DrawerHeaderTitle({
               <Clock size={10} aria-hidden="true" /> {timeLabel}
             </span>
           )}
-          <PinPrecisionBadge precision={activePin.metadata?.precision} />
         </div>
       </div>
     );
@@ -602,13 +591,13 @@ function DrawerHeader({
   onClose: () => void;
 }) {
   return (
-    <div className="shrink-0 border-b border-[#B8893F]/25 bg-[#FAF4E6]/95 px-3.5 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex min-w-0 items-center gap-0.5 rounded-full border border-[#B8893F]/30 bg-white p-0.5 text-[11px] font-bold">
+    <div className="shrink-0 border-b border-[#B8893F]/25 bg-[#FAF4E6]/95 px-2.5 py-2">
+      <div className="flex flex-nowrap items-center justify-between gap-1">
+        <div className="flex min-w-0 shrink items-center gap-0.5 rounded-full border border-[#B8893F]/30 bg-white p-0.5 text-[11px] font-bold">
           <button
             type="button"
             onClick={() => onChangeTab(DrawerTab.DETAIL)}
-            className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 transition ${
+            className={`cursor-pointer whitespace-nowrap rounded-full px-2 py-0.5 transition ${
               tab === DrawerTab.DETAIL
                 ? 'bg-[#7A1F24] text-white'
                 : 'text-[#5C4432] hover:text-[#7A1F24]'
@@ -619,25 +608,27 @@ function DrawerHeader({
           <button
             type="button"
             onClick={() => onChangeTab(DrawerTab.LIST)}
-            className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 transition ${
+            className={`cursor-pointer whitespace-nowrap rounded-full px-2 py-0.5 transition ${
               tab === DrawerTab.LIST
                 ? 'bg-[#7A1F24] text-white'
                 : 'text-[#5C4432] hover:text-[#7A1F24]'
             }`}
           >
-            Danh sách ({pinCount})
+            <span className="hidden sm:inline">Danh sách </span>({pinCount})
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1">
           {compareAvailable && onOpenCompare && (
             <button
               type="button"
               onClick={onOpenCompare}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#1D4ED8]/35 bg-[#EFF6FF] px-2 py-1 text-[10.5px] font-bold text-[#1D4ED8] transition hover:bg-[#1D4ED8] hover:text-white"
+              title="So sánh hai mốc"
+              aria-label="So sánh hai mốc"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#1D4ED8]/35 bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8] transition hover:bg-[#1D4ED8] hover:text-white"
             >
               <Columns2 size={11} aria-hidden="true" />
-              <span>So sánh</span>
+              <span className="hidden sm:inline">So sánh</span>
             </button>
           )}
 
@@ -645,10 +636,13 @@ function DrawerHeader({
             <button
               type="button"
               onClick={onOpenQuickCheck}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#7A1F24]/35 bg-[#FBECEB]/80 px-2 py-1 text-[10.5px] font-bold text-[#7A1F24] transition hover:bg-[#7A1F24] hover:text-[#FFF6E3]"
+              title={`Ôn nhanh (${quickCheckCount})`}
+              aria-label={`Ôn nhanh (${quickCheckCount})`}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#7A1F24]/35 bg-[#FBECEB]/80 px-2 py-0.5 text-[11px] font-bold text-[#7A1F24] transition hover:bg-[#7A1F24] hover:text-[#FFF6E3]"
             >
               <HelpCircle size={11} aria-hidden="true" />
-              <span>Ôn nhanh ({quickCheckCount})</span>
+              <span className="hidden sm:inline">Ôn nhanh </span>
+              <span>({quickCheckCount})</span>
             </button>
           )}
 
@@ -659,7 +653,7 @@ function DrawerHeader({
             aria-label="Thu gọn bảng thông tin"
             className="shrink-0 cursor-pointer rounded-full p-1 text-[#6E5846] hover:bg-[#F3E7CC] hover:text-[#5C191C]"
           >
-            <PanelRightClose size={16} aria-hidden="true" />
+            <PanelRightClose size={15} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -696,7 +690,12 @@ function DrawerDetailBody({
 
   if (!activePin && !hasTerritories) {
     if (activeNodeStop) {
-      return <NodeOnlyDetailBody activeNodeStop={activeNodeStop} />;
+      return (
+        <NodeOnlyDetailBody
+          activeNodeStop={activeNodeStop}
+          onOpenArticle={onOpenArticle}
+        />
+      );
     }
     return (
       <div className="py-6 text-center text-xs text-[#6E5846]">
@@ -717,6 +716,7 @@ function DrawerDetailBody({
       {activePin && (
         <PinDetailBody
           pin={activePin}
+          nodeArticles={activeNodeStop?.articles}
           copied={copied}
           onCopyShareLink={onCopyShareLink}
           onOpenArticle={onOpenArticle}

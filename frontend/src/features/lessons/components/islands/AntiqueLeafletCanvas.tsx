@@ -208,8 +208,10 @@ function buildPinSvgHtml(
   isPendingRoute: boolean,
   labelText?: string,
   stepNumber?: number,
+  emoji?: string | null,
 ): string {
   const safeLabel = labelText ? escapeMarkerText(labelText) : '';
+  const trimmedEmoji = emoji?.trim() || '';
   const activeClass = isActive ? ' hisgo-map-pin-teardrop--active' : '';
   const pendingClass = isPendingRoute ? ' hisgo-map-pin--pending-route' : '';
   const labelHtml = safeLabel
@@ -219,11 +221,14 @@ function buildPinSvgHtml(
     stepNumber !== undefined
       ? `<span class="hisgo-map-pin-step">${stepNumber}</span>`
       : '';
+  const innerContent = trimmedEmoji
+    ? `<circle cx="15" cy="14.5" r="9" fill="#FFFFFF" fill-opacity="0.92"/><text x="15" y="14.8" text-anchor="middle" dominant-baseline="central" font-size="12.5">${escapeMarkerText(trimmedEmoji)}</text>`
+    : getMapPinInnerIconSvg(kind);
   return [
     `<div class="hisgo-map-pin-wrap${pendingClass}">`,
     `<svg class="hisgo-map-pin-teardrop${activeClass}" width="30" height="38" viewBox="0 0 30 38" fill="none" aria-hidden="true">`,
     `<path d="M15 1.5C7.82 1.5 2 7.32 2 14.5C2 23.4 13.1 34.4 14.35 35.6C14.72 35.95 15.28 35.95 15.65 35.6C16.9 34.4 28 23.4 28 14.5C28 7.32 22.18 1.5 15 1.5Z" fill="${color}" stroke="#FFFFFF" stroke-width="2"/>`,
-    getMapPinInnerIconSvg(kind),
+    innerContent,
     '</svg>',
     stepHtml,
     labelHtml,
@@ -913,7 +918,15 @@ function addSinglePinMarker(
     zIndexOffset: isActive || isPendingRoute ? 500 : 0,
     icon: L.divIcon({
       className: 'hisgo-map-pin-marker',
-      html: buildPinSvgHtml(kind, meta.color, isActive, isPendingRoute, inlineLabel, stepNumber),
+      html: buildPinSvgHtml(
+        kind,
+        meta.color,
+        isActive,
+        isPendingRoute,
+        inlineLabel,
+        stepNumber,
+        pin.emoji,
+      ),
       iconSize: [30, 38],
       iconAnchor: [15, 38],
     }),
@@ -981,14 +994,28 @@ function bearingToCompassArrow(bearingDeg: number): string {
   return COMPASS_ARROWS[sector] ?? '→';
 }
 
+function isLeafletMapReady(map: L.Map): boolean {
+  const internalMap = map as L.Map & { _loaded?: boolean };
+  if (!internalMap._loaded) return false;
+  const container = map.getContainer?.();
+  if (container && !container.isConnected) return false;
+  return Boolean(map.getPane('mapPane'));
+}
+
 function computeOffscreenIndicators(
   map: L.Map,
   pins: readonly MapPinItem[],
 ): OffscreenIndicatorItem[] {
   const geoPins = pins.filter((p) => isValidGeoCoord(p.lat, p.lng));
-  if (geoPins.length < 2) return [];
-  const bounds = map.getBounds();
-  const center = map.getCenter();
+  if (geoPins.length < 2 || !isLeafletMapReady(map)) return [];
+  let bounds: L.LatLngBounds;
+  let center: L.LatLng;
+  try {
+    bounds = map.getBounds();
+    center = map.getCenter();
+  } catch {
+    return [];
+  }
   const result: OffscreenIndicatorItem[] = [];
 
   for (const pin of geoPins) {
@@ -1961,9 +1988,14 @@ export default function AntiqueLeafletCanvas({
     offscreenConfigRef.current = { pins, showOffscreenIndicators };
     const map = mapRef.current;
     if (!map) return;
+    let cancelled = false;
     void Promise.resolve().then(() => {
+      if (cancelled || mapRef.current !== map || !isLeafletMapReady(map)) return;
       syncOffscreenIndicators(map);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [pins, showOffscreenIndicators, syncOffscreenIndicators]);
 
   const handleOffscreenClick = useCallback(

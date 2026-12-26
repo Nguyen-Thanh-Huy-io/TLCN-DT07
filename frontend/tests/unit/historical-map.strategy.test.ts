@@ -17,6 +17,7 @@ import {
   formatHistoricalYear,
   inferAtlasEra,
   inferAtlasScope,
+  mergePinAndNodeArticles,
   PinArticleListMode,
   resolveAtlasPins,
   resolvePinArticles,
@@ -361,22 +362,22 @@ describe('historical-map.strategy', () => {
     const stops = buildCampaignNodeStops(timeline, resolved, territories);
     expect(stops).toHaveLength(3);
     expect(stops[0]).toMatchObject({
-      id: 'n-empty',
-      pinCount: 0,
-      territoryCount: 0,
-      hasMapData: false,
-    });
-    expect(stops[1]).toMatchObject({
       id: 'n-tan-trao',
       pinCount: 1,
       territoryCount: 1,
       hasMapData: true,
     });
-    expect(stops[2]).toMatchObject({
+    expect(stops[1]).toMatchObject({
       id: 'n-ha-noi',
       pinCount: 1,
       territoryCount: 0,
       hasMapData: true,
+    });
+    expect(stops[2]).toMatchObject({
+      id: 'n-empty',
+      pinCount: 0,
+      territoryCount: 0,
+      hasMapData: false,
     });
 
     const bounds = computePointsBounds([
@@ -389,30 +390,22 @@ describe('historical-map.strategy', () => {
     expect(computePointsBounds([])).toBeNull();
   });
 
-  it('buildCampaignNodeStops sắp xếp mốc thời gian theo thứ tự niên đại tăng dần', () => {
-    const unsortedTimeline = {
-      id: 'tl-cmtt-unsorted',
+  it('buildCampaignNodeStops giữ đúng thứ tự mốc đã dựng trong Timeline', () => {
+    const orderedTimeline = {
+      id: 'tl-cmtt-ordered',
       slug: 'cach-mang-thang-tam',
       title: 'Cách mạng Tháng Tám 1945',
       nodes: [
-        { id: 'n-19-8', title: 'Tổng khởi nghĩa Hà Nội', dateText: '19/8/1945', year: 1945 },
-        { id: 'n-12-3', title: 'Chỉ thị Nhật - Pháp bắn nhau', dateText: '12/3/1945', year: 1945 },
-        { id: 'n-no-date-1', title: 'Bối cảnh không ngày 1', dateText: 'Bối cảnh', year: null },
-        { id: 'n-2-9', title: 'Tuyên ngôn Độc lập', dateText: '2/9/1945', year: 1945 },
         { id: 'n-9-3', title: 'Nhật đảo chính Pháp', dateText: '9/3/1945', year: 1945 },
+        { id: 'n-12-3', title: 'Chỉ thị Nhật - Pháp bắn nhau', dateText: '12/3/1945', year: 1945 },
+        { id: 'n-19-8', title: 'Tổng khởi nghĩa Hà Nội', dateText: '19/8/1945', year: 1945 },
+        { id: 'n-2-9', title: 'Tuyên ngôn Độc lập', dateText: '2/9/1945', year: 1945 },
+        { id: 'n-no-date-1', title: 'Bối cảnh không ngày 1', dateText: 'Bối cảnh', year: null },
         { id: 'n-no-date-2', title: 'Bối cảnh không ngày 2', dateText: '', year: null },
       ],
     } as unknown as PublicTimeline;
 
-    const stops = buildCampaignNodeStops(unsortedTimeline, [], []);
-    expect(stops.map((s) => s.dateLabel)).toEqual([
-      '9/3/1945',
-      '12/3/1945',
-      '19/8/1945',
-      '2/9/1945',
-      'Bối cảnh',
-      '',
-    ]);
+    const stops = buildCampaignNodeStops(orderedTimeline, [], []);
     expect(stops.map((s) => s.id)).toEqual([
       'n-9-3',
       'n-12-3',
@@ -588,8 +581,6 @@ describe('historical-map.strategy', () => {
           sourceText: 'Đại Việt sử ký toàn thư, Ngoại kỷ, quyển I',
           sourceUrl: 'https://vi.wikipedia.org/wiki/C%E1%BB%95_Loa',
           precision: 'EXACT',
-          historicalName: 'Phong Khê / Loa Thành',
-          modernName: 'Xã Cổ Loa, huyện Đông Anh, Hà Nội',
           timeLabel: 'Thế kỷ III TCN',
         },
       },
@@ -615,8 +606,6 @@ describe('historical-map.strategy', () => {
       sourceText: 'Đại Việt sử ký toàn thư, Ngoại kỷ, quyển I',
       sourceUrl: 'https://vi.wikipedia.org/wiki/C%E1%BB%95_Loa',
       precision: 'EXACT',
-      historicalName: 'Phong Khê / Loa Thành',
-      modernName: 'Xã Cổ Loa, huyện Đông Anh, Hà Nội',
       timeLabel: 'Thế kỷ III TCN',
     });
     expect(resolved[1].metadata).toBeNull();
@@ -861,5 +850,198 @@ describe('historical-map.strategy', () => {
       category: null,
     });
     expect(result.items[2]).toEqual(richPreview[0]);
+  });
+
+  it('buildCampaignNodeStops và mergePinAndNodeArticles kéo bài viết gắn với mốc thời gian và khử trùng slug', () => {
+    const artPin = {
+      id: 'a-pin',
+      slug: 'bai-cua-diem',
+      title: 'Bài của điểm',
+      coverImageUrl: null,
+      category: null,
+    };
+    const artNodeOnly = {
+      id: 'a-node',
+      slug: 'bai-cua-moc',
+      title: 'Bài của mốc',
+      coverImageUrl: null,
+      category: null,
+    };
+    const timeline = {
+      id: 'tl-merge',
+      slug: 'cach-mang-thang-tam',
+      title: 'Cách mạng Tháng Tám 1945',
+      nodes: [
+        {
+          id: 'n-1',
+          title: 'Hà Nội 19/8',
+          dateText: '19/8/1945',
+          year: 1945,
+          article: artPin,
+          articles: [artPin, artNodeOnly],
+        },
+        {
+          id: 'n-2',
+          title: 'Mốc rỗng',
+          dateText: '1945',
+          year: 1945,
+          article: null,
+          articles: [],
+        },
+      ],
+    } as unknown as PublicTimeline;
+
+    const stops = buildCampaignNodeStops(timeline, [], []);
+    expect(stops[0].articles.map((a) => a.slug)).toEqual(['bai-cua-diem', 'bai-cua-moc']);
+    expect(stops[1].articles).toEqual([]);
+
+    const dbPins: PublicHistoricalMapPin[] = [
+      {
+        id: 'pin-with-node',
+        slug: 'diem-hn-19-8',
+        title: 'Nhà hát Lớn',
+        summary: null,
+        latitude: 21.024,
+        longitude: 105.857,
+        pinKind: 'HERITAGE',
+        topicSlug: null,
+        timelineSlug: 'cach-mang-thang-tam',
+        timelineNodeId: 'n-1',
+        timelineNodeTitle: 'Hà Nội 19/8',
+        timelineNodeCount: 2,
+        articleSlug: 'bai-cua-diem',
+        articleTitle: 'Bài của điểm',
+        linkedArticles: [{ id: 'a-pin', slug: 'bai-cua-diem', title: 'Bài của điểm' }],
+        displayOrder: 1,
+      },
+      {
+        id: 'pin-empty',
+        slug: 'diem-trong',
+        title: 'Điểm trống',
+        summary: null,
+        latitude: 16.0,
+        longitude: 108.2,
+        pinKind: 'HERITAGE',
+        topicSlug: null,
+        timelineSlug: null,
+        timelineNodeCount: 0,
+        articleSlug: null,
+        articleTitle: null,
+        displayOrder: 2,
+      },
+    ];
+
+    const [pinWithNode, pinEmpty] = resolveAtlasPins([timeline], dbPins, []);
+    const merged = mergePinAndNodeArticles(pinWithNode, stops[0].articles);
+    expect(merged.mode).toBe(PinArticleListMode.PIN_LINKED);
+    expect(merged.hasNodeArticles).toBe(true);
+    expect(merged.items.map((a) => a.slug)).toEqual(['bai-cua-diem', 'bai-cua-moc']);
+
+    const emptyMerged = mergePinAndNodeArticles(
+      { ...pinEmpty, previewArticles: [artNodeOnly] },
+      [],
+    );
+    expect(emptyMerged.mode).toBe(PinArticleListMode.TOPIC_FALLBACK);
+    expect(emptyMerged.hasNodeArticles).toBe(false);
+    expect(emptyMerged.items.map((a) => a.slug)).toEqual(['bai-cua-moc']);
+  });
+
+  it('mergePinAndNodeArticles bảo toàn coverImageUrl và ưu tiên URL không rỗng khi khử trùng theo slug', () => {
+    const dbPins: PublicHistoricalMapPin[] = [
+      {
+        id: 'pin-cover',
+        slug: 'diem-co-anh',
+        title: 'Điểm có ảnh bìa',
+        summary: null,
+        latitude: 21.0285,
+        longitude: 105.8542,
+        pinKind: 'HERITAGE',
+        topicSlug: 'lich-su-ha-noi',
+        timelineSlug: 'cach-mang-thang-tam',
+        timelineNodeId: 'n-1',
+        timelineNodeTitle: 'Mốc 1',
+        timelineNodeCount: 1,
+        articleSlug: 'pin-missing-cover',
+        articleTitle: 'Bài thiếu ảnh ở pin',
+        linkedArticles: [
+          {
+            id: 'a-1',
+            slug: 'pin-missing-cover',
+            title: 'Bài thiếu ảnh ở pin',
+            coverImageUrl: '   ',
+          },
+          {
+            id: 'a-2',
+            slug: 'pin-has-cover',
+            title: 'Bài có ảnh ở pin',
+            coverImageUrl: 'https://cdn.example.com/pin-cover.jpg',
+          },
+          {
+            id: 'a-3',
+            slug: 'pin-only-cover',
+            title: 'Bài chỉ có ở pin',
+            coverImageUrl: 'https://cdn.example.com/pin-only.jpg',
+          },
+        ],
+        displayOrder: 1,
+      },
+    ];
+
+    const previewTimeline = {
+      id: 'tl-preview',
+      slug: 'cach-mang-thang-tam',
+      title: 'CMTT',
+      topic: { id: 't-1', name: 'Hà Nội', slug: 'lich-su-ha-noi', parentId: null },
+      nodes: [],
+      previewArticles: [
+        {
+          id: 'a-2',
+          slug: 'pin-has-cover',
+          title: 'Bài có ảnh ở pin',
+          coverImageUrl: null,
+          category: null,
+        },
+      ],
+    } as unknown as PublicTimeline;
+
+    const [pin] = resolveAtlasPins([previewTimeline], dbPins, []);
+    expect(pin.linkedArticles.map((a) => a.coverImageUrl)).toEqual([
+      null,
+      'https://cdn.example.com/pin-cover.jpg',
+      'https://cdn.example.com/pin-only.jpg',
+    ]);
+
+    const merged = mergePinAndNodeArticles(pin, [
+      {
+        id: 'a-1',
+        slug: 'pin-missing-cover',
+        title: 'Bài thiếu ảnh ở pin',
+        coverImageUrl: 'https://cdn.example.com/node-cover.jpg',
+        category: null,
+      },
+      {
+        id: 'a-2',
+        slug: 'pin-has-cover',
+        title: 'Bài có ảnh ở pin',
+        coverImageUrl: null,
+        category: null,
+      },
+      {
+        id: 'a-4',
+        slug: 'node-only-cover',
+        title: 'Bài chỉ có ở node',
+        coverImageUrl: '  https://cdn.example.com/node-only.jpg  ',
+        category: null,
+      },
+    ]);
+
+    expect(merged.mode).toBe(PinArticleListMode.PIN_LINKED);
+    expect(merged.hasNodeArticles).toBe(true);
+    expect(merged.items.map((a) => [a.slug, a.coverImageUrl])).toEqual([
+      ['pin-missing-cover', 'https://cdn.example.com/node-cover.jpg'],
+      ['pin-has-cover', 'https://cdn.example.com/pin-cover.jpg'],
+      ['pin-only-cover', 'https://cdn.example.com/pin-only.jpg'],
+      ['node-only-cover', 'https://cdn.example.com/node-only.jpg'],
+    ]);
   });
 });

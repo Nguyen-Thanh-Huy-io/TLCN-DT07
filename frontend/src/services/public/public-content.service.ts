@@ -589,6 +589,7 @@ export interface PublicHistoricalMapPin {
     readonly id: string;
     readonly title: string;
     readonly slug: string;
+    readonly coverImageUrl?: string | null;
   }[];
   displayOrder: number;
   metadata?: PublicHistoricalMapPinMetadata | null;

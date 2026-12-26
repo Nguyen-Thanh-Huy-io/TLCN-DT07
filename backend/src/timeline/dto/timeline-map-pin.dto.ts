@@ -23,6 +23,7 @@ export const MAP_PIN_PRECISIONS = ['EXACT', 'APPROXIMATE'] as const;
 export type MapPinPrecision = (typeof MAP_PIN_PRECISIONS)[number];
 
 export const MAX_MAP_PIN_ARTICLES = 5;
+export const MAX_MAP_PIN_EMOJI_LENGTH = 16;
 
 export function normalizeMapPinArticleIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -69,16 +70,6 @@ export class TimelineMapPinMetadataDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(255)
-  historicalName?: string | null;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  modernName?: string | null;
-
-  @IsOptional()
-  @IsString()
   @MaxLength(120)
   roleLabel?: string | null;
 
@@ -86,6 +77,11 @@ export class TimelineMapPinMetadataDto {
   @IsString()
   @MaxLength(120)
   timeLabel?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_MAP_PIN_EMOJI_LENGTH)
+  emoji?: string | null;
 
   @IsOptional()
   @IsArray()

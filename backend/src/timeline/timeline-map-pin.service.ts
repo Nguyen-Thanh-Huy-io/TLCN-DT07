@@ -317,20 +317,18 @@ export class TimelineMapPinService {
       (MAP_PIN_PRECISIONS as readonly string[]).includes(metadata.precision)
         ? metadata.precision
         : null;
-    const historicalName = metadata.historicalName?.trim() || null;
-    const modernName = metadata.modernName?.trim() || null;
     const roleLabel = metadata.roleLabel?.trim() || null;
     const timeLabel = metadata.timeLabel?.trim() || null;
+    const emoji = metadata.emoji?.trim() || null;
     const articleIds = normalizeMapPinArticleIds(metadata.articleIds);
 
     if (
       !sourceText &&
       !sourceUrl &&
       !precision &&
-      !historicalName &&
-      !modernName &&
       !roleLabel &&
       !timeLabel &&
+      !emoji &&
       articleIds.length === 0
     ) {
       return Prisma.JsonNull;
@@ -340,10 +338,9 @@ export class TimelineMapPinService {
     if (sourceText) cleaned.sourceText = sourceText;
     if (sourceUrl) cleaned.sourceUrl = sourceUrl;
     if (precision) cleaned.precision = precision;
-    if (historicalName) cleaned.historicalName = historicalName;
-    if (modernName) cleaned.modernName = modernName;
     if (roleLabel) cleaned.roleLabel = roleLabel;
     if (timeLabel) cleaned.timeLabel = timeLabel;
+    if (emoji) cleaned.emoji = emoji;
     if (articleIds.length > 0) cleaned.articleIds = articleIds;
     return cleaned as Prisma.InputJsonValue;
   }

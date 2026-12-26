@@ -253,10 +253,9 @@ export interface TimelineMapPinMetadata {
   sourceText?: string | null;
   sourceUrl?: string | null;
   precision?: TimelineMapPinPrecision | null;
-  historicalName?: string | null;
-  modernName?: string | null;
   roleLabel?: string | null;
   timeLabel?: string | null;
+  emoji?: string | null;
   articleIds?: string[] | null;
 }
 

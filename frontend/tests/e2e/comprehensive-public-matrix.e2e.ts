@@ -718,7 +718,7 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     expect(box!.x + box!.width).toBeLessThanOrEqual(392);
   });
 
-  test('M21. Mobile 390×844 Cộng đồng (/cong-dong) & Bản đồ Khái niệm AI (/kham-pha-khai-niem): không tràn ngang màn hình', async ({
+  test('M21. Mobile 390×844 Cộng đồng (/cong-dong) & Sơ đồ Khái niệm AI (/kham-pha-khai-niem): không tràn ngang màn hình', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });

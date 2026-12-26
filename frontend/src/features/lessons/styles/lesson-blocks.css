@@ -717,7 +717,11 @@
 }
 
 .hisgo-leaflet-antique .leaflet-tile-pane {
-  filter: sepia(0.08) contrast(1.03) saturate(0.95);
+  filter: contrast(1.01);
+}
+
+.leaflet-maplibre-gl-layer {
+  pointer-events: none;
 }
 
 .hisgo-leaflet-antique-soft .leaflet-tile-pane {
@@ -1047,13 +1051,17 @@
   top: 0;
   transform: translate(-50%, -50%);
   display: inline-block;
-  white-space: nowrap;
+  width: max-content;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
   font-family: var(--hisgo-block-serif);
   font-variant-numeric: lining-nums tabular-nums;
   font-size: 13px;
   font-weight: 700;
   color: #3b241a;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
+  opacity: 0.92;
   text-shadow:
     -1.5px -1.5px 0 #ffffff,
     1.5px -1.5px 0 #ffffff,

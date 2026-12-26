@@ -27,7 +27,7 @@ const OTHER_PUBLISHED: LessonItem = {
 };
 
 describe('LessonLibraryPanel centralized RBAC', () => {
-  it('mặc định hiển thị "Bài của tôi" cho Biên tập viên và ẩn nút sửa/xóa trên bài người khác khi xem tất cả', () => {
+  it('mặc định chỉ hiển thị "Bài của tôi" và ẩn nút chuyển phạm vi "Tất cả hiển thị" đối với Biên tập viên', () => {
     render(
       <LessonLibraryPanel
         lessons={[MY_LESSON, OTHER_PUBLISHED]}
@@ -44,11 +44,8 @@ describe('LessonLibraryPanel centralized RBAC', () => {
 
     expect(screen.getByText('Bài học của Editor 1')).toBeInTheDocument();
     expect(screen.queryByText('Bài học xuất bản của Editor 2')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tất cả hiển thị' }));
-    expect(screen.getByText('Bài học xuất bản của Editor 2')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tất cả hiển thị' })).not.toBeInTheDocument();
     expect(screen.getAllByTitle('Xóa bài học')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /Xem bài/i })).toBeInTheDocument();
   });
 
   it('mặc định hiển thị "Tất cả hiển thị" ở chế độ giám sát (ẩn tạo/sửa, giữ xem & xóa khẩn cấp) cho SuperAdmin', () => {

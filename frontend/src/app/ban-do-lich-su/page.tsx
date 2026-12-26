@@ -15,7 +15,7 @@ import {
 import { formatYear } from '@/utils/common';
 import { HistoricalMapExplorer } from '@/features/historical-map/components/HistoricalMapExplorer';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 const TERRITORY_SORT_WEIGHT = 10;
 const VIETNAMESE_LOCALE = 'vi';

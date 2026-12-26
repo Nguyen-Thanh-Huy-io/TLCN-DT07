@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Loader2,
   Map as MapIcon,
+  Maximize2,
   MoveHorizontal,
   PanelRightOpen,
   Route,
@@ -24,6 +25,11 @@ import {
   type MapRouteEdge,
 } from '@/features/lessons/types/block-builder.types';
 import { MAP_TILE_CONFIGS } from '@/features/lessons/utils/antique-map.strategy';
+import {
+  GuidedTourButton,
+  TourButtonVariant,
+} from '@/features/guided-tour/components/GuidedTourTrigger';
+import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import {
   DEFAULT_HISTORICAL_MAP_CAMPAIGN_SLUG,
   PUBLIC_ROUTES,
@@ -1949,6 +1955,19 @@ export function HistoricalMapExplorer({
     focusOnTarget(nodePins, nodeTerritories);
   };
 
+  const handleResetOverview = () => {
+    setSelectedNodeId(null);
+    setReadingArticleSlug(null);
+    setQuickCheckOpen(false);
+    setCompareOpen(false);
+    setIsPlaying(false);
+    setIsTimelinePlaying(false);
+    setRevealCount(null);
+    setQuery('');
+    setActivePinId(campaignPins[0]?.id ?? null);
+    focusOnTarget(campaignPins, campaignTerritories);
+  };
+
   const handleTogglePlay = () => {
     if (displayedPins.length <= 1) return;
     if (isPlaying) {
@@ -2100,8 +2119,22 @@ export function HistoricalMapExplorer({
             />
           )}
 
+          {/* Nút thu phóng toàn cảnh ngay dưới cụm zoom +/- của Leaflet */}
+          <button
+            type="button"
+            onClick={handleResetOverview}
+            title="Hiện toàn mốc (toàn cảnh)"
+            aria-label="Hiện toàn mốc"
+            className="absolute left-[10px] top-[76px] z-[480] flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-sm border-2 border-black/20 bg-white text-[#4F3B2C] shadow-xs transition hover:bg-[#FAF4E6] hover:text-[#7A1C1C]"
+          >
+            <Maximize2 size={14} aria-hidden="true" />
+          </button>
+
           {/* Thẻ "đang xem" nhỏ — lệch left-14 tránh nút zoom +/- của Leaflet */}
-          <div className="pointer-events-none absolute left-14 top-3 z-[480]">
+          <div
+            className="pointer-events-none absolute left-14 top-3 z-[480]"
+            data-tour="map-campaign-picker"
+          >
             <MapNowViewingCard
               campaigns={campaigns}
               activeCampaignSlug={activeCampaign?.slug ?? ''}
@@ -2121,24 +2154,30 @@ export function HistoricalMapExplorer({
             }}
           />
 
-          {/* Nút biểu tượng Hiển thị ở góc phải trên bản đồ */}
-          <div className="absolute right-3 top-3 z-[480]">
-            <MapDisplayOptionsMenu
-              open={displayMenuOpen}
-              onToggleOpen={() => setDisplayMenuOpen((prev) => !prev)}
-              onClose={() => setDisplayMenuOpen(false)}
-              tilePreset={tilePreset}
-              onSelectTilePreset={setTilePreset}
-              showTerritories={showTerritories}
-              onToggleTerritories={setShowTerritories}
-              canComparePrevious={canComparePreviousStage}
-              previousTerritoryName={previousNodeTerritory?.name ?? null}
-              comparePreviousTerritory={comparePreviousTerritory}
-              onToggleComparePrevious={setComparePreviousTerritory}
-              configuredRouteCount={campaignRoutes.length}
-              showConfiguredRoutes={showConfiguredRoutes}
-              onToggleConfiguredRoutes={setShowConfiguredRoutes}
+          {/* Nút biểu tượng Hiển thị & Hướng dẫn ở góc phải trên bản đồ */}
+          <div className="absolute right-3 top-3 z-[480] flex items-center gap-2">
+            <GuidedTourButton
+              tourId={TourId.HISTORICAL_MAP}
+              variant={TourButtonVariant.LIGHT_TOOLBAR}
             />
+            <div data-tour="map-display-options">
+              <MapDisplayOptionsMenu
+                open={displayMenuOpen}
+                onToggleOpen={() => setDisplayMenuOpen((prev) => !prev)}
+                onClose={() => setDisplayMenuOpen(false)}
+                tilePreset={tilePreset}
+                onSelectTilePreset={setTilePreset}
+                showTerritories={showTerritories}
+                onToggleTerritories={setShowTerritories}
+                canComparePrevious={canComparePreviousStage}
+                previousTerritoryName={previousNodeTerritory?.name ?? null}
+                comparePreviousTerritory={comparePreviousTerritory}
+                onToggleComparePrevious={setComparePreviousTerritory}
+                configuredRouteCount={campaignRoutes.length}
+                showConfiguredRoutes={showConfiguredRoutes}
+                onToggleConfiguredRoutes={setShowConfiguredRoutes}
+              />
+            </div>
           </div>
 
           {/* Chú giải động mini góc trái dưới bản đồ */}
@@ -2217,15 +2256,17 @@ export function HistoricalMapExplorer({
 
       {/* Hàng dưới: Dải StoryMap full-width sát đáy */}
       {campaignStops.length > 0 && (
-        <div className="shrink-0 z-[500]">
+        <div className="shrink-0 z-[500]" data-tour="map-timeline-bar">
           <HistoricalMapCampaignBottomBar
             campaignTitle={activeCampaign?.title ?? ''}
             stops={campaignStops}
             selectedNodeId={selectedNodeId}
+            isFiltered={selectedNodeId !== null || revealCount !== null}
             isPlaying={isTimelinePlaying || isPlaying}
             playbackSpeed={playbackSpeed}
             drawerOpen={drawerOpen}
             onSelectNode={handleSelectCampaignNode}
+            onResetOverview={handleResetOverview}
             onTogglePlay={handleToggleTimelinePlay}
             onChangeSpeed={setPlaybackSpeed}
           />

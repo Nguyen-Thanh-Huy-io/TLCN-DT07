@@ -23,6 +23,7 @@ import {
   groupUniqueHisgoRagSources,
   mergeAssistantSuggestedLinks,
   resolveRagGroundingAttachments,
+  resolveVerifiedLinkForHref,
   verifyRagSuggestedLinksInDb,
 } from './ai-assistant.rag';
 import {
@@ -542,9 +543,14 @@ export class AiAssistantService {
       .filter((chunk): chunk is RagGroundingChunk => Boolean(chunk));
     const citedAttachments = resolveRagGroundingAttachments(citedChunks);
     const linksByHref = new Map(verifiedRagLinks.map((l) => [l.href, l]));
-    const ordered = citedAttachments.links
-      .map((l) => linksByHref.get(l.href))
-      .filter((l): l is AssistantSuggestedLink => Boolean(l));
+    const ordered: AssistantSuggestedLink[] = [];
+    const seenHrefs = new Set<string>();
+    for (const link of citedAttachments.links) {
+      const verified = resolveVerifiedLinkForHref(linksByHref, link.href);
+      if (!verified || seenHrefs.has(verified.href)) continue;
+      seenHrefs.add(verified.href);
+      ordered.push(verified);
+    }
     return ordered.length > 0 ? ordered : verifiedRagLinks.slice(0, 3);
   }
 

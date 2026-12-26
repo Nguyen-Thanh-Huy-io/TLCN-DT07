@@ -437,7 +437,7 @@ export function resolveRagGroundingAttachments(chunks: RagGroundingChunk[]): {
   };
 }
 
-function resolveVerifiedLinkForHref(
+export function resolveVerifiedLinkForHref(
   linksByHref: ReadonlyMap<string, AssistantSuggestedLink>,
   rawHref: string,
 ): AssistantSuggestedLink | undefined {

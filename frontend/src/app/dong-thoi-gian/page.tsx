@@ -6,7 +6,7 @@ import { fetchTimelineRealmBundle } from "@/services/entities/landing.service";
 import { extractEventCategories } from "@/services/public/public-content.service";
 import "@/components/timeline/sk-timeline.css";
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 const INITIAL_SSR_NODE_LIMIT = 5;
 

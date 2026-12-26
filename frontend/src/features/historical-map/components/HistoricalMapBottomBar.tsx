@@ -6,6 +6,7 @@ import {
   HelpCircle,
   Pause,
   Play,
+  RotateCcw,
   SkipBack,
   SkipForward,
   X,
@@ -18,10 +19,12 @@ export interface HistoricalMapCampaignBottomBarProps {
   campaignTitle: string;
   stops: readonly CampaignNodeStop[];
   selectedNodeId: string | null;
+  isFiltered?: boolean;
   isPlaying: boolean;
   playbackSpeed: PlaybackSpeed;
   drawerOpen?: boolean;
   onSelectNode: (nodeId: string | null) => void;
+  onResetOverview?: () => void;
   onTogglePlay: () => void;
   onChangeSpeed: (speed: PlaybackSpeed) => void;
   onToggleDrawer?: () => void;
@@ -87,17 +90,26 @@ function resolveMarkerAriaLabel(stop: CampaignNodeStop): string {
   return `${datePrefix}${stop.title}${pinSuffix}`;
 }
 
+function resolveOverviewButtonClass(isActive: boolean): string {
+  return isActive
+    ? 'border-[#7A1C1C]/45 bg-[#7A1C1C]/10 text-[#7A1C1C] hover:bg-[#7A1C1C]/20'
+    : 'border-[#B8893F]/35 bg-white text-[#4F3B2C] hover:bg-[#F3E7CC]';
+}
+
 function TimelineStopsPopover({
   stops,
   selectedNodeId,
   onSelectNode,
+  onResetOverview,
   onClose,
 }: {
   stops: readonly CampaignNodeStop[];
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string | null) => void;
+  onResetOverview: () => void;
   onClose: () => void;
 }) {
+  const isOverview = selectedNodeId === null;
   return (
     <div
       role="dialog"
@@ -115,6 +127,32 @@ function TimelineStopsPopover({
           className="cursor-pointer rounded-full p-1 text-[#6E5846] hover:bg-[#F3E7CC] hover:text-[#5C191C]"
         >
           <X size={14} />
+        </button>
+      </div>
+      <div className="border-b border-[#B8893F]/20 bg-[#FAF4E6]/50 p-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            onResetOverview();
+            onClose();
+          }}
+          className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold transition ${
+            isOverview
+              ? 'bg-[#7A1C1C] text-[#FFFBF2]'
+              : 'text-[#7A1C1C] hover:bg-[#F3E7CC]/80'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <RotateCcw size={12} aria-hidden="true" />
+            Hiện toàn mốc (Tất cả điểm)
+          </span>
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+              isOverview ? 'bg-white/20 text-[#FFFBF2]' : 'bg-[#7A1C1C]/10 text-[#7A1C1C]'
+            }`}
+          >
+            {stops.length} mốc
+          </span>
         </button>
       </div>
       <ul className="m-0 max-h-72 list-none divide-y divide-[#B8893F]/15 overflow-y-auto p-1.5">
@@ -504,16 +542,17 @@ function TimelineControlRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        {hasActiveSelection && (
-          <button
-            type="button"
-            onClick={onShowAll}
-            className="cursor-pointer rounded-md border border-[#B8893F]/35 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#4F3B2C] transition hover:bg-[#F3E7CC]"
-          >
-            <span className="hidden sm:inline">Xem tất cả điểm</span>
-            <span className="sm:hidden">Tất cả</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onShowAll}
+          title="Hiện toàn bộ các mốc và thu phóng toàn cảnh chiến dịch"
+          aria-label="Hiện toàn mốc"
+          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${resolveOverviewButtonClass(hasActiveSelection)}`}
+        >
+          <RotateCcw size={12} aria-hidden="true" />
+          <span className="hidden sm:inline">Hiện toàn mốc</span>
+          <span className="sm:hidden">Toàn mốc</span>
+        </button>
         <button
           type="button"
           onClick={onToggleStopsList}
@@ -588,10 +627,12 @@ export function HistoricalMapCampaignBottomBar({
   campaignTitle,
   stops,
   selectedNodeId,
+  isFiltered = false,
   isPlaying,
   playbackSpeed,
   drawerOpen,
   onSelectNode,
+  onResetOverview,
   onTogglePlay,
   onChangeSpeed,
 }: HistoricalMapCampaignBottomBarProps) {
@@ -599,6 +640,9 @@ export function HistoricalMapCampaignBottomBar({
   const [focusedIdx, setFocusedIdx] = useState<number | null>(null);
   const [stopsListOpen, setStopsListOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
+
+  const handleReset = onResetOverview ?? (() => onSelectNode(null));
+  const hasActiveSelection = selectedNodeId !== null || isFiltered;
 
   const activeIdx = selectedNodeId
     ? stops.findIndex((s) => s.id === selectedNodeId)
@@ -634,6 +678,7 @@ export function HistoricalMapCampaignBottomBar({
           stops={stops}
           selectedNodeId={selectedNodeId}
           onSelectNode={onSelectNode}
+          onResetOverview={handleReset}
           onClose={() => setStopsListOpen(false)}
         />
       )}
@@ -652,7 +697,7 @@ export function HistoricalMapCampaignBottomBar({
       <TimelineControlRow
         stopsCount={stops.length}
         activeStop={activeStop}
-        hasActiveSelection={selectedNodeId !== null}
+        hasActiveSelection={hasActiveSelection}
         isPlaying={isPlaying}
         playbackSpeed={playbackSpeed}
         stopsListOpen={stopsListOpen}
@@ -660,7 +705,7 @@ export function HistoricalMapCampaignBottomBar({
         onStep={handleStep}
         onTogglePlay={onTogglePlay}
         onCycleSpeed={() => onChangeSpeed(getNextPlaybackSpeed(playbackSpeed))}
-        onShowAll={() => onSelectNode(null)}
+        onShowAll={handleReset}
         onToggleStopsList={() => {
           setLegendOpen(false);
           setStopsListOpen((prev) => !prev);
@@ -675,7 +720,13 @@ export function HistoricalMapCampaignBottomBar({
         stops={stops}
         activeIdx={activeIdx}
         progressPct={progressPct}
-        onSelectNode={(nodeId) => onSelectNode(nodeId)}
+        onSelectNode={(nodeId) => {
+          if (nodeId === selectedNodeId) {
+            handleReset();
+          } else {
+            onSelectNode(nodeId);
+          }
+        }}
         onHoverIdx={setHoveredIdx}
         onFocusIdx={setFocusedIdx}
       />

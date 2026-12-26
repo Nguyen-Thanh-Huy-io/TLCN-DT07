@@ -16,6 +16,7 @@ export interface MapTileConfig {
   readonly id: MapTilePreset;
   readonly label: string;
   readonly url: string;
+  readonly vectorStyleUrl?: string;
   readonly attribution: string;
   readonly maxZoom: number;
   readonly filterClass: string;
@@ -26,8 +27,9 @@ export const MAP_TILE_CONFIGS: Readonly<Record<MapTilePreset, MapTileConfig>> = 
     id: MapTilePreset.ANTIQUE_TERRAIN,
     label: 'Bản đồ nền đơn giản',
     url: MAP_EXTERNAL_URLS.ARCGIS_LIGHT_GRAY_TILES,
-    attribution: 'Tiles &copy; Esri',
-    maxZoom: 16,
+    vectorStyleUrl: MAP_EXTERNAL_URLS.OPENFREEMAP_POSITRON_STYLE,
+    attribution: '&copy; OpenStreetMap &copy; OpenFreeMap',
+    maxZoom: 18,
     filterClass: 'hisgo-leaflet-antique',
   },
   [MapTilePreset.ANTIQUE_LABELS]: {

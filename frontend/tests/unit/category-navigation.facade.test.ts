@@ -80,7 +80,7 @@ describe('category-navigation.facade', () => {
     it('chứa đầy đủ các routes và labels cơ bản không có magic string', () => {
       expect(EXPLORE_STATIC_ROUTES.CONCEPT_MAP).toBe('/kham-pha-khai-niem');
       expect(EXPLORE_STATIC_ROUTES.ALL_ARTICLES).toBe('/bai-viet');
-      expect(EXPLORE_STATIC_LABELS.CONCEPT_MAP).toBe('Bản đồ Khái niệm AI');
+      expect(EXPLORE_STATIC_LABELS.CONCEPT_MAP).toBe('Sơ đồ Khái niệm AI');
       expect(EXPLORE_STATIC_LABELS.ALL_ARTICLES).toBe('Tất cả bài viết');
     });
   });

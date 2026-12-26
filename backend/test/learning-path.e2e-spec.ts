@@ -121,10 +121,10 @@ describe('Learning path E2E — dựng lộ trình, người học đăng ký v�
   });
 
   describe('dựng lộ trình', () => {
-    it('biên tập viên bị chặn (403) khi tạo khung lộ trình; người quản lý nội dung tạo nháp, chương và gom bài', async () => {
+    it('người học bị chặn (403) khi tạo khung lộ trình; người quản lý nội dung tạo nháp, chương, gom bài và biên tập viên bị chặn sửa lộ trình của người khác', async () => {
       const denied = await http()
         .post('/learning-paths')
-        .set('Authorization', editor.auth)
+        .set('Authorization', learner.auth)
         .send({ title: `${E2E_MARK}lo trinh bi chan ${Date.now()}` });
       expect(denied.status).toBe(403);
 
@@ -135,6 +135,12 @@ describe('Learning path E2E — dựng lộ trình, người học đăng ký v�
       expect(path.status).toBe(201);
       expect(path.body.data.status).toBe(ContentStatus.DRAFT);
       pathId = path.body.data.id;
+
+      const forbiddenChapter = await http()
+        .post('/learning-paths/chapters')
+        .set('Authorization', editor.auth)
+        .send({ learningPathId: pathId, title: 'Chương trái phép' });
+      expect(forbiddenChapter.status).toBe(403);
 
       const chapter = await http()
         .post('/learning-paths/chapters')

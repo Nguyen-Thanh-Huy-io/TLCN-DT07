@@ -3,7 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, Layers } from 'lucide-react';
-import { NOTE_KIND_META } from '../constants/note-kind.constants';
+import {
+  NOTE_KIND_META,
+  extractLeadingEmoji,
+  formatNoteLabel,
+} from '../constants/note-kind.constants';
 import type { LocatedNote } from '../hooks/useNoteHighlights';
 import {
   NOTE_ANCHOR_MODE,
@@ -17,9 +21,17 @@ export const NOTE_LAYER_ATTR = 'data-note-layer';
 
 const MARKER_SIZE = 24;
 const MARKER_GAP = 14;
+const INNER_COLUMN_THRESHOLD_PX = 60;
+const INNER_MARKER_OFFSET_PX = 8;
+const VIEWPORT_GUTTER_PX = 8;
+const MARKER_X_COLLISION_GAP_PX = 6;
+const MARKER_Y_COLLISION_GAP_PX = 4;
+const INLINE_LINE_TOLERANCE_PX = 4;
+const POPOVER_HEIGHT_ESTIMATE_PX = 260;
 const STICKY_MIN_GAP = 240;
 const STICKY_MAX_WIDTH = 242;
 const STICKY_CARD_HEIGHT_ESTIMATE = 92;
+const STICKY_MAX_VISIBLE_TAGS = 2;
 const BRACKET_OFFSET_LEFT = 14;
 const CURLY_BRACE_WIDTH = 14;
 
@@ -85,11 +97,53 @@ function spanRectOfBlocks(elements: HTMLElement[]): { top: number; bottom: numbe
   return { top, bottom, left, width: Math.max(40, right - left) };
 }
 
-function anchorTopOf(item: LocatedNote): number {
+function anchorRectOf(item: LocatedNote): { top: number; right: number } {
   if (item.mode === NOTE_ANCHOR_MODE.BLOCK && item.blockElements?.length) {
-    return item.blockElements[0].getBoundingClientRect().top;
+    const rects = item.blockElements.map((el) => el.getBoundingClientRect());
+    return {
+      top: Math.min(...rects.map((r) => r.top)),
+      right: Math.max(...rects.map((r) => r.right)),
+    };
   }
-  return (item.range.getClientRects()[0] ?? item.range.getBoundingClientRect()).top;
+  if (item.mode === NOTE_ANCHOR_MODE.INLINE) {
+    const clientRects = [...item.range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+    const rects = clientRects.length > 0 ? clientRects : [item.range.getBoundingClientRect()];
+    const top = Math.min(...rects.map((r) => r.top));
+    const firstLineRects = rects.filter((r) => Math.abs(r.top - top) < INLINE_LINE_TOLERANCE_PX);
+    return {
+      top,
+      right: Math.max(...firstLineRects.map((r) => r.right)),
+    };
+  }
+  const fallback = item.range.getBoundingClientRect();
+  return { top: fallback.top, right: fallback.right };
+}
+
+function resolveMarkerTop(initialTop: number, left: number, placedMarkers: readonly PagePoint[]): number {
+  let top = initialTop;
+  let adjusted = true;
+  while (adjusted) {
+    adjusted = false;
+    for (const placed of placedMarkers) {
+      const closeX = Math.abs(placed.left - left) < MARKER_SIZE + MARKER_X_COLLISION_GAP_PX;
+      const closeY = Math.abs(placed.top - top) < MARKER_SIZE + MARKER_Y_COLLISION_GAP_PX;
+      if (closeX && closeY) {
+        top = placed.top + MARKER_SIZE + MARKER_Y_COLLISION_GAP_PX;
+        adjusted = true;
+      }
+    }
+  }
+  return top;
+}
+
+function resolvePopoverPoint(top: number, left: number, offsetBottom: number): PagePoint {
+  const viewportTop = window.scrollY + VIEWPORT_GUTTER_PX;
+  const maxTop = window.scrollY + window.innerHeight - POPOVER_HEIGHT_ESTIMATE_PX - VIEWPORT_GUTTER_PX;
+  const desiredTop = top + offsetBottom;
+  return {
+    top: Math.max(viewportTop, Math.min(desiredTop, Math.max(viewportTop, maxTop))),
+    left,
+  };
 }
 
 const isMarginVisibleNote = (item: LocatedNote): boolean => {
@@ -170,8 +224,9 @@ function computeBracketRects(
   ): BracketRect | null => {
     const span = spanRectOfBlocks(elements);
     if (!span) return null;
-    const left = Math.max(4, window.scrollX + box.left - BRACKET_OFFSET_LEFT);
-    const rawWidth = Math.max(box.width, span.width) + BRACKET_OFFSET_LEFT;
+    const isInner = span.left + span.width < box.right - INNER_COLUMN_THRESHOLD_PX;
+    const left = Math.max(4, window.scrollX + (isInner ? span.left : box.left) - BRACKET_OFFSET_LEFT);
+    const rawWidth = (isInner ? span.width : Math.max(box.width, span.width)) + BRACKET_OFFSET_LEFT;
     return {
       noteId,
       top: window.scrollY + span.top,
@@ -180,7 +235,7 @@ function computeBracketRects(
       height: Math.max(24, span.bottom - span.top),
       width: Math.max(0, Math.min(rawWidth, clientWidth - left - 2)),
       color,
-      useCurlyBrace,
+      useCurlyBrace: useCurlyBrace && !isInner,
       isPreview,
     };
   };
@@ -203,21 +258,41 @@ function computeStickyMarginItems(
   fullCard: boolean,
   cardWidth: number,
   marginLeft: number,
+  box: DOMRect,
+  clientWidth: number,
 ): StickyMarginItem[] {
-  let lastBottom = -Infinity;
+  let lastCardBottom = -Infinity;
+  const placedMarkers: PagePoint[] = [];
+  const maxMarkerLeft = Math.max(VIEWPORT_GUTTER_PX, clientWidth - MARKER_SIZE - VIEWPORT_GUTTER_PX);
+
   return located
     .filter(isMarginVisibleNote)
-    .map((item) => ({ item, rectTop: anchorTopOf(item) }))
-    .sort((a, b) => a.rectTop - b.rectTop)
-    .map(({ item, rectTop }) => {
-      const slotHeight = fullCard ? STICKY_CARD_HEIGHT_ESTIMATE : MARKER_SIZE + 4;
-      const pageTop = Math.max(window.scrollY + rectTop, lastBottom + 6);
-      lastBottom = pageTop + (fullCard ? slotHeight - 6 : MARKER_SIZE);
+    .map((item) => ({ item, anchor: anchorRectOf(item) }))
+    .sort((a, b) => a.anchor.top - b.anchor.top)
+    .map(({ item, anchor }) => {
+      const isInnerColumn = anchor.right < box.right - INNER_COLUMN_THRESHOLD_PX;
+      const renderFullCard = fullCard && !isInnerColumn;
+      if (renderFullCard) {
+        const pageTop = Math.max(window.scrollY + anchor.top, lastCardBottom + 6);
+        lastCardBottom = pageTop + STICKY_CARD_HEIGHT_ESTIMATE - 6;
+        return {
+          note: item.note,
+          at: { top: pageTop, left: marginLeft },
+          width: cardWidth,
+          fullCard: true,
+        };
+      }
+
+      const rawMarkerLeft = window.scrollX + anchor.right + INNER_MARKER_OFFSET_PX;
+      const markerLeft = Math.max(VIEWPORT_GUTTER_PX, Math.min(rawMarkerLeft, maxMarkerLeft));
+      const markerTop = resolveMarkerTop(window.scrollY + anchor.top, markerLeft, placedMarkers);
+      const at = { top: markerTop, left: markerLeft };
+      placedMarkers.push(at);
       return {
         note: item.note,
-        at: { top: pageTop, left: marginLeft },
-        width: cardWidth,
-        fullCard,
+        at,
+        width: MARKER_SIZE,
+        fullCard: false,
       };
     });
 }
@@ -301,7 +376,7 @@ export function NoteStickyMarginLayer({
 
         setCircleRings(buildCircleRings(located, hoveredNoteId, flashedNoteId, clientWidth));
         setBrackets(computeBracketRects(located, readableBlocks, previewCluster, box, fullCard, clientWidth));
-        setMarginItems(computeStickyMarginItems(located, fullCard, cardWidth, marginLeft));
+        setMarginItems(computeStickyMarginItems(located, fullCard, cardWidth, marginLeft, box, clientWidth));
         setHoverTrigger(resolveBlockHoverTrigger(disabledHoverButton, hoveredBlockIndex, readableBlocks, box, clientWidth));
       });
     };
@@ -422,6 +497,8 @@ export function NoteStickyMarginLayer({
         const isHighlighted = hoveredNoteId === note.id || flashedNoteId === note.id;
 
         if (!fullCard) {
+          const primaryLabel = note.labels[0] ? formatNoteLabel(note.labels[0]) : null;
+          const markerEmoji = note.labels[0] ? extractLeadingEmoji(note.labels[0]) : null;
           return (
             <button
               key={`marker-${note.id}`}
@@ -429,21 +506,27 @@ export function NoteStickyMarginLayer({
               {...{ [NOTE_LAYER_ATTR]: '' }}
               onMouseEnter={() => onHoverNote(note.id)}
               onMouseLeave={() => onHoverNote(null)}
-              onClick={() => onOpenNote(note.id, { top: at.top + 28, left: at.left })}
+              onClick={() => onOpenNote(note.id, resolvePopoverPoint(at.top, at.left + MARKER_SIZE / 2, MARKER_SIZE + 4))}
               style={{ position: 'absolute', top: at.top, left: at.left }}
-              aria-label={`Xem ${meta.label.toLowerCase()}`}
-              title={note.labels[0] ? `#${note.labels[0]} — ${meta.label}` : meta.label}
+              aria-label={`Xem hoặc sửa ${primaryLabel ?? meta.label.toLowerCase()}`}
+              title={primaryLabel ? `${primaryLabel} — ${meta.label}` : meta.label}
               className={`z-30 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white text-stone-800 shadow-sm transition-transform hover:scale-110 ${colorStyle.dot} ${
                 isHighlighted ? 'ring-2 ring-[#8B261E]' : ''
               }`}
             >
-              <Icon size={12} />
+              {markerEmoji ? (
+                <span className="text-[12px] leading-none" aria-hidden="true">{markerEmoji}</span>
+              ) : (
+                <Icon size={12} />
+              )}
             </button>
           );
         }
 
         const spanLabel = formatBlockSpanLabel(note.anchor);
-        const primaryGroup = note.labels[0];
+        const primaryGroup = note.labels[0] ? formatNoteLabel(note.labels[0]) : null;
+        const extraTags = note.labels.slice(1, STICKY_MAX_VISIBLE_TAGS).map(formatNoteLabel);
+        const hiddenTagCount = Math.max(0, note.labels.length - STICKY_MAX_VISIBLE_TAGS);
         return (
           <button
             key={`sticky-${note.id}`}
@@ -451,7 +534,7 @@ export function NoteStickyMarginLayer({
             {...{ [NOTE_LAYER_ATTR]: '' }}
             onMouseEnter={() => onHoverNote(note.id)}
             onMouseLeave={() => onHoverNote(null)}
-            onClick={() => onOpenNote(note.id, { top: at.top + 48, left: at.left + width / 2 })}
+            onClick={() => onOpenNote(note.id, resolvePopoverPoint(at.top, at.left + width / 2, 48))}
             style={{ position: 'absolute', top: at.top, left: at.left, width }}
             className={`group z-30 cursor-pointer rounded-xl border ${colorStyle.border} ${colorStyle.bg} p-2.5 text-left shadow-sm transition-all hover:shadow-md ${
               isHighlighted ? '-translate-x-0.5 shadow-md ring-2 ring-[#8B261E]' : 'opacity-95'
@@ -461,7 +544,7 @@ export function NoteStickyMarginLayer({
               <div className="flex min-w-0 items-center gap-1">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${colorStyle.dot}`} />
                 <span className={`truncate text-[10px] font-bold ${colorStyle.ink}`}>
-                  {primaryGroup ? `#${primaryGroup}` : meta.label}
+                  {primaryGroup ?? meta.label}
                 </span>
                 {spanLabel && (
                   <span className="shrink-0 rounded bg-white/75 px-1 py-0.5 text-[9px] font-semibold text-stone-500">
@@ -471,9 +554,9 @@ export function NoteStickyMarginLayer({
               </div>
               <div className="flex shrink-0 items-center gap-1 text-stone-500">
                 {note.resolvedAt && <CheckCircle2 size={11} className="text-emerald-600" />}
-                {note.labels.length > 1 && (
+                {hiddenTagCount > 0 && (
                   <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold">
-                    <Layers size={9} />+{note.labels.length - 1}
+                    <Layers size={9} />+{hiddenTagCount}
                   </span>
                 )}
               </div>
@@ -481,6 +564,15 @@ export function NoteStickyMarginLayer({
             <p className={`line-clamp-3 whitespace-pre-wrap text-[11.5px] italic leading-snug ${note.content ? colorStyle.ink : 'text-stone-400'}`}>
               {note.content || note.highlightText || meta.label}
             </p>
+            {extraTags.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {extraTags.map((tag) => (
+                  <span key={tag} className="rounded-full bg-white/70 px-1.5 py-0.5 text-[9.5px] font-semibold text-stone-600">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
           </button>
         );
       })}

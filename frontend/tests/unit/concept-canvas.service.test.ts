@@ -104,13 +104,14 @@ describe('concept-canvas.service pure helpers', () => {
     expect(payload.title).toBe(SAMPLE_TITLE);
     expect(payload.periodLabel).toBe(SAMPLE_PERIOD);
     expect(payload.graph.mapTheme).toBe(MindmapMapTheme.HISGO_HERITAGE);
-    expect(payload.graph.nodes.length).toBeGreaterThanOrEqual(2);
+    expect(payload.graph.nodes).toHaveLength(2);
+    expect(payload.graph.edges).toHaveLength(1);
     expect(payload.graph.nodes[0].note).toContain('Ngô Quyền đánh bại quân Nam Hán');
     expect(payload.graph.nodes[0].articleRefs?.[0]?.slug).toBe('bach-dang-938');
     expect(payload.graph.edges.some((e) => e.fromId === n1.id && e.toId === n2.id)).toBe(true);
   });
 
-  it('semantically decomposes historical concepts into structured sub-nodes', () => {
+  it('keeps a strict 1-to-1 mapping from spatial nodes to mindmap nodes without auto-generated sub-nodes', () => {
     const node = makeNode(
       'root-1',
       null,
@@ -125,13 +126,12 @@ describe('concept-canvas.service pure helpers', () => {
       '- Khẳng định Việt Nam là một trong những cái nôi xuất hiện sớm của loài người.';
 
     const payload = convertSpatialNodesToMindmapPayload([node]);
-    expect(payload.graph.nodes.length).toBeGreaterThan(1);
-    const subNodeTitles = payload.graph.nodes.slice(1).map((n) => n.title);
-    expect(
-      subNodeTitles.some((t) => t.includes('Hang Thẩm Khuyên') || t.includes('Vị trí')),
-    ).toBe(true);
-    expect(
-      payload.graph.edges.some((e) => e.fromId === node.id && e.toId.startsWith(`${node.id}-sub-`)),
-    ).toBe(true);
+    expect(payload.graph.nodes).toHaveLength(1);
+    expect(payload.graph.edges).toHaveLength(0);
+    expect(payload.graph.nodes[0].id).toBe(node.id);
+    expect(payload.graph.nodes[0].note).toContain('Hang Thẩm Khuyên và Thẩm Hai');
+    expect(payload.graph.nodes[0].note).toContain('Homo erectus');
+    expect(payload.graph.nodes[0].note).toContain('400.000 đến 500.000 năm');
+    expect(payload.graph.nodes[0].note).toContain('cái nôi xuất hiện sớm');
   });
 });

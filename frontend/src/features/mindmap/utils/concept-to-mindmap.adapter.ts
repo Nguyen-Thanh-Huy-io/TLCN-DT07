@@ -25,112 +25,6 @@ const BRANCH_PALETTE: readonly MindmapBranchColor[] = [
   MindmapBranchColor.ORANGE,
 ];
 
-const SUB_NODE_X_OFFSET = 320;
-const SUB_NODE_Y_SPREAD = 90;
-const MAX_AUTO_SUB_NODES = 4;
-const MIN_SENTENCE_LEN = 12;
-const MAX_TITLE_LEN = 80;
-
-interface ExtractedKeyPoint {
-  title: string;
-  detail?: string;
-  badge?: string;
-}
-
-const HISTORICAL_DIMENSION_PATTERNS: ReadonlyArray<{
-  regex: RegExp;
-  badge: string;
-  defaultTitle: string;
-}> = [
-  {
-    regex: /(?:hang|địa điểm|vị trí|phát hiện tại|khai quật tại|thuộc địa phận|lạng sơn|hang thẩm)/i,
-    badge: 'Địa điểm & Di chỉ',
-    defaultTitle: 'Vị trí & Địa tầng khai quật',
-  },
-  {
-    regex: /(?:hóa thạch|răng|di cốt|người cổ|homo erectus|vượn|xương|công cụ đá)/i,
-    badge: 'Hiện vật & Di cốt',
-    defaultTitle: 'Di cốt & Hiện vật khảo cổ',
-  },
-  {
-    regex: /(?:niên đại|cách ngày nay|vạn năm|pleistocene|thời đại đá|thế canh tân)/i,
-    badge: 'Niên đại & Thời kỳ',
-    defaultTitle: 'Niên đại địa tầng & Thời kỳ',
-  },
-  {
-    regex: /(?:ý nghĩa|chứng minh|khẳng định|giá trị|nguồn gốc|cái nôi)/i,
-    badge: 'Ý nghĩa Lịch sử',
-    defaultTitle: 'Giá trị khoa học & Sử học',
-  },
-];
-
-function cleanSentence(sentence: string): string {
-  return stripConceptMarkdown(sentence)
-    .replace(/^[-*•\d.)\s]+/, '')
-    .trim();
-}
-
-function truncateTitle(text: string, maxLen = MAX_TITLE_LEN): string {
-  if (text.length <= maxLen) return text;
-  const cut = text.slice(0, maxLen);
-  const lastSpace = cut.lastIndexOf(' ');
-  return lastSpace > 20 ? `${cut.slice(0, lastSpace)}...` : `${cut}...`;
-}
-
-function extractKeyPointsFromMarkdown(rawText: string): ExtractedKeyPoint[] {
-  const clean = stripConceptMarkdown(rawText);
-  const lines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const bulletLines = lines.filter((l) => /^[-*•\d.)]/.test(l));
-
-  if (bulletLines.length >= 2) {
-    return bulletLines.slice(0, MAX_AUTO_SUB_NODES).map((line) => {
-      const text = cleanSentence(line);
-      const colonIdx = text.indexOf(':');
-      if (colonIdx > 2 && colonIdx < 45) {
-        return {
-          title: text.slice(0, colonIdx).trim(),
-          detail: text.slice(colonIdx + 1).trim(),
-        };
-      }
-      return { title: truncateTitle(text) };
-    });
-  }
-
-  const sentences = clean
-    .split(/(?<=[.!?])\s+/)
-    .map(cleanSentence)
-    .filter((s) => s.length >= MIN_SENTENCE_LEN);
-
-  if (sentences.length === 0) return [];
-
-  const points: ExtractedKeyPoint[] = [];
-  const usedSentences = new Set<number>();
-
-  for (const dim of HISTORICAL_DIMENSION_PATTERNS) {
-    const foundIdx = sentences.findIndex(
-      (s, idx) => !usedSentences.has(idx) && dim.regex.test(s),
-    );
-    if (foundIdx >= 0) {
-      usedSentences.add(foundIdx);
-      points.push({
-        title: dim.defaultTitle,
-        detail: sentences[foundIdx],
-        badge: dim.badge,
-      });
-    }
-  }
-
-  if (points.length < 2) {
-    sentences.slice(0, MAX_AUTO_SUB_NODES).forEach((s, idx) => {
-      if (!usedSentences.has(idx) && points.length < MAX_AUTO_SUB_NODES) {
-        points.push({ title: truncateTitle(s, 60), detail: s });
-      }
-    });
-  }
-
-  return points.slice(0, MAX_AUTO_SUB_NODES);
-}
-
 function buildArticleRefs(node: SpatialCanvasNode): MindmapArticleRef[] {
   const active = node.versions[node.versionIndex];
   if (!active?.matchedArticles) return [];
@@ -190,34 +84,6 @@ export function convertSpatialToSemanticMindmap(
         toId: sn.id,
       });
     }
-
-    if (active?.text && validNodes.length <= 4) {
-      const keyPoints = extractKeyPointsFromMarkdown(active.text);
-      const halfCount = (keyPoints.length - 1) / 2;
-
-      keyPoints.forEach((point, pIdx) => {
-        const subId = `${sn.id}-sub-${pIdx + 1}`;
-        const subY = Math.round(sn.y * 0.75 + (pIdx - halfCount) * SUB_NODE_Y_SPREAD);
-        const subX = Math.round(sn.x * 0.75 + SUB_NODE_X_OFFSET);
-
-        nodes.push({
-          id: subId,
-          x: subX,
-          y: subY,
-          title: point.title,
-          badge: point.badge,
-          note: point.detail,
-          shape: MindmapNodeShape.PILL,
-          color: baseColor,
-        });
-
-        edges.push({
-          id: `e-sub-${sn.id}-${subId}`,
-          fromId: sn.id,
-          toId: subId,
-        });
-      });
-    }
   });
 
   const dedupedArticles = Array.from(
@@ -232,7 +98,7 @@ export function convertSpatialToSemanticMindmap(
   }
 
   return {
-    title: root?.prompt || 'Bản đồ khái niệm lịch sử',
+    title: root?.prompt || 'Sơ đồ khái niệm lịch sử',
     periodLabel: rootVersion?.periodLabel || undefined,
     template: MindmapTemplateType.TREE,
     graph: {

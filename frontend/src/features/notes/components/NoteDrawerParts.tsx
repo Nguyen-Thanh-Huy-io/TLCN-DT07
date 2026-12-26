@@ -1,17 +1,88 @@
 'use client';
 
-import React, { useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, Copy, Edit2, Layers, Link2, MapPin, MessageSquarePlus, RotateCcw, Tag, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Edit2, Layers, Link2, MapPin, MessageSquarePlus, Plus, RotateCcw, SmilePlus, Trash2, X } from 'lucide-react';
 import { QuickCreateFlashcardBox } from '@/features/flashcards/components/FlashcardsSection';
-import { NOTE_KIND_META, NOTE_LABEL_MAX_LENGTH, NOTE_LABELS_MAX } from '../constants/note-kind.constants';
+import {
+  NOTE_EMOJI_CHOICES,
+  NOTE_KIND_META,
+  NOTE_LABEL_MAX_LENGTH,
+  NOTE_LABELS_MAX,
+  formatNoteLabel,
+  inferNoteKindFromLabels,
+  resolveBaseNoteKind,
+} from '../constants/note-kind.constants';
 import { KeyboardKey } from '@/constants/enums';
 import { NOTE_COLOR_STYLES, NOTE_KIND, type NoteItem, type NoteKindValue, type UpdateNotePayload } from '../services/note.service';
 import { formatBlockSpanLabel } from '../utils/note-cluster.util';
 
 const LABEL_SUGGESTIONS_ID = 'hisgo-note-label-suggestions';
 
+/** Ghép emoji đã chọn với nội dung tag, đảm bảo không vượt NOTE_LABEL_MAX_LENGTH. */
+function composeNoteLabel(selectedEmoji: string, rawDraft: string): string {
+  const emoji = selectedEmoji.trim();
+  const tag = rawDraft.trim();
+  if (!emoji) return tag.slice(0, NOTE_LABEL_MAX_LENGTH);
+  if (!tag) return emoji.slice(0, NOTE_LABEL_MAX_LENGTH);
+  if (tag.startsWith(emoji)) return tag.slice(0, NOTE_LABEL_MAX_LENGTH);
+  return `${emoji} ${tag}`.slice(0, NOTE_LABEL_MAX_LENGTH);
+}
+
+/** Popover mini dạng lưới chọn nhanh Emoji cho nhãn ghi chú. */
+function NoteEmojiPickerPopover({
+  selectedEmoji,
+  onSelect,
+  onClear,
+}: {
+  selectedEmoji: string;
+  onSelect: (emoji: string) => void;
+  onClear: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-label="Chọn emoji cho nhãn"
+      className="absolute left-0 top-full z-50 mt-1.5 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-stone-200 bg-white p-2 shadow-xl"
+    >
+      <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
+        <span className="text-[11px] font-semibold text-stone-500">Chọn emoji</span>
+        <button
+          type="button"
+          disabled={!selectedEmoji}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onClear}
+          className="cursor-pointer rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-stone-600 hover:bg-stone-100 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Bỏ emoji
+        </button>
+      </div>
+      <div className="grid grid-cols-6 gap-1">
+        {NOTE_EMOJI_CHOICES.map((choice) => {
+          const active = selectedEmoji === choice.emoji;
+          return (
+            <button
+              key={choice.emoji}
+              type="button"
+              title={choice.label}
+              aria-label={choice.label}
+              aria-pressed={active}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onSelect(choice.emoji)}
+              className={`flex h-8 w-full cursor-pointer items-center justify-center rounded-lg text-base transition ${
+                active ? 'bg-[#8B261E]/10 ring-1 ring-[#8B261E]/40' : 'hover:bg-[#FAF5EC]'
+              }`}
+            >
+              <span aria-hidden="true">{choice.emoji}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // --- NoteLabelInput ---
-/** Nhãn tự do: gõ rồi Enter (hoặc dấu phẩy) để thêm, gợi ý từ nhãn đã dùng ở mọi bài. */
+/** Nhãn Emoji + Tag linh hoạt: chọn emoji từ nút mở bảng mini hoặc tự gõ tag/emoji bất kỳ. */
 export function NoteLabelInput({
   value,
   onChange,
@@ -22,46 +93,146 @@ export function NoteLabelInput({
   suggestions: string[];
 }) {
   const [draft, setDraft] = useState('');
-  const commit = () => {
-    const label = draft.trim();
+  const [selectedEmoji, setSelectedEmoji] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const atLimit = value.length >= NOTE_LABELS_MAX;
+  const maxDraftLength = Math.max(0, NOTE_LABEL_MAX_LENGTH - (selectedEmoji ? selectedEmoji.length + 1 : 0));
+  const canCommit = Boolean(selectedEmoji || draft.trim());
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+
+    const handleMouseDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === KeyboardKey.ESCAPE) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPickerOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [pickerOpen]);
+
+  const commit = (allowEmojiOnly = true) => {
+    if (!allowEmojiOnly && !draft.trim()) return;
+    const label = composeNoteLabel(selectedEmoji, draft);
     setDraft('');
-    if (!label || value.includes(label) || value.length >= NOTE_LABELS_MAX) return;
+    setSelectedEmoji('');
+    setPickerOpen(false);
+    if (!label || value.includes(label) || atLimit) return;
     onChange([...value, label]);
   };
 
+  const handleSelectEmoji = (emoji: string) => {
+    setSelectedEmoji(emoji);
+    setPickerOpen(false);
+    inputRef.current?.focus();
+  };
+
+  const handleClearEmoji = () => {
+    setSelectedEmoji('');
+    setPickerOpen(false);
+    inputRef.current?.focus();
+  };
+
   return (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2 py-1.5">
-      <Tag size={13} className="text-stone-400" />
-      {value.map((label) => (
-        <span key={label} className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
-          {label}
-          <button type="button" aria-label={`Bỏ nhãn ${label}`} onClick={() => onChange(value.filter((l) => l !== label))} className="cursor-pointer text-stone-400 hover:text-rose-600">
-            <X size={11} />
-          </button>
-        </span>
-      ))}
-      {value.length < NOTE_LABELS_MAX && (
-        <input
-          value={draft}
-          maxLength={NOTE_LABEL_MAX_LENGTH}
-          list={LABEL_SUGGESTIONS_ID}
-          onChange={(e) => setDraft(e.target.value.replace(KeyboardKey.COMMA, ''))}
-          onKeyDown={(e) => {
-            if (e.key === KeyboardKey.ENTER || e.key === KeyboardKey.COMMA) {
-              e.preventDefault();
-              commit();
-            }
-          }}
-          onBlur={commit}
-          placeholder={value.length ? '' : 'Thêm nhãn (Enter)…'}
-          className="min-w-20 flex-1 bg-transparent text-xs outline-none"
-        />
+    <div className="space-y-1.5">
+      {value.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          {value.map((label) => (
+            <span
+              key={label}
+              className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10.5px] font-semibold text-stone-700"
+            >
+              <span>{formatNoteLabel(label)}</span>
+              <button
+                type="button"
+                aria-label={`Bỏ nhãn ${label}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onChange(value.filter((l) => l !== label))}
+                className="cursor-pointer text-stone-400 hover:text-rose-600"
+              >
+                <X size={10} />
+              </button>
+            </span>
+          ))}
+        </div>
       )}
-      <datalist id={LABEL_SUGGESTIONS_ID}>
-        {suggestions.filter((s) => !value.includes(s)).map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
+
+      {!atLimit && (
+        <div ref={containerRef} className="relative">
+          <div className="flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-1.5 py-1">
+            <button
+              type="button"
+              aria-label={selectedEmoji ? `Đổi emoji (${selectedEmoji})` : 'Chọn emoji'}
+              aria-expanded={pickerOpen}
+              aria-haspopup="dialog"
+              title={selectedEmoji ? 'Đổi hoặc bỏ emoji' : 'Chọn emoji cho nhãn'}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setPickerOpen((prev) => !prev)}
+              className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition ${
+                selectedEmoji
+                  ? 'bg-[#FAF5EC] text-sm leading-none ring-1 ring-[#8B261E]/30'
+                  : 'text-stone-500 hover:bg-[#FAF5EC] hover:text-[#8B261E]'
+              }`}
+            >
+              {selectedEmoji ? <span aria-hidden="true">{selectedEmoji}</span> : <SmilePlus size={14} />}
+            </button>
+            <input
+              ref={inputRef}
+              value={draft}
+              maxLength={maxDraftLength}
+              list={LABEL_SUGGESTIONS_ID}
+              onChange={(e) => setDraft(e.target.value.replace(KeyboardKey.COMMA, ''))}
+              onKeyDown={(e) => {
+                if (e.key === KeyboardKey.ENTER || e.key === KeyboardKey.COMMA) {
+                  e.preventDefault();
+                  commit(true);
+                }
+              }}
+              onBlur={() => commit(false)}
+              placeholder={selectedEmoji ? 'Nhập nhãn hoặc Enter' : '+ Tag / Emoji (Enter)'}
+              className="min-w-20 flex-1 bg-transparent text-xs outline-none"
+            />
+            <button
+              type="button"
+              aria-label="Thêm nhãn"
+              disabled={!canCommit}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => commit(true)}
+              className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-md bg-stone-100 text-stone-700 hover:bg-[#8B261E] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Plus size={12} />
+            </button>
+            <datalist id={LABEL_SUGGESTIONS_ID}>
+              {suggestions.filter((s) => !value.includes(s)).map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </div>
+          {pickerOpen && (
+            <NoteEmojiPickerPopover
+              selectedEmoji={selectedEmoji}
+              onSelect={handleSelectEmoji}
+              onClear={handleClearEmoji}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -173,7 +344,11 @@ export function NoteCard({ note, isLost, needsReview, labelSuggestions, onLocate
   const spanLabel = formatBlockSpanLabel(note.anchor);
 
   const save = async () => {
-    await onUpdate({ content: content.trim(), labels });
+    const trimmed = content.trim();
+    const baseKind = resolveBaseNoteKind(note.kind, note.labels);
+    const inferredKind = inferNoteKindFromLabels(labels, baseKind);
+    const nextKind = inferredKind === NOTE_KIND.HIGHLIGHT && trimmed ? NOTE_KIND.NOTE : inferredKind;
+    await onUpdate({ content: trimmed, kind: nextKind, labels });
     setEditing(false);
   };
   const copy = () => {
@@ -202,7 +377,7 @@ export function NoteCard({ note, isLost, needsReview, labelSuggestions, onLocate
           </span>
         )}
         {!editing && note.labels.map((label) => (
-          <span key={label} className="rounded-full bg-white/60 px-2 py-0.5 text-[10px] font-semibold text-stone-600">#{label}</span>
+          <span key={label} className="rounded-full bg-white/60 px-2 py-0.5 text-[10px] font-semibold text-stone-600">{formatNoteLabel(label)}</span>
         ))}
       </div>
 

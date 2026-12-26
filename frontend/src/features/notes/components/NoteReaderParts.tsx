@@ -21,7 +21,7 @@ import {
   MARKUP_STYLE_OPTIONS,
   NOTE_KIND_META,
   NOTE_MARKUP_STYLE_META,
-  SELECTION_NOTE_KINDS,
+  inferNoteKindFromLabels,
   persistStoredActiveColor,
   readStoredActiveColor,
 } from '../constants/note-kind.constants';
@@ -54,14 +54,21 @@ const COLOR_LABELS: Record<NoteColorValue, string> = {
   PURPLE: 'tím',
 };
 
-const POPUP_CARD_WIDTH = 308;
+const POPUP_CARD_WIDTH = 336;
 const PILL_ESTIMATE_WIDTH = 420;
 const VIEWPORT_GUTTER = 8;
+const POPOVER_BOTTOM_GUARD = 220;
 
 const clampLeft = (left: number, width: number) => {
   const clientWidth = document.documentElement.clientWidth;
   const minLeft = clientWidth >= 640 ? Math.max(VIEWPORT_GUTTER, 64) : VIEWPORT_GUTTER;
   return Math.max(minLeft, Math.min(left, window.scrollX + clientWidth - width - VIEWPORT_GUTTER));
+};
+
+const clampTop = (top: number) => {
+  const docHeight = document.documentElement.scrollHeight;
+  const maxTop = Math.max(VIEWPORT_GUTTER, docHeight - POPOVER_BOTTOM_GUARD - VIEWPORT_GUTTER);
+  return Math.max(VIEWPORT_GUTTER, Math.min(top, maxTop));
 };
 
 export function FloatingCard({
@@ -76,7 +83,7 @@ export function FloatingCard({
   return createPortal(
     <div
       {...{ [NOTE_LAYER_ATTR]: '' }}
-      style={{ position: 'absolute', top: at.top, left: clampLeft(at.left - width / 2, width), width }}
+      style={{ position: 'absolute', top: clampTop(at.top), left: clampLeft(at.left - width / 2, width), width }}
       className="z-50 max-w-[calc(100vw-16px)] rounded-xl border border-stone-200 bg-white p-2.5 text-stone-800 shadow-xl"
     >
       {children}
@@ -149,12 +156,11 @@ export interface ClusterSpanControls {
   onShrink: () => void;
 }
 
-/** Ô viết nội dung + chọn loại + màu + nhãn, dùng chung cho popup chữ, sticky cụm đoạn và tóm tắt mục. */
+/** Ô viết nội dung + chọn Emoji/Tag + màu, dùng chung cho popup chữ, sticky cụm đoạn và tóm tắt mục. */
 export function NoteComposer({
   initialKind,
   initialColor,
   initialStyle = NOTE_MARKUP_STYLE.HIGHLIGHT,
-  availableKinds,
   allowStylePicker = false,
   clusterControls,
   saving,
@@ -165,7 +171,6 @@ export function NoteComposer({
   initialKind: NoteKindValue;
   initialColor?: NoteColorValue;
   initialStyle?: NoteMarkupStyleValue;
-  availableKinds?: readonly NoteKindValue[];
   allowStylePicker?: boolean;
   clusterControls?: ClusterSpanControls;
   saving: boolean;
@@ -179,35 +184,18 @@ export function NoteComposer({
   const [style, setStyle] = useState<NoteMarkupStyleValue>(initialStyle);
   const [labels, setLabels] = useState<string[]>([]);
 
+  const handleLabelsChange = (nextLabels: string[]) => {
+    setLabels(nextLabels);
+    setKind(inferNoteKindFromLabels(nextLabels, initialKind));
+  };
+
   const meta = NOTE_KIND_META[kind];
   const requiresText = Boolean(meta.placeholder);
 
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        {availableKinds && availableKinds.length > 1 ? (
-          <div className="flex flex-wrap items-center gap-1">
-            {availableKinds.map((k) => {
-              const kMeta = NOTE_KIND_META[k];
-              const KIcon = kMeta.icon;
-              const active = kind === k;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setKind(k)}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
-                    active ? 'bg-[#8B261E] text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >
-                  <KIcon size={10} /> {kMeta.label}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <NoteKindBadge kind={kind} />
-        )}
+        <NoteKindBadge kind={kind} />
         {onCancel && (
           <button type="button" onClick={onCancel} aria-label="Huỷ" className="cursor-pointer p-1 text-stone-400 hover:text-stone-700">
             <X size={14} />
@@ -249,7 +237,7 @@ export function NoteComposer({
         placeholder={meta.placeholder ?? 'Ghi chú ngắn (tùy chọn với Quan trọng)...'}
         className={NOTE_TEXTAREA_CLS}
       />
-      <NoteLabelInput value={labels} onChange={setLabels} suggestions={labelSuggestions} />
+      <NoteLabelInput value={labels} onChange={handleLabelsChange} suggestions={labelSuggestions} />
 
       {allowStylePicker && (
         <div className="flex items-center gap-1 text-[10px] text-stone-500">
@@ -437,7 +425,6 @@ export function SelectionPopup({
         <NoteComposer
           initialKind={NOTE_KIND.NOTE}
           initialColor={activeColor}
-          availableKinds={SELECTION_NOTE_KINDS}
           allowStylePicker
           saving={saving}
           labelSuggestions={labelSuggestions}

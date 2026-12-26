@@ -113,9 +113,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
   const [pendingAiPrompt, setPendingAiPrompt] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
 
-  const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState('');
-  const [template, setTemplate] = useState<MindmapTemplateType>(MindmapTemplateType.BLANK);
   const [creating, setCreating] = useState(false);
   const [showAiCreate, setShowAiCreate] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -218,10 +216,9 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
     try {
       const created = await MindmapApiService.create({
         title: title.trim() || 'Chủ đề mới',
-        template,
+        template: MindmapTemplateType.BLANK,
       });
       setTitle('');
-      setShowCreate(false);
       setPendingAiPrompt(null);
       setActiveMindmap(created);
       autoOpenedIdRef.current = created.id;
@@ -344,7 +341,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
             </span>
             <span className="hidden text-[#DFD1B8] sm:inline" aria-hidden="true">·</span>
             <h2 className="font-[family-name:var(--font-heading)] text-sm font-extrabold text-[var(--text-body,#2D1A10)]">
-              Chọn cấu trúc sơ đồ tư duy
+              Tạo sơ đồ tư duy mới
             </h2>
           </div>
           <button
@@ -357,32 +354,6 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {TEMPLATE_OPTIONS.map((opt) => {
-            const isSelected = template === opt.type;
-            return (
-              <button
-                key={opt.type}
-                type="button"
-                onClick={() => {
-                  setTemplate(opt.type);
-                  setShowCreate(true);
-                }}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition-[border-color,background-color,color,transform] active:scale-[0.98] cursor-pointer ${
-                  isSelected
-                    ? 'border-[#7A1F24] bg-[#7A1F24] text-[#FFF8EC] shadow-xs'
-                    : 'border-[var(--border,#E2D5B8)] bg-white text-[var(--text-body,#2D1A10)] hover:border-[var(--gold,#B8893F)] hover:bg-[#FAF5EA]'
-                }`}
-              >
-                <span className="hidden" aria-hidden="true">
-                  <TemplateMiniDiagram type={opt.type} />
-                </span>
-                <span className="line-clamp-1">{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
         <form
           onSubmit={(e) => void handleCreate(e)}
           className="flex flex-wrap items-center gap-2.5 text-xs"
@@ -391,17 +362,14 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={`Đặt tên sơ đồ theo mẫu "${TEMPLATE_OPTIONS.find((t) => t.type === template)?.label ?? 'Trống'}" (VD: Kháng chiến chống Nguyên – Mông)…`}
+            placeholder="Đặt tên sơ đồ trống (VD: Kháng chiến chống Nguyên – Mông)…"
             maxLength={150}
             className="min-w-[220px] flex-1 rounded-xl border border-[var(--border,#E2D5B8)] bg-white px-3.5 py-2 font-medium outline-none focus:border-[var(--gold,#B8893F)]"
           />
-          {showCreate && title && (
+          {title && (
             <button
               type="button"
-              onClick={() => {
-                setTitle('');
-                setShowCreate(false);
-              }}
+              onClick={() => setTitle('')}
               className="rounded-xl px-3 py-2 font-semibold text-stone-600 hover:bg-[#FAF5EA] cursor-pointer"
             >
               Xoá tên
@@ -469,7 +437,7 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
               Chưa có sơ đồ tư duy nào
             </h3>
             <p className="mt-1 mx-auto max-w-md text-xs text-[var(--text-muted,#7A6B57)]">
-              Chọn một mẫu cấu trúc phía trên, nhập chủ đề và bấm <strong>Tạo & Mở Studio</strong> để bắt đầu phác thảo trực quan.
+              Nhập chủ đề phía trên và bấm <strong>Tạo & Mở Studio</strong> để bắt đầu phác thảo, hoặc dùng <strong>Tạo sơ đồ bằng AI</strong>.
             </p>
           </div>
         ) : filteredMindmaps.length === 0 ? (

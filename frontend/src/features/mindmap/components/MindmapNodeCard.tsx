@@ -245,37 +245,63 @@ function NodeMarkerBadges({ markers }: { markers: MindmapMarkerId[] }) {
   );
 }
 
+function stopCanvasGesture(
+  e: React.MouseEvent | React.PointerEvent | React.TouchEvent | React.WheelEvent,
+) {
+  e.stopPropagation();
+}
+
 function NoteQuickPopover({
   note,
   onChangeNote,
+  onOpenDetails,
   onClose,
 }: {
   note: string;
   onChangeNote: (next: string) => void;
+  onOpenDetails: () => void;
   onClose: () => void;
 }) {
   return (
     <div
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
-      className="absolute left-0 top-full z-40 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2.5 text-slate-800 shadow-lg"
+      onClick={stopCanvasGesture}
+      onMouseDown={stopCanvasGesture}
+      onPointerDown={stopCanvasGesture}
+      onTouchStart={stopCanvasGesture}
+      onWheel={stopCanvasGesture}
+      className="nodrag nopan nowheel absolute left-0 top-full z-50 mt-2 max-h-72 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 text-slate-800 shadow-xl"
     >
-      <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-slate-600">
+      <div className="mb-2 flex items-center justify-between text-xs font-bold text-slate-700">
         <span>Ghi chú chi tiết</span>
         <button
           type="button"
           onClick={onClose}
-          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 cursor-pointer"
+          title="Đóng ghi chú"
+          aria-label="Đóng ghi chú"
+          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
         >
-          <X size={12} />
+          <X size={13} />
         </button>
       </div>
       <textarea
-        rows={4}
+        rows={5}
         value={note}
         onChange={(e) => onChangeNote(e.target.value)}
-        className="w-full resize-none rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs leading-relaxed text-slate-800 outline-none focus:border-blue-400"
+        placeholder="Nhập ghi chú chi tiết..."
+        className="w-full resize-y rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs leading-relaxed text-slate-800 outline-none focus:border-blue-400 focus:bg-white"
       />
+      <div className="mt-2 flex justify-end">
+        <button
+          type="button"
+          onClick={() => {
+            onOpenDetails();
+            onClose();
+          }}
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[#7A1F24] transition hover:bg-[#F6E9EA] cursor-pointer"
+        >
+          <span>Mở khung chi tiết →</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -331,8 +357,11 @@ function NodeFloatingControls({
     <>
       {/* Thanh thao tác pill nổi bên trên card để không bao giờ đè vào chữ hay nút nhánh */}
       <div
-        className={`absolute bottom-full left-1/2 z-30 -translate-x-1/2 pb-2 transition-opacity ${revealCls}`}
-        onPointerDown={(e) => e.stopPropagation()}
+        className={`nodrag nopan absolute bottom-full left-1/2 z-30 -translate-x-1/2 pb-2 transition-opacity ${revealCls}`}
+        onClick={stopCanvasGesture}
+        onMouseDown={stopCanvasGesture}
+        onPointerDown={stopCanvasGesture}
+        onTouchStart={stopCanvasGesture}
       >
         <div className="flex items-center gap-0.5 rounded-full border border-slate-200 bg-white px-1.5 py-0.5 shadow-md">
           <button
@@ -409,12 +438,15 @@ function NodeFloatingControls({
             ...pos.collapseStyle,
             ...(collapsed ? { backgroundColor: strokeColor, color: '#FFFFFF', borderColor: '#FFFFFF' } : {}),
           }}
+          onMouseDown={stopCanvasGesture}
+          onPointerDown={stopCanvasGesture}
+          onTouchStart={stopCanvasGesture}
           onClick={(e) => {
             e.stopPropagation();
             onToggleCollapse();
           }}
           title={collapsed ? `Mở rộng ${descendantCount} nhánh con` : 'Thu gọn nhánh con'}
-          className={`absolute z-20 grid size-5 place-items-center rounded-full border text-[10px] font-bold shadow-xs transition cursor-pointer ${
+          className={`nodrag nopan absolute z-20 grid size-5 place-items-center rounded-full border text-[10px] font-bold shadow-xs transition cursor-pointer ${
             collapsed
               ? `${ALWAYS_VISIBLE_CLS} pointer-events-auto`
               : `${revealCls} border-slate-300 bg-white text-slate-700 hover:bg-slate-100`
@@ -428,13 +460,16 @@ function NodeFloatingControls({
         <button
           type="button"
           style={pos.addStyle}
+          onMouseDown={stopCanvasGesture}
+          onPointerDown={stopCanvasGesture}
+          onTouchStart={stopCanvasGesture}
           onClick={(e) => {
             e.stopPropagation();
             onAddChild();
           }}
           title="Thêm nhánh con (Tab)"
           aria-label="Thêm nhánh con"
-          className={`absolute z-20 grid size-5 place-items-center rounded-full border border-blue-200 bg-white text-blue-600 shadow-xs transition hover:scale-110 hover:bg-blue-600 hover:text-white cursor-pointer ${revealCls}`}
+          className={`nodrag nopan absolute z-20 grid size-5 place-items-center rounded-full border border-blue-200 bg-white text-blue-600 shadow-xs transition hover:scale-110 hover:bg-blue-600 hover:text-white cursor-pointer ${revealCls}`}
         >
           <Plus size={11} />
         </button>
@@ -444,6 +479,9 @@ function NodeFloatingControls({
         <button
           type="button"
           style={pos.siblingStyle}
+          onMouseDown={stopCanvasGesture}
+          onPointerDown={stopCanvasGesture}
+          onTouchStart={stopCanvasGesture}
           onClick={(e) => {
             e.stopPropagation();
             onAddSibling();
@@ -454,7 +492,7 @@ function NodeFloatingControls({
               : 'Thêm nhánh cùng cấp bên dưới (Enter)'
           }
           aria-label="Thêm nhánh cùng cấp"
-          className={`absolute z-20 grid size-5 place-items-center rounded-full border border-emerald-300 bg-white text-emerald-600 shadow-xs transition hover:scale-110 hover:bg-emerald-600 hover:text-white cursor-pointer ${revealCls}`}
+          className={`nodrag nopan absolute z-20 grid size-5 place-items-center rounded-full border border-emerald-300 bg-white text-emerald-600 shadow-xs transition hover:scale-110 hover:bg-emerald-600 hover:text-white cursor-pointer ${revealCls}`}
         >
           <Plus size={11} />
         </button>
@@ -510,8 +548,10 @@ function NodeMetadataChips({
             href={node.externalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex max-w-full items-center gap-1 rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 hover:underline"
+            onMouseDown={stopCanvasGesture}
+            onPointerDown={stopCanvasGesture}
+            onClick={stopCanvasGesture}
+            className="nodrag nopan inline-flex max-w-full items-center gap-1 rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 hover:underline"
           >
             <Link2 size={9} className="shrink-0" />
             <span className="truncate">{node.externalUrl.replace(/^https?:\/\//i, '')}</span>
@@ -525,12 +565,14 @@ function NodeMetadataChips({
             <button
               key={art.id}
               type="button"
+              onMouseDown={stopCanvasGesture}
+              onPointerDown={stopCanvasGesture}
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenArticleInReader(art.slug);
               }}
               title="Mở đọc ngay trong Studio để vừa xem vừa làm"
-              className="inline-flex max-w-full items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold underline hover:bg-black/10 cursor-pointer"
+              className="nodrag nopan inline-flex max-w-full items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold underline hover:bg-black/10 cursor-pointer"
             >
               <BookOpen size={9} className="shrink-0" />
               <span className="truncate">{art.title}</span>
@@ -673,14 +715,16 @@ function NodeContentBody({
             value={node.title}
             onChange={(e) => onChangeTitle(e.target.value)}
             onBlur={onStopEditing}
-            onClick={(e) => e.stopPropagation()}
+            onMouseDown={stopCanvasGesture}
+            onPointerDown={stopCanvasGesture}
+            onClick={stopCanvasGesture}
             onKeyDown={(e) => {
               e.stopPropagation();
               if (e.key === MindmapShortcutKey.ENTER || e.key === MindmapShortcutKey.ESCAPE) {
                 onStopEditing();
               }
             }}
-            className="min-w-[80px] flex-1 rounded bg-white px-1.5 py-0.5 text-xs font-bold text-slate-900 outline-none ring-1 ring-blue-400"
+            className="nodrag nopan min-w-[80px] flex-1 rounded bg-white px-1.5 py-0.5 text-xs font-bold text-slate-900 outline-none ring-1 ring-blue-400"
           />
         ) : (
           <span style={typoStyle} className="min-w-0 flex-1 leading-snug break-words line-clamp-3">
@@ -691,13 +735,16 @@ function NodeContentBody({
         {hasNote && (
           <button
             type="button"
+            onMouseDown={stopCanvasGesture}
+            onPointerDown={stopCanvasGesture}
+            onTouchStart={stopCanvasGesture}
             onClick={(e) => {
               e.stopPropagation();
               onToggleNotePopover();
             }}
             title="Xem chi tiết ghi chú"
             aria-label="Xem ghi chú"
-            className="shrink-0 rounded p-0.5 opacity-70 hover:bg-black/10 hover:opacity-100 cursor-pointer"
+            className="nodrag nopan shrink-0 rounded p-0.5 opacity-70 hover:bg-black/10 hover:opacity-100 cursor-pointer"
           >
             <AlignLeft size={12} />
           </button>
@@ -767,6 +814,8 @@ export function MindmapNodeCard({
   descendantCount,
   isStudyMode = false,
   managedByFlow = false,
+  isNoteOpen,
+  onNoteOpenChange,
   recallMask,
   onRegisterRef,
   onPointerDown,
@@ -797,6 +846,8 @@ export function MindmapNodeCard({
   descendantCount: number;
   isStudyMode?: boolean;
   managedByFlow?: boolean;
+  isNoteOpen?: boolean;
+  onNoteOpenChange?: (open: boolean) => void;
   recallMask?: NodeRecallMask;
   onRegisterRef: (el: HTMLElement | null) => void;
   onPointerDown?: (e: React.PointerEvent) => void;
@@ -813,7 +864,12 @@ export function MindmapNodeCard({
   onToggleLink?: () => void;
   onOpenArticleInReader: (slug: string) => void;
 }) {
-  const [noteOpen, setNoteOpen] = useState(false);
+  const [localNoteOpen, setLocalNoteOpen] = useState(false);
+  const noteOpen = isNoteOpen ?? localNoteOpen;
+  const setNoteOpen = (next: boolean) => {
+    setLocalNoteOpen(next);
+    onNoteOpenChange?.(next);
+  };
   const appearance = resolveContainerAppearance(placement.variant, isRoot, node, theme, palette);
   const { maxWidth, minWidth } = computeNodeBoxWidthLimits(node, isRoot);
   const cardStyle = buildNodeCardStyle(
@@ -874,7 +930,7 @@ export function MindmapNodeCard({
         recallMask={recallMask}
         onChangeTitle={onChangeTitle}
         onStopEditing={onStopEditing}
-        onToggleNotePopover={() => setNoteOpen((v) => !v)}
+        onToggleNotePopover={() => setNoteOpen(!noteOpen)}
         onOpenArticleInReader={onOpenArticleInReader}
       />
 
@@ -882,6 +938,7 @@ export function MindmapNodeCard({
         <NoteQuickPopover
           note={node.note ?? ''}
           onChangeNote={onChangeNote}
+          onOpenDetails={() => onOpenInspector(MindmapInspectorTab.NOTES)}
           onClose={() => setNoteOpen(false)}
         />
       )}

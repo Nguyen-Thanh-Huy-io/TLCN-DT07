@@ -18,10 +18,12 @@ import {
 import { QuickCreateFlashcardBox } from '@/features/flashcards/components/FlashcardsSection';
 import {
   ALL_QUICK_PEN_STYLES,
-  BLOCK_STICKY_NOTE_KINDS,
   MARKUP_STYLE_OPTIONS,
   NOTE_KIND_META,
   NOTE_MARKUP_STYLE_META,
+  formatNoteLabel,
+  inferNoteKindFromLabels,
+  resolveBaseNoteKind,
 } from '../constants/note-kind.constants';
 import {
   NOTE_ANCHOR_MODE,
@@ -31,6 +33,7 @@ import {
   NOTE_MARKUP_STYLE,
   type NoteColorValue,
   type NoteItem,
+  type NoteKindValue,
   type NoteMarkupStyleValue,
   type UpdateNotePayload,
 } from '../services/note.service';
@@ -157,7 +160,6 @@ export function BlockComposerPopover({
       <NoteComposer
         initialKind={NOTE_KIND.SUMMARY}
         initialColor={NOTE_COLOR.BLUE}
-        availableKinds={BLOCK_STICKY_NOTE_KINDS}
         clusterControls={clusterControls}
         saving={saving}
         labelSuggestions={labelSuggestions}
@@ -241,7 +243,7 @@ function NotePopoverViewBody({
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 border-t border-stone-100 pt-2">
         <div className="flex flex-wrap items-center gap-0.5">
           <button type="button" className={NOTE_ICON_BUTTON_CLS} onClick={onEdit}>
-            <Edit2 size={12} /> {note.content ? 'Sửa' : 'Ghi chú'}
+            <Edit2 size={12} /> Sửa
           </button>
           {supportsResolved && (
             <button type="button" className={NOTE_ICON_BUTTON_CLS} onClick={() => void onUpdate({ resolved: !note.resolvedAt })}>
@@ -264,7 +266,76 @@ function NotePopoverViewBody({
   );
 }
 
-/** Bấm vào đoạn đã tô / sticky cụm / chữ bổ sung: xem, sửa, đổi màu/nét, đánh dấu đã hiểu, tạo thẻ, xoá tại chỗ. */
+function NotePopoverEditBody({
+  note,
+  content,
+  color,
+  kind,
+  labels,
+  saving,
+  error,
+  labelSuggestions,
+  onChangeContent,
+  onChangeColor,
+  onChangeLabels,
+  onCancel,
+  onSave,
+}: {
+  note: NoteItem;
+  content: string;
+  color: NoteColorValue;
+  kind: NoteKindValue;
+  labels: string[];
+  saving: boolean;
+  error: string | null;
+  labelSuggestions: string[];
+  onChangeContent: (value: string) => void;
+  onChangeColor: (color: NoteColorValue) => void;
+  onChangeLabels: (labels: string[]) => void;
+  onCancel: () => void;
+  onSave: () => void;
+}) {
+  const requiresText = Boolean(NOTE_KIND_META[kind].placeholder);
+  const missingRequiredText = requiresText && !content.trim();
+
+  return (
+    <div className="space-y-2">
+      <textarea
+        autoFocus
+        value={content}
+        onChange={(e) => onChangeContent(e.target.value)}
+        rows={3}
+        placeholder={NOTE_KIND_META[kind].placeholder ?? NOTE_KIND_META[note.kind].placeholder ?? 'Ghi chú của bạn...'}
+        className={NOTE_TEXTAREA_CLS}
+      />
+      <NoteLabelInput value={labels} onChange={onChangeLabels} suggestions={labelSuggestions} />
+      {missingRequiredText && (
+        <p className="text-[10.5px] font-medium text-amber-700">Nhập nội dung ghi chú để lưu.</p>
+      )}
+      {error && (
+        <p className="text-[10.5px] font-medium text-rose-600">{error}</p>
+      )}
+      <div className="flex items-center justify-between gap-2 pt-0.5">
+        <ColorDots value={color} size="sm" onPick={onChangeColor} />
+        <div className="flex items-center gap-1">
+          <button type="button" className={NOTE_ICON_BUTTON_CLS} onClick={onCancel} disabled={saving}>
+            Huỷ
+          </button>
+          <button
+            type="button"
+            disabled={saving || missingRequiredText}
+            className={NOTE_PRIMARY_BUTTON_CLS}
+            onClick={onSave}
+          >
+            <Check size={13} className="inline -mt-0.5" /> {saving ? 'Đang lưu…' : 'Lưu'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Bấm vào đoạn đã tô / sticky cụm / chữ bổ sung / marker lề: xem, sửa, đổi màu/nét, nhãn Emoji, tạo thẻ, xoá tại chỗ. */
 export function NotePopover({
   note,
   at,
@@ -276,9 +347,16 @@ export function NotePopover({
   onDelete,
   onOpenNotebook,
 }: NotePopoverProps) {
-  const [mode, setMode] = useState<NotePopoverMode>(NotePopoverMode.VIEW);
+  const baseKind = resolveBaseNoteKind(note.kind, note.labels);
+  const [mode, setMode] = useState<NotePopoverMode>(() =>
+    note.content.trim() ? NotePopoverMode.VIEW : NotePopoverMode.EDIT,
+  );
   const [content, setContent] = useState(note.content);
+  const [color, setColor] = useState<NoteColorValue>(note.color);
+  const [kind, setKind] = useState<NoteKindValue>(note.kind);
   const [labels, setLabels] = useState(note.labels);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const isBlock = isBlockClusterAnchor(note.anchor);
   const isInk = isInkAnchor(note.anchor);
@@ -287,19 +365,42 @@ export function NotePopover({
   const activeStyle = note.anchor?.style ?? NOTE_MARKUP_STYLE.HIGHLIGHT;
   const supportsResolved = note.kind === NOTE_KIND.QUESTION || isBlock;
 
+  const handleLabelsChange = (nextLabels: string[]) => {
+    setLabels(nextLabels);
+    setKind(inferNoteKindFromLabels(nextLabels, baseKind));
+  };
+
+  const handleSave = async () => {
+    const trimmed = content.trim();
+    const nextKind = kind === NOTE_KIND.HIGHLIGHT && trimmed ? NOTE_KIND.NOTE : kind;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await onUpdate({ content: trimmed, color, kind: nextKind, labels });
+      setMode(NotePopoverMode.VIEW);
+    } catch {
+      setSaveError('Không lưu được ghi chú. Vui lòng thử lại.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const visibleKind = mode === NotePopoverMode.EDIT ? kind : note.kind;
+  const visibleLabels = mode === NotePopoverMode.EDIT ? labels : note.labels;
+
   return (
     <FloatingCard at={at}>
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1">
-          <NoteKindBadge kind={note.kind} resolved={Boolean(note.resolvedAt)} />
+          <NoteKindBadge kind={visibleKind} resolved={Boolean(note.resolvedAt)} />
           {spanLabel && (
             <span className="rounded-full bg-[#FAF5EC] px-2 py-0.5 text-[10px] font-semibold text-[#8B261E]">
               {spanLabel}
             </span>
           )}
-          {note.labels.map((label) => (
-            <span key={label} className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
-              #{label}
+          {mode !== NotePopoverMode.EDIT && visibleLabels.map((label) => (
+            <span key={label} className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-700">
+              {formatNoteLabel(label)}
             </span>
           ))}
         </div>
@@ -320,29 +421,28 @@ export function NotePopover({
       )}
 
       {mode === NotePopoverMode.EDIT && (
-        <div className="space-y-2">
-          <textarea
-            autoFocus
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            rows={3}
-            placeholder={NOTE_KIND_META[note.kind].placeholder ?? 'Ghi chú của bạn...'}
-            className={NOTE_TEXTAREA_CLS}
-          />
-          <NoteLabelInput value={labels} onChange={setLabels} suggestions={labelSuggestions} />
-          <div className="flex justify-end gap-1.5">
-            <button type="button" className={NOTE_ICON_BUTTON_CLS} onClick={() => setMode(NotePopoverMode.VIEW)}>
-              Huỷ
-            </button>
-            <button
-              type="button"
-              className={NOTE_PRIMARY_BUTTON_CLS}
-              onClick={() => void onUpdate({ content: content.trim(), labels }).then(() => setMode(NotePopoverMode.VIEW))}
-            >
-              <Check size={13} className="inline -mt-0.5" /> Lưu
-            </button>
-          </div>
-        </div>
+        <NotePopoverEditBody
+          note={note}
+          content={content}
+          color={color}
+          kind={kind}
+          labels={labels}
+          saving={saving}
+          error={saveError}
+          labelSuggestions={labelSuggestions}
+          onChangeContent={setContent}
+          onChangeColor={setColor}
+          onChangeLabels={handleLabelsChange}
+          onCancel={() => {
+            setContent(note.content);
+            setColor(note.color);
+            setKind(note.kind);
+            setLabels(note.labels);
+            setSaveError(null);
+            setMode(NotePopoverMode.VIEW);
+          }}
+          onSave={() => void handleSave()}
+        />
       )}
 
       {mode === NotePopoverMode.FLASHCARD && (
@@ -362,7 +462,14 @@ export function NotePopover({
           activeStyle={activeStyle}
           supportsResolved={supportsResolved}
           onUpdate={onUpdate}
-          onEdit={() => setMode(NotePopoverMode.EDIT)}
+          onEdit={() => {
+            setContent(note.content);
+            setColor(note.color);
+            setKind(note.kind);
+            setLabels(note.labels);
+            setSaveError(null);
+            setMode(NotePopoverMode.EDIT);
+          }}
           onCreateCard={() => setMode(NotePopoverMode.FLASHCARD)}
           onDelete={onDelete}
           onOpenNotebook={onOpenNotebook}

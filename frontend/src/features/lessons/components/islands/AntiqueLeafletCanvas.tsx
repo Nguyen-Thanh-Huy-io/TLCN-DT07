@@ -67,12 +67,14 @@ export interface AntiqueLeafletCanvasProps {
   pendingRouteFromPinId?: string | null;
   activeRouteEdgeId?: string | null;
   showStepNumbers?: boolean;
+  activePinLabelOnly?: boolean;
   enableClustering?: boolean;
   showOffscreenIndicators?: boolean;
   editable?: boolean;
   freehandDrawActive?: boolean;
   draftPolygonPoints?: readonly [number, number][];
   heightClass?: string;
+  frameless?: boolean;
   flyToMinZoom?: number;
   scrollWheelZoom?: boolean;
   focusBounds?: readonly [readonly [number, number], readonly [number, number]] | null;
@@ -1452,12 +1454,14 @@ export default function AntiqueLeafletCanvas({
   pendingRouteFromPinId = null,
   activeRouteEdgeId = null,
   showStepNumbers = false,
+  activePinLabelOnly = false,
   enableClustering = false,
   showOffscreenIndicators = false,
   editable = false,
   freehandDrawActive = false,
   draftPolygonPoints = EMPTY_DRAFT_POLYGON_POINTS,
   heightClass = 'h-[340px] sm:h-[380px]',
+  frameless = false,
   flyToMinZoom = 8,
   scrollWheelZoom = false,
   focusBounds = null,
@@ -2000,7 +2004,9 @@ export default function AntiqueLeafletCanvas({
       const pinOptions: SinglePinRenderOptions = {
         activePinId,
         pendingRouteFromPinId,
-        labeledPinIds: computeLabeledPinIds(map, singleItems, activePinId),
+        labeledPinIds: activePinLabelOnly
+          ? new Set<string>()
+          : computeLabeledPinIds(map, singleItems, activePinId),
         showStepNumbers,
         onSelectPin: (pinId) => callbacksRef.current.onSelectPin?.(pinId),
       };
@@ -2017,7 +2023,9 @@ export default function AntiqueLeafletCanvas({
     const pinOptions: SinglePinRenderOptions = {
       activePinId,
       pendingRouteFromPinId,
-      labeledPinIds: computeLabeledPinIds(map, geoPins, activePinId),
+      labeledPinIds: activePinLabelOnly
+        ? new Set<string>()
+        : computeLabeledPinIds(map, geoPins, activePinId),
       showStepNumbers,
       onSelectPin: (pinId) => callbacksRef.current.onSelectPin?.(pinId),
     };
@@ -2029,6 +2037,7 @@ export default function AntiqueLeafletCanvas({
     activePinId,
     pendingRouteFromPinId,
     showStepNumbers,
+    activePinLabelOnly,
     enableClustering,
     zoomTick,
   ]);
@@ -2100,10 +2109,13 @@ export default function AntiqueLeafletCanvas({
 
   const tileCfg = MAP_TILE_CONFIGS[tilePreset];
   const wrapperCursorClass = resolveWrapperCursorClass(freehandDrawActive, editable);
+  const frameClass = frameless
+    ? 'bg-[#EFE6D2]'
+    : 'rounded-xl border border-[#B8893F]/50 bg-[#EFE6D2]';
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-xl border border-[#B8893F]/50 bg-[#EFE6D2] ${tileCfg.filterClass} ${heightClass} ${wrapperCursorClass}`}
+      className={`relative w-full overflow-hidden ${frameClass} ${tileCfg.filterClass} ${heightClass} ${wrapperCursorClass}`}
       data-testid="antique-leaflet-canvas"
     >
       <div ref={hostRef} className="h-full w-full" />

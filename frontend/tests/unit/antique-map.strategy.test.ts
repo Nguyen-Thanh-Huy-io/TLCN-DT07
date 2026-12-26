@@ -353,4 +353,46 @@ describe('antique-map.strategy & mapBlockPlugin', () => {
     expect(Number.isFinite(cyclic.get('c1'))).toBe(true);
     expect(Number.isFinite(cyclic.get('c2'))).toBe(true);
   });
+
+  it('normalizeMapBlock giữ nguyên routeEdges, territories và fallback label từ field cũ title', () => {
+    const richBlock = {
+      id: 'map-rich',
+      type: LessonBlockType.MAP,
+      width: BlockWidthType.FULL,
+      locationName: 'Trận Bạch Đằng',
+      description: 'Thế trận thủy chiến năm 938.',
+      pins: [
+        { id: 'p1', lat: 20.928, lng: 106.712, title: 'Thành Vành Kiệu' },
+        { id: 'p2', lat: 20.905, lng: 106.774, label: 'Bãi cọc ngầm' },
+      ],
+      routeEdges: [
+        {
+          id: 'e1',
+          fromPinId: 'p1',
+          toPinId: 'p2',
+          style: MapRouteStyle.ADVANCE,
+          curved: true,
+          animated: true,
+          label: 'Mũi nhử địch',
+        },
+      ],
+      territories: [
+        {
+          id: 't1',
+          name: 'Bờ bắc Bạch Đằng',
+          strokeColor: '#2B1B17',
+          fillColor: '#E89B73',
+          boundaryIds: ['31'],
+        },
+      ],
+    } as unknown as MapBlockData;
+
+    const norm = normalizeMapBlock(richBlock);
+    expect(norm.pins[0].label).toBe('Thành Vành Kiệu');
+    expect(norm.pins[1].label).toBe('Bãi cọc ngầm');
+    expect(norm.routeEdges).toHaveLength(1);
+    expect(norm.routeEdges[0].id).toBe('e1');
+    expect(norm.territories).toHaveLength(1);
+    expect(norm.territories[0].boundaryIds).toEqual(['31']);
+  });
 });

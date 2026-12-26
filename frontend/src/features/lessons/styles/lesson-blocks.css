@@ -635,18 +635,11 @@
 .hisgo-map-block {
   position: relative;
   margin: 0;
-  padding: 18px 20px;
-  border-radius: 14px;
-  border: 1.5px solid rgba(184, 137, 63, 0.58);
-  outline: 1px solid rgba(184, 137, 63, 0.28);
-  outline-offset: -6px;
-  background-color: #faf4e6;
-  background-image:
-    linear-gradient(rgba(138, 99, 44, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(138, 99, 44, 0.08) 1px, transparent 1px);
-  background-size: 28px 28px;
+  border-radius: 16px;
+  border: 1px solid #dfd1b4;
+  background-color: #fffcf5;
   color: #3d2b1f;
-  box-shadow: 0 8px 24px rgba(61, 43, 31, 0.08);
+  box-shadow: 0 2px 10px rgba(45, 26, 16, 0.04);
 }
 
 .hisgo-map-header {
@@ -654,13 +647,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .hisgo-map-eyebrow {
   font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #7a1f24;
 }
@@ -684,19 +677,41 @@
 }
 
 .hisgo-map-title {
-  font-family: Georgia, Cambria, 'Times New Roman', serif;
+  font-family: var(--font-merriweather), var(--font-noto-serif), serif;
   font-variant-numeric: lining-nums tabular-nums;
   font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
   font-weight: 700;
-  color: #5c191c;
-  margin: 0 0 6px;
+  color: #2d1a10;
+  margin: 0;
 }
 
 .hisgo-map-desc {
-  margin: 6px 0 0 0;
-  font-size: 13.5px;
+  margin: 0;
+  font-size: 13px;
   line-height: 1.6;
-  color: #4f3b2c;
+  color: #5c4a3a;
+}
+
+.hisgo-map-tabs-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(184, 137, 63, 0.4) transparent;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hisgo-map-tabs-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.hisgo-map-tabs-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.hisgo-map-tabs-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(184, 137, 63, 0.38);
+  border-radius: 999px;
 }
 
 .hisgo-map-pin-strip {
@@ -707,13 +722,13 @@
 }
 
 .hisgo-map-pin-chip {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #5c191c;
-  background: rgba(255, 251, 242, 0.9);
-  border: 1px solid rgba(184, 137, 63, 0.42);
+  background: #fffcf5;
+  border: 1px solid #dfd1b4;
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 4px 12px;
 }
 
 .hisgo-leaflet-antique .leaflet-tile-pane {

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BadgeCheck, MailWarning, Save, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import { NoticeTone, AuthProviderType } from '@/constants/enums';
@@ -81,9 +82,9 @@ function EmailVerification({ profile, onVerified }: { profile: MyProfile; onVeri
           <MailWarning size={20} />
         </div>
         <div className="min-w-0 flex-1">
-          <h4 className="text-sm font-bold text-[var(--text-body,#2D1A10)]">Email chưa được đóng Kim Ấn (Xác minh)</h4>
+          <h4 className="text-sm font-bold text-[var(--text-body,#2D1A10)]">Email chưa được xác minh</h4>
           <p className="mt-1 text-xs text-[var(--text-muted,#7A6B57)] leading-relaxed">
-            Xác minh email để bảo toàn tiến độ sử học và dễ dàng khôi phục tài khoản khi cần thiết.
+            Xác minh email để bảo vệ tiến độ học tập và dễ dàng khôi phục tài khoản khi quên mật khẩu.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <button
@@ -139,7 +140,7 @@ export function ProfileSection({ profile, onChange }: { profile: MyProfile; onCh
         avatarUrl: updated.userProfile?.avatarUrl,
         displayName: fullName || updated.username,
       });
-      setNotice({ tone: 'ok', text: 'Hồ sơ học giả đã được cập nhật thành công!' });
+      setNotice({ tone: 'ok', text: 'Đã cập nhật hồ sơ thành công!' });
     } catch (err) {
       setNotice({ tone: 'error', text: extractErrorMessage(err, 'Không lưu được hồ sơ.') });
     } finally {
@@ -188,7 +189,7 @@ export function ProfileSection({ profile, onChange }: { profile: MyProfile; onCh
           </div>
         </div>
         <div className="sm:col-span-2">
-          <FieldLabel htmlFor="bio">Lời tự bạch (Giới thiệu bản thân & Mối quan tâm lịch sử)</FieldLabel>
+          <FieldLabel htmlFor="bio">Giới thiệu bản thân</FieldLabel>
           <textarea
             id="bio"
             rows={3}
@@ -317,13 +318,19 @@ export function SecuritySection({ profile }: { profile: MyProfile }) {
             >
               <KeyRound size={16} /> {saving ? 'Đang cập nhật...' : 'Đổi mật khẩu tài khoản'}
             </button>
+            <Link
+              href={`${APP_ROUTES.FORGOT_PASSWORD}?email=${encodeURIComponent(profile.email)}`}
+              className="text-xs font-bold text-[#7A1F24] hover:underline"
+            >
+              Quên mật khẩu hiện tại? Khôi phục qua email OTP
+            </Link>
             <Notice notice={notice} />
           </div>
         </form>
       ) : (
         <div className="rounded-xl border border-[var(--border,#E2D5B8)] bg-white p-4">
           <p className="text-xs text-[var(--text-muted,#7A6B57)] leading-relaxed">
-            Tài khoản này được bảo hộ thông qua liên kết ủy quyền <strong>{profile.provider}</strong>. Mật khẩu được quản lý trực tiếp tại cổng xác thực đó.
+            Tài khoản này đăng nhập qua <strong>{profile.provider}</strong>. Mật khẩu và bảo mật đăng nhập được quản lý trực tiếp trên {profile.provider}.
           </p>
         </div>
       )}
@@ -333,7 +340,7 @@ export function SecuritySection({ profile }: { profile: MyProfile }) {
         <div>
           <h4 className="text-sm font-bold text-[var(--text-body,#2D1A10)]">Đăng xuất khỏi tất cả thiết bị</h4>
           <p className="text-xs text-[var(--text-muted,#7A6B57)] mt-0.5">
-            Hủy quyền truy cập tức thời trên mọi máy tính và điện thoại đã lưu đăng nhập trước đây.
+            Đăng xuất phiên hiện tại và thu hồi toàn bộ phiên đang mở trên các thiết bị khác. Bạn sẽ cần đăng nhập lại.
           </p>
         </div>
         {confirmLogoutAll ? (

@@ -1,5 +1,6 @@
 export const FLASHCARD_ROUTES = {
   ROOT: 'flashcards',
+  ALL_DUE: 'due',
   DECKS: 'decks',
   DECKS_BATCH: 'decks/batch',
   DECK_CARDS_BATCH: 'decks/:deckId/cards/batch',
@@ -30,6 +31,7 @@ export const FLASHCARD_LIMITS = {
   MAX_DECKS_PER_USER: 100,
   MAX_CARDS_PER_DECK: 500,
   DUE_BATCH_LIMIT: 50,
+  MIXED_DUE_BATCH_LIMIT: 30,
   MAX_AI_NOTES: 30,
   MAX_AI_ARTICLES: 10,
   MIN_AI_CARDS: 3,
@@ -45,11 +47,15 @@ export const FLASHCARD_LIMITS = {
   MIN_SENTENCE_CHARS: 40,
   TARGET_HEURISTIC_CARD_CHARS: 260,
   MAX_ARTICLE_PARAGRAPHS: 12,
+  MAX_WEB_SOURCES: 6,
+  MAX_WEB_QUERIES: 6,
+  MAX_SOURCE_HINT_LENGTH: 120,
 } as const;
 
 export const SM2_DEFAULTS = {
   INITIAL_EASE_FACTOR: 2.5,
   MIN_EASE_FACTOR: 1.3,
+  HARD_EASE_THRESHOLD: 1.7,
   AGAIN_RETRY_MINUTES: 10,
 } as const;
 
@@ -60,6 +66,10 @@ export const FLASHCARD_MESSAGES = {
   TOO_MANY_CARDS: 'Bộ thẻ này đã đạt giới hạn số thẻ tối đa.',
   NO_AI_SOURCES:
     'Chưa có chủ đề hoặc dữ liệu nguồn (bài viết, bài học, ghi chú, câu làm sai) để tạo thẻ.',
+  DEFAULT_RAG_SOURCE_HINT: 'Kho tri thức HISGO RAG',
+  DEFAULT_GOOGLE_SOURCE_HINT: 'Google Search Grounding',
+  DEFAULT_NOTE_SOURCE_HINT: 'Ghi chú cá nhân',
+  DEFAULT_QUIZ_SOURCE_HINT: 'Câu Quiz từng làm sai',
 } as const;
 
 export const FLASHCARD_STRICT_SOURCE_DIRECTIVE = `
@@ -84,7 +94,7 @@ Trả về đúng JSON thuần túy (không bọc markdown):
 {
   "deckTitle": "Tên bộ thẻ ngắn gọn bằng tiếng Việt (tối đa 60 ký tự)",
   "cards": [
-    { "front": "...", "back": "..." }
+    { "front": "...", "back": "...", "sourceHint": "Tên tài liệu/bài viết/bài học/nguồn chính tạo ra thẻ này" }
   ]
 }`;
 

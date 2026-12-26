@@ -318,4 +318,144 @@ describe('FlashcardService', () => {
       ],
     });
   });
+
+  describe('listAllDueCards', () => {
+    it('ưu tiên thẻ khó/quên trước, sắp theo easeFactor thấp hơn rồi nextReviewAt tăng dần và gắn deckTitle', async () => {
+      const t1 = new Date('2026-01-01T08:00:00Z');
+      const t2 = new Date('2026-01-01T09:00:00Z');
+      const t3 = new Date('2026-01-01T10:00:00Z');
+
+      mockPrisma.flashcard.findMany.mockResolvedValue([
+        {
+          id: 'normal-newer',
+          ownerId: 'user-1',
+          deckId: 'deck-a',
+          front: 'Q1',
+          back: 'A1',
+          repetitions: 3,
+          easeFactor: 2.5,
+          nextReviewAt: t3,
+          deck: { id: 'deck-a', title: 'Triều Lý' },
+        },
+        {
+          id: 'hard-ease-16-newer',
+          ownerId: 'user-1',
+          deckId: 'deck-b',
+          front: 'Q2',
+          back: 'A2',
+          repetitions: 2,
+          easeFactor: 1.6,
+          nextReviewAt: t3,
+          deck: { id: 'deck-b', title: 'Triều Trần' },
+        },
+        {
+          id: 'normal-older',
+          ownerId: 'user-1',
+          deckId: 'deck-a',
+          front: 'Q3',
+          back: 'A3',
+          repetitions: 2,
+          easeFactor: 1.8,
+          nextReviewAt: t1,
+          deck: { id: 'deck-a', title: 'Triều Lý' },
+        },
+        {
+          id: 'forgotten-ease-25',
+          ownerId: 'user-1',
+          deckId: 'deck-c',
+          front: 'Q4',
+          back: 'A4',
+          repetitions: 0,
+          easeFactor: 2.5,
+          nextReviewAt: t1,
+          deck: { id: 'deck-c', title: 'Khởi nghĩa Lam Sơn' },
+        },
+        {
+          id: 'hard-ease-13-newer',
+          ownerId: 'user-1',
+          deckId: 'deck-b',
+          front: 'Q5',
+          back: 'A5',
+          repetitions: 1,
+          easeFactor: 1.3,
+          nextReviewAt: t2,
+          deck: { id: 'deck-b', title: 'Triều Trần' },
+        },
+        {
+          id: 'hard-ease-16-older',
+          ownerId: 'user-1',
+          deckId: 'deck-c',
+          front: 'Q6',
+          back: 'A6',
+          repetitions: 0,
+          easeFactor: 1.6,
+          nextReviewAt: t1,
+          deck: { id: 'deck-c', title: 'Khởi nghĩa Lam Sơn' },
+        },
+      ]);
+
+      const res = await service.listAllDueCards('user-1');
+
+      expect(mockPrisma.flashcard.findMany).toHaveBeenCalledWith({
+        where: {
+          ownerId: 'user-1',
+          nextReviewAt: { lte: expect.any(Date) },
+        },
+        include: {
+          deck: { select: { id: true, title: true } },
+        },
+      });
+      expect(res.cards.map((c) => c.id)).toEqual([
+        'hard-ease-13-newer',
+        'hard-ease-16-older',
+        'hard-ease-16-newer',
+        'forgotten-ease-25',
+        'normal-older',
+        'normal-newer',
+      ]);
+      expect(res.cards[0].deckTitle).toBe('Triều Trần');
+      expect((res.cards[0] as Record<string, unknown>).deck).toBeUndefined();
+      expect(res.totalDueCount).toBe(6);
+      expect(res.hasMore).toBe(false);
+    });
+
+    it('giới hạn tối đa MIXED_DUE_BATCH_LIMIT (30) thẻ và trả totalDueCount / hasMore chính xác', async () => {
+      const baseTime = new Date('2026-01-01T00:00:00Z').getTime();
+      const total = 35;
+      mockPrisma.flashcard.findMany.mockResolvedValue(
+        Array.from({ length: total }, (_, idx) => ({
+          id: `card-${idx}`,
+          ownerId: 'user-1',
+          deckId: 'deck-1',
+          front: `Q${idx}`,
+          back: `A${idx}`,
+          repetitions: 2,
+          easeFactor: 2.5,
+          nextReviewAt: new Date(baseTime + idx * 60_000),
+          deck: { id: 'deck-1', title: 'Lịch sử 12' },
+        })),
+      );
+
+      const res = await service.listAllDueCards('user-1');
+
+      expect(res.cards).toHaveLength(FLASHCARD_LIMITS.MIXED_DUE_BATCH_LIMIT);
+      expect(res.totalDueCount).toBe(total);
+      expect(res.hasMore).toBe(true);
+      expect(res.cards[0].id).toBe('card-0');
+      expect(res.cards[29].id).toBe('card-29');
+      expect(res.cards[0].deckTitle).toBe('Lịch sử 12');
+    });
+
+    it('trả mảng rỗng và hasMore = false khi không có thẻ đến hạn', async () => {
+      mockPrisma.flashcard.findMany.mockResolvedValue([]);
+
+      const res = await service.listAllDueCards('user-1');
+
+      expect(res).toEqual({
+        cards: [],
+        totalDueCount: 0,
+        hasMore: false,
+      });
+    });
+  });
 });

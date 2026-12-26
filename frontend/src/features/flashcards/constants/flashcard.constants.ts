@@ -1,4 +1,5 @@
 export const FLASHCARD_API = {
+  ALL_DUE: '/flashcards/due',
   DECKS: '/flashcards/decks',
   DECKS_BATCH: '/flashcards/decks/batch',
   DECK_CARDS_BATCH: (deckId: string) => `/flashcards/decks/${deckId}/cards/batch`,
@@ -24,16 +25,11 @@ export enum AiGeneratorEngine {
 
 export const AI_CARD_COUNT_OPTIONS = [5, 10, 15, 20] as const;
 
-export const AI_SUGGESTED_TOPICS = [
-  'Chiến thắng Bạch Đằng năm 938',
-  'Triều Trần & 3 lần kháng chiến chống Nguyên - Mông',
-  'Khởi nghĩa Lam Sơn (1418–1427)',
-  'Phong trào Tây Sơn & Quang Trung',
-  'Cách mạng tháng Tám năm 1945',
-  'Chiến dịch Điện Biên Phủ năm 1954',
-] as const;
-
 export const DEFAULT_NOTE_DECK_TITLE = 'Ghi chú ôn tập';
+export const MAX_CARD_SIDE_LENGTH = 4000;
+export const MIXED_DUE_BATCH_LIMIT = 30;
+export const MIXED_STUDY_DECK_ID = 'mixed-due-today';
+export const MIXED_STUDY_DECK_TITLE = 'Ôn tổng hợp hôm nay';
 export const FLIP_KEY_CODE = 'Space';
 export const AGAIN_RETRY_MINUTES = 10;
 export const LEECH_EASE_FACTOR_THRESHOLD = 1.7;

@@ -1,5 +1,8 @@
 import type { TextStyleValue } from '@/components/common/TextStyleControls';
-import type { AiProvenanceSummary } from '@/features/ai-sources/services/ai-source.service';
+import type {
+  AiProvenanceSummary,
+  AiWebSource,
+} from '@/features/ai-sources/services/ai-source.service';
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import api from '@/services/api';
 import type {
@@ -130,6 +133,9 @@ export interface GeneratedMindmapPreview {
   articleCount: number;
   lessonCount?: number;
   usedGoogleSearch?: boolean;
+  webSources?: AiWebSource[];
+  webSearchQueries?: string[];
+  pipelineSteps?: string[];
   provenance?: AiProvenanceSummary;
 }
 

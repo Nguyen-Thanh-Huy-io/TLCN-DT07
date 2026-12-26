@@ -24,6 +24,10 @@ import {
   RagGroundingChunk,
 } from '../common/services/google-ai.service';
 import { PrismaService } from '../common/services/prisma.service';
+import {
+  extractCanvasWebSources,
+  type SpatialWebSource,
+} from './concept-canvas.service';
 import { GenerateMindmapDto, MindmapDetailLevel } from './dto/mindmap.dto';
 import {
   MINDMAP_LIMITS,
@@ -54,8 +58,11 @@ export interface GeneratedMindmapPreview {
   noteCount: number;
   articleCount: number;
   lessonCount: number;
-  usedGoogleSearch?: boolean;
-  provenance?: AiProvenanceSummary;
+  usedGoogleSearch: boolean;
+  webSources: SpatialWebSource[];
+  webSearchQueries: string[];
+  pipelineSteps: string[];
+  provenance: AiProvenanceSummary;
 }
 
 type SourceNoteItem = Omit<ResolvedSourceNote, 'kind'> & { kind?: string };
@@ -1092,6 +1099,119 @@ function resolveHeuristicRootTitle(
   return 'Tổng hợp Lịch sử Việt Nam';
 }
 
+interface MindmapPipelineStepInput {
+  hasPrompt: boolean;
+  articleCount: number;
+  lessonCount: number;
+  noteCount: number;
+  isBranchExpansion: boolean;
+  isReplaceCanvas: boolean;
+  usedRag: boolean;
+  usedGoogleSearch: boolean;
+  strictSourceMode: boolean;
+  ragChunkCount: number;
+  extraArticleCount: number;
+  webSearchQueryCount: number;
+  webSourceCount: number;
+  nodeCount: number;
+  edgeCount: number;
+  engine: MindmapAiEngine;
+  structure: MindmapStructure;
+  autoDetectStructure: boolean;
+  citationCount: number;
+}
+
+interface GeminiMindmapCallResult {
+  title: string;
+  periodLabel?: string;
+  graph: MindmapGraphData;
+  engine: MindmapAiEngine;
+  combinedArticles: SourceArticleItem[];
+  extraArticles: SourceArticleItem[];
+  usedRag: boolean;
+  usedGoogleSearch: boolean;
+  ragChunkCount: number;
+  webSources: SpatialWebSource[];
+  webSearchQueries: string[];
+}
+
+function formatSourceCountSummary(
+  articleCount: number,
+  lessonCount: number,
+  noteCount: number,
+): string {
+  const parts: string[] = [];
+  if (articleCount > 0) parts.push(`${articleCount} bài viết`);
+  if (lessonCount > 0) parts.push(`${lessonCount} bài học`);
+  if (noteCount > 0) parts.push(`${noteCount} ghi chú`);
+  return parts.join(', ');
+}
+
+function buildInputPipelineStep(input: MindmapPipelineStepInput): string {
+  const sourceSummary = formatSourceCountSummary(
+    input.articleCount,
+    input.lessonCount,
+    input.noteCount,
+  );
+  const scopeNote = input.isBranchExpansion
+    ? ' (mở rộng nhánh đang chọn)'
+    : input.isReplaceCanvas
+      ? ' (thay thế sơ đồ hiện tại)'
+      : '';
+  if (input.hasPrompt && sourceSummary) {
+    return `Phân tích yêu cầu và ${sourceSummary}${scopeNote}.`;
+  }
+  if (input.hasPrompt) {
+    return `Phân tích yêu cầu người học${scopeNote}.`;
+  }
+  return `Phân tích ${sourceSummary || 'nguồn dữ liệu đã chọn'}${scopeNote}.`;
+}
+
+function buildGroundingPipelineStep(input: MindmapPipelineStepInput): string {
+  if (input.usedGoogleSearch) {
+    const queryPart =
+      input.webSearchQueryCount > 0
+        ? ` (${input.webSearchQueryCount} truy vấn)`
+        : '';
+    return `Tra cứu mở rộng Google Search${queryPart}, thu thập ${input.webSourceCount} nguồn web.`;
+  }
+  if (input.usedRag) {
+    const extraPart =
+      input.extraArticleCount > 0
+        ? `, liên kết thêm ${input.extraArticleCount} bài viết`
+        : '';
+    return `Truy xuất kho tri thức HISGO RAG (${input.ragChunkCount} đoạn tư liệu${extraPart}).`;
+  }
+  if (input.engine === MindmapAiEngine.HEURISTIC) {
+    return input.citationCount > 0
+      ? `Chuyển sang bộ dựng Heuristic nội bộ từ ${input.citationCount} nguồn sẵn có.`
+      : 'Chuyển sang bộ dựng Heuristic nội bộ từ yêu cầu.';
+  }
+  if (input.strictSourceMode) {
+    return `Bám sát ${input.citationCount} nguồn tài liệu đã chọn (tắt mở rộng RAG/Google).`;
+  }
+  return input.citationCount > 0
+    ? `Tổng hợp bằng Gemini AI và đối chiếu ${input.citationCount} nguồn nội bộ HISGO.`
+    : 'Tổng hợp bằng Gemini AI từ yêu cầu (không phát sinh nguồn RAG/web).';
+}
+
+function buildStructurePipelineStep(input: MindmapPipelineStepInput): string {
+  const structureLabel = input.autoDetectStructure
+    ? `tự động chọn ${input.structure}`
+    : input.structure;
+  const webPart =
+    input.webSourceCount > 0 ? ` và ${input.webSourceCount} nguồn web` : '';
+  return `Cấu trúc hóa sơ đồ ${structureLabel} (${input.nodeCount} nút, ${input.edgeCount} liên kết), gắn ${input.citationCount} nguồn nội bộ${webPart}.`;
+}
+
+function buildMindmapPipelineSteps(input: MindmapPipelineStepInput): string[] {
+  return [
+    buildInputPipelineStep(input),
+    buildGroundingPipelineStep(input),
+    buildStructurePipelineStep(input),
+  ];
+}
+
 function resolveMindmapInputContext(dto: GenerateMindmapDto) {
   const isReplaceCanvas = dto.applyMode === MindmapApplyMode.REPLACE_CANVAS;
   const canvasCtx = isReplaceCanvas
@@ -1175,30 +1295,59 @@ export class MindmapAiService {
         effectiveUseRag,
         strictSourceMode,
       );
+      const isBranchExpansion =
+        !canvasCtx.isBlankDefault && canvasCtx.focusNodeId !== canvasCtx.rootId;
+      const isReplaceCanvas = dto.applyMode === MindmapApplyMode.REPLACE_CANVAS;
+
       if (aiResult) {
+        const sources = [
+          ...resolved.citations,
+          ...aiResult.extraArticles.map((art) => ({
+            id: art.id,
+            kind: AiSourceKind.ARTICLE,
+            title: art.title,
+            slug: art.slug,
+          })),
+        ];
+        const resolvedStructure = aiResult.graph.structure ?? structure;
         return {
           title: aiResult.title,
           periodLabel: aiResult.periodLabel,
           graph: aiResult.graph,
           template: MindmapTemplateType.SPIDER,
-          structure: aiResult.graph.structure,
+          structure: resolvedStructure,
           engine: aiResult.engine,
           noteCount: notes.length,
           articleCount: aiResult.combinedArticles.length,
           lessonCount: lessons.length,
-          usedGoogleSearch: Boolean(dto.useGoogleSearch),
-          provenance: {
-            sources: [
-              ...resolved.citations,
-              ...aiResult.extraArticles.map((art) => ({
-                id: art.id,
-                kind: AiSourceKind.ARTICLE,
-                title: art.title,
-                slug: art.slug,
-              })),
-            ],
+          usedGoogleSearch: aiResult.usedGoogleSearch,
+          webSources: aiResult.webSources,
+          webSearchQueries: aiResult.webSearchQueries,
+          pipelineSteps: buildMindmapPipelineSteps({
+            hasPrompt: Boolean(prompt),
+            articleCount: aiResult.combinedArticles.length,
+            lessonCount: lessons.length,
+            noteCount: notes.length,
+            isBranchExpansion,
+            isReplaceCanvas,
             usedRag: aiResult.usedRag,
-            usedGoogleSearch: Boolean(dto.useGoogleSearch),
+            usedGoogleSearch: aiResult.usedGoogleSearch,
+            strictSourceMode,
+            ragChunkCount: aiResult.ragChunkCount,
+            extraArticleCount: aiResult.extraArticles.length,
+            webSearchQueryCount: aiResult.webSearchQueries.length,
+            webSourceCount: aiResult.webSources.length,
+            nodeCount: aiResult.graph.nodes.length,
+            edgeCount: aiResult.graph.edges.length,
+            engine: aiResult.engine,
+            structure: resolvedStructure,
+            autoDetectStructure,
+            citationCount: sources.length,
+          }),
+          provenance: {
+            sources,
+            usedRag: aiResult.usedRag,
+            usedGoogleSearch: aiResult.usedGoogleSearch,
             strictSourceMode,
           },
         };
@@ -1221,6 +1370,29 @@ export class MindmapAiService {
         articleCount: articles.length,
         lessonCount: lessons.length,
         usedGoogleSearch: false,
+        webSources: [],
+        webSearchQueries: [],
+        pipelineSteps: buildMindmapPipelineSteps({
+          hasPrompt: Boolean(prompt),
+          articleCount: articles.length,
+          lessonCount: lessons.length,
+          noteCount: notes.length,
+          isBranchExpansion,
+          isReplaceCanvas,
+          usedRag: false,
+          usedGoogleSearch: false,
+          strictSourceMode,
+          ragChunkCount: 0,
+          extraArticleCount: 0,
+          webSearchQueryCount: 0,
+          webSourceCount: 0,
+          nodeCount: fallback.graph.nodes.length,
+          edgeCount: fallback.graph.edges.length,
+          engine: MindmapAiEngine.HEURISTIC,
+          structure,
+          autoDetectStructure,
+          citationCount: resolved.citations.length,
+        }),
         provenance: {
           sources: resolved.citations,
           usedRag: false,
@@ -1297,6 +1469,31 @@ export class MindmapAiService {
       articleCount: 0,
       lessonCount: 0,
       usedGoogleSearch: false,
+      webSources: [],
+      webSearchQueries: [],
+      pipelineSteps: buildMindmapPipelineSteps({
+        hasPrompt: Boolean(dto.prompt?.trim() || safeCanvas.focusNodeTitle),
+        articleCount: 0,
+        lessonCount: 0,
+        noteCount: 0,
+        isBranchExpansion:
+          !safeCanvas.isBlankDefault &&
+          safeCanvas.focusNodeId !== safeCanvas.rootId,
+        isReplaceCanvas: dto.applyMode === MindmapApplyMode.REPLACE_CANVAS,
+        usedRag: false,
+        usedGoogleSearch: false,
+        strictSourceMode: false,
+        ragChunkCount: 0,
+        extraArticleCount: 0,
+        webSearchQueryCount: 0,
+        webSourceCount: 0,
+        nodeCount: safeFallback.graph.nodes.length,
+        edgeCount: safeFallback.graph.edges.length,
+        engine: MindmapAiEngine.HEURISTIC,
+        structure: MindmapStructure.MIND_MAP,
+        autoDetectStructure: false,
+        citationCount: 0,
+      }),
       provenance: {
         sources: [],
         usedRag: false,
@@ -1438,15 +1635,7 @@ export class MindmapAiService {
     dto: GenerateMindmapDto | undefined,
     effectiveUseRag: boolean,
     strictSourceMode: boolean,
-  ): Promise<{
-    title: string;
-    periodLabel?: string;
-    graph: MindmapGraphData;
-    engine: MindmapAiEngine;
-    combinedArticles: SourceArticleItem[];
-    extraArticles: SourceArticleItem[];
-    usedRag: boolean;
-  } | null> {
+  ): Promise<GeminiMindmapCallResult | null> {
     const autoDetect = Boolean(dto?.autoDetectStructure);
     const useGoogleSearch = Boolean(dto?.useGoogleSearch);
     const detailLevel = dto?.detailLevel ?? MindmapDetailLevel.DETAILED;
@@ -1511,12 +1700,20 @@ export class MindmapAiService {
           ragChunks,
         );
         if (parsed) {
+          const usedGoogle = Boolean(groundedResult.usedGoogleSearch);
+          const webSources = extractCanvasWebSources(ragChunks);
+          const webSearchQueries = groundedResult.webSearchQueries ?? [];
+          const ragChunkCount = ragChunks.filter((c) => !c.isWeb).length;
           return {
             ...parsed,
             engine: MindmapAiEngine.GEMINI_FLASH,
             combinedArticles,
             extraArticles,
             usedRag: Boolean(groundedResult.usedRag),
+            usedGoogleSearch: usedGoogle,
+            ragChunkCount,
+            webSources,
+            webSearchQueries,
           };
         }
       }
@@ -1560,6 +1757,10 @@ export class MindmapAiService {
           combinedArticles: articles,
           extraArticles: [],
           usedRag: false,
+          usedGoogleSearch: false,
+          ragChunkCount: 0,
+          webSources: [],
+          webSearchQueries: [],
         }
       : null;
   }

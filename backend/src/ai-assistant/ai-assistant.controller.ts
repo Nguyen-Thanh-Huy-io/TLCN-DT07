@@ -8,6 +8,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { THROTTLER_CONFIG } from '../common/config/throttler.config';
 import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 import { AI_ASSISTANT_ROUTES } from './ai-assistant.constant';
 import {
@@ -26,6 +28,7 @@ export class AiAssistantController {
   constructor(private readonly aiAssistantService: AiAssistantService) {}
 
   @Post(AI_ASSISTANT_ROUTES.CHAT)
+  @Throttle({ default: THROTTLER_CONFIG.STRICT })
   @UseGuards(OptionalAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

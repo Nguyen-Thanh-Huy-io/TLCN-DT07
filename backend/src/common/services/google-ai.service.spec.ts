@@ -638,4 +638,72 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
       ),
     ).toEqual({ thinkingLevel: 'LOW' });
   });
+
+  it('generateGroundedText trả thẳng văn bản thuần + groundingMetadata, không bật responseMimeType và không ép JSON trong systemInstruction', async () => {
+    config.gemini_api_key = 'AIza-test-key';
+    config.gemini_model = 'gemini-3.5-flash-lite';
+    config.google_cloud_service_account_json = '';
+    config.google_application_credentials = '';
+    config.google_cloud_project_id = '';
+
+    const aseanUri = ['https:/', 'asean.org', 'about-asean/'].join('/');
+    const rawMarkdown =
+      '**ASEAN** là tổ chức khu vực thành lập năm 1967, còn **Cộng đồng ASEAN** là nấc phát triển cao hơn từ năm 2015.';
+    const fetchMock = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: { parts: [{ text: rawMarkdown }] },
+            groundingMetadata: {
+              webSearchQueries: ['ASEAN và Cộng đồng ASEAN điểm giống và khác'],
+              groundingChunks: [
+                {
+                  web: {
+                    uri: aseanUri,
+                    title: 'About ASEAN',
+                    domain: 'asean.org',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const service = new GoogleAiService();
+    const result = await service.generateGroundedText({
+      systemPrompt: 'sys plain',
+      userPrompt: 'ASEAN và Cộng đồng ASEAN điểm giống và khác',
+      enableGoogleSearch: true,
+    });
+
+    expect(result).toEqual({
+      text: rawMarkdown,
+      groundingChunks: [
+        {
+          uri: aseanUri,
+          title: 'About ASEAN',
+          domain: 'asean.org',
+          text: '',
+          isWeb: true,
+        },
+      ],
+      webSearchQueries: ['ASEAN và Cộng đồng ASEAN điểm giống và khác'],
+      providerMode: GoogleAiProviderMode.GEMINI_API_KEY,
+    });
+
+    const sentBody = JSON.parse(
+      String((fetchMock.mock.calls[0][1] as RequestInit).body),
+    ) as {
+      systemInstruction?: { parts?: Array<{ text?: string }> };
+      generationConfig?: Record<string, unknown>;
+      tools?: Array<Record<string, unknown>>;
+    };
+    expect(sentBody.systemInstruction?.parts?.[0]?.text).toBe('sys plain');
+    expect(sentBody.generationConfig?.responseMimeType).toBeUndefined();
+    expect(sentBody.tools).toEqual([{ googleSearch: {} }]);
+  });
 });

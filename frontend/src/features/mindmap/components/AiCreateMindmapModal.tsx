@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Database, Globe, Loader2, Lock, Sparkles, X } from 'lucide-react';
+import { Globe, Loader2, Sparkles, X } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
 import { AiGenerationLoadingOverlay } from '@/components/common/AiGenerationLoadingOverlay';
@@ -94,7 +94,6 @@ export function AiCreateMindmapModal({
             articleIds,
             lessonIds,
             noteIds,
-            useRagExpansion: sourcePicker.useRagExpansion,
             applyMode: MindmapApplyMode.REPLACE_CANVAS,
           });
 
@@ -249,54 +248,36 @@ export function AiCreateMindmapModal({
             <button
               type="button"
               role="switch"
-              aria-checked={sourcePicker.useRagExpansion}
-              onClick={() =>
-                sourcePicker.setUseRagExpansion(!sourcePicker.useRagExpansion)
-              }
-              className="flex items-center justify-between rounded-xl border border-[var(--border,#E2D5B8)] px-3 py-2 text-left cursor-pointer"
-            >
-              <span className="flex items-center gap-2 font-bold text-stone-700">
-                {sourcePicker.useRagExpansion ? (
-                  <Database size={13} className="text-[#B8893F]" />
-                ) : (
-                  <Lock size={13} className="text-emerald-700" />
-                )}
-                <span>Mở rộng kho HISGO RAG</span>
-              </span>
-              <span
-                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                  sourcePicker.useRagExpansion ? 'bg-[#7A1F24]' : 'bg-stone-300'
-                }`}
-              >
-                <span
-                  className={`inline-block size-3 transform rounded-full bg-white transition-transform ${
-                    sourcePicker.useRagExpansion
-                      ? 'translate-x-3.5'
-                      : 'translate-x-0.5'
-                  }`}
-                />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="switch"
               aria-checked={useGoogleSearch}
               onClick={() => setUseGoogleSearch((v) => !v)}
-              className="flex items-center justify-between rounded-xl border border-[var(--border,#E2D5B8)] px-3 py-2 text-left cursor-pointer"
+              className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border,#E2D5B8)] px-3 py-2.5 text-left sm:col-span-2 cursor-pointer"
             >
-              <span className="flex items-center gap-2 font-bold text-stone-700">
-                <Globe size={13} className="text-blue-600" />
-                <span>Google Search bổ trợ</span>
+              <span className="flex items-center gap-2">
+                <Globe
+                  size={15}
+                  className={`shrink-0 ${
+                    useGoogleSearch ? 'text-sky-600' : 'text-stone-400'
+                  }`}
+                />
+                <span>
+                  <span className="block font-bold text-stone-800">
+                    Tra cứu thêm từ Google Search (Google ON)
+                  </span>
+                  <span className="block text-[11px] font-normal text-stone-500">
+                    {useGoogleSearch
+                      ? 'Đang bật Google Search để tìm thêm nguồn web ngoài kho HISGO và trích dẫn link.'
+                      : 'Mặc định sử dụng kho tri thức HISGO RAG và tài liệu đã chọn.'}
+                  </span>
+                </span>
               </span>
               <span
-                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                  useGoogleSearch ? 'bg-[#7A1F24]' : 'bg-slate-300'
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                  useGoogleSearch ? 'bg-[#7A1F24]' : 'bg-stone-300'
                 }`}
               >
                 <span
-                  className={`inline-block size-3 transform rounded-full bg-white transition-transform ${
-                    useGoogleSearch ? 'translate-x-3.5' : 'translate-x-0.5'
+                  className={`inline-block size-3.5 transform rounded-full bg-white transition-transform ${
+                    useGoogleSearch ? 'translate-x-4.5' : 'translate-x-0.5'
                   }`}
                 />
               </span>

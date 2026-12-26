@@ -13,6 +13,9 @@ import {
   AssistantLinkKind,
   HISGO_GOOGLE_GROUNDED_PROMPT,
   HISGO_SYSTEM_PROMPT,
+  LOW_TRUST_WEB_DOMAINS,
+  TIER_1_DOMAINS,
+  TIER_2_DOMAINS,
 } from './ai-assistant.constant';
 import {
   extractBracketCitationsFromReply,
@@ -65,25 +68,84 @@ interface RawGeminiAssistantPayload {
   quickActions?: Array<{ label?: unknown; href?: unknown }>;
 }
 
-function resolveWebHostname(uri: string, explicitDomain?: string): string {
-  if (explicitDomain?.trim()) return explicitDomain.trim();
-  try {
-    const host = new URL(uri).hostname.replace(/^www\./i, '');
-    return host.includes('vertexaisearch.cloud.google.com') ? '' : host;
-  } catch {
-    return '';
-  }
+const VERTEX_SEARCH_REDIRECT_HOST = 'vertexaisearch.cloud.google.com';
+const HOSTNAME_LIKE_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+
+function normalizeDomain(domain: string | undefined): string {
+  return (domain ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '')
+    .replace(/\.$/, '');
 }
 
-function extractAssistantWebSources(
+export function matchesDomain(host: string, domain: string): boolean {
+  const h = normalizeDomain(host);
+  const d = normalizeDomain(domain).replace(/^\./, '');
+  return Boolean(h && d) && (h === d || h.endsWith(`.${d}`));
+}
+
+function resolveWebHostname(
+  uri: string,
+  explicitDomain?: string,
+  title?: string,
+): string {
+  const explicit = normalizeDomain(explicitDomain);
+  if (explicit && !matchesDomain(explicit, VERTEX_SEARCH_REDIRECT_HOST)) {
+    return explicit;
+  }
+
+  try {
+    const host = normalizeDomain(new URL(uri).hostname);
+    if (host && !matchesDomain(host, VERTEX_SEARCH_REDIRECT_HOST)) {
+      return host;
+    }
+  } catch {
+    // fallback to title below
+  }
+
+  const candidateTitle = normalizeDomain(title);
+  if (
+    candidateTitle &&
+    HOSTNAME_LIKE_RE.test(candidateTitle) &&
+    !matchesDomain(candidateTitle, VERTEX_SEARCH_REDIRECT_HOST)
+  ) {
+    return candidateTitle;
+  }
+
+  return '';
+}
+
+function matchesAnyDomain(
+  host: string | undefined,
+  domains: readonly string[],
+): boolean {
+  if (!host) return false;
+  return domains.some((domain) => matchesDomain(host, domain));
+}
+
+function resolveWebSourceTier(domain: string | undefined): number {
+  if (matchesAnyDomain(domain, TIER_1_DOMAINS)) return 1;
+  if (matchesAnyDomain(domain, TIER_2_DOMAINS)) return 2;
+  return 3;
+}
+
+function dedupeWebSourcesByDomain(
   chunks: ReadonlyArray<RagGroundingChunk>,
 ): AssistantWebSource[] {
-  const seen = new Set<string>();
+  const seenUris = new Set<string>();
+  const seenDomains = new Set<string>();
   const sources: AssistantWebSource[] = [];
+
   for (const chunk of chunks) {
-    if (!chunk.isWeb || !chunk.uri || seen.has(chunk.uri)) continue;
-    seen.add(chunk.uri);
-    const domain = resolveWebHostname(chunk.uri, chunk.domain);
+    if (!chunk.isWeb || !chunk.uri || seenUris.has(chunk.uri)) continue;
+    const domain = resolveWebHostname(chunk.uri, chunk.domain, chunk.title);
+    const domainKey = normalizeDomain(domain);
+    if (domainKey && seenDomains.has(domainKey)) continue;
+
+    seenUris.add(chunk.uri);
+    if (domainKey) seenDomains.add(domainKey);
+
     const snippet = chunk.text?.trim() || undefined;
     sources.push({
       title: chunk.title || domain || chunk.uri,
@@ -91,9 +153,26 @@ function extractAssistantWebSources(
       ...(domain ? { domain } : {}),
       ...(snippet ? { snippet } : {}),
     });
-    if (sources.length >= AI_ASSISTANT_LIMITS.MAX_WEB_SOURCES) break;
   }
   return sources;
+}
+
+export function extractAssistantWebSources(
+  chunks: ReadonlyArray<RagGroundingChunk>,
+): AssistantWebSource[] {
+  const deduped = dedupeWebSourcesByDomain(chunks);
+  const trustedPool = deduped.filter(
+    (s) => !matchesAnyDomain(s.domain, LOW_TRUST_WEB_DOMAINS),
+  );
+  const pool = trustedPool.length > 0 ? trustedPool : deduped;
+
+  const tier1 = pool.filter((s) => resolveWebSourceTier(s.domain) === 1);
+  const tier2 = pool.filter((s) => resolveWebSourceTier(s.domain) === 2);
+  const regular = pool.filter((s) => resolveWebSourceTier(s.domain) === 3);
+  return [...tier1, ...tier2, ...regular].slice(
+    0,
+    AI_ASSISTANT_LIMITS.MAX_WEB_SOURCES,
+  );
 }
 
 @Injectable()
@@ -167,47 +246,27 @@ export class AiAssistantService {
       };
     }
 
-    const grounded =
-      await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>({
-        systemPrompt: this.buildContextualSystemPrompt(
-          HISGO_GOOGLE_GROUNDED_PROMPT,
-          message,
-          currentPath,
-          history.filter(
-            (h) =>
-              !h.content.includes('chưa có tư liệu trong kho dữ liệu lịch sử'),
-          ),
-          pageSnapshot,
-          userSnapshot,
-          true,
+    const grounded = await this.googleAi.generateGroundedText({
+      systemPrompt: this.buildContextualSystemPrompt(
+        HISGO_GOOGLE_GROUNDED_PROMPT,
+        message,
+        currentPath,
+        history.filter(
+          (h) =>
+            !h.content.includes('chưa có tư liệu trong kho dữ liệu lịch sử'),
         ),
-        userPrompt: message,
-        enableGoogleSearch: true,
-        disableUngroundedFallback: true,
-        temperature: 0.3,
-        timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
-        contextLabel: 'assistant-google',
-      });
+        pageSnapshot,
+        userSnapshot,
+        true,
+      ),
+      userPrompt: message,
+      enableGoogleSearch: true,
+      temperature: 0.3,
+      timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
+      contextLabel: 'assistant-google',
+    });
 
     if (!grounded) {
-      return {
-        reply: AI_ASSISTANT_MESSAGES.GOOGLE_UNAVAILABLE,
-        engine: AssistantEngine.HEURISTIC,
-        contextLabel: pageSnapshot?.title,
-        suggestedLinks: [],
-        sourceCitations: [],
-        webSources: [],
-        webSearchQueries: [],
-        quickActions: [],
-      };
-    }
-
-    if (grounded.data?.isHistoricalScope === false) {
-      return this.buildNonHistoricalRejectedReply(pageSnapshot);
-    }
-
-    const parsed = this.parseGeminiChatResponse(grounded.data);
-    if (!parsed) {
       return {
         reply: AI_ASSISTANT_MESSAGES.GOOGLE_UNAVAILABLE,
         engine: AssistantEngine.HEURISTIC,
@@ -228,15 +287,26 @@ export class AiAssistantService {
       [],
     );
 
+    const webSources = extractAssistantWebSources(grounded.groundingChunks);
+    const missingSources =
+      grounded.webSearchQueries.length === 0 && webSources.length === 0;
+    const isRefusal = grounded.text.includes('Sử Gia AI** chuyên hỗ trợ');
+    const reply =
+      missingSources &&
+      !isRefusal &&
+      !grounded.text.includes(AI_ASSISTANT_MESSAGES.GOOGLE_NO_SOURCES_NOTE)
+        ? `${grounded.text}${AI_ASSISTANT_MESSAGES.GOOGLE_NO_SOURCES_NOTE}`
+        : grounded.text;
+
     return {
-      reply: parsed.reply,
+      reply,
       engine: AssistantEngine.GOOGLE_GROUNDED,
       contextLabel: pageSnapshot?.title,
       suggestedLinks,
       sourceCitations: [],
-      webSources: extractAssistantWebSources(grounded.groundingChunks),
-      webSearchQueries: grounded.webSearchQueries ?? [],
-      quickActions: parsed.quickActions,
+      webSources,
+      webSearchQueries: grounded.webSearchQueries,
+      quickActions: [],
     };
   }
 

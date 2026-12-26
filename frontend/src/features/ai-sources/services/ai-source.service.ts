@@ -24,6 +24,12 @@ export interface AiSourceCitation {
   slug?: string;
 }
 
+export interface AiWebSource {
+  title: string;
+  uri: string;
+  domain?: string;
+}
+
 export interface AiProvenanceSummary {
   sources: AiSourceCitation[];
   usedRag: boolean;

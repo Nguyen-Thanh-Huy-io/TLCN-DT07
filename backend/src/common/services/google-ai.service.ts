@@ -25,6 +25,7 @@ import {
   GoogleAiProviderMode,
   GoogleServiceAccountCredentials,
   GroundedJsonResult,
+  GroundedTextResult,
   RagGroundingChunk,
   ResolvedEndpointRequest,
   RetrieveRagContextsOptions,
@@ -38,6 +39,7 @@ export type {
   GenerateAiJsonOptions,
   GenerateGroundedJsonOptions,
   GroundedJsonResult,
+  GroundedTextResult,
   RagGroundingChunk,
   RetrieveRagContextsOptions,
 } from './google-ai.types';
@@ -169,6 +171,61 @@ export class GoogleAiService {
   }
 
   /**
+   * Gọi Google Search Grounding trả thẳng văn bản thuần + `groundingMetadata` (không ép JSON mode).
+   */
+  async generateGroundedText(
+    options: GenerateGroundedJsonOptions,
+  ): Promise<GroundedTextResult | null> {
+    if (this.getProviderMode() === GoogleAiProviderMode.NONE) return null;
+    const request = await this.resolveEndpointRequest('v1beta1');
+    if (!request) return null;
+
+    const label = options.contextLabel || 'google-ai-text';
+    const requestOptions: GenerateGroundedJsonOptions = {
+      ...options,
+      ragCorpus: undefined,
+      enableGoogleSearch: true,
+    };
+
+    try {
+      const response = await fetchGoogleEndpoint(request.url, {
+        method: 'POST',
+        headers: request.headers,
+        body: JSON.stringify(this.buildRequestPayload(requestOptions, true)),
+        timeoutMs: options.timeoutMs ?? DEFAULT_RAG_TIMEOUT_MS,
+      });
+
+      if (!response.ok) {
+        const errBody =
+          typeof response.text === 'function'
+            ? (await response.text()).slice(0, ERROR_SNIPPET_MAX_CHARS)
+            : '';
+        this.logger.warn(
+          `[${label}] ${request.mode}+GoogleSearch HTTP ${response.status}${errBody ? `: ${errBody}` : ''}`,
+        );
+        return null;
+      }
+
+      const payload: unknown = await response.json();
+      const rawText = extractCandidateText(payload)?.trim();
+      if (!rawText) return null;
+
+      const meta = extractGroundingMetadata(payload);
+      return {
+        text: rawText,
+        groundingChunks: meta.groundingChunks,
+        webSearchQueries: meta.webSearchQueries,
+        providerMode: request.mode,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `[${label}] ${request.mode}+GoogleSearch fallback: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
+  /**
    * Gọi Vertex AI kèm tool RAG Engine (`vertexRagStore`) khi có `ragCorpus` và Service Account.
    * Tự động fallback về `generateJson` trực tiếp nếu RAG chưa bật hoặc gặp sự cố tạm thời.
    */
@@ -269,12 +326,14 @@ export class GoogleAiService {
 
   private buildRequestPayload(
     options: GenerateGroundedJsonOptions,
+    plainText = false,
   ): Record<string, unknown> {
     const tools = this.buildGroundingTools(options);
     const useGoogleSearch = Boolean(options.enableGoogleSearch);
-    const systemText = useGoogleSearch
-      ? `${options.systemPrompt}\nBẮT BUỘC: Chỉ xuất ra duy nhất 1 JSON object hợp lệ, không thêm lời dẫn hay markdown.`
-      : options.systemPrompt;
+    const systemText =
+      useGoogleSearch && !plainText
+        ? `${options.systemPrompt}\nBẮT BUỘC: Chỉ xuất ra duy nhất 1 JSON object hợp lệ, không thêm lời dẫn hay markdown.`
+        : options.systemPrompt;
 
     const thinkingConfig = resolveRagThinkingConfig(
       options,
@@ -290,7 +349,9 @@ export class GoogleAiService {
         ...(typeof options.maxOutputTokens === 'number'
           ? { maxOutputTokens: options.maxOutputTokens }
           : {}),
-        ...(!useGoogleSearch ? { responseMimeType: JSON_MIME_TYPE } : {}),
+        ...(!useGoogleSearch && !plainText
+          ? { responseMimeType: JSON_MIME_TYPE }
+          : {}),
         ...(thinkingConfig ? { thinkingConfig } : {}),
       },
     };

@@ -1,10 +1,13 @@
 'use client';
 
 import React from 'react';
-import { FolderPlus, Layers, Sparkles } from 'lucide-react';
-import { AiProvenanceBar } from '@/features/ai-sources/components/AiProvenanceBar';
+import { BookOpen, FolderPlus, Globe, Layers, Sparkles } from 'lucide-react';
+import { AiProvenanceTraceBar } from '@/components/common/AiProvenanceTraceBar';
 import { FlashcardSaveTargetMode } from '@/features/ai-sources/constants/ai-source.constants';
-import type { AiProvenanceSummary } from '@/features/ai-sources/services/ai-source.service';
+import type {
+  AiProvenanceSummary,
+  AiWebSource,
+} from '@/features/ai-sources/services/ai-source.service';
 import { AiGeneratorEngine } from '../constants/flashcard.constants';
 import type {
   FlashcardDeck,
@@ -18,6 +21,10 @@ export interface EditableFlashcardDraft extends GeneratedCardDraft {
 export function AiFlashcardDraftReviewPanel({
   engine,
   provenance,
+  usedGoogleSearch,
+  pipelineSteps,
+  webSources,
+  webSearchQueries,
   saveTargetMode,
   onSaveTargetModeChange,
   deckTitle,
@@ -31,6 +38,10 @@ export function AiFlashcardDraftReviewPanel({
 }: {
   engine: AiGeneratorEngine | null;
   provenance?: AiProvenanceSummary | null;
+  usedGoogleSearch?: boolean;
+  pipelineSteps?: readonly string[];
+  webSources?: readonly AiWebSource[];
+  webSearchQueries?: readonly string[];
   saveTargetMode: FlashcardSaveTargetMode;
   onSaveTargetModeChange: (mode: FlashcardSaveTargetMode) => void;
   deckTitle: string;
@@ -42,6 +53,10 @@ export function AiFlashcardDraftReviewPanel({
   onUpdateDraft: (idx: number, patch: Partial<EditableFlashcardDraft>) => void;
   onBackToSources: () => void;
 }) {
+  const fallbackSourceHint =
+    provenance?.sources[0]?.title ||
+    (usedGoogleSearch ? 'Google Search' : 'Kho tri thức HISGO RAG');
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -60,7 +75,14 @@ export function AiFlashcardDraftReviewPanel({
         </button>
       </div>
 
-      <AiProvenanceBar provenance={provenance} />
+      <AiProvenanceTraceBar
+        usedGoogleSearch={usedGoogleSearch}
+        usedRag={provenance?.usedRag ?? !usedGoogleSearch}
+        pipelineSteps={pipelineSteps}
+        provenance={provenance}
+        webSources={webSources}
+        webSearchQueries={webSearchQueries}
+      />
 
       {/* Đích lưu thẻ: Tạo bộ mới vs Gộp vào bộ có sẵn */}
       <div className="space-y-2.5 rounded-xl border border-[var(--border,#E2D5B8)] bg-white p-3.5">
@@ -141,7 +163,7 @@ export function AiFlashcardDraftReviewPanel({
                 : 'border-stone-200 bg-stone-50 opacity-60'
             }`}
           >
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex items-center gap-2 font-bold text-stone-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -153,6 +175,23 @@ export function AiFlashcardDraftReviewPanel({
                 />
                 Thẻ #{idx + 1}
               </label>
+              <span
+                title={`Nguồn trích xuất: ${card.sourceHint?.trim() || fallbackSourceHint}`}
+                className={`inline-flex max-w-[300px] items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                  usedGoogleSearch
+                    ? 'border-sky-200 bg-sky-50 text-sky-800'
+                    : 'border-amber-200 bg-amber-50/80 text-amber-900'
+                }`}
+              >
+                {usedGoogleSearch ? (
+                  <Globe size={10} className="shrink-0 text-sky-600" />
+                ) : (
+                  <BookOpen size={10} className="shrink-0 text-amber-700" />
+                )}
+                <span className="truncate">
+                  {card.sourceHint?.trim() || fallbackSourceHint}
+                </span>
+              </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               <textarea

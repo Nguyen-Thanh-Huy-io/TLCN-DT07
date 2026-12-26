@@ -67,6 +67,13 @@ export interface GroundedJsonResult<T> {
   providerMode: GoogleAiProviderMode;
 }
 
+export interface GroundedTextResult {
+  text: string;
+  groundingChunks: RagGroundingChunk[];
+  webSearchQueries: string[];
+  providerMode: GoogleAiProviderMode;
+}
+
 export interface GoogleServiceAccountCredentials {
   client_email: string;
   private_key: string;

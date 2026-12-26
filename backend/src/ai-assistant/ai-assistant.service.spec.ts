@@ -26,7 +26,11 @@ import {
   isDeterministicSystemQuery,
   shouldUseRagForMessage,
 } from './ai-assistant.search';
-import { AiAssistantService } from './ai-assistant.service';
+import {
+  AiAssistantService,
+  extractAssistantWebSources,
+  matchesDomain,
+} from './ai-assistant.service';
 
 const mockUrl = (host: string, path: string) =>
   ['https:/', host, path].join('/');
@@ -247,12 +251,7 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
               content: {
                 parts: [
                   {
-                    text: JSON.stringify({
-                      isHistoricalScope: true,
-                      reply:
-                        'Manchester United thành lập năm 1878 với tên Newton Heath LYR Football Club.',
-                      quickActions: [],
-                    }),
+                    text: 'Manchester United thành lập năm 1878 với tên Newton Heath LYR Football Club.',
                   },
                 ],
               },
@@ -466,18 +465,11 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     const google = new GoogleAiService();
     jest.spyOn(google, 'isConfigured').mockReturnValue(true);
     const generate = jest
-      .spyOn(google, 'generateGroundedJson')
+      .spyOn(google, 'generateGroundedText')
       .mockResolvedValue({
-        data: {
-          isHistoricalScope: true,
-          groundedInCorpus: true,
-          reply: 'ASEAN và Cộng đồng ASEAN khác nhau về mức độ liên kết.',
-          quickActions: [],
-        },
+        text: 'ASEAN và Cộng đồng ASEAN khác nhau về mức độ liên kết.',
         groundingChunks: [],
         webSearchQueries: [],
-        usedRag: false,
-        usedGoogleSearch: true,
         providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
       });
     const assistant = new AiAssistantService(mockPrisma as never, google);
@@ -496,17 +488,16 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     expect(todayRes.reply).not.toContain('Tổng quan học tập');
   });
 
-  it('Google ON để Gemini tự từ chối câu phi lịch sử qua isHistoricalScope=false (không dùng regex cứng)', async () => {
+  it('Google ON trả trực tiếp phản hồi văn bản từ Gemini khi câu hỏi phi lịch sử (không dùng JSON/regex cứng)', async () => {
     const google = new GoogleAiService();
     jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    const refusalText = AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED;
     const generate = jest
-      .spyOn(google, 'generateGroundedJson')
+      .spyOn(google, 'generateGroundedText')
       .mockResolvedValueOnce({
-        data: { isHistoricalScope: false, reply: '', quickActions: [] },
+        text: refusalText,
         groundingChunks: [],
         webSearchQueries: [],
-        usedRag: false,
-        usedGoogleSearch: true,
         providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
       });
     const assistant = new AiAssistantService(mockPrisma as never, google);
@@ -517,8 +508,8 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     });
 
     expect(generate).toHaveBeenCalledTimes(1);
-    expect(onRes.engine).toBe(AssistantEngine.HEURISTIC);
-    expect(onRes.reply).toBe(AI_ASSISTANT_MESSAGES.NON_HISTORICAL_REJECTED);
+    expect(onRes.engine).toBe(AssistantEngine.GOOGLE_GROUNDED);
+    expect(onRes.reply).toBe(refusalText);
   });
 
   it('không retry lần 2 khi câu ngoài kho không có tín hiệu lịch sử và lần 1 trả 0 chunk', async () => {
@@ -970,5 +961,159 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
       { lineIndex: 1, title: 'Sự kiện A', href: '/su-kien/a' },
       { lineIndex: 1, title: 'Sự kiện B', href: '/su-kien/b' },
     ]);
+  });
+
+  it('chat ở chế độ Google Search trả thẳng văn bản thuần và webSources từ groundingMetadata', async () => {
+    config.gemini_api_key = 'AIza-test-key';
+    config.google_cloud_service_account_json = '';
+    config.google_application_credentials = '';
+    config.google_cloud_project_id = '';
+    const aseanUri = mockUrl('asean.org', 'about-asean/');
+    const rawReply =
+      '**ASEAN** và **Cộng đồng ASEAN** có mối quan hệ kế thừa phát triển.';
+    const fetchMock = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: { parts: [{ text: rawReply }] },
+            groundingMetadata: {
+              webSearchQueries: ['ASEAN va Cong dong ASEAN'],
+              groundingChunks: [
+                {
+                  web: {
+                    uri: aseanUri,
+                    title: 'About ASEAN',
+                    domain: 'asean.org',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const google = new GoogleAiService();
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+    const res = await assistant.chat(undefined, {
+      message: 'ASEAN và cộng đồng ASEAN điểm giống và khác',
+      useGoogleSearch: true,
+    });
+
+    expect(res.engine).toBe(AssistantEngine.GOOGLE_GROUNDED);
+    expect(res.reply).toBe(rawReply);
+    expect(res.webSources).toEqual([
+      {
+        title: 'About ASEAN',
+        uri: aseanUri,
+        domain: 'asean.org',
+      },
+    ]);
+    expect(res.webSearchQueries).toEqual(['ASEAN va Cong dong ASEAN']);
+  });
+
+  it('matchesDomain và extractAssistantWebSources phân tầng Tier 1 → Tier 2 → Thường, xử lý redirect Vertex và chặn giả mạo domain', () => {
+    expect(matchesDomain('vass.gov.vn', 'gov.vn')).toBe(true);
+    expect(matchesDomain('vi.scribd.com', 'scribd.com')).toBe(true);
+    expect(matchesDomain('www.SCRIBD.com.', 'scribd.com')).toBe(true);
+    expect(matchesDomain('fakevnexpress.net', 'vnexpress.net')).toBe(false);
+    expect(matchesDomain('mybritannica.com', 'britannica.com')).toBe(false);
+
+    const sources = extractAssistantWebSources([
+      {
+        isWeb: true,
+        uri: mockUrl('vertexaisearch.cloud.google.com', 'r/1'),
+        title: 'vi.scribd.com',
+        text: '',
+      },
+      {
+        isWeb: true,
+        uri: mockUrl('studocu.vn', 'doc-1'),
+        title: 'Studocu 1',
+        domain: 'studocu.vn',
+        text: '',
+      },
+      {
+        isWeb: true,
+        uri: mockUrl('example.org', 'random-org'),
+        title: 'Random Org',
+        domain: 'example.org',
+        text: '',
+      },
+      {
+        isWeb: true,
+        uri: mockUrl('fakevnexpress.net', 'spoof'),
+        title: 'Fake VnExpress',
+        domain: 'fakevnexpress.net',
+        text: '',
+      },
+      {
+        isWeb: true,
+        uri: mockUrl('vi.wikipedia.org', 'wiki/ASEAN'),
+        title: 'ASEAN Wikipedia',
+        domain: 'vi.wikipedia.org',
+        text: '',
+      },
+      {
+        isWeb: true,
+        uri: mockUrl('vnexpress.net', 'asean'),
+        title: 'VnExpress ASEAN',
+        domain: 'vnexpress.net',
+        text: '',
+      },
+      {
+        isWeb: true,
+        uri: mockUrl('vertexaisearch.cloud.google.com', 'r/2'),
+        title: 'asean.org',
+        text: '',
+      },
+      {
+        isWeb: true,
+        uri: mockUrl('vass.gov.vn', 'nghien-cuu-asean'),
+        title: 'Viện Hàn lâm KHXH',
+        domain: 'vass.gov.vn',
+        text: '',
+      },
+      {
+        isWeb: true,
+        uri: mockUrl('asean.org', 'duplicate-domain'),
+        title: 'ASEAN Duplicate Domain',
+        domain: 'asean.org',
+        text: '',
+      },
+    ]);
+
+    expect(sources.map((s) => s.domain)).toEqual([
+      'asean.org',
+      'vass.gov.vn',
+      'vi.wikipedia.org',
+      'vnexpress.net',
+      'example.org',
+      'fakevnexpress.net',
+    ]);
+  });
+
+  it('Google ON gắn lưu ý chưa có nguồn khi model không gọi googleSearch (webSearchQueries và groundingChunks rỗng)', async () => {
+    const google = new GoogleAiService();
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    jest.spyOn(google, 'generateGroundedText').mockResolvedValueOnce({
+      text: 'ASEAN thành lập ngày 8/8/1967.',
+      groundingChunks: [],
+      webSearchQueries: [],
+      providerMode: GoogleAiProviderMode.GEMINI_API_KEY,
+    });
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+
+    const res = await assistant.chat(undefined, {
+      message: 'ASEAN thành lập năm nào?',
+      useGoogleSearch: true,
+    });
+
+    expect(res.engine).toBe(AssistantEngine.GOOGLE_GROUNDED);
+    expect(res.reply).toBe(
+      `ASEAN thành lập ngày 8/8/1967.${AI_ASSISTANT_MESSAGES.GOOGLE_NO_SOURCES_NOTE}`,
+    );
   });
 });

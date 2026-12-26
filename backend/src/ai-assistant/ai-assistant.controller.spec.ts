@@ -79,4 +79,10 @@ describe('AiAssistantController (HTTP Integration)', () => {
     );
     expect(res.body.reply).toContain('Sử Gia AI HISGO');
   });
+
+  it('POST /ai-assistant/chat áp dụng giới hạn 20 req / 60s (M4)', () => {
+    const handler = AiAssistantController.prototype.chat;
+    expect(Reflect.getMetadata('THROTTLER:LIMITdefault', handler)).toBe(20);
+    expect(Reflect.getMetadata('THROTTLER:TTLdefault', handler)).toBe(60000);
+  });
 });

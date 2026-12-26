@@ -5,12 +5,10 @@ import {
   ArrowUp,
   ChevronDown,
   ChevronUp,
-  Database,
   FilePlus2,
   GitBranchPlus,
   Globe,
   Loader2,
-  Lock,
   Paperclip,
   RefreshCw,
   Settings2,
@@ -19,11 +17,14 @@ import {
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
 import { AiGenerationLoadingOverlay } from '@/components/common/AiGenerationLoadingOverlay';
-import { AiProvenanceBar } from '@/features/ai-sources/components/AiProvenanceBar';
+import { AiProvenanceTraceBar } from '@/components/common/AiProvenanceTraceBar';
 import { AiSourcePickerPanel } from '@/features/ai-sources/components/AiSourcePickerPanel';
 import { AiSourceKind } from '@/features/ai-sources/constants/ai-source.constants';
 import { useAiSourcePicker } from '@/features/ai-sources/hooks/useAiSourcePicker';
-import type { AiProvenanceSummary } from '@/features/ai-sources/services/ai-source.service';
+import type {
+  AiProvenanceSummary,
+  AiWebSource,
+} from '@/features/ai-sources/services/ai-source.service';
 import {
   MindmapApplyMode,
   MindmapShortcutKey,
@@ -166,8 +167,6 @@ function AiMindmapSettingsDrawer({
   onChangeOverrideStructure,
   detailLevel,
   onChangeDetailLevel,
-  useRagExpansion,
-  onToggleRag,
   useGoogleSearch,
   onToggleGoogleSearch,
 }: {
@@ -177,8 +176,6 @@ function AiMindmapSettingsDrawer({
   onChangeOverrideStructure: (structure: MindmapStructure) => void;
   detailLevel: MindmapDetailLevel;
   onChangeDetailLevel: (level: MindmapDetailLevel) => void;
-  useRagExpansion: boolean;
-  onToggleRag: () => void;
   useGoogleSearch: boolean;
   onToggleGoogleSearch: () => void;
 }) {
@@ -241,59 +238,43 @@ function AiMindmapSettingsDrawer({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={useRagExpansion}
-          onClick={onToggleRag}
-          className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left transition hover:border-slate-300 cursor-pointer"
-        >
-          <span className="flex items-center gap-2 text-[11px] font-medium text-slate-700">
-            {useRagExpansion ? (
-              <Database size={13} className="text-amber-600" />
-            ) : (
-              <Lock size={13} className="text-emerald-700" />
-            )}
-            <span>Mở rộng kho HISGO RAG</span>
-          </span>
-          <span
-            className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-              useRagExpansion ? 'bg-[#7A1F24]' : 'bg-slate-300'
+      <button
+        type="button"
+        role="switch"
+        aria-checked={useGoogleSearch}
+        onClick={onToggleGoogleSearch}
+        className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-slate-300 cursor-pointer"
+      >
+        <span className="flex items-center gap-2">
+          <Globe
+            size={14}
+            className={`shrink-0 ${
+              useGoogleSearch ? 'text-sky-600' : 'text-slate-400'
             }`}
-          >
-            <span
-              className={`inline-block size-3 transform rounded-full bg-white transition-transform ${
-                useRagExpansion ? 'translate-x-3.5' : 'translate-x-0.5'
-              }`}
-            />
+          />
+          <span>
+            <span className="block text-[11px] font-bold text-slate-800">
+              Tra cứu thêm từ Google Search (Google ON)
+            </span>
+            <span className="block text-[10px] text-slate-500">
+              {useGoogleSearch
+                ? 'Đang bật Google Search để tìm thêm nguồn web ngoài kho HISGO và trích dẫn link.'
+                : 'Mặc định sử dụng kho tri thức HISGO RAG và tài liệu đã chọn.'}
+            </span>
           </span>
-        </button>
-
-        <button
-          type="button"
-          role="switch"
-          aria-checked={useGoogleSearch}
-          onClick={onToggleGoogleSearch}
-          className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left transition hover:border-slate-300 cursor-pointer"
+        </span>
+        <span
+          className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+            useGoogleSearch ? 'bg-[#7A1F24]' : 'bg-slate-300'
+          }`}
         >
-          <span className="flex items-center gap-2 text-[11px] font-medium text-slate-700">
-            <Globe size={13} className="text-blue-600" />
-            Google Search thời gian thực
-          </span>
           <span
-            className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-              useGoogleSearch ? 'bg-[#7A1F24]' : 'bg-slate-300'
+            className={`inline-block size-3 transform rounded-full bg-white transition-transform ${
+              useGoogleSearch ? 'translate-x-3.5' : 'translate-x-0.5'
             }`}
-          >
-            <span
-              className={`inline-block size-3 transform rounded-full bg-white transition-transform ${
-                useGoogleSearch ? 'translate-x-3.5' : 'translate-x-0.5'
-              }`}
-            />
-          </span>
-        </button>
-      </div>
+          />
+        </span>
+      </button>
     </div>
   );
 }
@@ -352,8 +333,14 @@ export function AiMindmapPromptModal({
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastProvenance, setLastProvenance] =
-    useState<AiProvenanceSummary | null>(null);
+  const [lastTrace, setLastTrace] = useState<{
+    usedGoogleSearch: boolean;
+    usedRag: boolean;
+    pipelineSteps: string[];
+    provenance: AiProvenanceSummary | null;
+    webSources: AiWebSource[];
+    webSearchQueries: string[];
+  } | null>(null);
 
   const hasPrompt = prompt.trim().length > 0;
   const sourcePicker = useAiSourcePicker({
@@ -386,8 +373,7 @@ export function AiMindmapPromptModal({
   const hasCustomConfig =
     useGoogleSearch ||
     !autoDetectStructure ||
-    detailLevel === MindmapDetailLevel.CONCISE ||
-    !sourcePicker.useRagExpansion;
+    detailLevel === MindmapDetailLevel.CONCISE;
 
   const handleGenerate = async (customPrompt?: string) => {
     const textToRun = (customPrompt ?? prompt).trim();
@@ -413,7 +399,6 @@ export function AiMindmapPromptModal({
         articleIds,
         lessonIds,
         noteIds,
-        useRagExpansion: sourcePicker.useRagExpansion,
         applyMode: effectiveApplyMode,
         ...(existingGraph &&
         effectiveApplyMode === MindmapApplyMode.EXPAND_NODE
@@ -431,7 +416,18 @@ export function AiMindmapPromptModal({
         preview,
       });
 
-      setLastProvenance(preview.provenance ?? null);
+      setLastTrace({
+        usedGoogleSearch: Boolean(
+          preview.usedGoogleSearch ?? preview.provenance?.usedGoogleSearch,
+        ),
+        usedRag: Boolean(
+          preview.provenance?.usedRag ?? !preview.usedGoogleSearch,
+        ),
+        pipelineSteps: preview.pipelineSteps ?? [],
+        provenance: preview.provenance ?? null,
+        webSources: preview.webSources ?? [],
+        webSearchQueries: preview.webSearchQueries ?? [],
+      });
       setShowSourcePicker(false);
       appToast.success(
         'AI đã dựng xong sơ đồ tư duy',
@@ -601,18 +597,22 @@ export function AiMindmapPromptModal({
             onChangeOverrideStructure={setOverrideStructure}
             detailLevel={detailLevel}
             onChangeDetailLevel={setDetailLevel}
-            useRagExpansion={sourcePicker.useRagExpansion}
-            onToggleRag={() =>
-              sourcePicker.setUseRagExpansion(!sourcePicker.useRagExpansion)
-            }
             useGoogleSearch={useGoogleSearch}
             onToggleGoogleSearch={() => setUseGoogleSearch((v) => !v)}
           />
         )}
 
-        {lastProvenance && (
+        {lastTrace && (
           <div className="mb-2">
-            <AiProvenanceBar provenance={lastProvenance} compact />
+            <AiProvenanceTraceBar
+              usedGoogleSearch={lastTrace.usedGoogleSearch}
+              usedRag={lastTrace.usedRag}
+              pipelineSteps={lastTrace.pipelineSteps}
+              provenance={lastTrace.provenance}
+              webSources={lastTrace.webSources}
+              webSearchQueries={lastTrace.webSearchQueries}
+              compact
+            />
           </div>
         )}
 

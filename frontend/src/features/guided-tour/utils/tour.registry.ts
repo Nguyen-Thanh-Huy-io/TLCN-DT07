@@ -18,6 +18,7 @@ export enum TourId {
   TIMELINE = 'timeline',
   EXPLORE = 'explore',
   COMMUNITY = 'community',
+  HISTORICAL_MAP = 'historical_map',
 }
 
 export enum TourPlacement {
@@ -439,7 +440,7 @@ export const GUIDED_TOUR_REGISTRY: Record<TourId, TourDefinition> = {
         selector: '[data-tour="explore-search-cluster"]',
         title: 'Đổi chủ đề & Nguồn tra cứu',
         description:
-          'Nhập tên nhân vật, triều đại hoặc sự kiện mới để khởi tạo bản đồ khái niệm; bật/tắt tra cứu Google bổ trợ.',
+          'Nhập tên nhân vật, triều đại hoặc sự kiện mới để khởi tạo sơ đồ khái niệm; bật/tắt tra cứu Google bổ trợ.',
         placement: TourPlacement.BOTTOM,
       },
       {
@@ -494,6 +495,44 @@ export const GUIDED_TOUR_REGISTRY: Record<TourId, TourDefinition> = {
         title: 'Tương tác & Bình luận sử học',
         description:
           'Thả cảm xúc, lưu bài thảo luận quan trọng về tài khoản và trao đổi góc nhìn cùng cộng đồng.',
+        placement: TourPlacement.TOP,
+      },
+    ],
+  },
+  [TourId.HISTORICAL_MAP]: {
+    id: TourId.HISTORICAL_MAP,
+    label: 'Bản đồ Lịch sử tương tác',
+    steps: [
+      {
+        id: 'map-campaign-picker',
+        selector: '[data-tour="map-campaign-picker"]',
+        title: 'Chọn chiến dịch & giai đoạn',
+        description:
+          'Bấm vào thẻ này để chuyển nhanh giữa các chiến dịch hoặc mở Thư viện bản đồ 34 tỉnh/thành & lịch sử thế giới.',
+        placement: TourPlacement.BOTTOM,
+      },
+      {
+        id: 'map-display-options',
+        selector: '[data-tour="map-display-options"]',
+        title: 'Tùy chỉnh bản đồ nền & lớp hiển thị',
+        description:
+          'Đổi giao diện bản đồ nền, bật/tắt vùng ranh giới lãnh thổ và mũi tên diễn tiến chiến dịch.',
+        placement: TourPlacement.LEFT,
+      },
+      {
+        id: 'map-detail-drawer',
+        selector: '[data-tour="map-detail-drawer"]',
+        title: 'Hồ sơ điểm, So sánh & Ôn nhanh',
+        description:
+          'Xem chi tiết sự kiện tại điểm đang chọn, mở bài viết lịch sử đính kèm, đối chiếu lãnh thổ giữa 2 mốc hoặc làm câu hỏi Ôn nhanh.',
+        placement: TourPlacement.LEFT,
+      },
+      {
+        id: 'map-timeline-bar',
+        selector: '[data-tour="map-timeline-bar"]',
+        title: 'Chạy diễn tiến theo trục thời gian',
+        description:
+          'Bấm Chạy để xem diễn biến từng mốc trên bản đồ, điều chỉnh tốc độ, mở Danh sách mốc hoặc xem Chú giải ký hiệu.',
         placement: TourPlacement.TOP,
       },
     ],

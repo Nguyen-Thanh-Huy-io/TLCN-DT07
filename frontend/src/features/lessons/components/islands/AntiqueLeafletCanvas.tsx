@@ -24,6 +24,7 @@ import {
   isValidGeoCoord,
   slicePolylineByProgress,
 } from '../../utils/antique-map.strategy';
+import { createAndAttachBaseMapLayer } from '../../utils/leaflet-basemap.factory';
 
 export interface TerritoryOverlayItem {
   readonly id: string;
@@ -104,8 +105,21 @@ const MIN_LABEL_DISTANCE_PX = 85;
 const DEFAULT_TERRITORY_FILL_OPACITY = 0.22;
 const MAX_TERRITORY_FILL_OPACITY = 0.24;
 const TERRITORY_STROKE_WEIGHT = 1.5;
-const TERRITORY_LABEL_PIN_CLEARANCE_PX = 60;
-const TERRAIN_MAX_NATIVE_ZOOM = 11;
+const TERRITORY_LABEL_MIN_BOX_W = 68;
+const TERRITORY_LABEL_MIN_BOX_H = 34;
+const TERRITORY_LABEL_FONT_MIN_PX = 10;
+const TERRITORY_LABEL_FONT_MAX_PX = 16;
+const TERRITORY_LABEL_MAX_WIDTH_MIN_PX = 88;
+const TERRITORY_LABEL_MAX_WIDTH_MAX_PX = 190;
+const TERRITORY_LABEL_NUDGE_CLEARANCE_PX = 52;
+const TERRITORY_LABEL_HARD_COLLISION_PX = 36;
+const TERRITORY_LABEL_BOX_PAD_PX = 16;
+const TERRITORY_LABEL_NUDGE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [0, -38],
+  [0, 38],
+  [-48, 0],
+  [48, 0],
+];
 const WORLD_MAX_BOUNDS: L.LatLngBoundsExpression = [
   [-85, -180],
   [85, 180],
@@ -193,12 +207,21 @@ interface RouteArrowOptions {
   readonly onSelectRouteEdge?: (edgeId: string) => void;
 }
 
+const SAFE_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{3,8}$/;
+const DEFAULT_SAFE_ROUTE_COLOR = '#7A1F24';
+
+function sanitizeHexColor(raw?: string | null, fallback = DEFAULT_SAFE_ROUTE_COLOR): string {
+  const trimmed = raw?.trim() ?? '';
+  return SAFE_HEX_COLOR_REGEX.test(trimmed) ? trimmed : fallback;
+}
+
 function escapeMarkerText(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function buildPinSvgHtml(
@@ -224,10 +247,11 @@ function buildPinSvgHtml(
   const innerContent = trimmedEmoji
     ? `<circle cx="15" cy="14.5" r="9" fill="#FFFFFF" fill-opacity="0.92"/><text x="15" y="14.8" text-anchor="middle" dominant-baseline="central" font-size="12.5">${escapeMarkerText(trimmedEmoji)}</text>`
     : getMapPinInnerIconSvg(kind);
+  const safeColor = sanitizeHexColor(color);
   return [
     `<div class="hisgo-map-pin-wrap${pendingClass}">`,
     `<svg class="hisgo-map-pin-teardrop${activeClass}" width="30" height="38" viewBox="0 0 30 38" fill="none" aria-hidden="true">`,
-    `<path d="M15 1.5C7.82 1.5 2 7.32 2 14.5C2 23.4 13.1 34.4 14.35 35.6C14.72 35.95 15.28 35.95 15.65 35.6C16.9 34.4 28 23.4 28 14.5C28 7.32 22.18 1.5 15 1.5Z" fill="${color}" stroke="#FFFFFF" stroke-width="2"/>`,
+    `<path d="M15 1.5C7.82 1.5 2 7.32 2 14.5C2 23.4 13.1 34.4 14.35 35.6C14.72 35.95 15.28 35.95 15.65 35.6C16.9 34.4 28 23.4 28 14.5C28 7.32 22.18 1.5 15 1.5Z" fill="${safeColor}" stroke="#FFFFFF" stroke-width="2"/>`,
     innerContent,
     '</svg>',
     stepHtml,
@@ -243,10 +267,11 @@ function buildRouteArrowHtml(
 ): string {
   const rounded = Math.round(bearingDeg * 10) / 10;
   const animClass = animated ? ' hisgo-route-arrow--animated' : '';
+  const safeColor = sanitizeHexColor(color);
   return [
     `<div class="hisgo-route-arrow-wrap${animClass}" style="transform:rotate(${rounded}deg)">`,
     '<svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">',
-    `<path d="M11 2L19.5 18.8L11 14.5L2.5 18.8L11 2Z" fill="${color}" stroke="#FFFBF2" stroke-width="2.2" stroke-linejoin="round"/>`,
+    `<path d="M11 2L19.5 18.8L11 14.5L2.5 18.8L11 2Z" fill="${safeColor}" stroke="#FFFBF2" stroke-width="2.2" stroke-linejoin="round"/>`,
     '</svg>',
     '</div>',
   ].join('');
@@ -572,7 +597,8 @@ function resolveEdgeStyleVisual(
   edge: MapRouteEdge,
   fallbackMeta: (typeof MAP_ROUTE_STYLE_META)[MapRouteStyle],
 ) {
-  const color = edge.color?.trim() || fallbackMeta.color;
+  const fallbackColor = sanitizeHexColor(fallbackMeta.color);
+  const color = sanitizeHexColor(edge.color, fallbackColor);
   const isAnimated = Boolean(edge.animated);
   let dashArray = fallbackMeta.dashArray;
   let bidirectional = Boolean(fallbackMeta.bidirectional);
@@ -614,7 +640,7 @@ function addRouteInlineLabelMarker(
     zIndexOffset: ROUTE_ARROW_Z_INDEX_OFFSET + 20,
     icon: L.divIcon({
       className: 'hisgo-route-inline-label-marker',
-      html: `<span class="hisgo-route-inline-label" style="--hisgo-route-color:${color}">${text}</span>`,
+      html: `<span class="hisgo-route-inline-label" style="--hisgo-route-color:${sanitizeHexColor(color)}">${text}</span>`,
       iconSize: [0, 0],
       iconAnchor: [0, 0],
     }),
@@ -1036,57 +1062,88 @@ function computeOffscreenIndicators(
   return result;
 }
 
-function resolveMaxNativeZoom(tilePreset: MapTilePreset, cfgMaxZoom: number): number {
-  if (tilePreset === MapTilePreset.ANTIQUE_TERRAIN) return TERRAIN_MAX_NATIVE_ZOOM;
-  return cfgMaxZoom;
-}
-
-function hasTerritoryGeometry(t: TerritoryOverlayItem): boolean {
-  return (
-    Boolean(t.geoJson && typeof t.geoJson === 'object') ||
-    Boolean(t.polygon && t.polygon.length >= 3)
-  );
-}
-
-function hasNearbyGeoPin(
-  map: L.Map,
-  labelLat: number,
-  labelLng: number,
-  pinPoints: readonly L.Point[],
-): boolean {
-  const labelPt = map.latLngToContainerPoint([labelLat, labelLng]);
-  return pinPoints.some((pinPt) => labelPt.distanceTo(pinPt) < TERRITORY_LABEL_PIN_CLEARANCE_PX);
-}
-
-function computeTerritoryBoundsCenter(
-  t: TerritoryOverlayItem,
-): [number, number] | null {
+function computeTerritoryBounds(t: TerritoryOverlayItem): L.LatLngBounds | null {
   if (t.geoJson && typeof t.geoJson === 'object') {
     const bounds = L.geoJSON(t.geoJson as Parameters<typeof L.geoJSON>[0]).getBounds();
-    if (bounds.isValid()) {
-      const center = bounds.getCenter();
-      return [center.lat, center.lng];
-    }
+    if (bounds.isValid()) return bounds;
   }
   if (t.polygon && t.polygon.length >= 3) {
     const latLngs: L.LatLngExpression[] = t.polygon.map(([lat, lng]) => [lat, lng]);
     const bounds = L.polygon(latLngs).getBounds();
-    if (bounds.isValid()) {
-      const center = bounds.getCenter();
-      return [center.lat, center.lng];
-    }
+    if (bounds.isValid()) return bounds;
   }
   return null;
 }
 
-function resolveTerritoryLabelCoords(
-  t: TerritoryOverlayItem,
-): [number, number] | null {
-  if (!hasTerritoryGeometry(t)) return null;
-  if (isValidGeoCoord(t.labelLat, t.labelLng)) {
-    return [t.labelLat as number, t.labelLng as number];
+function computeAutoFitLabelMetrics(
+  name: string,
+  boxWidthPx: number,
+  boxHeightPx: number,
+): { fontSizePx: number; maxWidthPx: number } {
+  const usableWidth = boxWidthPx * 0.62;
+  const estimatedCharsPerLine = Math.min(name.length, Math.max(8, Math.ceil(name.length / 2)));
+  const byWidth = usableWidth / Math.max(5, estimatedCharsPerLine * 0.65);
+  const byHeight = boxHeightPx * 0.14;
+  const fontSizePx = Math.round(
+    Math.min(
+      TERRITORY_LABEL_FONT_MAX_PX,
+      Math.max(TERRITORY_LABEL_FONT_MIN_PX, Math.min(byWidth, byHeight)),
+    ),
+  );
+  const maxWidthPx = Math.round(
+    Math.min(
+      TERRITORY_LABEL_MAX_WIDTH_MAX_PX,
+      Math.max(TERRITORY_LABEL_MAX_WIDTH_MIN_PX, boxWidthPx * 0.8),
+    ),
+  );
+  return { fontSizePx, maxWidthPx };
+}
+
+function minDistanceToPins(pt: L.Point, pinPoints: readonly L.Point[]): number {
+  if (pinPoints.length === 0) return Infinity;
+  let minDist = Infinity;
+  for (const pinPt of pinPoints) {
+    const d = pt.distanceTo(pinPt);
+    if (d < minDist) minDist = d;
   }
-  return computeTerritoryBoundsCenter(t);
+  return minDist;
+}
+
+function resolveLabelLatLngAvoidingPins(
+  map: L.Map,
+  baseLatLng: [number, number],
+  boxNw: L.Point,
+  boxSe: L.Point,
+  pinPoints: readonly L.Point[],
+): [number, number] | null {
+  const basePt = map.latLngToContainerPoint(baseLatLng);
+  let bestPt = basePt;
+  let bestDist = minDistanceToPins(basePt, pinPoints);
+  if (bestDist >= TERRITORY_LABEL_NUDGE_CLEARANCE_PX) {
+    return baseLatLng;
+  }
+
+  const minX = Math.min(boxNw.x, boxSe.x) + TERRITORY_LABEL_BOX_PAD_PX;
+  const maxX = Math.max(boxNw.x, boxSe.x) - TERRITORY_LABEL_BOX_PAD_PX;
+  const minY = Math.min(boxNw.y, boxSe.y) + TERRITORY_LABEL_BOX_PAD_PX;
+  const maxY = Math.max(boxNw.y, boxSe.y) - TERRITORY_LABEL_BOX_PAD_PX;
+
+  for (const [dx, dy] of TERRITORY_LABEL_NUDGE_OFFSETS) {
+    const cx = minX <= maxX ? Math.min(maxX, Math.max(minX, basePt.x + dx)) : basePt.x;
+    const cy = minY <= maxY ? Math.min(maxY, Math.max(minY, basePt.y + dy)) : basePt.y;
+    const candidate = L.point(cx, cy);
+    const dist = minDistanceToPins(candidate, pinPoints);
+    if (dist > bestDist) {
+      bestDist = dist;
+      bestPt = candidate;
+    }
+  }
+
+  if (bestDist < TERRITORY_LABEL_HARD_COLLISION_PX) {
+    return null;
+  }
+  const ll = map.containerPointToLatLng(bestPt);
+  return [ll.lat, ll.lng];
 }
 
 function renderTerritoryLabels(
@@ -1101,19 +1158,36 @@ function renderTerritoryLabels(
   const pinPoints = pins
     .filter((p) => isValidGeoCoord(p.lat, p.lng))
     .map((p) => map.latLngToContainerPoint([p.lat as number, p.lng as number]));
+  const sovereigntyPoints = VIETNAM_SOVEREIGNTY_LABELS.map((s) =>
+    map.latLngToContainerPoint([s.lat, s.lng]),
+  );
+  const obstaclePoints = [...pinPoints, ...sovereigntyPoints];
 
   for (const t of territories) {
-    const coords = resolveTerritoryLabelCoords(t);
-    if (!coords) continue;
-    const [lat, lng] = coords;
-    if (hasNearbyGeoPin(map, lat, lng, pinPoints)) continue;
+    const bounds = computeTerritoryBounds(t);
+    if (!bounds) continue;
+    const nw = map.latLngToContainerPoint(bounds.getNorthWest());
+    const se = map.latLngToContainerPoint(bounds.getSouthEast());
+    const boxWidthPx = Math.abs(se.x - nw.x);
+    const boxHeightPx = Math.abs(se.y - nw.y);
+    if (boxWidthPx < TERRITORY_LABEL_MIN_BOX_W || boxHeightPx < TERRITORY_LABEL_MIN_BOX_H) {
+      continue;
+    }
+
+    const baseCoords: [number, number] = isValidGeoCoord(t.labelLat, t.labelLng)
+      ? [t.labelLat as number, t.labelLng as number]
+      : [bounds.getCenter().lat, bounds.getCenter().lng];
+    const resolvedCoords = resolveLabelLatLngAvoidingPins(map, baseCoords, nw, se, obstaclePoints);
+    if (!resolvedCoords) continue;
+
+    const { fontSizePx, maxWidthPx } = computeAutoFitLabelMetrics(t.name, boxWidthPx, boxHeightPx);
     const safeName = escapeMarkerText(t.name);
-    L.marker([lat, lng], {
+    L.marker(resolvedCoords, {
       interactive: false,
       keyboard: false,
       icon: L.divIcon({
         className: 'hisgo-territory-label',
-        html: `<span class="hisgo-territory-text" style="position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;">${safeName}</span>`,
+        html: `<span class="hisgo-territory-text" style="font-size:${fontSizePx}px;max-width:${maxWidthPx}px;">${safeName}</span>`,
         iconSize: [0, 0],
         iconAnchor: [0, 0],
       }),
@@ -1399,7 +1473,7 @@ export default function AntiqueLeafletCanvas({
 }: AntiqueLeafletCanvasProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const tileLayerRef = useRef<L.Layer | null>(null);
   const provinceLayerRef = useRef<L.LayerGroup | null>(null);
   const territoryLayerRef = useRef<L.LayerGroup | null>(null);
   const territoryLabelLayerRef = useRef<L.LayerGroup | null>(null);
@@ -1421,6 +1495,7 @@ export default function AntiqueLeafletCanvas({
   const prevPresetRef = useRef<MapTilePreset>(tilePreset);
   const prevViewKeyRef = useRef<string>(`${centerLat.toFixed(4)},${centerLng.toFixed(4)},${zoom}`);
   const prevActivePinIdRef = useRef<string | null>(activePinId);
+  const activePinIdRef = useRef<string | null>(activePinId);
   const prevFocusTriggerRef = useRef<number>(focusTrigger);
   const skipNextPinFlyRef = useRef<boolean>(false);
   const isMapMovingRef = useRef<boolean>(false);
@@ -1509,13 +1584,7 @@ export default function AntiqueLeafletCanvas({
       maxBoundsViscosity: 1.0,
     });
 
-    const cfg = MAP_TILE_CONFIGS[tilePreset];
-    const tileLayer = L.tileLayer(cfg.url, {
-      attribution: cfg.attribution,
-      maxZoom: 18,
-      maxNativeZoom: resolveMaxNativeZoom(tilePreset, cfg.maxZoom),
-      noWrap: true,
-    }).addTo(map);
+    const tileLayer = createAndAttachBaseMapLayer(tilePreset, map);
 
     const territoriesPane = map.createPane(TERRITORIES_PANE_NAME);
     territoriesPane.classList.add('leaflet-territories-pane');
@@ -1650,16 +1719,10 @@ export default function AntiqueLeafletCanvas({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || prevPresetRef.current === tilePreset) return;
-    const cfg = MAP_TILE_CONFIGS[tilePreset];
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
-    tileLayerRef.current = L.tileLayer(cfg.url, {
-      attribution: cfg.attribution,
-      maxZoom: 18,
-      maxNativeZoom: resolveMaxNativeZoom(tilePreset, cfg.maxZoom),
-      noWrap: true,
-    }).addTo(map);
+    tileLayerRef.current = createAndAttachBaseMapLayer(tilePreset, map);
     prevPresetRef.current = tilePreset;
   }, [tilePreset]);
 
@@ -1677,10 +1740,16 @@ export default function AntiqueLeafletCanvas({
   }, [centerLat, centerLng, zoom]);
 
   useEffect(() => {
+    activePinIdRef.current = activePinId;
+  }, [activePinId]);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusBounds || focusTrigger === prevFocusTriggerRef.current) return;
     prevFocusTriggerRef.current = focusTrigger;
-    skipNextPinFlyRef.current = true;
+    if (activePinIdRef.current !== prevActivePinIdRef.current) {
+      skipNextPinFlyRef.current = true;
+    }
     const [[minLat, minLng], [maxLat, maxLng]] = focusBounds;
     if (maxLng - minLng > 200) {
       isMapMovingRef.current = true;

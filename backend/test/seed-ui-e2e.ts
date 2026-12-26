@@ -8,6 +8,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import {
   ContentStatus,
   DifficultyLevel,
+  HistoricalMapPinKind,
   PostType,
   PrismaClient,
   UserRole,
@@ -33,6 +34,17 @@ const SEED_CONSTANTS = {
   BLOG_LONG_TITLE: 'Khảo cứu chuyên sâu Khởi nghĩa Hai Bà Trưng E2E',
   TIMELINE_SLUG: 'e2e-ui-dong-thoi-gian-hai-ba-trung',
   TIMELINE_TITLE: 'E2E Dòng thời gian Hai Bà Trưng',
+  TIMELINE_NODE_1_TITLE: 'Hội thề Hát Môn (Năm 40)',
+  TIMELINE_NODE_2_TITLE: 'Trưng Vương định đô Mê Linh (Năm 40)',
+  MAP_PIN_PREFIX: 'e2e-ui-pin-',
+  MAP_PIN_1_SLUG: 'e2e-ui-pin-hat-mon',
+  MAP_PIN_1_TITLE: 'Hát Môn — Nơi Hai Bà Trưng tế cờ khởi nghĩa',
+  MAP_PIN_2_SLUG: 'e2e-ui-pin-me-linh',
+  MAP_PIN_2_TITLE: 'Mê Linh — Kinh đô thời Trưng Vương',
+  TERRITORY_1_ID: 'e2e-ui-terr-hat-mon',
+  TERRITORY_1_NAME: 'Địa bàn khởi nghĩa Hát Môn',
+  TERRITORY_2_ID: 'e2e-ui-terr-me-linh',
+  TERRITORY_2_NAME: 'Vùng kiểm soát Mê Linh',
   QUIZ_TITLE: 'E2E Đề luyện tập Hai Bà Trưng',
   QUESTION_PROMPT: 'Cuộc khởi nghĩa Hai Bà Trưng nổ ra vào năm nào?',
   LESSON_SLUG: 'e2e-ui-bai-hoc-hai-ba-trung',
@@ -55,6 +67,9 @@ async function cleanUiE2eFixtures(prisma: PrismaClient): Promise<void> {
   });
   await prisma.quiz.deleteMany({
     where: { title: SEED_CONSTANTS.QUIZ_TITLE },
+  });
+  await prisma.historicalMapPin.deleteMany({
+    where: { slug: { startsWith: SEED_CONSTANTS.MAP_PIN_PREFIX } },
   });
   await prisma.timeline.deleteMany({
     where: { slug: { startsWith: 'e2e-ui-' } },
@@ -259,7 +274,7 @@ async function main(): Promise<void> {
       },
     });
 
-    await prisma.timeline.create({
+    const timeline = await prisma.timeline.create({
       data: {
         title: SEED_CONSTANTS.TIMELINE_TITLE,
         slug: SEED_CONSTANTS.TIMELINE_SLUG,
@@ -270,16 +285,161 @@ async function main(): Promise<void> {
         nodes: {
           create: [
             {
-              title: 'Hội thề Hát Môn (Năm 40)',
+              title: SEED_CONSTANTS.TIMELINE_NODE_1_TITLE,
               description: 'Hai Bà Trưng phất cờ khởi nghĩa tại Hát Môn.',
               year: 40,
-              displayOrder: 0,
+              displayOrder: 1,
               articles: {
                 create: [{ articleId: article.id, displayOrder: 0 }],
               },
             },
+            {
+              title: SEED_CONSTANTS.TIMELINE_NODE_2_TITLE,
+              description:
+                'Sau khi giải phóng 65 thành trì, Trưng Trắc xưng Vương và đóng đô tại Mê Linh.',
+              year: 40,
+              displayOrder: 2,
+            },
           ],
         },
+      },
+      include: {
+        nodes: {
+          orderBy: { displayOrder: 'asc' },
+        },
+      },
+    });
+
+    const [nodeHatMon, nodeMeLinh] = timeline.nodes;
+
+    const mapTerritories = JSON.parse(
+      JSON.stringify({
+        routes: [],
+        territories: [
+          {
+            id: SEED_CONSTANTS.TERRITORY_1_ID,
+            name: SEED_CONSTANTS.TERRITORY_1_NAME,
+            subtitle: 'Mùa xuân năm 40 SCN',
+            strokeColor: '#8B1E24',
+            fillColor: '#E89B73',
+            fillOpacity: 0.35,
+            dashed: false,
+            startYear: 40,
+            endYear: 43,
+            labelLat: 21.11,
+            labelLng: 105.63,
+            timelineNodeId: nodeHatMon.id,
+            geoJson: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [105.58, 21.07],
+                  [105.68, 21.07],
+                  [105.68, 21.15],
+                  [105.58, 21.15],
+                  [105.58, 21.07],
+                ],
+              ],
+            },
+          },
+          {
+            id: SEED_CONSTANTS.TERRITORY_2_ID,
+            name: SEED_CONSTANTS.TERRITORY_2_NAME,
+            subtitle: 'Kinh đô tự chủ năm 40 SCN',
+            strokeColor: '#9A6B2F',
+            fillColor: '#E6C27A',
+            fillOpacity: 0.32,
+            dashed: false,
+            startYear: 40,
+            endYear: 43,
+            labelLat: 21.18,
+            labelLng: 105.72,
+            timelineNodeId: nodeMeLinh.id,
+            geoJson: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [105.65, 21.13],
+                  [105.8, 21.13],
+                  [105.8, 21.23],
+                  [105.65, 21.23],
+                  [105.65, 21.13],
+                ],
+              ],
+            },
+          },
+        ],
+      }),
+    );
+
+    await prisma.timeline.update({
+      where: { id: timeline.id },
+      data: { mapTerritories },
+    });
+
+    await prisma.historicalMapPin.upsert({
+      where: { slug: SEED_CONSTANTS.MAP_PIN_1_SLUG },
+      update: {
+        title: SEED_CONSTANTS.MAP_PIN_1_TITLE,
+        summary: 'Nơi Hai Bà Trưng lập đàn thề, phất cờ khởi nghĩa năm 40 SCN.',
+        latitude: 21.11,
+        longitude: 105.63,
+        pinKind: HistoricalMapPinKind.BATTLE,
+        topicId: topic.id,
+        timelineId: timeline.id,
+        timelineNodeId: nodeHatMon.id,
+        articleId: article.id,
+        isPublished: true,
+        displayOrder: 1,
+        metadata: { emoji: '🚩' },
+      },
+      create: {
+        slug: SEED_CONSTANTS.MAP_PIN_1_SLUG,
+        title: SEED_CONSTANTS.MAP_PIN_1_TITLE,
+        summary: 'Nơi Hai Bà Trưng lập đàn thề, phất cờ khởi nghĩa năm 40 SCN.',
+        latitude: 21.11,
+        longitude: 105.63,
+        pinKind: HistoricalMapPinKind.BATTLE,
+        topicId: topic.id,
+        timelineId: timeline.id,
+        timelineNodeId: nodeHatMon.id,
+        articleId: article.id,
+        isPublished: true,
+        displayOrder: 1,
+        metadata: { emoji: '🚩' },
+      },
+    });
+
+    await prisma.historicalMapPin.upsert({
+      where: { slug: SEED_CONSTANTS.MAP_PIN_2_SLUG },
+      update: {
+        title: SEED_CONSTANTS.MAP_PIN_2_TITLE,
+        summary:
+          'Kinh đô của chính quyền tự chủ thời Trưng Vương (40 - 43 SCN).',
+        latitude: 21.18,
+        longitude: 105.72,
+        pinKind: HistoricalMapPinKind.CAPITAL,
+        topicId: topic.id,
+        timelineId: timeline.id,
+        timelineNodeId: nodeMeLinh.id,
+        isPublished: true,
+        displayOrder: 2,
+        metadata: { emoji: '⭐' },
+      },
+      create: {
+        slug: SEED_CONSTANTS.MAP_PIN_2_SLUG,
+        title: SEED_CONSTANTS.MAP_PIN_2_TITLE,
+        summary:
+          'Kinh đô của chính quyền tự chủ thời Trưng Vương (40 - 43 SCN).',
+        latitude: 21.18,
+        longitude: 105.72,
+        pinKind: HistoricalMapPinKind.CAPITAL,
+        topicId: topic.id,
+        timelineId: timeline.id,
+        timelineNodeId: nodeMeLinh.id,
+        isPublished: true,
+        displayOrder: 2,
+        metadata: { emoji: '⭐' },
       },
     });
 
@@ -390,6 +550,15 @@ async function main(): Promise<void> {
         learnerUsername: learner.username,
         authorUsername: author.username,
         articleSlug: article.slug,
+        timelineSlug: timeline.slug,
+        mapPinSlugs: [
+          SEED_CONSTANTS.MAP_PIN_1_SLUG,
+          SEED_CONSTANTS.MAP_PIN_2_SLUG,
+        ],
+        territoryIds: [
+          SEED_CONSTANTS.TERRITORY_1_ID,
+          SEED_CONSTANTS.TERRITORY_2_ID,
+        ],
         quizId: quiz.id,
       }),
     );

@@ -1127,6 +1127,7 @@ export function HistoricalMapDetailDrawer({
 
   return (
     <aside
+      data-tour="map-detail-drawer"
       className={`fixed inset-x-0 bottom-0 z-[520] flex flex-col overflow-hidden rounded-t-2xl border-t border-[#B8893F]/35 bg-[#FFFBF2] shadow-2xl transition-[height] duration-200 ${mobileHeightClass} lg:relative lg:inset-auto lg:z-auto lg:h-full ${desktopWidthClass} lg:shrink-0 lg:rounded-none lg:border-0 lg:border-l lg:border-[#B8893F]/30 lg:bg-[#FFFBF2] lg:shadow-none lg:transition-[width] lg:duration-200`}
     >
       <MobileSheetHandle

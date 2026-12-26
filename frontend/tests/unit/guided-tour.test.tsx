@@ -33,9 +33,9 @@ describe('guided-tour registry & positioning', () => {
     window.localStorage.clear();
   });
 
-  it('định nghĩa đầy đủ 14 tour chuẩn với 2–4 bước có nội dung rõ ràng', () => {
+  it('định nghĩa đầy đủ 15 tour chuẩn với 2–4 bước có nội dung rõ ràng', () => {
     const allIds = Object.values(TourId);
-    expect(allIds).toHaveLength(14);
+    expect(allIds).toHaveLength(15);
 
     for (const id of allIds) {
       const def = GUIDED_TOUR_REGISTRY[id];

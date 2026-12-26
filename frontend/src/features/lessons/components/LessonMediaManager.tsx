@@ -6,6 +6,7 @@ import { UploadApiService } from '@/services/api';
 import { extractErrorMessage } from '@/services/api';
 import { Icon } from '@/components/icons/Icon';
 import { IconName } from '@/constants/enums';
+import { getSafeExternalHref } from '@/utils/common';
 
 export interface LessonMediaManagerProps {
   mediaList: LessonMediaItem[];
@@ -180,6 +181,7 @@ export function LessonMediaManager({
           mediaList.map((item, idx) => {
             const isDoc = item.type === MediaType.DOCUMENT;
             const isVideo = item.type === MediaType.VIDEO;
+            const safeHref = getSafeExternalHref(item.url);
 
             return (
               <div
@@ -207,15 +209,17 @@ export function LessonMediaManager({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline px-1"
-                    title="Mở xem thử"
-                  >
-                    Xem
-                  </a>
+                  {safeHref && (
+                    <a
+                      href={safeHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline px-1"
+                      title="Mở xem thử"
+                    >
+                      Xem
+                    </a>
+                  )}
                   <button
                     type="button"
                     disabled={disabled}

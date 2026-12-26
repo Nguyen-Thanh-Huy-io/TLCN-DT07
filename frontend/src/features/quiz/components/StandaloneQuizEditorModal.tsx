@@ -29,6 +29,7 @@ import { TreeSelectTrigger } from '@/components/common/TreeSelectModal';
 import { ConfirmDialog } from '@/components/common/CommonUi';
 import type { QuestionBankItem } from '@/services/entities/quiz.service';
 import { mergeInheritedTopics } from '../utils/practice-quiz.helper';
+import { sanitizeRichHtml } from '@/utils/common';
 
 export interface StandaloneQuizEditorModalProps {
   isOpen: boolean;
@@ -445,7 +446,7 @@ export function StandaloneQuizEditorModal({
 
                           <div
                             className="text-xs font-medium text-slate-800 line-clamp-2"
-                            dangerouslySetInnerHTML={{ __html: q.prompt }}
+                            dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(q.prompt) }}
                           />
                         </div>
 

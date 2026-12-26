@@ -34,7 +34,7 @@ import {
 import { READER_RIGHT_SIDEBAR_ATTR } from '@/features/notes/utils/note-cluster.util';
 import { SmartBackButton } from '@/components/common/SmartBackButton';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
-import { sanitizeRichHtml } from '@/utils/common';
+import { getSafeExternalHref, sanitizeRichHtml } from '@/utils/common';
 
 const EMPTY_INTERACTIVE_BLOCKS: readonly InteractiveBlockItem[] = [];
 
@@ -148,20 +148,31 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
               <div className="ue-resource-links">
                 <h2>Sử liệu & liên kết tham khảo</h2>
                 <div className="ue-resource-links-grid">
-                  {model.resourceLinks.map((link) => (
-                    <a
-                      key={link.id}
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="ue-resource-link-card"
-                    >
-                      <span className="ue-resource-link-title">
-                        {link.title} <ExternalLink size={14} />
-                      </span>
-                      {link.note && <p>{link.note}</p>}
-                    </a>
-                  ))}
+                  {model.resourceLinks.map((link) => {
+                    const safeHref = getSafeExternalHref(link.url);
+                    if (!safeHref) {
+                      return (
+                        <div key={link.id} className="ue-resource-link-card">
+                          <span className="ue-resource-link-title">{link.title}</span>
+                          {link.note && <p>{link.note}</p>}
+                        </div>
+                      );
+                    }
+                    return (
+                      <a
+                        key={link.id}
+                        href={safeHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ue-resource-link-card"
+                      >
+                        <span className="ue-resource-link-title">
+                          {link.title} <ExternalLink size={14} />
+                        </span>
+                        {link.note && <p>{link.note}</p>}
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
             )}

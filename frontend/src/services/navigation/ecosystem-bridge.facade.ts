@@ -53,11 +53,14 @@ const BASE_PATHS = {
   ACCOUNT: '/tai-khoan',
 } as const;
 
-/** Chỉ chấp nhận đường dẫn nội bộ bắt đầu bằng `/` (chặn `//` hoặc giao thức ngoài). */
+const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
+
+/** Chỉ chấp nhận đường dẫn nội bộ bắt đầu bằng `/` (chặn `//`, `/\`, control chars hoặc giao thức ngoài). */
 export function sanitizeInternalHref(raw?: string | null): string | null {
-  if (!raw) return null;
+  if (!raw || typeof raw !== 'string') return null;
+  if (CONTROL_CHAR_REGEX.test(raw)) return null;
   const trimmed = raw.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
+  if (!/^\/(?![/\\])/.test(trimmed) || trimmed.includes('\\')) return null;
   return trimmed;
 }
 

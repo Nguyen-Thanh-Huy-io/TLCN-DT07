@@ -21,8 +21,9 @@ describe('common utils', () => {
       expect(clean).not.toMatch(/srcdoc/i);
       expect(clean).not.toMatch(/javascript:/i);
       expect(clean).not.toMatch(/data:text\/html/i);
-      expect(clean).toContain('src="#"');
-      expect(clean).toContain('href="#"');
+      expect(clean).not.toMatch(/\ssrc=/i);
+      expect(clean).not.toMatch(/\shref=/i);
+      expect(clean).not.toMatch(/<iframe/i);
     });
 
     it('trả về chuỗi rỗng với null, undefined hoặc non-string', () => {

@@ -1,15 +1,45 @@
 import type { NextConfig } from "next";
 
+const PRODUCTION_ENV = "production";
+const isProd = process.env.NODE_ENV === PRODUCTION_ENV;
+const devLocalOrigins = isProd
+  ? ""
+  : " http://localhost:5000 http://127.0.0.1:5000 http://localhost:5001 http://127.0.0.1:5001";
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://accounts.google.com`,
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
+  `img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://*.r2.dev https://res.cloudinary.com https://lh3.googleusercontent.com https://hisgo.io.vn https://*.hisgo.io.vn https://img.youtube.com https://i.ytimg.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://tiles.openfreemap.org${devLocalOrigins}`,
+  `media-src 'self' blob: https://*.r2.dev https://res.cloudinary.com https://hisgo.io.vn https://*.hisgo.io.vn${devLocalOrigins}`,
+  `connect-src 'self' ws: wss: https://hisgo.io.vn https://*.hisgo.io.vn https://*.r2.dev https://res.cloudinary.com https://upload.wikimedia.org https://thumb.wikimedia.org https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://nominatim.openstreetmap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://tiles.openfreemap.org https://accounts.google.com https://www.googleapis.com${devLocalOrigins}`,
+  "worker-src 'self' blob:",
+  "child-src 'self' blob:",
+  "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://accounts.google.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://accounts.google.com",
+  "frame-ancestors 'self'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   images: {
-    dangerouslyAllowLocalIP: true,
     remotePatterns: [
       { protocol: "http", hostname: "localhost", port: "5000" },
       { protocol: "http", hostname: "127.0.0.1", port: "5000" },
       { protocol: "http", hostname: "localhost", port: "5001" },
       { protocol: "http", hostname: "127.0.0.1", port: "5001" },
-      { protocol: "https", hostname: "**" },
+      { protocol: "https", hostname: "upload.wikimedia.org" },
+      { protocol: "https", hostname: "thumb.wikimedia.org" },
+      { protocol: "https", hostname: "*.r2.dev" },
+      { protocol: "https", hostname: "res.cloudinary.com" },
+      { protocol: "https", hostname: "lh3.googleusercontent.com" },
+      { protocol: "https", hostname: "hisgo.io.vn" },
+      { protocol: "https", hostname: "*.hisgo.io.vn" },
+      { protocol: "https", hostname: "img.youtube.com" },
+      { protocol: "https", hostname: "i.ytimg.com" },
     ],
   },
   // Cho phép các thiết bị trong mạng nội bộ và ngrok truy cập dev server (HMR / Turbopack)
@@ -35,6 +65,20 @@ const nextConfig: NextConfig = {
       { source: "/moderation", destination: "/review?tab=REPORT", permanent: true },
       { source: "/questions", destination: "/quizzes?tab=questions", permanent: true },
       { source: "/chuyen-muc/:slug", destination: "/bai-viet?chuyen-muc=:slug", permanent: true },
+    ];
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
     ];
   },
 };

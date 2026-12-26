@@ -8,7 +8,7 @@ import { ContentStatus } from '@/constants/enums';
 import { type BlogPostItem } from '@/services/entities/dashboard.service';
 import { extractMetadataFromBlocks } from '@/features/blog/facades/useBlogCreateFacade';
 import { renderBlogBlocksToHtml } from '@/features/blog/utils/blog-block.strategy';
-import { sanitizeRichHtml } from '@/utils/common';
+import { getSafeExternalHref, sanitizeRichHtml } from '@/utils/common';
 
 // --- BlogReviewBlockRenderer.tsx ---
 interface BlogReviewBlockRendererProps {
@@ -80,29 +80,32 @@ export function BlogReviewReferences({ references }: BlogReviewReferencesProps) 
           lineHeight: 1.7,
         }}
       >
-        {validRefs.map((reference, index) => (
-          <li key={`${reference?.title || reference?.source || index}`}>
-            {reference?.url ? (
-              <a
-                href={reference.url}
-                target="_blank"
-                rel="noreferrer"
-                style={{
-                  color: '#1f2a37',
-                  textDecoration: 'underline',
-                  textUnderlineOffset: 2,
-                }}
-              >
-                {reference.title || 'Nguồn tham khảo'}
-              </a>
-            ) : (
-              <span>{reference?.title || 'Nguồn tham khảo'}</span>
-            )}
-            {reference?.source ? (
-              <span style={{ color: '#58646d' }}> — {reference.source}</span>
-            ) : null}
-          </li>
-        ))}
+        {validRefs.map((reference, index) => {
+          const safeHref = getSafeExternalHref(reference?.url);
+          return (
+            <li key={`${reference?.title || reference?.source || index}`}>
+              {safeHref ? (
+                <a
+                  href={safeHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    color: '#1f2a37',
+                    textDecoration: 'underline',
+                    textUnderlineOffset: 2,
+                  }}
+                >
+                  {reference.title || 'Nguồn tham khảo'}
+                </a>
+              ) : (
+                <span>{reference?.title || 'Nguồn tham khảo'}</span>
+              )}
+              {reference?.source ? (
+                <span style={{ color: '#58646d' }}> — {reference.source}</span>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

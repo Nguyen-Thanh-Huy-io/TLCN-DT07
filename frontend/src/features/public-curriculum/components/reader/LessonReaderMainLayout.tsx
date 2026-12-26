@@ -17,7 +17,12 @@ import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotati
 import { HubLessonGate } from '../hub/HubReaderParts';
 import { X, ExternalLink, BookOpen, CheckCircle2, Clock3, ArrowRight, ChevronLeft, ArrowLeft, PenLine } from 'lucide-react';
 import { HubButton, HubBadge, HUB_BUTTON_BASE, HUB_BUTTON_VARIANTS } from '../hub/HubReaderParts';
-import { formatPublishedDate, hasMeaningfulUpdate, sanitizeRichHtml } from '@/utils/common';
+import {
+  formatPublishedDate,
+  getSafeExternalHref,
+  hasMeaningfulUpdate,
+  sanitizeRichHtml,
+} from '@/utils/common';
 import { AuthorFollowButton } from '@/components/common/AuthorFollowButton';
 import { AuthorHoverLink } from '@/components/common/AuthorHoverLink';
 import { ContentRevisionHistoryTrigger } from '@/components/common/ContentRevisionHistoryModal';
@@ -361,20 +366,36 @@ export function LessonReaderArticle({
             Sử liệu & liên kết tham khảo
           </h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {resourceLinks.map((link) => (
-              <a
-                key={link.id}
-                href={link.url}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl border border-lh-line bg-lh-surface-2 p-4 transition hover:border-lh-brand/40"
-              >
-                <span className="flex items-center gap-1.5 text-sm font-semibold text-lh-brand">
-                  {link.title} <ExternalLink className="size-3.5" />
-                </span>
-                {link.note && <p className="mt-1 text-xs leading-5 text-lh-muted">{link.note}</p>}
-              </a>
-            ))}
+            {resourceLinks.map((link) => {
+              const safeHref = getSafeExternalHref(link.url);
+              if (!safeHref) {
+                return (
+                  <div
+                    key={link.id}
+                    className="rounded-xl border border-lh-line bg-lh-surface-2 p-4"
+                  >
+                    <span className="flex items-center gap-1.5 text-sm font-semibold text-lh-ink">
+                      {link.title}
+                    </span>
+                    {link.note && <p className="mt-1 text-xs leading-5 text-lh-muted">{link.note}</p>}
+                  </div>
+                );
+              }
+              return (
+                <a
+                  key={link.id}
+                  href={safeHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-xl border border-lh-line bg-lh-surface-2 p-4 transition hover:border-lh-brand/40"
+                >
+                  <span className="flex items-center gap-1.5 text-sm font-semibold text-lh-brand">
+                    {link.title} <ExternalLink className="size-3.5" />
+                  </span>
+                  {link.note && <p className="mt-1 text-xs leading-5 text-lh-muted">{link.note}</p>}
+                </a>
+              );
+            })}
           </div>
         </div>
       )}

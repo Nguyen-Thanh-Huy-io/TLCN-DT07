@@ -17,6 +17,7 @@ import {
 import { RemoteImage } from '@/components/common/CommonUi';
 import { KeyboardKey } from '@/constants/enums';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
+import { getSafeExternalHref } from '@/utils/common';
 import { MEDIA_ASSET_KIND_LABEL } from '../../constants/lesson.constants';
 import { normalizeVideoEmbedUrl } from '../../plugins/block-plugin.registry';
 import {
@@ -76,12 +77,12 @@ function EmbeddedVideoPlayer({
 }) {
   const resolved = resolveBackendAssetUrl(url) || url;
   if (isExternalEmbedVideoUrl(url)) {
-    const embedUrl = normalizeVideoEmbedUrl(url);
-    if (!embedUrl) return null;
+    const safeEmbedUrl = getSafeExternalHref(normalizeVideoEmbedUrl(url));
+    if (!safeEmbedUrl) return null;
     return (
       <div className={`aspect-video w-full overflow-hidden rounded-xl bg-black ${className}`}>
         <iframe
-          src={embedUrl}
+          src={safeEmbedUrl}
           title="Video tư liệu lịch sử"
           className="h-full w-full border-0"
           allowFullScreen
@@ -121,7 +122,7 @@ function SingleAudioCard({ block }: { block: ImageBlockData }) {
 }
 
 function SingleDocumentCard({ block }: { block: ImageBlockData }) {
-  const href = resolveBackendAssetUrl(block.src) || block.src;
+  const safeHref = getSafeExternalHref(resolveBackendAssetUrl(block.src) || block.src);
   const title = block.caption?.trim() || block.fileName || 'Tài liệu lịch sử đính kèm';
   const extMatch = (block.fileName || block.src).match(/\.([a-z0-9]+)(?:[?#]|$)/i);
   const extLabel = extMatch ? extMatch[1].toUpperCase() : 'FILE';
@@ -145,20 +146,23 @@ function SingleDocumentCard({ block }: { block: ImageBlockData }) {
             <MediaMetaFooter yearLabel={block.yearLabel} credit={block.credit} />
           </div>
         </div>
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--hisgo-block-ink)] px-3.5 py-2 text-xs font-bold text-[var(--hisgo-block-bg)] transition hover:opacity-90"
-        >
-          <ExternalLink size={13} /> {isEmbed && canInlinePreview ? 'Mở tab mới' : 'Mở tài liệu'}
-        </a>
+        {safeHref && (
+          <a
+            href={safeHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--hisgo-block-ink)] px-3.5 py-2 text-xs font-bold text-[var(--hisgo-block-bg)] transition hover:opacity-90"
+          >
+            <ExternalLink size={13} /> {isEmbed && canInlinePreview ? 'Mở tab mới' : 'Mở tài liệu'}
+          </a>
+        )}
       </div>
 
       {isEmbed &&
+        safeHref &&
         (canInlinePreview ? (
           <iframe
-            src={href}
+            src={safeHref}
             title={title}
             className="h-[520px] w-full rounded-xl border border-[var(--hisgo-block-border)] bg-[var(--hisgo-block-bg)]"
           />
@@ -196,18 +200,21 @@ function MediaLightboxStage({
     );
   }
   if (item.kind === MediaAssetKind.DOCUMENT) {
+    const safeResolved = getSafeExternalHref(resolved);
     return (
       <div className="w-[min(92vw,460px)] rounded-2xl border border-white/15 bg-stone-900 p-6 text-center text-white">
         <FileText size={36} className="mx-auto mb-3 text-amber-400" />
         <p className="mb-4 text-sm font-bold">{item.title || item.caption || item.fileName || 'Tài liệu đính kèm'}</p>
-        <a
-          href={resolved}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-400"
-        >
-          <ExternalLink size={14} /> Mở / Tải tài liệu
-        </a>
+        {safeResolved && (
+          <a
+            href={safeResolved}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-stone-950 hover:bg-amber-400"
+          >
+            <ExternalLink size={14} /> Mở / Tải tài liệu
+          </a>
+        )}
       </div>
     );
   }
@@ -474,6 +481,7 @@ function CarouselStageContent({
     );
   }
   if (item.kind === MediaAssetKind.DOCUMENT) {
+    const safeResolved = getSafeExternalHref(resolved);
     return (
       <div className="flex flex-col items-center gap-3 px-5 py-8 text-center">
         <span className="grid size-12 place-items-center rounded-full border border-[var(--hisgo-block-border)] bg-[var(--hisgo-block-bg)] text-[var(--hisgo-block-ink)]">
@@ -482,14 +490,16 @@ function CarouselStageContent({
         <div className="text-xs font-bold text-[var(--hisgo-block-ink)]">
           {item.title || item.caption || item.fileName || 'Tài liệu lịch sử đính kèm'}
         </div>
-        <a
-          href={resolved}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--hisgo-block-ink)] px-3 py-1.5 text-xs font-bold text-[var(--hisgo-block-bg)] transition hover:opacity-90"
-        >
-          <ExternalLink size={13} /> Mở tài liệu
-        </a>
+        {safeResolved && (
+          <a
+            href={safeResolved}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--hisgo-block-ink)] px-3 py-1.5 text-xs font-bold text-[var(--hisgo-block-bg)] transition hover:opacity-90"
+          >
+            <ExternalLink size={13} /> Mở tài liệu
+          </a>
+        )}
       </div>
     );
   }

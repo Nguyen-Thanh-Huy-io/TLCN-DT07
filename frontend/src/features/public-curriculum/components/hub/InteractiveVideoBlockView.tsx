@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   HelpCircle,
   Lock,
@@ -36,6 +38,10 @@ import {
   sortVideoChapters,
   sortVideoCheckpoints,
 } from '@/features/lessons/utils/interactive-media.strategy';
+import {
+  InteractiveVideoBottomDrawer,
+  InteractiveVideoProgressBar,
+} from './InteractiveVideoMilestoneRail';
 
 function moveOrderingItemHelper(
   order: string[],
@@ -237,6 +243,7 @@ export function InteractiveVideoBlockView({
   sessionScopeKey,
 }: InteractiveVideoBlockViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const lastTimeRef = useRef<number>(block.startSeconds ?? 0);
   const dismissedOptionalRef = useRef<Set<string>>(new Set());
 
@@ -250,6 +257,39 @@ export function InteractiveVideoBlockView({
   );
   const [activeCheckpoint, setActiveCheckpoint] = useState<VideoCheckpointItem | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState<number>(block.startSeconds ?? 0);
+  const [duration, setDuration] = useState<number>(0);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setIsFullscreen(Boolean(stageRef.current && document.fullscreenElement === stageRef.current));
+    };
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  const ensureSafeOverlayDuringFullscreen = useCallback(() => {
+    if (
+      typeof document !== 'undefined' &&
+      videoRef.current &&
+      document.fullscreenElement === videoRef.current
+    ) {
+      void document.exitFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    if (document.fullscreenElement === stageRef.current) {
+      void document.exitFullscreen?.().catch(() => {});
+      return;
+    }
+    if (stageRef.current && typeof stageRef.current.requestFullscreen === 'function') {
+      void stageRef.current.requestFullscreen().catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -293,18 +333,21 @@ export function InteractiveVideoBlockView({
       setLockNotice(
         `Hãy hoàn thành mốc bắt buộc tại ${formatMediaTimestamp(blocking.atSeconds)} trước khi chuyển tới đoạn sau.`,
       );
+      ensureSafeOverlayDuringFullscreen();
       setActiveCheckpoint(blocking);
       return;
     }
     setLockNotice(null);
     el.currentTime = targetSec;
     lastTimeRef.current = targetSec;
+    setCurrentTime(targetSec);
   };
 
   const handleTimeUpdate = () => {
     const el = videoRef.current;
     if (!el || activeCheckpoint) return;
     const nowSec = el.currentTime;
+    setCurrentTime(nowSec);
 
     if (typeof block.endSeconds === 'number' && block.endSeconds > 0 && nowSec >= block.endSeconds) {
       el.pause();
@@ -319,6 +362,7 @@ export function InteractiveVideoBlockView({
 
     if (hit) {
       el.pause();
+      ensureSafeOverlayDuringFullscreen();
       setActiveCheckpoint(hit);
     }
   };
@@ -334,6 +378,7 @@ export function InteractiveVideoBlockView({
       setLockNotice(
         `Cần trả lời đúng câu hỏi bắt buộc tại ${formatMediaTimestamp(blocking.atSeconds)} trước khi tua tiếp.`,
       );
+      ensureSafeOverlayDuringFullscreen();
       setActiveCheckpoint(blocking);
     }
   };
@@ -348,147 +393,172 @@ export function InteractiveVideoBlockView({
       const start = block.startSeconds ?? 0;
       videoRef.current.currentTime = start;
       lastTimeRef.current = start;
+      setCurrentTime(start);
     }
   };
 
-  const hasTrim =
+  const hasSideContent = chapters.length > 0 || checkpoints.length > 0;
+  const openCheckpoint = (cp: VideoCheckpointItem) => {
+    const blocking = findBlockingRequiredCheckpoint(cp.atSeconds, checkpoints, completedIds);
+    if (blocking && blocking.id !== cp.id) {
+      if (videoRef.current) {
+        videoRef.current.currentTime = blocking.atSeconds;
+        videoRef.current.pause();
+      }
+      lastTimeRef.current = blocking.atSeconds;
+      setCurrentTime(blocking.atSeconds);
+      setLockNotice(
+        `Hãy hoàn thành mốc bắt buộc tại ${formatMediaTimestamp(blocking.atSeconds)} trước khi mở mốc này.`,
+      );
+      ensureSafeOverlayDuringFullscreen();
+      setActiveCheckpoint(blocking);
+      return;
+    }
+    jumpToSeconds(cp.atSeconds);
+    if (videoRef.current) videoRef.current.pause();
+    ensureSafeOverlayDuringFullscreen();
+    setActiveCheckpoint(cp);
+  };
+
+  const hasExplicitTrim =
     (typeof block.startSeconds === 'number' && block.startSeconds > 0) ||
-    (typeof block.endSeconds === 'number' && block.endSeconds > 0);
+    (typeof block.endSeconds === 'number' && block.endSeconds > 0 && (duration === 0 || block.endSeconds < Math.floor(duration)));
 
   return (
     <div
+      data-interactive-video=""
       data-testid={`interactive-video-island-${block.id}`}
-      className="not-prose my-6 space-y-3 rounded-2xl border border-[#E2D5B8] bg-[#FAF6EA] p-3.5 font-sans shadow-xs sm:p-4"
+      className="not-prose my-6 overflow-hidden rounded-2xl border border-[#DFD1B4] bg-[#FFFCF5] font-sans shadow-xs"
     >
-      {(checkpoints.length > 0 || hasTrim) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            {checkpoints.length > 0 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7A1F24]/10 px-2.5 py-1 font-bold text-[#7A1F24]">
-                <Sparkles size={13} /> Video tương tác · Đã qua {completedIds.size}/
-                {checkpoints.length} mốc
-              </span>
-            )}
-            {hasTrim && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#D8C5A0] bg-white px-2.5 py-1 font-semibold text-stone-700">
-                <Clock size={12} className="text-amber-700" /> Trích đoạn:{' '}
-                {formatMediaTimestamp(block.startSeconds ?? 0)}
-                {block.endSeconds ? ` – ${formatMediaTimestamp(block.endSeconds)}` : ' → hết'}
-              </span>
-            )}
-          </div>
+      {/* Header gọn 1 dòng: tiêu đề + tiến độ + nút mở/ẩn bảng bên phải */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDE3CE] bg-[#FAF5E8]/85 px-4 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Sparkles size={14} className="shrink-0 text-[#7A1F24]" />
+          <span className="truncate !text-[13px] font-bold !leading-snug text-[#2D1A10]">
+            {block.caption?.trim() || 'Video tư liệu tương tác'}
+          </span>
+          {hasExplicitTrim && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DECFA8] bg-white px-2 py-0.5 !text-[11px] font-semibold tabular-nums text-stone-600">
+              <Clock size={11} className="text-amber-700" />
+              {formatMediaTimestamp(block.startSeconds ?? 0)}
+              {block.endSeconds ? ` – ${formatMediaTimestamp(block.endSeconds)}` : ' → hết'}
+            </span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {checkpoints.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#7A1F24]/10 px-2.5 py-0.5 !text-[11.5px] font-bold tabular-nums text-[#7A1F24]">
+              Đã qua {completedIds.size}/{checkpoints.length} mốc
+            </span>
+          )}
           {completedIds.size > 0 && (
             <button
               type="button"
               onClick={handleResetProgress}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-stone-600 hover:bg-stone-200/70 hover:text-[#7A1F24]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-0.5 !text-[11px] font-semibold text-stone-600 transition hover:bg-stone-200/70 hover:text-[#7A1F24]"
             >
-              <RotateCcw size={12} /> Làm lại các mốc
+              <RotateCcw size={11} /> Làm lại
+            </button>
+          )}
+          {hasSideContent && (
+            <button
+              type="button"
+              aria-expanded={panelOpen}
+              onClick={() => setPanelOpen((v) => !v)}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 !text-[11px] font-bold transition ${
+                panelOpen
+                  ? 'border-[#7A1F24] bg-[#7A1F24] text-white'
+                  : 'border-[#DECFA8] bg-white text-[#5C2A1E] hover:border-[#7A1F24]'
+              }`}
+            >
+              {panelOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              <span>{panelOpen ? 'Ẩn mục lục' : `Mục lục (${chapters.length + checkpoints.length})`}</span>
             </button>
           )}
         </div>
-      )}
-
-      <div className="overflow-hidden rounded-xl bg-black shadow-sm">
-        <video
-          ref={videoRef}
-          controls
-          playsInline
-          preload="metadata"
-          src={resolvedSrc}
-          poster={resolvedPoster}
-          onLoadedMetadata={() => {
-            if (videoRef.current && block.startSeconds && block.startSeconds > 0) {
-              videoRef.current.currentTime = block.startSeconds;
-              lastTimeRef.current = block.startSeconds;
-            }
-          }}
-          onTimeUpdate={handleTimeUpdate}
-          onSeeking={handleSeeking}
-          className="aspect-video w-full bg-black object-contain"
-        />
       </div>
 
-      {lockNotice && (
-        <p className="m-0 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-          {lockNotice}
-        </p>
-      )}
+      {/* Vùng trình phát + overlay câu hỏi + thanh mốc (dùng chung cho Fullscreen) */}
+      <div
+        ref={stageRef}
+        className={isFullscreen ? 'flex h-full w-full flex-col bg-black' : 'flex flex-col'}
+      >
+        <div className={isFullscreen ? 'relative flex min-h-0 flex-1 items-center justify-center bg-black' : 'relative bg-black'}>
+          <video
+            ref={videoRef}
+            controls
+            controlsList="nofullscreen"
+            playsInline
+            preload="metadata"
+            src={resolvedSrc}
+            poster={resolvedPoster}
+            onLoadedMetadata={() => {
+              const el = videoRef.current;
+              if (!el) return;
+              if (Number.isFinite(el.duration) && el.duration > 0) {
+                setDuration(el.duration);
+              }
+              if (block.startSeconds && block.startSeconds > 0) {
+                el.currentTime = block.startSeconds;
+                lastTimeRef.current = block.startSeconds;
+                setCurrentTime(block.startSeconds);
+              }
+            }}
+            onTimeUpdate={handleTimeUpdate}
+            onSeeking={handleSeeking}
+            className={
+              isFullscreen
+                ? 'block h-full max-h-full w-full bg-black object-contain'
+                : 'aspect-video block w-full bg-black object-contain'
+            }
+          />
 
-      {activeCheckpoint && (
-        <CheckpointDialogCard
-          key={activeCheckpoint.id}
-          checkpoint={activeCheckpoint}
-          onComplete={handleCompleteCheckpoint}
-          onDismissOptional={handleDismissOptional}
-        />
-      )}
-
-      {(chapters.length > 0 || checkpoints.length > 0) && (
-        <div className="space-y-2 pt-1">
-          {chapters.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                Phân đoạn:
-              </span>
-              {chapters.map((ch) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => jumpToSeconds(ch.atSeconds)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#DECFA8] bg-white px-2.5 py-1 text-xs font-semibold text-[#2D1A10] transition hover:border-[#7A1F24] hover:text-[#7A1F24]"
-                >
-                  <span className="font-mono text-[11px] font-bold text-[#7A1F24]">
-                    {formatMediaTimestamp(ch.atSeconds)}
-                  </span>
-                  <span>{ch.title}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {checkpoints.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                Mốc tương tác:
-              </span>
-              {checkpoints.map((cp, idx) => {
-                const done = completedIds.has(cp.id);
-                return (
-                  <button
-                    key={cp.id}
-                    type="button"
-                    onClick={() => {
-                      jumpToSeconds(cp.atSeconds);
-                      if (videoRef.current) videoRef.current.pause();
-                      setActiveCheckpoint(cp);
-                    }}
-                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11.5px] font-bold transition ${
-                      done
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                        : 'border-[#D8C5A0] bg-white text-[#5C2A1E] hover:border-[#7A1F24]'
-                    }`}
-                  >
-                    {done ? (
-                      <CheckCircle2 size={12} className="text-emerald-600" />
-                    ) : cp.kind === VideoCheckpointKind.QUIZ ? (
-                      <HelpCircle size={12} className="text-[#7A1F24]" />
-                    ) : (
-                      <BookOpen size={12} className="text-amber-700" />
-                    )}
-                    <span>
-                      Mốc {idx + 1} · {formatMediaTimestamp(cp.atSeconds)}
-                    </span>
-                  </button>
-                );
-              })}
+          {activeCheckpoint && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-stone-950/65 p-3 backdrop-blur-xs sm:p-5">
+              <div className="w-full max-w-lg">
+                <CheckpointDialogCard
+                  key={activeCheckpoint.id}
+                  checkpoint={activeCheckpoint}
+                  onComplete={handleCompleteCheckpoint}
+                  onDismissOptional={handleDismissOptional}
+                />
+              </div>
             </div>
           )}
         </div>
-      )}
 
-      {block.caption?.trim() && (
-        <p className="m-0 text-center font-serif text-xs italic text-stone-600">{block.caption}</p>
+        {lockNotice && (
+          <p className="m-0 border-t border-amber-200 bg-amber-50 px-4 py-2 !text-[12px] font-semibold text-amber-900">
+            {lockNotice}
+          </p>
+        )}
+
+        <InteractiveVideoProgressBar
+          chapters={chapters}
+          checkpoints={checkpoints}
+          completedIds={completedIds}
+          currentTime={currentTime}
+          duration={duration}
+          endSeconds={block.endSeconds}
+          isFullscreen={isFullscreen}
+          canFullscreen={true}
+          onToggleFullscreen={toggleFullscreen}
+          onOpenCheckpoint={openCheckpoint}
+        />
+      </div>
+
+      {/* Bảng mục lục 2 tab xổ xuống ngay bên dưới video */}
+      {panelOpen && hasSideContent && (
+        <InteractiveVideoBottomDrawer
+          chapters={chapters}
+          checkpoints={checkpoints}
+          completedIds={completedIds}
+          currentTime={currentTime}
+          onJumpToChapter={jumpToSeconds}
+          onOpenCheckpoint={openCheckpoint}
+          onClose={() => setPanelOpen(false)}
+        />
       )}
     </div>
   );

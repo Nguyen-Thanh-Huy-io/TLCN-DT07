@@ -252,9 +252,11 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
       screen.getByRole('button', { name: /Vẽ lại toàn bộ sơ đồ/i }),
     );
 
-    // Mở picker đính kèm Bài viết đích danh (không gõ prompt)
+    // Mở picker chọn nguồn HISGO đích danh (không gõ prompt)
     fireEvent.click(
-      screen.getByRole('button', { name: /Đính kèm tài liệu/i }),
+      screen.getByRole('button', {
+        name: /Chọn bài học, bài viết hoặc giai đoạn trong kho HISGO làm nguồn cho AI/i,
+      }),
     );
     const articleCheckbox = await screen.findByRole('checkbox', {
       name: /Chiến thắng Bạch Đằng 938/i,

@@ -581,9 +581,11 @@ test.describe('Comprehensive Public & Cross-Feature Matrix E2E (22 Scenarios)', 
     await expect(deckCard.getByRole('button', { name: /Ôn lại tất cả|Ôn ngay/i })).toBeDisabled();
 
     await deckCard.getByRole('button', { name: /Chi tiết/i }).click();
-    const addInputs = page.locator('textarea');
-    await expect(addInputs.first()).toBeVisible({ timeout: 10000 });
+    const addInputs = page.locator('[contenteditable="true"].flashcard-tiptap-content');
+    await expect(addInputs.nth(1)).toBeVisible({ timeout: 10000 });
+    await addInputs.nth(0).click();
     await addInputs.nth(0).fill('Ai biên soạn Đại Việt sử ký toàn thư?');
+    await addInputs.nth(1).click();
     await addInputs.nth(1).fill('Ngô Sĩ Liên thế kỷ XV.');
     await page.getByRole('button', { name: /Thêm thẻ vào bộ/i }).click();
 

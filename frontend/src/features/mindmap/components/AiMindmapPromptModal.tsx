@@ -3,13 +3,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowUp,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   FilePlus2,
   GitBranchPlus,
   Globe,
   Loader2,
-  Paperclip,
   RefreshCw,
   Settings2,
   Sparkles,
@@ -453,7 +453,7 @@ export function AiMindmapPromptModal({
 
   const resolvePromptPlaceholder = () => {
     if (sourcePicker.selectedItems.length > 0) {
-      return `Ghi chú yêu cầu thêm cho ${sourcePicker.selectedItems.length} tài liệu đã chọn (hoặc bấm Gửi ngay)…`;
+      return `Ghi chú yêu cầu thêm cho ${sourcePicker.selectedItems.length} nguồn HISGO đã chọn (hoặc bấm Gửi ngay)…`;
     }
     if (
       focusedNode &&
@@ -462,7 +462,7 @@ export function AiMindmapPromptModal({
     ) {
       return `Yêu cầu AI mở rộng nhánh "${focusedNode.title}"…`;
     }
-    return 'Nhập chủ đề lịch sử hoặc đính kèm tài liệu để AI dựng sơ đồ…';
+    return 'Nhập chủ đề lịch sử hoặc chọn nguồn HISGO để AI dựng sơ đồ…';
   };
 
   if (!isOpen) {
@@ -510,21 +510,23 @@ export function AiMindmapPromptModal({
               <button
                 type="button"
                 onClick={() => setShowSourcePicker((v) => !v)}
+                title="Chọn bài học, bài viết hoặc giai đoạn trong kho HISGO làm nguồn cho AI"
+                aria-label="Chọn bài học, bài viết hoặc giai đoạn trong kho HISGO làm nguồn cho AI"
                 className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition cursor-pointer ${
                   showSourcePicker || sourcePicker.selectedItems.length > 0
                     ? 'bg-[#FFF9EC] text-[#7A1F24] border border-[#D4AE67]'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
-                <Paperclip size={13} />
+                <BookOpen size={13} />
                 <span className="sm:hidden">
-                  Tài liệu
+                  Nguồn
                   {sourcePicker.selectedItems.length > 0
                     ? ` (${sourcePicker.selectedItems.length})`
                     : ''}
                 </span>
                 <span className="hidden sm:inline">
-                  Đính kèm tài liệu
+                  Chọn nguồn HISGO
                   {sourcePicker.selectedItems.length > 0
                     ? ` (${sourcePicker.selectedItems.length})`
                     : ''}
@@ -565,7 +567,7 @@ export function AiMindmapPromptModal({
           />
         )}
 
-        {/* Bộ chọn tài liệu đích danh (Ẩn gọn, bấm nút Đính kèm tài liệu để mở) */}
+        {/* Bộ chọn nguồn HISGO đích danh (Ẩn gọn, bấm nút Chọn nguồn HISGO để mở) */}
         {showSourcePicker && (
           <div className="mb-2.5">
             <AiSourcePickerPanel
@@ -625,7 +627,7 @@ export function AiMindmapPromptModal({
           </p>
         )}
 
-        {/* Ô nhập Prompt — có thể bỏ trống nếu đã đính kèm tài liệu */}
+        {/* Ô nhập Prompt — có thể bỏ trống nếu đã chọn nguồn HISGO */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -669,7 +671,7 @@ export function AiMindmapPromptModal({
           {sourcePicker.selectedItems.length > 0 ? (
             <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
               <FilePlus2 size={12} />
-              Đã chọn {sourcePicker.selectedItems.length} tài liệu — có thể gửi ngay không cần gõ thêm.
+              Đã chọn {sourcePicker.selectedItems.length} nguồn HISGO — có thể gửi ngay không cần gõ thêm.
             </span>
           ) : (
             <>

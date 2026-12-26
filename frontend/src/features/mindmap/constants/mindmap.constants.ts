@@ -841,9 +841,10 @@ export enum MindmapStudyPhase {
 }
 
 /**
- * 3 mức tự chấm trí nhớ khi ôn từng nút trên Mindmap
+ * 4 mức tự chấm trí nhớ khi ôn từng nút trên Mindmap (đồng bộ với Flashcard SM-2)
  */
 export enum MindmapRecallRating {
+  EASY = 'EASY',
   REMEMBERED = 'REMEMBERED',
   FUZZY = 'FUZZY',
   FORGOT = 'FORGOT',

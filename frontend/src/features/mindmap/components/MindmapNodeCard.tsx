@@ -43,12 +43,14 @@ const HOVER_REVEAL_CLS = 'opacity-0 group-hover:opacity-100 pointer-events-none 
 const UNNAMED_NODE_LABEL = 'Chưa đặt tên';
 
 const RATING_RING_CLASS: Record<MindmapRecallRating, string> = {
+  [MindmapRecallRating.EASY]: 'ring-2 ring-sky-500 ring-offset-1',
   [MindmapRecallRating.REMEMBERED]: 'ring-2 ring-emerald-500 ring-offset-1',
   [MindmapRecallRating.FUZZY]: 'ring-2 ring-amber-400 ring-offset-1',
   [MindmapRecallRating.FORGOT]: 'ring-2 ring-rose-500 ring-offset-1',
 };
 
 const HEATMAP_STYLE_MAP: Record<MindmapRecallRating, React.CSSProperties> = {
+  [MindmapRecallRating.EASY]: { backgroundColor: '#F0F9FF', borderColor: '#0EA5E9', color: '#075985' },
   [MindmapRecallRating.REMEMBERED]: { backgroundColor: '#ECFDF5', borderColor: '#10B981', color: '#065F46' },
   [MindmapRecallRating.FUZZY]: { backgroundColor: '#FFFBEB', borderColor: '#F59E0B', color: '#78350F' },
   [MindmapRecallRating.FORGOT]: { backgroundColor: '#FFF1F2', borderColor: '#F43F5E', color: '#881337' },

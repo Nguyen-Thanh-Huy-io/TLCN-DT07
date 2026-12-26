@@ -103,7 +103,11 @@ function MindmapCanvasInner({
     hasInitialAiPrompt ? false : typeof window === 'undefined' ? true : window.innerWidth >= 1024,
   );
   const [copilotOpen, setCopilotOpen] = useState<boolean>(hasInitialAiPrompt);
-  const [exportFlashcardsOpen, setExportFlashcardsOpen] = useState(false);
+  const [exportFlashcardsConfig, setExportFlashcardsConfig] = useState<{
+    targetNodeIds?: ReadonlySet<string>;
+    defaultDeckTitle?: string;
+    subtitle?: string;
+  } | null>(null);
   const prevSidebarOpenRef = useRef<boolean>(false);
 
   const [readerOpen, setReaderOpen] = useState(false);
@@ -182,7 +186,6 @@ function MindmapCanvasInner({
   const fitSummaryRef = useRef<() => void>(() => undefined);
 
   const recallSession = useMindmapRecallSession({
-    mindmapTitle: title,
     baseGraph: graph,
     baseTree,
     onFocusNode: (nodeId) => focusNodeRef.current(nodeId),
@@ -476,6 +479,7 @@ function MindmapCanvasInner({
           '1': MindmapRecallRating.FORGOT,
           '2': MindmapRecallRating.FUZZY,
           '3': MindmapRecallRating.REMEMBERED,
+          '4': MindmapRecallRating.EASY,
         };
         const chosen = ratingMap[e.key];
         if (chosen) {
@@ -772,7 +776,7 @@ function MindmapCanvasInner({
         onPrint={() => window.print()}
         onExportPng={() => void handleExportPng()}
         isExportingPng={isExportingPng}
-        onExportFlashcards={() => setExportFlashcardsOpen(true)}
+        onExportFlashcards={() => setExportFlashcardsConfig({})}
         onShareToCommunity={() => setShareOpen(true)}
       />
 
@@ -907,7 +911,15 @@ function MindmapCanvasInner({
             onRate={recallSession.rateCurrent}
             onRestartFull={recallSession.startFullReview}
             onStartWeak={recallSession.startWeakReview}
-            onExportWeakFlashcards={() => void recallSession.exportWeakNodesToFlashcards()}
+            onExportWeakFlashcards={() => {
+              const weakNodes = recallSession.dockContext.weakNodes;
+              const cleanTitle = title.trim() || 'Sơ đồ tư duy';
+              setExportFlashcardsConfig({
+                targetNodeIds: new Set(weakNodes.map((w) => w.node.id)),
+                defaultDeckTitle: `Ôn nút yếu: ${cleanTitle}`,
+                subtitle: `Đã lọc sẵn ${weakNodes.length} nhánh bạn chấm Quên / Khó.`,
+              });
+            }}
             onFocusNode={(nodeId) => centerOnNode(nodeId)}
             onExit={() => {
               recallSession.exitStudyMode();
@@ -990,13 +1002,16 @@ function MindmapCanvasInner({
         />
       )}
 
-      {exportFlashcardsOpen && (
+      {exportFlashcardsConfig && (
         <ExportMindmapFlashcardsModal
-          isOpen={exportFlashcardsOpen}
+          isOpen
           mindmapTitle={title}
           graph={graph}
-          tree={tree}
-          onClose={() => setExportFlashcardsOpen(false)}
+          tree={baseTree}
+          targetNodeIds={exportFlashcardsConfig.targetNodeIds}
+          defaultDeckTitle={exportFlashcardsConfig.defaultDeckTitle}
+          subtitle={exportFlashcardsConfig.subtitle}
+          onClose={() => setExportFlashcardsConfig(null)}
         />
       )}
     </div>

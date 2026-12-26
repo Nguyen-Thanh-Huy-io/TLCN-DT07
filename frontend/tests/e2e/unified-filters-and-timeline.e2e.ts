@@ -177,7 +177,7 @@ test.describe('Unified Filters, CMS Hierarchy Timeline & Period Detail E2E', () 
     const tracker = new ConsoleErrorTracker(page);
     const periodPath = await resolveE2ePeriodPath(request);
     const res = await page.goto(periodPath, {
-      waitUntil: 'networkidle',
+      waitUntil: 'domcontentloaded',
     });
     expect(res?.status()).toBe(200);
     await expect(page.locator('.pd-hero h1')).toBeVisible({ timeout: 15000 });
@@ -249,11 +249,11 @@ test.describe('Unified Filters, CMS Hierarchy Timeline & Period Detail E2E', () 
   }) => {
     const tracker = new ConsoleErrorTracker(page);
     let res = await page.goto(E2E_EMPTY_PARENT_PERIOD_PATH, {
-      waitUntil: 'networkidle',
+      waitUntil: 'domcontentloaded',
     });
     if (res?.status() === 404 || (await page.locator('.pd-stages li').count()) === 0) {
       res = await page.goto(TimelineTestRoutes.PERIOD_CONTAINER, {
-        waitUntil: 'networkidle',
+        waitUntil: 'domcontentloaded',
       });
     }
     expect(res?.status()).toBe(200);

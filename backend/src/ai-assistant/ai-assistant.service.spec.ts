@@ -461,6 +461,76 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     ]);
   });
 
+  it('lọc đúng suggestedLinks theo trích dẫn [1] ngay cả khi thiếu hisgo-manifest.json (fallback /su-kien/<slug> -> /bai-viet/<slug>)', async () => {
+    const ragCorpus = 'projects/test/locations/us-central1/ragCorpora/123';
+    config.google_cloud_rag_corpus = ragCorpus;
+    config.gemini_model = 'gemini-3.5-flash-lite';
+    const google = new GoogleAiService();
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    jest.spyOn(google, 'retrieveRagContexts').mockResolvedValue([
+      {
+        uri: 'gs://hisgo/hisgo/articles/su-kien--hiep-dinh-geneve-20-7-1954.md',
+        title: 'su-kien--hiep-dinh-geneve-20-7-1954.md',
+        text: 'Hiệp định Genève ký ngày 20/7/1954 với Pháp.',
+      },
+      {
+        uri: 'gs://hisgo/hisgo/articles/su-kien--bai-nhieu-khong-trich-dan.md',
+        title: 'su-kien--bai-nhieu-khong-trich-dan.md',
+        text: 'Bài phụ không được trích dẫn.',
+      },
+    ]);
+    mockPrisma.article.findMany.mockResolvedValue([
+      {
+        slug: 'hiep-dinh-geneve-20-7-1954',
+        title: 'Hiệp định Genève (20/7/1954)',
+        dateText: '20/7/1954',
+        category: { name: 'Sự kiện' },
+        topic: { name: 'Kháng chiến chống Pháp' },
+      },
+      {
+        slug: 'bai-nhieu-khong-trich-dan',
+        title: 'Bài nhiễu',
+        dateText: '1954',
+        category: { name: 'Sự kiện' },
+        topic: { name: 'Khác' },
+      },
+    ]);
+    jest.spyOn(google, 'generateGroundedJson').mockResolvedValue({
+      providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+      usedRag: false,
+      groundingChunks: [],
+      data: {
+        isConversational: false,
+        groundedInCorpus: true,
+        reply: 'Hiệp định Genève ký ngày 20/7/1954 [1].',
+        quickActions: [],
+      },
+    });
+    const assistant = new AiAssistantService(mockPrisma as never, google);
+
+    seedRagManifestCacheForTests([]);
+    try {
+      const result = await assistant.chat(undefined, {
+        message: 'Hiệp định Genève ký ngày nào?',
+      });
+
+      expect(result.inlineCitations).toEqual([
+        {
+          lineIndex: 0,
+          title: 'Hiệp định Genève (20/7/1954)',
+          href: '/bai-viet/hiep-dinh-geneve-20-7-1954',
+        },
+      ]);
+      expect(result.suggestedLinks).toEqual([
+        expect.objectContaining({
+          href: '/bai-viet/hiep-dinh-geneve-20-7-1954',
+        }),
+      ]);
+    } finally {
+      resetRagManifestCacheForTests();
+    }
+  });
+
   it('câu hỏi chứa từ đa nghĩa ("cộng đồng ASEAN", "ngày hôm nay") đi thẳng qua AI/RAG, không bị chặn bởi rule cứng', async () => {
     const google = new GoogleAiService();
     jest.spyOn(google, 'isConfigured').mockReturnValue(true);

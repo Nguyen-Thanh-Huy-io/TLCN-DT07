@@ -3,7 +3,7 @@ import { setWorkerUrl } from 'maplibre-gl';
 import { maplibreGL } from '@maplibre/maplibre-gl-leaflet';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { MapTilePreset } from '../types/block-builder.types';
-import { MAP_TILE_CONFIGS } from './antique-map.strategy';
+import { MAP_TILE_CONFIGS, type MapTileConfig } from './antique-map.strategy';
 
 const MAPLIBRE_WORKER_URL = '/maplibre-gl-worker.mjs';
 const VECTOR_LAND_COLOR = '#F5F1E6';
@@ -31,7 +31,7 @@ interface MaplibreMapLike {
   getLayer(id: string): unknown;
   removeLayer(id: string): void;
   setPaintProperty(layerId: string, name: string, value: string): void;
-  on(event: string, listener: () => void): void;
+  on(event: string, listener: (ev?: unknown) => void): void;
 }
 
 function isWebGLSupported(): boolean {
@@ -101,11 +101,53 @@ function applyHistoricalVectorStyle(glMap: MaplibreMapLike): void {
   }
 }
 
+function createRasterTileLayer(cfg: MapTileConfig): L.TileLayer {
+  return L.tileLayer(cfg.url, {
+    attribution: cfg.attribution,
+    maxZoom: RASTER_MAX_ZOOM,
+    maxNativeZoom: cfg.maxZoom,
+    noWrap: true,
+  });
+}
+
+function attachVectorStyleAndFallback(
+  glLayer: L.MaplibreGL,
+  group: L.LayerGroup,
+  cfg: MapTileConfig,
+): void {
+  const glMap = glLayer.getMaplibreMap() as unknown as MaplibreMapLike | undefined;
+  if (!glMap) return;
+
+  let applyingStyle = false;
+  let fellBack = false;
+
+  const syncStyle = () => {
+    if (applyingStyle || fellBack) return;
+    applyingStyle = true;
+    try {
+      applyHistoricalVectorStyle(glMap);
+    } finally {
+      applyingStyle = false;
+    }
+  };
+
+  glMap.on('styledata', syncStyle);
+  glMap.on('error', () => {
+    if (fellBack) return;
+    fellBack = true;
+    if (group.hasLayer(glLayer)) {
+      group.removeLayer(glLayer);
+      group.addLayer(createRasterTileLayer(cfg));
+    }
+  });
+  syncStyle();
+}
+
 /**
  * Tạo và gắn lớp nền vào bản đồ Leaflet:
  * - Ưu tiên OpenFreeMap Vector (MapLibre GL) khi preset có `vectorStyleUrl` và trình duyệt hỗ trợ WebGL.
  * - Tự động loại bỏ nhãn địa danh hiện đại và phối màu nền lịch sử (đất kem, biển xanh nhạt, biên giới mảnh).
- * - Tự lùi về `L.tileLayer` raster khi không có WebGL hoặc với preset OSM/Topo.
+ * - Bắt lỗi tải style/worker từ MapLibre để không sinh console.error và tự lùi về `L.tileLayer` raster.
  */
 export function createAndAttachBaseMapLayer(
   preset: MapTilePreset,
@@ -121,31 +163,11 @@ export function createAndAttachBaseMapLayer(
       interactive: false,
     });
     glLayer.getAttribution = () => cfg.attribution;
-    glLayer.addTo(map);
 
-    const glMap = glLayer.getMaplibreMap() as unknown as MaplibreMapLike | undefined;
-    if (glMap) {
-      let applyingStyle = false;
-      const syncStyle = () => {
-        if (applyingStyle) return;
-        applyingStyle = true;
-        try {
-          applyHistoricalVectorStyle(glMap);
-        } finally {
-          applyingStyle = false;
-        }
-      };
-      glMap.on('styledata', syncStyle);
-      syncStyle();
-    }
-
-    return glLayer;
+    const group = L.layerGroup([glLayer]).addTo(map);
+    attachVectorStyleAndFallback(glLayer, group, cfg);
+    return group;
   }
 
-  return L.tileLayer(cfg.url, {
-    attribution: cfg.attribution,
-    maxZoom: RASTER_MAX_ZOOM,
-    maxNativeZoom: cfg.maxZoom,
-    noWrap: true,
-  }).addTo(map);
+  return createRasterTileLayer(cfg).addTo(map);
 }

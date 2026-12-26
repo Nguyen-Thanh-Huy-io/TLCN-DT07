@@ -6,14 +6,65 @@ const devLocalOrigins = isProd
   ? ""
   : " http://localhost:5000 http://127.0.0.1:5000 http://localhost:5001 http://127.0.0.1:5001";
 
+function collectConfiguredApiOrigins(): {
+  originsClause: string;
+  remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"];
+} {
+  const candidates = [
+    process.env.NEXT_PUBLIC_API_URL,
+    process.env.E2E_BE_URL,
+    process.env.BACKEND_INTERNAL_URL,
+  ];
+  const originSet = new Set<string>();
+  const patternMap = new Map<string, { protocol: "http" | "https"; hostname: string; port?: string }>();
+
+  const registerUrl = (raw?: string) => {
+    if (!raw) return;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
+      const protocol = parsed.protocol === "https:" ? "https" : "http";
+      const hosts = [parsed.hostname];
+      if (parsed.hostname === "127.0.0.1") hosts.push("localhost");
+      else if (parsed.hostname === "localhost") hosts.push("127.0.0.1");
+
+      for (const hostname of hosts) {
+        const portSuffix = parsed.port ? `:${parsed.port}` : "";
+        const origin = `${protocol}://${hostname}${portSuffix}`;
+        originSet.add(origin);
+        patternMap.set(origin, {
+          protocol,
+          hostname,
+          ...(parsed.port ? { port: parsed.port } : {}),
+        });
+      }
+    } catch {
+      // Bỏ qua giá trị env không phải URL hợp lệ
+    }
+  };
+
+  for (const candidate of candidates) {
+    registerUrl(candidate);
+  }
+
+  const origins = Array.from(originSet);
+  return {
+    originsClause: origins.length > 0 ? ` ${origins.join(" ")}` : "",
+    remotePatterns: Array.from(patternMap.values()),
+  };
+}
+
+const configuredApi = collectConfiguredApiOrigins();
+const extraLocalOrigins = `${devLocalOrigins}${configuredApi.originsClause}`;
+
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://accounts.google.com`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  `img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://*.r2.dev https://res.cloudinary.com https://lh3.googleusercontent.com https://hisgo.io.vn https://*.hisgo.io.vn https://img.youtube.com https://i.ytimg.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://tiles.openfreemap.org${devLocalOrigins}`,
-  `media-src 'self' blob: https://*.r2.dev https://res.cloudinary.com https://hisgo.io.vn https://*.hisgo.io.vn${devLocalOrigins}`,
-  `connect-src 'self' ws: wss: https://hisgo.io.vn https://*.hisgo.io.vn https://*.r2.dev https://res.cloudinary.com https://upload.wikimedia.org https://thumb.wikimedia.org https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://nominatim.openstreetmap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://tiles.openfreemap.org https://accounts.google.com https://www.googleapis.com${devLocalOrigins}`,
+  `img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://*.r2.dev https://res.cloudinary.com https://lh3.googleusercontent.com https://hisgo.io.vn https://*.hisgo.io.vn https://img.youtube.com https://i.ytimg.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://tiles.openfreemap.org${extraLocalOrigins}`,
+  `media-src 'self' blob: https://*.r2.dev https://res.cloudinary.com https://hisgo.io.vn https://*.hisgo.io.vn${extraLocalOrigins}`,
+  `connect-src 'self' ws: wss: https://hisgo.io.vn https://*.hisgo.io.vn https://*.r2.dev https://res.cloudinary.com https://upload.wikimedia.org https://thumb.wikimedia.org https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://nominatim.openstreetmap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://tiles.openfreemap.org https://accounts.google.com https://www.googleapis.com${extraLocalOrigins}`,
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://accounts.google.com",
@@ -40,6 +91,7 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "*.hisgo.io.vn" },
       { protocol: "https", hostname: "img.youtube.com" },
       { protocol: "https", hostname: "i.ytimg.com" },
+      ...(configuredApi.remotePatterns ?? []),
     ],
   },
   // Cho phép các thiết bị trong mạng nội bộ và ngrok truy cập dev server (HMR / Turbopack)

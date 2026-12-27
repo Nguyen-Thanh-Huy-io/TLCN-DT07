@@ -68,6 +68,9 @@ export interface AntiqueLeafletCanvasProps {
   activeRouteEdgeId?: string | null;
   showStepNumbers?: boolean;
   activePinLabelOnly?: boolean;
+  autoLabelsMinZoom?: number;
+  hideOverlappingTerritoryLabels?: boolean;
+  safeBottomInsetPx?: number;
   enableClustering?: boolean;
   showOffscreenIndicators?: boolean;
   editable?: boolean;
@@ -115,6 +118,13 @@ const TERRITORY_LABEL_MAX_WIDTH_MIN_PX = 88;
 const TERRITORY_LABEL_MAX_WIDTH_MAX_PX = 190;
 const TERRITORY_LABEL_NUDGE_CLEARANCE_PX = 52;
 const TERRITORY_LABEL_HARD_COLLISION_PX = 36;
+const TERRITORY_LABEL_PEER_CLEARANCE_PX = 108;
+const TERRITORY_LABEL_OVERVIEW_MAX_ZOOM = 5;
+const TERRITORY_LABEL_OVERVIEW_MIN_BOX_W = 150;
+const TERRITORY_LABEL_OVERVIEW_MAX_CHARS = 22;
+const PIN_LABEL_FLIP_RIGHT_MARGIN_PX = 155;
+const DIMMED_ROUTE_OPACITY = 0.32;
+const DIMMED_ROUTE_ARROW_OPACITY = 0.38;
 const TERRITORY_LABEL_BOX_PAD_PX = 16;
 const TERRITORY_LABEL_NUDGE_OFFSETS: ReadonlyArray<readonly [number, number]> = [
   [0, -38],
@@ -176,6 +186,7 @@ interface SinglePinRenderOptions {
   readonly pendingRouteFromPinId: string | null;
   readonly labeledPinIds: ReadonlySet<string>;
   readonly showStepNumbers: boolean;
+  readonly flipLabelLeft?: (lat: number, lng: number) => boolean;
   readonly onSelectPin: (pinId: string) => void;
 }
 
@@ -204,6 +215,7 @@ interface RouteArrowOptions {
   readonly bearingDeg: number;
   readonly color: string;
   readonly animated?: boolean;
+  readonly dimmed?: boolean;
   readonly edgeId?: string;
   readonly tooltipText?: string;
   readonly onSelectRouteEdge?: (edgeId: string) => void;
@@ -234,13 +246,15 @@ function buildPinSvgHtml(
   labelText?: string,
   stepNumber?: number,
   emoji?: string | null,
+  flipLabelLeft = false,
 ): string {
   const safeLabel = labelText ? escapeMarkerText(labelText) : '';
   const trimmedEmoji = emoji?.trim() || '';
   const activeClass = isActive ? ' hisgo-map-pin-teardrop--active' : '';
   const pendingClass = isPendingRoute ? ' hisgo-map-pin--pending-route' : '';
+  const labelSideClass = flipLabelLeft ? ' hisgo-map-pin-label--left' : '';
   const labelHtml = safeLabel
-    ? `<span class="hisgo-map-pin-label">${safeLabel}</span>`
+    ? `<span class="hisgo-map-pin-label${labelSideClass}">${safeLabel}</span>`
     : '';
   const stepHtml =
     stepNumber !== undefined
@@ -326,6 +340,7 @@ function addRouteArrowMarker(
   const marker = L.marker(options.pos, {
     interactive,
     keyboard: false,
+    opacity: options.dimmed ? DIMMED_ROUTE_ARROW_OPACITY : 1,
     zIndexOffset: ROUTE_ARROW_Z_INDEX_OFFSET,
     icon: L.divIcon({
       className,
@@ -365,6 +380,7 @@ function addRouteArrowsForPoints(
   edgeMeta?: {
     readonly edgeId: string;
     readonly animated?: boolean;
+    readonly dimmed?: boolean;
     readonly tooltipText?: string;
     readonly onSelectRouteEdge?: (edgeId: string) => void;
   },
@@ -373,6 +389,7 @@ function addRouteArrowsForPoints(
   const shared = {
     color: styleMeta.color,
     animated: edgeMeta?.animated,
+    dimmed: edgeMeta?.dimmed,
     edgeId: edgeMeta?.edgeId,
     tooltipText: edgeMeta?.tooltipText,
     onSelectRouteEdge: edgeMeta?.onSelectRouteEdge,
@@ -722,17 +739,19 @@ function addRouteEdgeSegment(params: RouteEdgeSegmentRenderParams): () => void {
     ? buildCurvedRoutePoints(segStart, segEnd)
     : [segStart, segEnd];
   const visual = resolveEdgeStyleVisual(edge, styleMeta);
+  const isDimmed = Boolean(edge.dimmed);
+  const baseOpacity = isActive ? 1 : isDimmed ? DIMMED_ROUTE_OPACITY : 0.9;
   const polylineOptions: L.PolylineOptions = {
     pane: 'overlayPane',
     interactive: Boolean(onSelectRouteEdge) || Boolean(safeTooltip),
     color: visual.color,
     weight: isActive ? visual.weight + 2 : visual.weight,
-    opacity: isActive ? 1 : 0.9,
+    opacity: baseOpacity,
     dashArray: visual.dashArray,
-    className: visual.isAnimated ? 'hisgo-route-line--animated' : undefined,
+    className: visual.isAnimated && !isDimmed ? 'hisgo-route-line--animated' : undefined,
   };
 
-  if (animate && linePoints.length >= 2) {
+  if (animate && !isDimmed && linePoints.length >= 2) {
     const cancel = animatePolylineDrawing({
       group,
       linePoints,
@@ -761,12 +780,13 @@ function addRouteEdgeSegment(params: RouteEdgeSegmentRenderParams): () => void {
   polyline.addTo(group);
   addRouteArrowsForPoints(group, linePoints, visual, {
     edgeId: edge.id,
-    animated: visual.isAnimated,
+    animated: visual.isAnimated && !isDimmed,
+    dimmed: isDimmed,
     tooltipText: safeTooltip,
     onSelectRouteEdge,
   });
 
-  if (safeTooltip && onRegisterLabel) {
+  if (safeTooltip && !isDimmed && onRegisterLabel) {
     const labelPoint = samplePolylineAt(linePoints, visual.bidirectional ? 0.5 : 0.42).pos;
     onRegisterLabel(
       {
@@ -941,6 +961,7 @@ function addSinglePinMarker(
   const isPendingRoute = pin.id === options.pendingRouteFromPinId;
   const inlineLabel = isActive || options.labeledPinIds.has(pin.id) ? pin.label : undefined;
   const stepNumber = options.showStepNumbers ? index + 1 : undefined;
+  const flipLeft = Boolean(options.flipLabelLeft?.(lat, lng));
 
   const marker = L.marker([lat, lng], {
     zIndexOffset: isActive || isPendingRoute ? 500 : 0,
@@ -954,6 +975,7 @@ function addSinglePinMarker(
         inlineLabel,
         stepNumber,
         pin.emoji,
+        flipLeft,
       ),
       iconSize: [30, 38],
       iconAnchor: [15, 38],
@@ -1148,11 +1170,25 @@ function resolveLabelLatLngAvoidingPins(
   return [ll.lat, ll.lng];
 }
 
+function shouldSkipOverviewTerritoryLabel(
+  name: string,
+  boxWidthPx: number,
+  hideOverlapping: boolean,
+  territoryCount: number,
+  zoom: number,
+): boolean {
+  if (!hideOverlapping || territoryCount <= 1 || zoom > TERRITORY_LABEL_OVERVIEW_MAX_ZOOM) {
+    return false;
+  }
+  return boxWidthPx < TERRITORY_LABEL_OVERVIEW_MIN_BOX_W || name.length > TERRITORY_LABEL_OVERVIEW_MAX_CHARS;
+}
+
 function renderTerritoryLabels(
   map: L.Map,
   labelGroup: L.LayerGroup,
   territories: readonly TerritoryOverlayItem[],
   pins: readonly MapPinItem[],
+  hideOverlappingTerritoryLabels = false,
 ): void {
   labelGroup.clearLayers();
   if (territories.length === 0) return;
@@ -1164,6 +1200,8 @@ function renderTerritoryLabels(
     map.latLngToContainerPoint([s.lat, s.lng]),
   );
   const obstaclePoints = [...pinPoints, ...sovereigntyPoints];
+  const placedTerritoryPoints: L.Point[] = [];
+  const currentZoom = map.getZoom();
 
   for (const t of territories) {
     const bounds = computeTerritoryBounds(t);
@@ -1175,12 +1213,33 @@ function renderTerritoryLabels(
     if (boxWidthPx < TERRITORY_LABEL_MIN_BOX_W || boxHeightPx < TERRITORY_LABEL_MIN_BOX_H) {
       continue;
     }
+    if (
+      shouldSkipOverviewTerritoryLabel(
+        t.name,
+        boxWidthPx,
+        hideOverlappingTerritoryLabels,
+        territories.length,
+        currentZoom,
+      )
+    ) {
+      continue;
+    }
 
     const baseCoords: [number, number] = isValidGeoCoord(t.labelLat, t.labelLng)
       ? [t.labelLat as number, t.labelLng as number]
       : [bounds.getCenter().lat, bounds.getCenter().lng];
     const resolvedCoords = resolveLabelLatLngAvoidingPins(map, baseCoords, nw, se, obstaclePoints);
     if (!resolvedCoords) continue;
+
+    const resolvedPt = map.latLngToContainerPoint(resolvedCoords);
+    if (
+      placedTerritoryPoints.some(
+        (other) => resolvedPt.distanceTo(other) < TERRITORY_LABEL_PEER_CLEARANCE_PX,
+      )
+    ) {
+      continue;
+    }
+    placedTerritoryPoints.push(resolvedPt);
 
     const { fontSizePx, maxWidthPx } = computeAutoFitLabelMetrics(t.name, boxWidthPx, boxHeightPx);
     const safeName = escapeMarkerText(t.name);
@@ -1455,6 +1514,9 @@ export default function AntiqueLeafletCanvas({
   activeRouteEdgeId = null,
   showStepNumbers = false,
   activePinLabelOnly = false,
+  autoLabelsMinZoom,
+  hideOverlappingTerritoryLabels = false,
+  safeBottomInsetPx = 0,
   enableClustering = false,
   showOffscreenIndicators = false,
   editable = false,
@@ -1504,7 +1566,11 @@ export default function AntiqueLeafletCanvas({
   const skipNextPinFlyRef = useRef<boolean>(false);
   const isMapMovingRef = useRef<boolean>(false);
   const offscreenConfigRef = useRef({ pins, showOffscreenIndicators });
-  const territoryLabelsConfigRef = useRef({ territories, pins });
+  const territoryLabelsConfigRef = useRef({
+    territories,
+    pins,
+    hideOverlappingTerritoryLabels,
+  });
   const routeLabelsConfigRef = useRef<{
     entries: readonly RouteInlineLabelEntry[];
     geoPins: readonly IndexedGeoPin[];
@@ -1536,7 +1602,13 @@ export default function AntiqueLeafletCanvas({
       return;
     }
     const cfg = territoryLabelsConfigRef.current;
-    renderTerritoryLabels(map, labelGroup, cfg.territories, cfg.pins);
+    renderTerritoryLabels(
+      map,
+      labelGroup,
+      cfg.territories,
+      cfg.pins,
+      cfg.hideOverlappingTerritoryLabels,
+    );
   }, []);
 
   const syncRouteLabels = useCallback((map: L.Map) => {
@@ -1652,9 +1724,6 @@ export default function AntiqueLeafletCanvas({
       syncOffscreenIndicators(map);
       syncTerritoryLabels(map);
       syncRouteLabels(map);
-    });
-
-    map.on('zoomend', () => {
       setZoomTick((n) => n + 1);
     });
 
@@ -1845,12 +1914,22 @@ export default function AntiqueLeafletCanvas({
   }, [territories, isCompareActive]);
 
   useEffect(() => {
-    territoryLabelsConfigRef.current = { territories, pins };
+    territoryLabelsConfigRef.current = {
+      territories,
+      pins,
+      hideOverlappingTerritoryLabels,
+    };
     const map = mapRef.current;
     if (!map) return;
     compareStateRef.current.active = isCompareActive;
     syncTerritoryLabels(map);
-  }, [territories, pins, isCompareActive, syncTerritoryLabels]);
+  }, [
+    territories,
+    pins,
+    hideOverlappingTerritoryLabels,
+    isCompareActive,
+    syncTerritoryLabels,
+  ]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1996,6 +2075,16 @@ export default function AntiqueLeafletCanvas({
         lng: pin.lng as number,
       }));
 
+    const showOnlyActiveLabel =
+      activePinLabelOnly &&
+      (autoLabelsMinZoom === undefined || map.getZoom() < autoLabelsMinZoom);
+    const shouldFlipLabelLeft = (lat: number, lng: number): boolean => {
+      if (!isLeafletMapReady(map)) return false;
+      const pt = map.latLngToContainerPoint([lat, lng]);
+      const width = map.getSize().x;
+      return width > 0 && pt.x > width - PIN_LABEL_FLIP_RIGHT_MARGIN_PX;
+    };
+
     if (enableClustering && geoPins.length >= CLUSTER_MIN_PINS) {
       const clusters = clusterGeoPins(map, geoPins);
       const singleItems = clusters
@@ -2004,10 +2093,11 @@ export default function AntiqueLeafletCanvas({
       const pinOptions: SinglePinRenderOptions = {
         activePinId,
         pendingRouteFromPinId,
-        labeledPinIds: activePinLabelOnly
+        labeledPinIds: showOnlyActiveLabel
           ? new Set<string>()
           : computeLabeledPinIds(map, singleItems, activePinId),
         showStepNumbers,
+        flipLabelLeft: shouldFlipLabelLeft,
         onSelectPin: (pinId) => callbacksRef.current.onSelectPin?.(pinId),
       };
       for (const cluster of clusters) {
@@ -2023,10 +2113,11 @@ export default function AntiqueLeafletCanvas({
     const pinOptions: SinglePinRenderOptions = {
       activePinId,
       pendingRouteFromPinId,
-      labeledPinIds: activePinLabelOnly
+      labeledPinIds: showOnlyActiveLabel
         ? new Set<string>()
         : computeLabeledPinIds(map, geoPins, activePinId),
       showStepNumbers,
+      flipLabelLeft: shouldFlipLabelLeft,
       onSelectPin: (pinId) => callbacksRef.current.onSelectPin?.(pinId),
     };
     for (const item of geoPins) {
@@ -2038,6 +2129,7 @@ export default function AntiqueLeafletCanvas({
     pendingRouteFromPinId,
     showStepNumbers,
     activePinLabelOnly,
+    autoLabelsMinZoom,
     enableClustering,
     zoomTick,
   ]);
@@ -2100,12 +2192,19 @@ export default function AntiqueLeafletCanvas({
     if (!map || !activePinId || editable || prevId === activePinId) return;
     const target = pins.find((p) => p.id === activePinId && isValidGeoCoord(p.lat, p.lng));
     if (!target) return;
-    map.flyTo(
-      [target.lat as number, target.lng as number],
-      Math.max(map.getZoom(), flyToMinZoom),
-      { duration: 1.1, easeLinearity: 0.25 },
-    );
-  }, [activePinId, pins, editable, flyToMinZoom]);
+    const targetZoom = Math.max(map.getZoom(), flyToMinZoom);
+    const targetLatLng: [number, number] = [target.lat as number, target.lng as number];
+    if (safeBottomInsetPx > 0 && isLeafletMapReady(map)) {
+      const projected = map.project(targetLatLng, targetZoom);
+      const shifted = map.unproject(
+        L.point(projected.x, projected.y + safeBottomInsetPx / 2),
+        targetZoom,
+      );
+      map.flyTo(shifted, targetZoom, { duration: 1.1, easeLinearity: 0.25 });
+      return;
+    }
+    map.flyTo(targetLatLng, targetZoom, { duration: 1.1, easeLinearity: 0.25 });
+  }, [activePinId, pins, editable, flyToMinZoom, safeBottomInsetPx]);
 
   const tileCfg = MAP_TILE_CONFIGS[tilePreset];
   const wrapperCursorClass = resolveWrapperCursorClass(freehandDrawActive, editable);

@@ -75,6 +75,10 @@ resource "google_cloud_run_v2_service" "backend" {
         value = "https://${var.domain_name}"
       }
       env {
+        name  = "FRONTEND_URL"
+        value = "https://${var.domain_name}"
+      }
+      env {
         name  = "REDIS_HOST"
         value = var.redis_host
       }

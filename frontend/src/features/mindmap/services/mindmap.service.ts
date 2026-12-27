@@ -30,6 +30,18 @@ import {
 
 const unwrap = <T,>(res: { data: { data: T } }): T => res.data.data;
 
+export interface MindmapFilterOption {
+  id: string;
+  name: string;
+  slug: string;
+  parentId?: string | null;
+}
+
+export interface MindmapArticleSearchFilters {
+  categoryId?: string;
+  topicId?: string;
+}
+
 export interface MindmapArticleRef {
   id: string;
   slug: string;
@@ -187,12 +199,43 @@ export const MindmapApiService = {
   async remove(id: string): Promise<void> {
     await api.delete(MINDMAP_API.BY_ID(id));
   },
-  async searchArticles(query: string): Promise<PublicArticleSummary[]> {
-    const res = await api.get<{ data: PublicArticleSummary[] }>(
-      MINDMAP_API.PUBLIC_ARTICLES,
-      { params: { q: query.trim() || undefined, limit: 12 } },
+  async searchArticles(
+    query: string,
+    filters?: MindmapArticleSearchFilters,
+  ): Promise<PublicArticleSummary[]> {
+    const res = await api.get<{
+      data?: { items?: PublicArticleSummary[] } | PublicArticleSummary[];
+      items?: PublicArticleSummary[];
+    }>(MINDMAP_API.PUBLIC_ARTICLE_CATALOG, {
+      params: {
+        q: query.trim() || undefined,
+        categoryIds: filters?.categoryId?.trim() || undefined,
+        topicIds: filters?.topicId?.trim() || undefined,
+        limit: 20,
+      },
+    });
+    const body = res.data;
+    const inner = body?.data;
+    if (inner && !Array.isArray(inner) && Array.isArray(inner.items)) {
+      return inner.items;
+    }
+    if (Array.isArray(body?.items)) return body.items;
+    if (Array.isArray(inner)) return inner;
+    return [];
+  },
+  async getPublicCategories(): Promise<MindmapFilterOption[]> {
+    const res = await api.get<{ data?: MindmapFilterOption[] } | MindmapFilterOption[]>(
+      MINDMAP_API.PUBLIC_CATEGORIES,
     );
-    return Array.isArray(res.data?.data) ? res.data.data : [];
+    const data = Array.isArray(res.data) ? res.data : res.data?.data;
+    return Array.isArray(data) ? data : [];
+  },
+  async getPublicTopics(): Promise<MindmapFilterOption[]> {
+    const res = await api.get<{ data?: MindmapFilterOption[] } | MindmapFilterOption[]>(
+      MINDMAP_API.PUBLIC_TOPICS,
+    );
+    const data = Array.isArray(res.data) ? res.data : res.data?.data;
+    return Array.isArray(data) ? data : [];
   },
   async getArticleDetail(slug: string): Promise<PublicArticleDetail | null> {
     const res = await api.get<{ data?: PublicArticleDetail } | PublicArticleDetail>(

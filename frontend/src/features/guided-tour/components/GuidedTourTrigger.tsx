@@ -18,6 +18,17 @@ export enum TourButtonVariant {
   LIGHT_TOOLBAR = 'LIGHT_TOOLBAR',
 }
 
+export const HISGO_OPEN_TOUR_EVENT = 'hisgo:open-guided-tour';
+
+export function dispatchOpenGuidedTour(tourId: TourId): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<{ tourId: TourId }>(HISGO_OPEN_TOUR_EVENT, {
+      detail: { tourId },
+    }),
+  );
+}
+
 const MOUSE_POINTER_TYPE = 'mouse';
 const AUTO_HOVER_READY_DELAY_MS = 450;
 
@@ -119,6 +130,18 @@ export function GuidedTourButton({
       }
     };
   }, [autoStartOnFirstHover, isOpen, openTour, tourId, userId]);
+
+  useEffect(() => {
+    const handleExternalOpen = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      const requestedTourId = (event.detail as { tourId?: TourId } | undefined)?.tourId;
+      if (requestedTourId === tourId) {
+        openTour();
+      }
+    };
+    window.addEventListener(HISGO_OPEN_TOUR_EVENT, handleExternalOpen);
+    return () => window.removeEventListener(HISGO_OPEN_TOUR_EVENT, handleExternalOpen);
+  }, [openTour, tourId]);
 
   return (
     <>

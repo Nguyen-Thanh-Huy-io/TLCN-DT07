@@ -22,6 +22,7 @@ interface EmojiPickerButtonProps {
   allowClear?: boolean;
   allowResetDefault?: boolean;
   align?: 'left' | 'right';
+  disabled?: boolean;
   ariaLabel?: string;
   onChange: (emoji: string | undefined) => void;
 }
@@ -39,6 +40,7 @@ export function EmojiPickerButton({
   allowClear = true,
   allowResetDefault = false,
   align = 'right',
+  disabled = false,
   ariaLabel = 'Mở thư viện chọn biểu tượng',
   onChange,
 }: EmojiPickerButtonProps) {
@@ -68,11 +70,14 @@ export function EmojiPickerButton({
     <div ref={containerRef} className="relative inline-block">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) setOpen((prev) => !prev);
+        }}
         aria-label={ariaLabel}
-        aria-expanded={open}
+        aria-expanded={open && !disabled}
         aria-haspopup="dialog"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition cursor-pointer shadow-2xs"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition cursor-pointer shadow-2xs disabled:cursor-not-allowed disabled:opacity-60"
       >
         {visibleEmoji ? (
           <span className="text-sm leading-none">{visibleEmoji}</span>
@@ -85,7 +90,7 @@ export function EmojiPickerButton({
         <ChevronDown className="w-3 h-3 text-slate-400" />
       </button>
 
-      {open && (
+      {open && !disabled && (
         <div
           role="dialog"
           aria-label="Thư viện biểu tượng"

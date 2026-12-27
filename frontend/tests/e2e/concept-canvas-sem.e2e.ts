@@ -221,6 +221,7 @@ test.describe('Concept Canvas SEM & Interactive Controls E2E', () => {
     await fitViewBtn.click();
     await page.waitForTimeout(350);
 
+    await page.getByTestId('spatial-more-menu-toggle').click();
     const resetBtn = page.getByTitle(
       'Xoá các nhánh hiện tại để bắt đầu khám phá chủ đề mới',
     );

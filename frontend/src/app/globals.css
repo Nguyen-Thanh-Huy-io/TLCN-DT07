@@ -3533,3 +3533,9 @@ header .gs-trigger kbd {
     animation: none;
   }
 }
+
+/* Chế độ Tập trung (Focus Mode) dùng chung cho trang đọc, Bản đồ Khái niệm & Bản đồ Lịch sử */
+body.ue-focus-mode-body header:not([data-focus-reader-header="true"]),
+body.ue-focus-mode-body footer {
+  display: none !important;
+}

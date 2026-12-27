@@ -9,6 +9,7 @@ import {
   INSPECTOR_SEG_GROUP_CLS,
   InspectorToggleSwitch,
 } from '@/components/common/TextStyleControls';
+import { MapPinEmojiPicker } from '@/components/common/MapPinEmojiPicker';
 import {
   MapDisplayMode,
   MapPinKind,
@@ -16,7 +17,6 @@ import {
   type MapBlockData,
   type MapPinItem,
 } from '../../../types/block-builder.types';
-import { MAP_PIN_KIND_META } from '../../../utils/antique-map.strategy';
 import {
   MapBlockEditorTool,
   MapInspectorTab,
@@ -36,8 +36,14 @@ const INSPECTOR_TABS: readonly { readonly id: MapInspectorTab; readonly label: s
   { id: MapInspectorTab.TERRITORIES, label: 'Vùng' },
 ];
 
-const QUICK_PIN_EMOJIS: readonly string[] = ['⚔️', '🏛️', '🚩', '⭐', '⚓', '🏰'];
-const PIN_KIND_OPTIONS = Object.values(MapPinKind);
+const MAP_PIN_KIND_FALLBACK_EMOJI: Readonly<Record<MapPinKind, string>> = {
+  [MapPinKind.LANDMARK]: '🚩',
+  [MapPinKind.BATTLE]: '⚔️',
+  [MapPinKind.CAPITAL]: '⭐',
+  [MapPinKind.HERITAGE]: '🏛️',
+  [MapPinKind.PROVINCE]: '📍',
+};
+const MAX_ROLE_LABEL_LENGTH = 120;
 const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 const FIELD_INPUT_CLS =
   'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#7A1F24] focus:outline-none focus:ring-1 focus:ring-[#7A1F24]';
@@ -379,56 +385,28 @@ function PinsTab({
             placeholder="Tên điểm mốc..."
             className={FIELD_INPUT_CLS}
           />
-          <div className="grid grid-cols-2 gap-1.5">
-            <input
-              type="text"
-              value={activePin.yearText || ''}
-              onChange={(e) => updatePin(activePin.id, { yearText: e.target.value })}
-              placeholder="Thời gian"
-              className={`${FIELD_INPUT_CLS} tabular-nums`}
-            />
-            <select
-              value={activePin.kind ?? MapPinKind.LANDMARK}
-              onChange={(e) => updatePin(activePin.id, { kind: e.target.value as MapPinKind })}
-              className={FIELD_INPUT_CLS}
-            >
-              {PIN_KIND_OPTIONS.map((k) => (
-                <option key={k} value={k}>
-                  {MAP_PIN_KIND_META[k].label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <span className="block text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
-              Biểu tượng emoji
-            </span>
-            <div className="flex flex-wrap items-center gap-1">
-              {QUICK_PIN_EMOJIS.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  onClick={() => updatePin(activePin.id, { emoji: em })}
-                  className={`h-7 w-7 cursor-pointer rounded-md border text-sm transition ${
-                    activePin.emoji === em
-                      ? 'border-[#7A1F24] bg-[#FBECEB]'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  {em}
-                </button>
-              ))}
-              {activePin.emoji && (
-                <button
-                  type="button"
-                  onClick={() => updatePin(activePin.id, { emoji: null })}
-                  className="cursor-pointer rounded-md border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-500 hover:text-rose-600"
-                >
-                  Bỏ
-                </button>
-              )}
-            </div>
-          </div>
+          <input
+            type="text"
+            value={activePin.yearText || ''}
+            onChange={(e) => updatePin(activePin.id, { yearText: e.target.value })}
+            placeholder="Nhãn thời gian (VD: 20/8/1945, Thế kỷ XI)"
+            className={`${FIELD_INPUT_CLS} tabular-nums`}
+          />
+          <MapPinEmojiPicker
+            emoji={activePin.emoji ?? ''}
+            fallbackEmoji={MAP_PIN_KIND_FALLBACK_EMOJI[activePin.kind ?? MapPinKind.LANDMARK]}
+            label="Biểu tượng"
+            compact
+            onSelectEmoji={(next) => updatePin(activePin.id, { emoji: next || null })}
+          />
+          <input
+            type="text"
+            maxLength={MAX_ROLE_LABEL_LENGTH}
+            value={activePin.roleLabel ?? ''}
+            onChange={(e) => updatePin(activePin.id, { roleLabel: e.target.value || null })}
+            placeholder="Nhãn vai trò (VD: Kinh đô, Cứ điểm, Cổ đô — tuỳ chọn)"
+            className={FIELD_INPUT_CLS}
+          />
           <textarea
             rows={2}
             value={activePin.description || ''}

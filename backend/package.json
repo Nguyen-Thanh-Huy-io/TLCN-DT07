@@ -12,7 +12,7 @@
     "start:dev": "nest start --watch --preserveWatchOutput --poll",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/src/main.js",
-    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\"",
+    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --max-warnings=0",
     "lint:fix": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "audit:dup": "jscpd src",
     "audit:knip": "knip",

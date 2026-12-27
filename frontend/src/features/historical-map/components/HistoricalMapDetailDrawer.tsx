@@ -11,14 +11,11 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
-  Columns2,
   ExternalLink,
   HelpCircle,
   Link2,
   MapPin,
   PanelRightClose,
-  Pause,
-  Play,
   Search,
   X,
 } from 'lucide-react';
@@ -38,10 +35,6 @@ import {
   type ResolvedAtlasPin,
 } from '../utils/historical-map.strategy';
 import { HistoricalMapArticleReader } from './HistoricalMapArticleReader';
-import {
-  HistoricalMapComparePanel,
-  type CompareTerritoryOption,
-} from './HistoricalMapComparePanel';
 import { HistoricalMapQuickCheck } from './HistoricalMapQuickCheck';
 
 const HTTP_URL_REGEX = /^https?:\/\//i;
@@ -254,30 +247,69 @@ function TerritoryBoundaryCard({
 
 function TerritoryBoundarySection({
   territories,
+  contextTerritories = [],
   previousTerritory,
   pinSourceText,
 }: {
   territories: readonly PublicHistoricalMapTerritory[];
+  contextTerritories?: readonly PublicHistoricalMapTerritory[];
   previousTerritory: PublicHistoricalMapTerritory | null;
   pinSourceText?: string | null;
 }) {
-  if (territories.length === 0) return null;
+  const [expanded, setExpanded] = useState(false);
+  const allCount = territories.length + contextTerritories.length;
+  if (allCount === 0) return null;
   const normalizedPinSource = pinSourceText?.trim().toLowerCase() ?? '';
+  const hasActiveMatch = territories.length > 0;
+  const headingLabel = hasActiveMatch
+    ? `Bối cảnh lãnh thổ (${allCount})`
+    : `Bối cảnh chiến dịch (${contextTerritories.length})`;
+
+  const renderList = (list: readonly PublicHistoricalMapTerritory[]) =>
+    list.map((territory) => {
+      const territorySource = territory.sourceText?.trim().toLowerCase() ?? '';
+      const hideDuplicateSource =
+        Boolean(normalizedPinSource) && territorySource === normalizedPinSource;
+      return (
+        <TerritoryBoundaryCard
+          key={territory.id}
+          territory={territory}
+          previousTerritory={previousTerritory}
+          hideDuplicateSource={hideDuplicateSource}
+        />
+      );
+    });
+
   return (
-    <div className="space-y-2.5">
-      {territories.map((territory) => {
-        const territorySource = territory.sourceText?.trim().toLowerCase() ?? '';
-        const hideDuplicateSource =
-          Boolean(normalizedPinSource) && territorySource === normalizedPinSource;
-        return (
-          <TerritoryBoundaryCard
-            key={territory.id}
-            territory={territory}
-            previousTerritory={previousTerritory}
-            hideDuplicateSource={hideDuplicateSource}
-          />
-        );
-      })}
+    <div className="rounded-xl border border-[#B8893F]/30 bg-[#FAF4E6]/75 px-3 py-2 text-[11px] text-[#4F3B2C]">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        aria-expanded={expanded}
+        className="flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[10.5px] font-bold uppercase tracking-wider text-[#7A1F24]"
+      >
+        <span>{headingLabel}</span>
+        <ChevronDown
+          size={13}
+          aria-hidden="true"
+          className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {expanded && (
+        <div className="mt-2.5 space-y-2.5 border-t border-[#B8893F]/20 pt-2.5">
+          {renderList(territories)}
+          {contextTerritories.length > 0 && (
+            <div className="space-y-2">
+              {hasActiveMatch && (
+                <p className="m-0 text-[10.5px] font-bold uppercase tracking-wider text-[#8A6D4F]">
+                  Các giai đoạn khác trong chiến dịch
+                </p>
+              )}
+              {renderList(contextTerritories)}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -326,8 +358,8 @@ function PinActionRow({
 }
 
 const PIN_ARTICLE_SECTION_TITLES: Readonly<Record<PinArticleListMode, string>> = {
-  [PinArticleListMode.PIN_LINKED]: 'Bài viết gắn với điểm này',
-  [PinArticleListMode.TOPIC_FALLBACK]: 'Bài cùng chủ đề',
+  [PinArticleListMode.PIN_LINKED]: 'Bài viết về địa điểm này',
+  [PinArticleListMode.TOPIC_FALLBACK]: 'Bài viết cùng chiến dịch',
 };
 
 function ArticleCoverThumbnail({
@@ -433,26 +465,57 @@ function PinPreviewArticles({
   nodeArticles?: readonly PublicTimelineNodeArticle[];
   onOpenArticle?: (slug: string) => void;
 }) {
-  const { mode, items } = mergePinAndNodeArticles(pin, nodeArticles);
+  const { mode, items, pinDirectItems, nodeOnlyItems } = mergePinAndNodeArticles(
+    pin,
+    nodeArticles,
+  );
   if (items.length === 0) return null;
+
+  if (mode === PinArticleListMode.TOPIC_FALLBACK) {
+    return (
+      <ArticleCardList
+        headingLabel={PIN_ARTICLE_SECTION_TITLES[PinArticleListMode.TOPIC_FALLBACK]}
+        items={items}
+        onOpenArticle={onOpenArticle}
+      />
+    );
+  }
+
   return (
-    <ArticleCardList
-      headingLabel={PIN_ARTICLE_SECTION_TITLES[mode]}
-      items={items}
-      onOpenArticle={onOpenArticle}
-    />
+    <div className="space-y-3">
+      {pinDirectItems.length > 0 && (
+        <ArticleCardList
+          headingLabel={PIN_ARTICLE_SECTION_TITLES[PinArticleListMode.PIN_LINKED]}
+          items={pinDirectItems}
+          onOpenArticle={onOpenArticle}
+        />
+      )}
+      {nodeOnlyItems.length > 0 && (
+        <ArticleCardList
+          headingLabel="Bài viết cùng mốc thời gian"
+          items={nodeOnlyItems}
+          onOpenArticle={onOpenArticle}
+        />
+      )}
+    </div>
   );
 }
 
 function PinDetailBody({
   pin,
   nodeArticles,
+  activeTerritories,
+  contextTerritories,
+  previousTerritory,
   copied,
   onCopyShareLink,
   onOpenArticle,
 }: {
   pin: ResolvedAtlasPin;
   nodeArticles?: readonly PublicTimelineNodeArticle[];
+  activeTerritories: readonly PublicHistoricalMapTerritory[];
+  contextTerritories: readonly PublicHistoricalMapTerritory[];
+  previousTerritory: PublicHistoricalMapTerritory | null;
   copied: boolean;
   onCopyShareLink: () => Promise<void>;
   onOpenArticle?: (slug: string) => void;
@@ -473,6 +536,12 @@ function PinDetailBody({
         pin={pin}
         copied={copied}
         onCopyShareLink={onCopyShareLink}
+      />
+      <TerritoryBoundarySection
+        territories={activeTerritories}
+        contextTerritories={contextTerritories}
+        previousTerritory={previousTerritory}
+        pinSourceText={pin.metadata?.sourceText ?? null}
       />
       <PinSourceAndCoordsDetails key={pin.id} pin={pin} />
     </div>
@@ -569,35 +638,31 @@ function DrawerHeader({
   tab,
   pinCount,
   quickCheckCount,
-  compareAvailable,
   activePin,
   activeNodeStop,
   primaryTerritory,
   onChangeTab,
-  onOpenCompare,
   onOpenQuickCheck,
   onClose,
 }: {
   tab: DrawerTab;
   pinCount: number;
   quickCheckCount: number;
-  compareAvailable: boolean;
   activePin: ResolvedAtlasPin | null;
   activeNodeStop: CampaignNodeStop | null;
   primaryTerritory: PublicHistoricalMapTerritory | null;
   onChangeTab: (next: DrawerTab) => void;
-  onOpenCompare?: () => void;
   onOpenQuickCheck?: () => void;
   onClose: () => void;
 }) {
   return (
     <div className="shrink-0 border-b border-[#B8893F]/25 bg-[#FAF4E6]/95 px-2.5 py-2">
-      <div className="flex flex-nowrap items-center justify-between gap-1">
+      <div className="flex flex-nowrap items-center justify-between gap-1.5">
         <div className="flex min-w-0 shrink items-center gap-0.5 rounded-full border border-[#B8893F]/30 bg-white p-0.5 text-[11px] font-bold">
           <button
             type="button"
             onClick={() => onChangeTab(DrawerTab.DETAIL)}
-            className={`cursor-pointer whitespace-nowrap rounded-full px-2 py-0.5 transition ${
+            className={`min-h-[38px] cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 transition sm:min-h-[28px] sm:py-0.5 ${
               tab === DrawerTab.DETAIL
                 ? 'bg-[#7A1F24] text-white'
                 : 'text-[#5C4432] hover:text-[#7A1F24]'
@@ -608,41 +673,27 @@ function DrawerHeader({
           <button
             type="button"
             onClick={() => onChangeTab(DrawerTab.LIST)}
-            className={`cursor-pointer whitespace-nowrap rounded-full px-2 py-0.5 transition ${
+            className={`min-h-[38px] cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 transition sm:min-h-[28px] sm:py-0.5 ${
               tab === DrawerTab.LIST
                 ? 'bg-[#7A1F24] text-white'
                 : 'text-[#5C4432] hover:text-[#7A1F24]'
             }`}
           >
-            <span className="hidden sm:inline">Danh sách </span>({pinCount})
+            Danh sách ({pinCount})
           </button>
         </div>
 
         <div className="flex shrink-0 flex-nowrap items-center gap-1">
-          {compareAvailable && onOpenCompare && (
-            <button
-              type="button"
-              onClick={onOpenCompare}
-              title="So sánh hai mốc"
-              aria-label="So sánh hai mốc"
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#1D4ED8]/35 bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8] transition hover:bg-[#1D4ED8] hover:text-white"
-            >
-              <Columns2 size={11} aria-hidden="true" />
-              <span className="hidden sm:inline">So sánh</span>
-            </button>
-          )}
-
           {quickCheckCount > 0 && onOpenQuickCheck && (
             <button
               type="button"
               onClick={onOpenQuickCheck}
-              title={`Ôn nhanh (${quickCheckCount})`}
-              aria-label={`Ôn nhanh (${quickCheckCount})`}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#7A1F24]/35 bg-[#FBECEB]/80 px-2 py-0.5 text-[11px] font-bold text-[#7A1F24] transition hover:bg-[#7A1F24] hover:text-[#FFF6E3]"
+              title="Ôn nhanh"
+              aria-label="Ôn nhanh"
+              className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#7A1F24]/35 bg-[#FBECEB]/80 px-2.5 py-1 text-[11px] font-bold text-[#7A1F24] transition hover:bg-[#7A1F24] hover:text-[#FFF6E3] sm:min-h-[28px] sm:py-0.5"
             >
-              <HelpCircle size={11} aria-hidden="true" />
-              <span className="hidden sm:inline">Ôn nhanh </span>
-              <span>({quickCheckCount})</span>
+              <HelpCircle size={12} aria-hidden="true" />
+              <span>Ôn nhanh</span>
             </button>
           )}
 
@@ -651,7 +702,7 @@ function DrawerHeader({
             onClick={onClose}
             title="Thu gọn bảng thông tin"
             aria-label="Thu gọn bảng thông tin"
-            className="shrink-0 cursor-pointer rounded-full p-1 text-[#6E5846] hover:bg-[#F3E7CC] hover:text-[#5C191C]"
+            className="flex min-h-[38px] min-w-[36px] shrink-0 cursor-pointer items-center justify-center rounded-full p-1 text-[#6E5846] hover:bg-[#F3E7CC] hover:text-[#5C191C] sm:min-h-[28px] sm:min-w-[28px]"
           >
             <PanelRightClose size={15} aria-hidden="true" />
           </button>
@@ -673,6 +724,7 @@ function DrawerDetailBody({
   activePin,
   activeNodeStop,
   activeTerritories,
+  contextTerritories,
   previousTerritory,
   copied,
   onCopyShareLink,
@@ -681,6 +733,7 @@ function DrawerDetailBody({
   activePin: ResolvedAtlasPin | null;
   activeNodeStop: CampaignNodeStop | null;
   activeTerritories: readonly PublicHistoricalMapTerritory[];
+  contextTerritories: readonly PublicHistoricalMapTerritory[];
   previousTerritory: PublicHistoricalMapTerritory | null;
   copied: boolean;
   onCopyShareLink: () => Promise<void>;
@@ -688,7 +741,22 @@ function DrawerDetailBody({
 }) {
   const hasTerritories = activeTerritories.length > 0;
 
-  if (!activePin && !hasTerritories) {
+  if (activePin) {
+    return (
+      <PinDetailBody
+        pin={activePin}
+        nodeArticles={activeNodeStop?.articles}
+        activeTerritories={activeTerritories}
+        contextTerritories={contextTerritories}
+        previousTerritory={previousTerritory}
+        copied={copied}
+        onCopyShareLink={onCopyShareLink}
+        onOpenArticle={onOpenArticle}
+      />
+    );
+  }
+
+  if (!hasTerritories) {
     if (activeNodeStop) {
       return (
         <NodeOnlyDetailBody
@@ -706,22 +774,13 @@ function DrawerDetailBody({
 
   return (
     <div className="space-y-3">
-      {hasTerritories && (
-        <TerritoryBoundarySection
-          territories={activeTerritories}
+      {activeTerritories.map((territory) => (
+        <TerritoryBoundaryCard
+          key={territory.id}
+          territory={territory}
           previousTerritory={previousTerritory}
-          pinSourceText={activePin?.metadata?.sourceText ?? null}
         />
-      )}
-      {activePin && (
-        <PinDetailBody
-          pin={activePin}
-          nodeArticles={activeNodeStop?.articles}
-          copied={copied}
-          onCopyShareLink={onCopyShareLink}
-          onOpenArticle={onOpenArticle}
-        />
-      )}
+      ))}
     </div>
   );
 }
@@ -859,64 +918,66 @@ function DrawerListBody({
 function DrawerFooter({
   pins,
   activePin,
+  stepPinCount,
+  stepPinIndex,
+  canStepAcrossCampaign,
+  activeStopIndex,
+  totalStops,
   revealCount,
-  isPlaying,
   onStep,
-  onTogglePlay,
   onRevealAll,
 }: {
   pins: readonly ResolvedAtlasPin[];
   activePin: ResolvedAtlasPin | null;
+  stepPinCount?: number;
+  stepPinIndex?: number | null;
+  canStepAcrossCampaign: boolean;
+  activeStopIndex: number | null;
+  totalStops: number;
   revealCount: number | null;
-  isPlaying: boolean;
   onStep: (delta: -1 | 1) => void;
-  onTogglePlay?: () => void;
   onRevealAll?: () => void;
 }) {
-  if (pins.length <= 1) return null;
+  const totalCount =
+    typeof stepPinCount === 'number' && stepPinCount > 0
+      ? stepPinCount
+      : pins.length;
+  if (totalCount <= 1 && !canStepAcrossCampaign) return null;
 
   const foundIdx = activePin ? pins.findIndex((p) => p.id === activePin.id) : -1;
-  const currentIndex = foundIdx >= 0 ? foundIdx : 0;
+  const currentIndex =
+    typeof stepPinIndex === 'number' && stepPinIndex >= 0
+      ? stepPinIndex
+      : foundIdx >= 0
+        ? foundIdx
+        : 0;
+  const hasStopCounter = activeStopIndex !== null && totalStops > 0;
 
   return (
     <div className="shrink-0 border-t border-[#B8893F]/25 bg-[#FAF4E6]/95 px-3 py-2">
-      <div className="flex items-center justify-between gap-1.5">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onStep(-1)}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border border-[#B8893F]/45 bg-white px-2 py-1 text-[11px] font-semibold text-[#5C191C] transition hover:bg-[#F3E7CC]"
+          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border border-[#B8893F]/45 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#5C191C] transition hover:bg-[#F3E7CC] sm:min-h-[34px] sm:py-1 sm:text-[11px]"
         >
-          <ChevronLeft size={13} aria-hidden="true" /> Điểm trước
+          <ChevronLeft size={14} aria-hidden="true" /> Điểm trước
         </button>
 
-        <div className="flex min-w-0 flex-wrap items-center justify-center gap-1">
+        <div className="flex min-w-0 flex-col items-center justify-center text-center leading-tight">
           <span className="font-mono text-[11px] font-bold text-[#6B4C1F]">
-            {currentIndex + 1}/{pins.length}
+            Điểm {currentIndex + 1}/{totalCount}
           </span>
-          {onTogglePlay && (
-            <button
-              type="button"
-              onClick={onTogglePlay}
-              title={
-                isPlaying
-                  ? 'Dừng phát lần lượt các điểm'
-                  : 'Phát lần lượt các điểm'
-              }
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#7A1F24] px-2 py-0.5 text-[10.5px] font-bold text-[#FFF6E3] hover:bg-[#5C191C]"
-            >
-              {isPlaying ? (
-                <Pause size={10} aria-hidden="true" />
-              ) : (
-                <Play size={10} aria-hidden="true" />
-              )}
-              {isPlaying ? 'Dừng' : 'Phát'}
-            </button>
+          {hasStopCounter && (
+            <span className="text-[10px] font-semibold text-[#8A6D4F]">
+              Mốc {activeStopIndex + 1}/{totalStops}
+            </span>
           )}
           {revealCount !== null && onRevealAll && (
             <button
               type="button"
               onClick={onRevealAll}
-              className="cursor-pointer rounded-full border border-[#B8893F]/45 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5C191C] hover:bg-[#F3E7CC]"
+              className="mt-0.5 cursor-pointer rounded-full border border-[#B8893F]/45 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5C191C] hover:bg-[#F3E7CC]"
             >
               Hiện hết
             </button>
@@ -926,9 +987,9 @@ function DrawerFooter({
         <button
           type="button"
           onClick={() => onStep(1)}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border border-[#B8893F]/45 bg-white px-2 py-1 text-[11px] font-semibold text-[#5C191C] transition hover:bg-[#F3E7CC]"
+          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border border-[#B8893F]/45 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#5C191C] transition hover:bg-[#F3E7CC] sm:min-h-[34px] sm:py-1 sm:text-[11px]"
         >
-          Điểm sau <ChevronRight size={13} aria-hidden="true" />
+          Điểm sau <ChevronRight size={14} aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -940,73 +1001,63 @@ export function HistoricalMapDetailDrawer({
   activePin,
   activeNodeStop = null,
   activeTerritories = [],
+  contextTerritories = [],
   previousTerritory = null,
   pins,
+  stepPinCount,
+  stepPinIndex = null,
+  canStepAcrossCampaign = false,
+  activeStopIndex = null,
+  totalStops = 0,
   copied,
   revealCount = null,
-  isPlaying = false,
   query,
   readingArticleSlug = null,
   quickCheckCount = 0,
   quickCheckOpen = false,
   quickCheckQuestions = [],
-  compareAvailable = false,
-  compareOpen = false,
-  compareNodeAId = null,
-  compareNodeBId = null,
-  compareNodeOptions = [],
   onChangeQuery,
   onSelectPin,
-  onTogglePlay,
   onStepSequence,
   onRevealAll,
   onCopyShareLink,
+  onMobileExpandedChange,
   onOpenArticle,
   onCloseArticle,
   onOpenQuickCheck,
   onCloseQuickCheck,
-  onOpenCompare,
-  onCloseCompare,
-  onChangeCompareNodeA,
-  onChangeCompareNodeB,
-  onSwapCompareNodes,
   onClose,
 }: {
   open: boolean;
   activePin: ResolvedAtlasPin | null;
   activeNodeStop?: CampaignNodeStop | null;
   activeTerritories?: readonly PublicHistoricalMapTerritory[];
+  contextTerritories?: readonly PublicHistoricalMapTerritory[];
   previousTerritory?: PublicHistoricalMapTerritory | null;
   pins: readonly ResolvedAtlasPin[];
+  stepPinCount?: number;
+  stepPinIndex?: number | null;
+  canStepAcrossCampaign?: boolean;
+  activeStopIndex?: number | null;
+  totalStops?: number;
   copied: boolean;
   revealCount?: number | null;
-  isPlaying?: boolean;
   query?: string;
   readingArticleSlug?: string | null;
   quickCheckCount?: number;
   quickCheckOpen?: boolean;
   quickCheckQuestions?: readonly PublicMapQuickCheckQuestion[];
-  compareAvailable?: boolean;
-  compareOpen?: boolean;
-  compareNodeAId?: string | null;
-  compareNodeBId?: string | null;
-  compareNodeOptions?: readonly CompareTerritoryOption[];
   onChangeQuery?: (value: string) => void;
   onSelectPin: (pinId: string) => void;
   onSelectStepIndex?: (idx: number) => void;
-  onTogglePlay?: () => void;
   onStepSequence?: (delta: -1 | 1) => void;
   onRevealAll?: () => void;
   onCopyShareLink: () => Promise<void>;
+  onMobileExpandedChange?: (expanded: boolean) => void;
   onOpenArticle?: (slug: string) => void;
   onCloseArticle?: () => void;
   onOpenQuickCheck?: () => void;
   onCloseQuickCheck?: () => void;
-  onOpenCompare?: () => void;
-  onCloseCompare?: () => void;
-  onChangeCompareNodeA?: (id: string) => void;
-  onChangeCompareNodeB?: (id: string) => void;
-  onSwapCompareNodes?: () => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<DrawerTab>(DrawerTab.DETAIL);
@@ -1015,11 +1066,6 @@ export function HistoricalMapDetailDrawer({
   if (!open) return null;
 
   const isReadingArticle = Boolean(readingArticleSlug);
-  const canRenderComparePanel =
-    compareOpen &&
-    Boolean(compareNodeAId) &&
-    Boolean(compareNodeBId) &&
-    compareNodeOptions.length >= 2;
 
   const handleStep = (delta: -1 | 1) => {
     if (onStepSequence) {
@@ -1060,32 +1106,16 @@ export function HistoricalMapDetailDrawer({
         />
       );
     }
-    if (canRenderComparePanel && compareNodeAId && compareNodeBId) {
-      return (
-        <HistoricalMapComparePanel
-          options={compareNodeOptions}
-          nodeAId={compareNodeAId}
-          nodeBId={compareNodeBId}
-          onChangeNodeA={(id) => onChangeCompareNodeA?.(id)}
-          onChangeNodeB={(id) => onChangeCompareNodeB?.(id)}
-          onSwap={() => onSwapCompareNodes?.()}
-          onBack={() => onCloseCompare?.()}
-          onClosePanel={onClose}
-        />
-      );
-    }
     return (
       <>
         <DrawerHeader
           tab={tab}
           pinCount={pins.length}
           quickCheckCount={quickCheckCount}
-          compareAvailable={compareAvailable}
           activePin={activePin}
           activeNodeStop={activeNodeStop}
           primaryTerritory={activeTerritories[0] ?? null}
           onChangeTab={setTab}
-          onOpenCompare={onOpenCompare}
           onOpenQuickCheck={onOpenQuickCheck}
           onClose={onClose}
         />
@@ -1096,6 +1126,7 @@ export function HistoricalMapDetailDrawer({
               activePin={activePin}
               activeNodeStop={activeNodeStop}
               activeTerritories={activeTerritories}
+              contextTerritories={contextTerritories}
               previousTerritory={previousTerritory}
               copied={copied}
               onCopyShareLink={onCopyShareLink}
@@ -1115,10 +1146,13 @@ export function HistoricalMapDetailDrawer({
         <DrawerFooter
           pins={pins}
           activePin={activePin}
+          stepPinCount={stepPinCount}
+          stepPinIndex={stepPinIndex}
+          canStepAcrossCampaign={canStepAcrossCampaign}
+          activeStopIndex={activeStopIndex}
+          totalStops={totalStops}
           revealCount={revealCount}
-          isPlaying={isPlaying}
           onStep={handleStep}
-          onTogglePlay={onTogglePlay}
           onRevealAll={onRevealAll}
         />
       </>
@@ -1132,7 +1166,13 @@ export function HistoricalMapDetailDrawer({
     >
       <MobileSheetHandle
         expanded={mobileExpanded}
-        onToggleExpand={() => setMobileExpanded((prev) => !prev)}
+        onToggleExpand={() =>
+          setMobileExpanded((prev) => {
+            const next = !prev;
+            onMobileExpandedChange?.(next);
+            return next;
+          })
+        }
       />
       {renderDrawerBody()}
     </aside>

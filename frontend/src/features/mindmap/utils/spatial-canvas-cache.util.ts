@@ -146,3 +146,32 @@ export function clearSpatialCanvasCache(userId?: string | null): void {
     // Ignore storage access errors
   }
 }
+
+/**
+ * Đọc bản nháp theo userId; nếu người dùng vừa đăng nhập mà có bản nháp guest mới hơn
+ * (hoặc tài khoản chưa có bản nháp riêng), tự động di trú sang khóa userId và xóa khóa guest.
+ */
+export function loadOrMigrateSpatialCanvasCache(
+  userId?: string | null,
+): SpatialCanvasCacheSnapshot | null {
+  const cleanUserId = userId?.trim() || null;
+  if (!cleanUserId) return loadSpatialCanvasCache(null);
+
+  const userSnap = loadSpatialCanvasCache(cleanUserId);
+  const guestSnap = loadSpatialCanvasCache(null);
+
+  if (guestSnap && (!userSnap || guestSnap.updatedAt > userSnap.updatedAt)) {
+    saveSpatialCanvasCache(
+      {
+        nodes: guestSnap.nodes,
+        useGoogleSearch: guestSnap.useGoogleSearch,
+        showSemLayer: guestSnap.showSemLayer,
+      },
+      cleanUserId,
+    );
+    clearSpatialCanvasCache(null);
+    return guestSnap;
+  }
+
+  return userSnap;
+}

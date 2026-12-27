@@ -8,7 +8,7 @@ import { PrismaService } from '../../services/prisma.service';
 import { WINSTON_MODULE_PROVIDER } from 'nest-winston';
 import { Logger } from 'winston';
 
-const DEFAULT_FRONTEND_ORIGIN = 'https://hisgo.io.vn';
+const DEFAULT_LOCAL_FRONTEND_ORIGIN = 'http://localhost:3000';
 const LOCAL_BACKEND_ORIGIN_PATTERN =
   /^https?:\/\/(localhost|127\.0\.0\.1):5000(\/|$)/i;
 const DEFAULT_CONTENT_REVIEW_CTA = 'Xem chi tiết nội dung';
@@ -27,7 +27,7 @@ export function resolveFullFrontendUrl(linkUrl?: string): string | null {
   const baseOrigin = (
     frontendUrl ||
     usableAppUrl ||
-    DEFAULT_FRONTEND_ORIGIN
+    DEFAULT_LOCAL_FRONTEND_ORIGIN
   ).replace(/\/+$/, '');
   const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${baseOrigin}${normalizedPath}`;

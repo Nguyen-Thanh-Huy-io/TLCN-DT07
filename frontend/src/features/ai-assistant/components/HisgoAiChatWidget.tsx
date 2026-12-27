@@ -12,26 +12,84 @@ import {
   X,
 } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
-import { useHisgoAiChatWidget } from '../hooks/useHisgoAiChatWidget';
+import {
+  useHisgoAiChatWidget,
+  type MapAiDockState,
+} from '../hooks/useHisgoAiChatWidget';
 import { AssistantChatMessages } from './HisgoAiChatWidgetParts';
 
 const HEADER_ICON_BTN_CLASS =
   'rounded-lg p-1.5 text-white/75 hover:bg-white/15 hover:text-white cursor-pointer';
 
+function resolveMapMobileBottomClass(dock: MapAiDockState): string {
+  if (dock.drawerOpen && dock.drawerExpanded) return 'bottom-[calc(72vh+10px)]';
+  if (dock.drawerOpen) return 'bottom-[calc(42vh+10px)]';
+  if (dock.hasTimeline) return 'bottom-[118px]';
+  return 'bottom-4';
+}
+
+function resolveMapDesktopRightClass(dock: MapAiDockState): string {
+  if (!dock.drawerOpen) return 'lg:right-4';
+  return dock.drawerWide ? 'lg:right-[656px]' : 'lg:right-[416px]';
+}
+
+function resolveWidgetPositionClasses(
+  mapDockState: MapAiDockState,
+  hasMobileBottomBar: boolean,
+  open: boolean,
+): string {
+  if (mapDockState.active) {
+    const mobileBottom = resolveMapMobileBottomClass(mapDockState);
+    const desktopBottom = mapDockState.hasTimeline
+      ? 'lg:bottom-[114px]'
+      : 'lg:bottom-6';
+    const desktopRight = resolveMapDesktopRightClass(mapDockState);
+    const zIndex = open ? 'z-[560]' : 'z-[540]';
+    return `fixed right-3 ${mobileBottom} ${desktopBottom} ${desktopRight} ${zIndex} transition-[bottom,right] duration-200 print:hidden`;
+  }
+
+  const bottomClass = hasMobileBottomBar
+    ? 'bottom-20 lg:bottom-6'
+    : 'bottom-4 sm:bottom-6';
+  const zIndex = open ? 'z-[75]' : 'z-40';
+  return `fixed right-3 print:hidden sm:right-5 ${bottomClass} ${zIndex}`;
+}
+
+function resolveDialogSizeClasses(
+  mapDockState: MapAiDockState,
+  expanded: boolean,
+): string {
+  if (mapDockState.active && mapDockState.hasTimeline) {
+    return expanded
+      ? 'h-[calc(100dvh-6rem)] sm:h-[min(640px,calc(100dvh-15.5rem))] sm:max-h-[calc(100dvh-15.5rem)] sm:w-[540px]'
+      : 'h-[min(520px,calc(100dvh-6rem))] sm:h-[min(520px,calc(100dvh-15.5rem))] sm:max-h-[calc(100dvh-15.5rem)] sm:w-[400px]';
+  }
+  if (mapDockState.active) {
+    return expanded
+      ? 'h-[calc(100dvh-6rem)] sm:h-[min(700px,calc(100dvh-10rem))] sm:max-h-[calc(100dvh-10rem)] sm:w-[560px]'
+      : 'h-[min(560px,calc(100dvh-6rem))] sm:h-[min(560px,calc(100dvh-10rem))] sm:max-h-[calc(100dvh-10rem)] sm:w-[420px]';
+  }
+  return expanded
+    ? 'h-[calc(100dvh-6rem)] sm:h-[min(720px,calc(100dvh-7.5rem))] sm:max-h-[calc(100dvh-7.5rem)] sm:w-[560px]'
+    : 'h-[min(560px,calc(100dvh-6rem))] sm:h-[min(580px,calc(100dvh-7.5rem))] sm:max-h-[calc(100dvh-7.5rem)] sm:w-[420px]';
+}
+
 export function HisgoAiChatWidget() {
   const {
     expanded, handleReset, handleSend, hasMobileBottomBar, hidden, input,
-    messages, open, quickPrompts, scrollRef, sending, setExpanded, setInput,
-    setOpen, setUseGoogleSearch, useGoogleSearch,
+    mapDockState, messages, open, quickPrompts, scrollRef, sending, setExpanded,
+    setInput, setOpen, setUseGoogleSearch, useGoogleSearch,
   } = useHisgoAiChatWidget();
 
   if (hidden) return null;
 
   return (
     <div
-      className={`fixed right-3 print:hidden sm:right-5 ${
-        hasMobileBottomBar ? 'bottom-20 lg:bottom-6' : 'bottom-4 sm:bottom-6'
-      } ${open ? 'z-[75]' : 'z-40'}`}
+      className={resolveWidgetPositionClasses(
+        mapDockState,
+        hasMobileBottomBar,
+        open,
+      )}
     >
       {open && (
         <div
@@ -39,13 +97,9 @@ export function HisgoAiChatWidget() {
           aria-modal="true"
           data-ai-chat-dialog="true"
           aria-label="Trợ lý Sử học AI HISGO"
-          className={`fixed inset-x-3 bottom-[4.5rem] flex max-h-[calc(100dvh-5.5rem)] flex-col overflow-hidden rounded-2xl border border-[#D4AE67]/70 bg-[#FFFCF5] text-stone-900 shadow-[0_18px_54px_rgba(45,26,16,0.28)] transition-all sm:static sm:inset-auto sm:mb-3 ${
-            expanded
-              ? 'h-[calc(100dvh-5.5rem)] sm:h-[min(740px,calc(100dvh-6.5rem))] sm:w-[580px]'
-              : 'h-[min(560px,calc(100dvh-5.5rem))] sm:h-[min(600px,calc(100dvh-6.5rem))] sm:w-[440px]'
-          }`}
+          className={`fixed inset-x-3 bottom-[4.5rem] flex max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-2xl border border-[#D4AE67]/70 bg-[#FFFCF5] text-stone-900 shadow-[0_18px_54px_rgba(45,26,16,0.28)] transition-all sm:static sm:inset-auto sm:mb-3 ${resolveDialogSizeClasses(mapDockState, expanded)}`}
         >
-          <div className="flex items-center justify-between border-b border-[#D4AE67]/35 bg-gradient-to-r from-[#4E1015] via-[#65171D] to-[#4E1015] px-5 py-3.5 text-white">
+          <div className="flex shrink-0 items-center justify-between border-b border-[#D4AE67]/35 bg-gradient-to-r from-[#4E1015] via-[#65171D] to-[#4E1015] px-5 py-3.5 text-white">
             <div className="flex min-w-0 items-center gap-3">
               <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#C99C48] to-[#B8893F] text-[#3D0A0E] shadow-xs">
                 <Sparkles size={18} />

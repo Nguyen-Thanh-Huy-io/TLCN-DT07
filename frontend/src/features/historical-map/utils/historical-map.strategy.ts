@@ -646,6 +646,8 @@ export function resolvePinArticles(pin: ResolvedAtlasPin): ResolvedPinArticlesRe
 
 export interface MergedPinAndNodeArticlesResult extends ResolvedPinArticlesResult {
   readonly hasNodeArticles: boolean;
+  readonly pinDirectItems: readonly PublicTimelineNodeArticle[];
+  readonly nodeOnlyItems: readonly PublicTimelineNodeArticle[];
 }
 
 function appendOrEnrichArticle(
@@ -688,20 +690,35 @@ export function mergePinAndNodeArticles(
     return {
       ...pinResolved,
       hasNodeArticles: false,
+      pinDirectItems: [],
+      nodeOnlyItems: [],
     };
   }
 
   const indexBySlug = new Map<string, number>();
   const items: PublicTimelineNodeArticle[] = [];
+  const pinDirectItems: PublicTimelineNodeArticle[] = [];
+  const nodeOnlyItems: PublicTimelineNodeArticle[] = [];
   let hasNodeArticles = false;
 
   for (const article of directPinItems) {
-    appendOrEnrichArticle(items, indexBySlug, article);
+    if (appendOrEnrichArticle(items, indexBySlug, article)) {
+      pinDirectItems.push(items[items.length - 1]);
+    }
   }
 
   for (const article of validNodeItems) {
     if (appendOrEnrichArticle(items, indexBySlug, article)) {
       hasNodeArticles = true;
+      nodeOnlyItems.push(items[items.length - 1]);
+    }
+  }
+
+  // Đồng bộ coverImageUrl nếu bản ghi của node đã làm giàu ảnh cho bản ghi của pin
+  for (let i = 0; i < pinDirectItems.length; i += 1) {
+    const idx = indexBySlug.get(pinDirectItems[i].slug);
+    if (idx !== undefined) {
+      pinDirectItems[i] = items[idx];
     }
   }
 
@@ -709,5 +726,103 @@ export function mergePinAndNodeArticles(
     mode: PinArticleListMode.PIN_LINKED,
     items,
     hasNodeArticles,
+    pinDirectItems,
+    nodeOnlyItems,
   };
+}
+
+const MAX_SHORT_YEAR_LABEL_LEN = 11;
+const SHORT_CENTURY_RANGE_REGEX =
+  /Thế\s*kỷ\s*([IVX]+)\s*(?:[–-]\s*([IVX]+))?\s*(TCN|BCE|BC)?/i;
+const SHORT_YEAR_RANGE_REGEX =
+  /\b(\d{3,4})\s*[–-]\s*(?:\d{1,2}\s*[/.-]\s*)?(\d{3,4})\b/;
+const SHORT_MONTH_YEAR_RANGE_REGEX =
+  /\b\d{1,2}\s*[/.-]\s*(\d{3,4})\s*[–-]\s*\d{1,2}\s*[/.-]\s*(\d{3,4})\b/;
+const SHORT_BCE_YEAR_REGEX = /\b(\d{1,4})\s*(TCN|BCE|BC)\b/i;
+const SHORT_SINGLE_YEAR_REGEX = /\b(\d{3,4})\b/;
+
+export function extractShortYearLabel(dateLabel: string): string {
+  const trimmed = dateLabel.trim();
+  if (!trimmed) return '';
+
+  const centuryMatch = SHORT_CENTURY_RANGE_REGEX.exec(trimmed);
+  if (centuryMatch) {
+    const start = centuryMatch[1].toUpperCase();
+    const end = centuryMatch[2]?.toUpperCase();
+    const bce = centuryMatch[3] ? ' TCN' : '';
+    const candidate = end ? `TK ${start}–${end}${bce}` : `TK ${start}${bce}`;
+    return candidate.slice(0, MAX_SHORT_YEAR_LABEL_LEN).trim();
+  }
+
+  const monthYearRange = SHORT_MONTH_YEAR_RANGE_REGEX.exec(trimmed);
+  if (monthYearRange) {
+    return monthYearRange[1] === monthYearRange[2]
+      ? monthYearRange[1]
+      : `${monthYearRange[1]}–${monthYearRange[2]}`;
+  }
+
+  const yearRange = SHORT_YEAR_RANGE_REGEX.exec(trimmed);
+  if (yearRange) {
+    return yearRange[1] === yearRange[2]
+      ? yearRange[1]
+      : `${yearRange[1]}–${yearRange[2]}`;
+  }
+
+  const bceYear = SHORT_BCE_YEAR_REGEX.exec(trimmed);
+  if (bceYear) {
+    return `${bceYear[1]} TCN`.slice(0, MAX_SHORT_YEAR_LABEL_LEN).trim();
+  }
+
+  const singleYear = SHORT_SINGLE_YEAR_REGEX.exec(trimmed);
+  if (singleYear) {
+    return singleYear[1];
+  }
+
+  return trimmed.length <= MAX_SHORT_YEAR_LABEL_LEN
+    ? trimmed
+    : trimmed.slice(0, MAX_SHORT_YEAR_LABEL_LEN - 1).trimEnd() + '…';
+}
+
+export function shouldShowTimelineTickLabel(
+  idx: number,
+  total: number,
+  isActive: boolean,
+  maxLabels: number,
+): boolean {
+  if (total <= 0 || idx < 0 || idx >= total) return false;
+  if (isActive || idx === 0 || idx === total - 1) return true;
+  if (total <= maxLabels) return true;
+  const safeMax = Math.max(2, maxLabels);
+  const step = Math.ceil((total - 1) / (safeMax - 1));
+  return idx % step === 0 && total - 1 - idx >= Math.max(1, Math.floor(step / 2));
+}
+
+const DAY_MONTH_SLASH_REGEX = /\b(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*\d{3,4}\b/;
+const MONTH_ONLY_VI_REGEX = /(?:tháng|t)\s*(\d{1,2})\s*(?:\/\s*\d{3,4})?/i;
+
+function extractShortDayMonthLabel(dateLabel: string): string {
+  const trimmed = dateLabel.trim();
+  if (!trimmed) return '';
+  const dmMatch = DAY_MONTH_SLASH_REGEX.exec(trimmed);
+  if (dmMatch) {
+    return `${Number(dmMatch[1])}/${Number(dmMatch[2])}`;
+  }
+  const monthMatch = MONTH_ONLY_VI_REGEX.exec(trimmed);
+  if (monthMatch) {
+    return `T${Number(monthMatch[1])}`;
+  }
+  return extractShortYearLabel(trimmed);
+}
+
+/** Tạo nhãn ngắn cho từng mốc trên thanh dòng thời gian (cùng 1 năm thì hiện ngày/tháng). */
+export function buildTimelineTickLabels(
+  stops: readonly Pick<CampaignNodeStop, 'dateLabel'>[],
+): string[] {
+  const yearLabels = stops.map((stop) => extractShortYearLabel(stop.dateLabel));
+  const nonEmptyYears = yearLabels.filter(Boolean);
+  const uniqueYears = new Set(nonEmptyYears);
+  const singleYearCampaign =
+    stops.length >= 2 && uniqueYears.size === 1 && /^\d{3,4}$/.test(nonEmptyYears[0]);
+  if (!singleYearCampaign) return yearLabels;
+  return stops.map((stop) => extractShortDayMonthLabel(stop.dateLabel));
 }

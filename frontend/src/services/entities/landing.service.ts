@@ -22,7 +22,7 @@ import {
   type PublicTimelineNodeArticle,
   type PublicTopicRef,
 } from '@/services/public/public-content.service';
-import { INTERNAL_API_BASE_URL } from '@/constants/api-url';
+import { resolvePublicFetchBaseUrl } from '@/constants/api-url';
 import type {
   PublicPeriodDto,
   PublicSubPeriodDto,
@@ -44,8 +44,6 @@ import {
   sanitizeMetadata,
   type PublicGraph,
 } from './landing-graph';
-
-const API_URL = INTERNAL_API_BASE_URL;
 
 interface ResolvedNodeArticle {
   id: string;
@@ -548,7 +546,7 @@ function createLightweightGraph(
 }
 
 /**
- * Tải nhẹ dữ liệu cho `/dong-thoi-gian` và `/api/public/timeline-realm`:
+ * Tải nhẹ dữ liệu cho `/dong-thoi-gian` và `/bff/timeline-realm`:
  * - Bước 1: gọi song song `fetchTimelines({ summary: true })`, `fetchTopics()`, `fetchCategories()`
  *   để dựng `availableRealms` và xác định nhánh gốc cần tải.
  * - Bước 2: chỉ gọi `fetchTimelines({ rootTopicId })` cho đúng nhánh đó (không gọi `loadGraph()` 145 timelines).
@@ -556,7 +554,7 @@ function createLightweightGraph(
  */
 export async function fetchTimelineRealmBundle(
   targetRealmId?: string,
-  options?: { nodeLimit?: number },
+  options?: { nodeLimit?: number; fallbackToDefault?: boolean },
 ): Promise<TimelineRealmBundleDto> {
   const [summaryTimelines, topics, categories] = await Promise.all([
     fetchTimelines({ summary: true }),
@@ -584,11 +582,16 @@ export async function fetchTimelineRealmBundle(
     };
   }
 
-  const resolvedRealm = normalizedTarget
+  const matchedRealm = normalizedTarget
     ? availableRealms.find(
         (realm) => realm.id === normalizedTarget || realm.slug === normalizedTarget,
       )
-    : resolveDefaultRealmSummary(availableRealms);
+    : undefined;
+  const resolvedRealm =
+    matchedRealm ??
+    (!normalizedTarget || options?.fallbackToDefault
+      ? resolveDefaultRealmSummary(availableRealms)
+      : undefined);
 
   if (!resolvedRealm) {
     return { periods: [], events: [], availableRealms, categories, resolvedRealmId: null };
@@ -1002,7 +1005,7 @@ export const fetchEntityBySlugCached = cache(fetchEntityBySlug);
 export async function fetchPublicList<T>(endpoint: string): Promise<T[]> {
   try {
     /* eslint-disable-next-line no-restricted-syntax -- Server Component data fetching */
-    const response = await fetch(`${API_URL}${endpoint}`, { cache: 'no-store' });
+    const response = await fetch(`${resolvePublicFetchBaseUrl()}${endpoint}`, { cache: 'no-store' });
     if (!response.ok) return [];
     const body = await response.json();
     const payload = body?.data ?? body;

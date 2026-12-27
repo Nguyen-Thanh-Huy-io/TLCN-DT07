@@ -55,7 +55,7 @@ import { SK_SELECTED_CLASS, type Era, type SubEra, type TimeNode, type TimelineE
 import type { TimelineDetailPayload } from "./TimelineNodes";
 
 const SAVED_STORAGE_KEY = "hisgo:timeline:saved-events";
-const TIMELINE_REALM_API_PATH = "/api/public/timeline-realm";
+const TIMELINE_REALM_API_PATH = "/bff/timeline-realm";
 const TIMELINE_REALM_ALL_PARAM = "all";
 const URL_QUERY_SCOPE = "scope";
 const URL_QUERY_FOCUS = "focus";

@@ -29,6 +29,15 @@ export function resolveRuntimeBackendUrl(): string {
  */
 export const INTERNAL_API_BASE_URL = resolveRuntimeBackendUrl();
 
+/**
+ * Chọn base URL cho các hàm đọc `/public/*`:
+ * - Trên trình duyệt (Client Component): đi qua Next.js proxy `/api-proxy` cùng origin.
+ * - Trên server (SSR / Route Handler): gọi thẳng Backend nội bộ runtime.
+ */
+export function resolvePublicFetchBaseUrl(): string {
+  return typeof window !== 'undefined' ? API_PROXY_PATH : resolveRuntimeBackendUrl();
+}
+
 export const GUEST_ID_HEADER_NAME = 'x-guest-id';
 
 /**

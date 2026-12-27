@@ -3,8 +3,14 @@ import {
   NotFoundException,
   ConflictException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma, UserRole, UserStatus } from '@prisma/client';
+import {
+  USER_ACCOUNT_EVENTS,
+  type UserRoleChangedPayload,
+} from '../common/constants/user-account-events.constant';
 import { QueryUserDto } from './dto/query-user.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -21,6 +27,7 @@ export class UserService {
     private readonly prisma: PrismaService,
     private readonly customLogger: CustomLoggerService,
     private readonly redisService: RedisService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async create(createUserDto: CreateUserDto) {
@@ -173,9 +180,11 @@ export class UserService {
     }
 
     // Đổi vai trò / trạng thái / mật khẩu phải có hiệu lực ngay: thu hồi mọi token đang dùng.
+    const roleChanged =
+      authData.role !== undefined && authData.role !== before.role;
     const revokeSessions =
       Boolean(password) ||
-      (authData.role !== undefined && authData.role !== before.role) ||
+      roleChanged ||
       (authData.status !== undefined && authData.status !== before.status);
 
     const dataToUpdate: any = { ...authData };
@@ -233,6 +242,20 @@ export class UserService {
       // AuthGuard cache tokenVersion trong Redis — xóa để lần gọi kế tiếp đọc bản mới.
       await this.redisService.del(tokenVersionCacheKey(id));
     }
+
+    if (roleChanged) {
+      const payload: UserRoleChangedPayload = {
+        userId: updated.id,
+        email: updated.email,
+        username: updated.username,
+        previousRole: before.role,
+        newRole: updated.role,
+        verified: updated.verified,
+        changedById: requesterId ?? null,
+      };
+      this.eventEmitter?.emit(USER_ACCOUNT_EVENTS.ROLE_CHANGED, payload);
+    }
+
     return updated;
   }
 

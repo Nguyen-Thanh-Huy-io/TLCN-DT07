@@ -12,8 +12,12 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import * as jwt from 'jsonwebtoken';
-import config from '../common/config/app.config';
+import {
+  extractBearerToken,
+  verifyAccessTokenWithState,
+} from '../common/guards/token-verification.util';
+import { PrismaService } from '../common/services/prisma.service';
+import { RedisService } from '../common/services/redis.service';
 import { CreateNoteDto, QueryNoteDto, UpdateNoteDto } from './dto/note.dto';
 import { NoteService } from './note.service';
 
@@ -22,17 +26,22 @@ const X_GUEST_ID_HEADER = 'x-guest-id';
 @ApiTags('Notes (Ghi chú bài học & bài viết)')
 @Controller('notes')
 export class NoteController {
-  constructor(private readonly noteService: NoteService) {}
+  constructor(
+    private readonly noteService: NoteService,
+    private readonly redisService: RedisService,
+    private readonly prismaService: PrismaService,
+  ) {}
 
-  private extractUserId(req: Request): string | undefined {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) return undefined;
-    const token = authHeader.split(' ')[1];
+  private async extractUserId(req: Request): Promise<string | undefined> {
+    const token = extractBearerToken(req.headers.authorization);
+    if (!token) return undefined;
     try {
-      const payload = jwt.verify(token, config.jwt_access_secret) as {
-        userId?: string;
-      };
-      return payload?.userId;
+      const payload = await verifyAccessTokenWithState(
+        token,
+        this.redisService,
+        this.prismaService,
+      );
+      return payload.userId;
     } catch {
       return undefined;
     }
@@ -40,38 +49,36 @@ export class NoteController {
 
   @Get()
   @ApiOperation({ summary: 'Lấy danh sách ghi chú theo bài viết / bài học' })
-  findAll(
+  async findAll(
     @Req() req: Request,
     @Query() query: QueryNoteDto,
     @Headers(X_GUEST_ID_HEADER) guestHeader?: string,
   ) {
-    const userId = this.extractUserId(req);
+    const userId = await this.extractUserId(req);
     const guestId = query.guestId || guestHeader;
     return this.noteService.findAll(userId, { ...query, guestId });
   }
 
   @Get('labels')
   @ApiOperation({ summary: 'Nhãn ghi chú người học đã dùng (gợi ý khi gõ)' })
-  findLabels(
+  async findLabels(
     @Req() req: Request,
     @Query('guestId') guestQuery?: string,
     @Headers(X_GUEST_ID_HEADER) guestHeader?: string,
   ): Promise<string[]> {
-    return this.noteService.findLabels(
-      this.extractUserId(req),
-      guestQuery || guestHeader,
-    );
+    const userId = await this.extractUserId(req);
+    return this.noteService.findLabels(userId, guestQuery || guestHeader);
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Xem chi tiết một ghi chú' })
-  findOne(
+  async findOne(
     @Param('id') id: string,
     @Req() req: Request,
     @Query('guestId') guestQuery?: string,
     @Headers(X_GUEST_ID_HEADER) guestHeader?: string,
   ) {
-    const userId = this.extractUserId(req);
+    const userId = await this.extractUserId(req);
     const guestId = guestQuery || guestHeader;
     return this.noteService.findOne(id, userId, guestId);
   }
@@ -80,39 +87,39 @@ export class NoteController {
   @ApiOperation({
     summary: 'Tạo ghi chú mới (hỗ trợ cả người dùng đăng nhập & khách)',
   })
-  create(
+  async create(
     @Body() dto: CreateNoteDto,
     @Req() req: Request,
     @Headers(X_GUEST_ID_HEADER) guestHeader?: string,
   ) {
-    const userId = this.extractUserId(req);
+    const userId = await this.extractUserId(req);
     const guestId = dto.guestId || guestHeader;
     return this.noteService.create({ ...dto, guestId }, userId);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Cập nhật nội dung / màu sắc ghi chú' })
-  update(
+  async update(
     @Param('id') id: string,
     @Body() dto: UpdateNoteDto,
     @Req() req: Request,
     @Query('guestId') guestQuery?: string,
     @Headers(X_GUEST_ID_HEADER) guestHeader?: string,
   ) {
-    const userId = this.extractUserId(req);
+    const userId = await this.extractUserId(req);
     const guestId = guestQuery || guestHeader;
     return this.noteService.update(id, dto, userId, guestId);
   }
 
   @Delete(':id')
   @ApiOperation({ summary: 'Xoá một ghi chú' })
-  remove(
+  async remove(
     @Param('id') id: string,
     @Req() req: Request,
     @Query('guestId') guestQuery?: string,
     @Headers(X_GUEST_ID_HEADER) guestHeader?: string,
   ) {
-    const userId = this.extractUserId(req);
+    const userId = await this.extractUserId(req);
     const guestId = guestQuery || guestHeader;
     return this.noteService.remove(id, userId, guestId);
   }

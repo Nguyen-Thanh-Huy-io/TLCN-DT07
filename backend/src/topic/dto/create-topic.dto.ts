@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ContentStatus, TopicIcon } from '@prisma/client';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export class CreateTopicDto {
   @ApiPropertyOptional({
@@ -75,6 +76,7 @@ export class CreateTopicDto {
   @IsString()
   @IsOptional()
   @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   coverImageUrl?: string;
 
   @ApiPropertyOptional({

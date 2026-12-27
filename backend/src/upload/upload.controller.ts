@@ -46,7 +46,7 @@ function createMemoryUploadOptions(
     storage: memoryStorage(),
     limits: { fileSize: maxBytes },
     fileFilter: (_req, file, cb) => {
-      const ext = extname(file.originalname).toLowerCase();
+      const ext = extname(file.originalname || '').toLowerCase();
       if (allowedExtensions.includes(ext)) {
         cb(null, true);
       } else {

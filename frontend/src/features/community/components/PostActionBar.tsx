@@ -463,7 +463,7 @@ export function PostCard({
 
   return (
     <article className="rounded-[8px] border border-[#E5DAC4] bg-[#FDF9F0] p-6 transition-colors hover:border-[#D8C8AA] md:p-8">
-      <PostAuthorHeader authorName={authorName} authorProfileHref={authorProfileHref} publishedAt={post.publishedAt || post.createdAt} showFollowButton={showFollowButton} isOwnPost={effectiveIsOwnPost} effectiveFollowed={effectiveFollowed} followLoading={followLoading} onToggleFollow={() => void handleToggleFollowAuthor()} isSharedBlog={Boolean(sharedBlog)} isMediaPost={isMediaPost} period={parsed.period} locations={parsed.locations} />
+      <PostAuthorHeader authorName={authorName} authorAvatarUrl={activePost.author?.avatarUrl} authorProfileHref={authorProfileHref} publishedAt={post.publishedAt || post.createdAt} showFollowButton={showFollowButton} isOwnPost={effectiveIsOwnPost} effectiveFollowed={effectiveFollowed} followLoading={followLoading} onToggleFollow={() => void handleToggleFollowAuthor()} isSharedBlog={Boolean(sharedBlog)} isMediaPost={isMediaPost} period={parsed.period} locations={parsed.locations} />
 
       <PostQuestionContent title={activePost.title} isDirectLongForm={false} summaryText={summaryText} expandedText={expandedText} paragraphs={parsed.paragraphs} fullParagraphText={fullParagraphText} hasMoreContent={hasMoreContent} onExpandContent={handleExpandContent} />
 

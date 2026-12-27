@@ -27,7 +27,7 @@ interface UsePostCommentsProps {
 interface CommentPayloadData {
   id?: string;
   authorId?: string;
-  author?: { id?: string; username?: string };
+  author?: { id?: string; username?: string; avatarUrl?: string | null };
   authorName?: string;
   content?: string;
   createdAt?: string;
@@ -49,6 +49,7 @@ export function usePostComments({
 }: UsePostCommentsProps) {
   const user = useAuthSession();
   const currentUserName = user?.username || 'Bạn đọc HISGO';
+  const currentUserAvatarUrl = user?.avatarUrl ?? null;
   const currentUserId = user?.id || 'guest-user';
 
   const [comments, setComments] = useState<CommunityCommentItem[]>([]);
@@ -112,6 +113,7 @@ export function usePostComments({
           authorId: newComment.author?.id || newComment.authorId || 'anonymous',
           authorName:
             newComment.author?.username || newComment.authorName || 'Thành viên HISGO',
+          authorAvatarUrl: newComment.author?.avatarUrl ?? null,
           content: commentContent,
           createdAt: newComment.createdAt || new Date().toISOString(),
           likes: newComment.likeCount || newComment.likesCount || 0,
@@ -365,6 +367,7 @@ export function usePostComments({
     user,
     currentUserId,
     currentUserName,
+    currentUserAvatarUrl,
     comments,
     sortedComments,
     totalCommentCount,

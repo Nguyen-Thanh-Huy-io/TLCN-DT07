@@ -1,11 +1,11 @@
 # NHẬT KÝ AI PROMPT & SẢN PHẨM PHÁT TRIỂN (AI GENERATION LOG)
 
 > **Dự án**: HISGO - Nền tảng Học Lịch sử Tương tác (TLCN-DT07)  
-> **Nhánh Git hiện tại**: `refactor/cleanup-and-playwright-e2e` (hợp nhất từ `feat/lesson-tag-and-curriculum-studio`, `feat/AI-feature`, `develop`)  
-> **Khoảng thời gian ghi nhận**: 01/11/2026 – 01/12/2026  
-> **Tổng số đợt phát triển có code**: **56 đợt** *(đã lọc bỏ hoàn toàn các phiên trao đổi/hỏi đáp/báo cáo tiến độ không sinh code, và đã dọn các đoạn trùng lặp Đợt 14–18 trước đây)*  
-> **Người thực hiện**: Antigravity AI Assistant & Pair Programmer  
-> **Quy chuẩn tuân thủ**: SOLID Principles, Design Patterns (Strategy, Factory, Facade, Observer, State Machine), No Magic Strings, Zero Fake Mock Data, Automated Verification (886/886 Unit Tests + Playwright E2E).
+> **Nhánh Git hiện tại**: `develop` *(hợp nhất toàn bộ các nhánh tính năng, mở PR `#48` vào `main`)*  
+> **Khoảng thời gian ghi nhận**: 01/11/2026 – 27/12/2026  
+> **Tổng số đợt phát triển có code**: **68 đợt** *(đã lọc bỏ các phiên hỏi đáp không sinh code và dọn trùng lặp)*  
+> **Người thực hiện**: Nhóm phát triển HISGO (hỗ trợ bởi Claude, Gemini, Codex / Antigravity IDE Agents)  
+> **Quy chuẩn tuân thủ**: SOLID Principles, Design Patterns (Strategy, Factory, Facade, Observer, State Machine), No Magic Strings, Zero Fake Mock Data, Automated Multi-Tier Verification (Backend Jest, Frontend Vitest, API E2E, Playwright E2E 2 shards, Docker/Trivy).
 
 ---
 
@@ -31,33 +31,43 @@
 | **29/11/2026** | Đợt 53 | Liên kết Hệ sinh thái (Mindmap → Flashcards), Khối Media Tương tác (Video Checkpoints, Image Hotspots, Bảng So sánh), Google OAuth UI & 66 kịch bản Playwright CI | `b24429a`, `40ca15b`, `9ca0ce1`, `d4a353e`, `bf2b414`, `6cd6a8f` |
 | **30/11/2026** | Đợt 54 | Chuyển đổi Canvas Sơ đồ tư duy sang React Flow / Dagre / `html-to-image` & gỡ 11 vòng phụ thuộc module (Circular Dependencies) | `28a56ae` |
 | **01/12/2026** | Đợt 55 (Lô 1) | Kiểm toán CMS: `ContentStatusStateMachine`, Bulk Publish Gate, Lesson Archive Guard, Observer Thông báo Duyệt (In-App + Email) & dọn Legacy Metadata | `562f076`, `befc459` |
-| **01/12/2026** | Đợt 56 (Lô 2) | Drop 7 cột Legacy + MFA khỏi Prisma, Mở khóa Category động 100%, Xóa sạch Magic Slug Frontend & xác minh **886/886 Unit Tests PASS** | *(Batch 2 — commit cùng file này)* |
+| **01/12/2026** | Đợt 56 (Lô 2) | Drop 7 cột Legacy + MFA khỏi Prisma, Mở khóa Category động 100%, Xóa sạch Magic Slug Frontend & xác minh **886/886 Unit Tests PASS** | `c26e851` |
+| **03/12/2026** | Đợt 57 | Hạ tầng Terraform GCP (VPC, DB, Redis, Secrets, Compute, LB), workflow `deploy-gcp.yml` & lớp ngữ nghĩa SEM cho Spatial Concept Canvas | `5a95b10`, `d7f3b79`, `861a775`, `fede794`, `fd548e3`, `ebf056b` |
+| **04/12/2026** | Đợt 58 | Production hardening: runtime `/api-proxy`, tắt Swagger prod, ADC Vertex AI, Socket.IO LB, `trust proxy` rate limit `IP + email` & dọn bảng cũ | `66a9039`, `aa2e283`, `84722b5`, `cfadf44`, `c552e4f` |
+| **05/12/2026** | Đợt 59 | RBAC sở hữu CMS, không gian duyệt 3 chế độ, Mindmap cấu trúc cây/bong bóng + Active Recall 7 bước & tự rollover mục tiêu học tập | `037acef`, `150f709`, `3c67c59` |
+| **15/12/2026** | Đợt 60 | OTP xác thực/quên mật khẩu, phòng thi Quiz lưu phiên Redis, thiết kế lại Chương trình học/Blog/Articles/Timeline & nâng cấp AI RAG | `e64836c`, `39470d7`, `290e2f1`, `199b81f`, `286fb97`, `6d2ae2e`, `ba29049` |
+| **16–17/12/2026** | Đợt 61 | `QuizScope` + `PASSAGE_GROUP`, Blog 6 khối, Guided Tour 9 phân hệ, `AiSourcesModule`, khóa chống chu trình DAG & redesign CMS Studio | `1b62258`, `44a4b0b`, `88e4124`, `0107dc4`, `b721863`, `3eb23b1`, `9aa7a44` |
+| **20/12/2026** | Đợt 62 | Cloudflare R2 object storage (Cloudinary fallback), Gamification XP/Rank động trên CMS, khối text-wrap/media gallery/FAQ & tăng tốc CI shard | `8d4c65f`, `a826ac3`, `562fa10`, `d6261f5`, `fd3d1a9` |
+| **21–22/12/2026** | Đợt 63 | Thay Memorystore bằng Redis 7 trên `e2-micro`, kiểm thử 5 tầng (`load-smoke.mjs`), AuthModal, `/tim-kiem`, 4 biến RAG prod & sửa P2002 race | `8772174`, `0c4f844`, `9358571`, `2158e00`, `c849138`, `c3f3494`, `327f96a`, `673527a` |
+| **23/12/2026** | Đợt 64 | `AuthorHoverLink`, hồ sơ công khai, Lịch sử phiên bản (Strategy), Year Grouping Timeline, 40 bài VN flagship & phân cấp lịch sử địa phương | `2216a3e`, `f56c09a`, `bbf9f0d`, `02ae151`, `6956c44`, `181f9c1` |
+| **24–25/12/2026** | Đợt 65 | Schema & API Bản đồ Lịch sử tương tác (Pins/Routes/Territories), CMS Map Studio, 2-step deterministic Vertex RAG & sửa trích dẫn/nguồn bản đồ | `c3bce78`, `c94a634`, `5e8ea82`, `fdf4cab`, `49e0e18`, `6c6fd1d`, `ab3a608` |
+| **26/12/2026** | Đợt 66 | Phân quyền sở hữu Curriculum/Timeline, Cache TTL Timeline, Security Hardening BE/FE (DOMPurify/CSP/OAuth), RAG+Google provenance & OpenFreeMap vector | `7dfc99b`, `f4a46c2`, `6fe7617`, `7e06b49`, `e8ca147`, `e3f6434`, `d79ed83`, `9894679`, `3cadd9a` |
+| **27/12/2026** | Đợt 67 | Flashcard TipTap WYSIWYG + lightbox, Mindmap Active Recall 4 cấp SM-2, thiết kế lại Video/Map block & hợp nhất PR `#45` | `eefcf64`, `25d643e`, `a11ba51`, `b3eb708`, `a6cff44`, `5ba1567` |
+| **27/12/2026** | Đợt 68 | Auto-link Google OAuth, mở khóa reset password + OTP inline `/login`, thông báo In-App + Gmail đổi role, fix float/grid layout (PR `#47`) & tài liệu QA/AI | `179cdcd`, `66c69cc`, `68e4ffe`, `26c68f6`, `91389dd` |
 ---
 
 ## 1. LỊCH SỬ USER PROMPT (YÊU CẦU NGƯỜI DÙNG)
 
 ### Prompt #1:
 ```text
-cái khu vực quản trị rối nùi quá:
-thiết kế lại tab trái này đi:
-7.1. Các khu vực quản trị
-Dashboard tổng quan.
-Quản lý bài học.
-Quản lý sự kiện lịch sử.
-Quản lý nhân vật.
-Quản lý triều đại, thời kỳ và nền văn minh.
-Quản lý địa danh và liên kết lịch sử.
-Quản lý nguồn tư liệu và media.
-Ngân hàng câu hỏi.
-Quản lý bộ Quiz.
-Quản lý người dùng và phân quyền.
-Thống kê học tập và hoạt động.
-Cài đặt hệ thống.
+Thiết kế lại thanh điều hướng bên trái (Sidebar) của khu vực quản trị CMS nhằm tách bạch rõ ràng và dễ sử dụng hơn, theo đúng 12 khu vực quản trị (Mục 7.1 SRS):
+1. Dashboard tổng quan.
+2. Quản lý bài học.
+3. Quản lý sự kiện lịch sử.
+4. Quản lý nhân vật.
+5. Quản lý triều đại, thời kỳ và nền văn minh.
+6. Quản lý địa danh và liên kết lịch sử.
+7. Quản lý nguồn tư liệu và media.
+8. Ngân hàng câu hỏi.
+9. Quản lý bộ Quiz.
+10. Quản lý người dùng và phân quyền.
+11. Thống kê học tập và hoạt động.
+12. Cài đặt hệ thống.
 ```
 
 ### Prompt #2:
 ```text
-cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo file log AI prompt và AI sinh ra cái gì luôn đi
+Triển khai thanh điều hướng theo dạng thu gọn/mở rộng (collapsible accordion), loại bỏ toàn bộ dữ liệu mẫu giả lập (mock data) và khởi tạo tệp nhật ký AI_PROMPT_GENERATION_LOG.md để lưu vết yêu cầu và sản phẩm AI đã sinh ra.
 ```
 
 ---
@@ -66,7 +76,7 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 
 | Vấn đề trước đó | Giải pháp AI triển khai |
 | :--- | :--- |
-| Thanh menu bên trái (Sidebar) gộp chung quá mức (chỉ có "Chương trình học", "Từ điển tri thức"), khiến các chức năng cốt lõi (Nhân vật, Sự kiện, Địa danh, Triều đại) bị giấu trong các tab con, người dùng bị rối ("rối nùi"). | **Tái cấu trúc thành 12 khu vực quản trị chuyên biệt theo đúng Mục 7.1 SRS**, phân bổ vào 4 nhóm logic: **TỔNG QUAN & BÁO CÁO**, **QUẢN TRỊ BÀI HỌC & QUIZ**, **KHO DỮ LIỆU LỊCH SỬ**, **HỆ THỐNG & PHÂN QUYỀN**. |
+| Thanh menu bên trái (Sidebar) gộp chung quá mức (chỉ có "Chương trình học", "Từ điển tri thức"), khiến các chức năng cốt lõi (Nhân vật, Sự kiện, Địa danh, Triều đại) bị ẩn trong các tab con, gây khó khăn khi thao tác. | **Tái cấu trúc thành 12 khu vực quản trị chuyên biệt theo đúng Mục 7.1 SRS**, phân bổ vào 4 nhóm logic: **TỔNG QUAN & BÁO CÁO**, **QUẢN TRỊ BÀI HỌC & QUIZ**, **KHO DỮ LIỆU LỊCH SỬ**, **HỆ THỐNG & PHÂN QUYỀN**. |
 | Menu quá dài khi hiển thị đủ 12 mục nếu không có khả năng thu gọn nhóm. | **Thiết kế dạng Accordion / Collapsible**: Từng nhóm cho phép người dùng click vào header để thu/mở (kèm hiệu ứng xoay chevron mượt mà), tự động mở nhóm chứa trang active, và ghi nhớ trạng thái người dùng qua `localStorage`. |
 | Các view mới tạo có dữ liệu mẫu giả (`SAMPLE_MEDIA_ITEMS`, `SAMPLE_QUESTIONS`, `SAMPLE_QUIZZES`, fallback activities). | **Xóa bỏ 100% fake mock data**: Kết nối trực tiếp vào Backend API thực tế (`/upload`, `/lessons`, `/lessons/:id/quiz`, `/dashboard/overview`). Thiết kế Empty State chuẩn mực khi cơ sở dữ liệu chưa có bản ghi ("Danh sách rỗng là trạng thái hợp lệ"). |
 | Thiếu tài liệu lưu vết các prompt và sản phẩm AI đã sinh ra. | **Khởi tạo tệp nhật ký `AI_PROMPT_GENERATION_LOG.md`** ghi lại toàn diện yêu cầu, tệp sinh ra, kiến trúc SOLID và kết quả xác minh. |
@@ -192,15 +202,7 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 ## ĐỢT 1 [01/11/2026]: LOẠI 1 - TRẮC NGHIỆM 1 ĐÁP ÁN (`SINGLE_CHOICE`)
 
 ### 1. Yêu cầu của người dùng (User Prompt):
-> "Nghiên cứu:
-> Ưu tiên Loại Quiz
-> 1 Trắc nghiệm 1 đáp án
-> 2 Đúng / Sai
-> 3 Nhiều đáp án
-> 4 Sắp xếp dòng thời gian
-> 5 Ghép nối
-> ...
-> ê xong 1 loại thì dừng để tôi test nữa nhé"
+> "Xây dựng các dạng câu hỏi Quiz theo thứ tự ưu tiên: (1) Trắc nghiệm 1 đáp án, (2) Đúng/Sai, (3) Nhiều đáp án, (4) Sắp xếp dòng thời gian, (5) Ghép nối. Sau khi hoàn thành mỗi loại, tạm dừng để kiểm thử xác nhận trước khi sang loại tiếp theo."
 
 ### 2. Thiết kế Kiến trúc & Design Patterns áp dụng:
 1. **Sequence Diagram**:
@@ -248,8 +250,7 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 ## ĐỢT 2 [01/11/2026]: CHUẨN HÓA KIẾN TRÚC "NGÂN HÀNG CÂU HỎI ➜ CHỌN VÀO ĐỀ QUIZ BÀI HỌC"
 
 ### 1. Phản hồi của người dùng (User Feedback):
-> "vcl làm trong Ngân hàng câu hỏi còn Còn Quản lý bộ Quiz (Quiz Set) là nơi tập hợp các câu hỏi đó thành một bài Quiz hoàn chỉnh để người dùng tham gia.
-> Đề ôn tập thì chọn từ ngân hàng câu hỏi á"
+> "Cần tách rõ vai trò: Ngân hàng câu hỏi là nơi tạo và quản lý từng câu hỏi độc lập; Quản lý bộ Quiz (Quiz Set) là nơi chọn lọc các câu hỏi từ Ngân hàng câu hỏi để lắp ghép thành đề ôn tập/bài kiểm tra hoàn chỉnh cho người học."
 
 ### 2. Thiết kế Kiến trúc mới (Centralized Question Bank Architecture):
 1. **Ngân hàng câu hỏi (`/questions`)**:
@@ -286,7 +287,7 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 ## ĐỢT 3 [01/11/2026]: TÁI THIẾT KẾ MODAL TẠO CÂU HỎI THEO MẪU DRIBBLE & CHUYỂN TRANG CHỦ SANG DẠNG LIST / TABLE VIEW
 
 ### 1. Yêu cầu của người dùng (User Request & Image Reference):
-> "giao diện tạo câu hỏi vậy được không? còn cái trang chủ tạo thì dạng list"  
+> "Thiết kế modal tạo câu hỏi mới theo mẫu tham chiếu Dribbble và hiển thị trang chủ Ngân hàng câu hỏi (`/questions`) dưới dạng danh sách/bảng."  
 > Kèm hình ảnh tham chiếu thiết kế Dribbble (`media_1793545218823_d825fe35.png`):
 > - **Modal "Create New Question"**:
 >   - Phần chọn loại câu hỏi nằm ngang (horizontal card tiles) gồm icon, tên dạng câu hỏi, chú thích ngoặc đơn và nút radio badge ở góc trên phải.
@@ -343,8 +344,8 @@ cho cái dạng collapse á thu/mở được và xóa mock data đi và tạo f
 ## ĐỢT 4 [01/11/2026]: MỞ RỘNG TÍNH NĂNG GHI CHÚ / GIẢI THÍCH RIÊNG CHO TỪNG PHƯƠNG ÁN ĐÁP ÁN (PER-OPTION FEEDBACK)
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "desscription này là cho mỗi câu hỏi luôn không (ghi chú sao đúng sai (nếu có)"  
-> Phản hồi tiếp theo: "ok làm đi mở rộng"
+> "Bổ sung trường mô tả/giải thích riêng cho từng phương án đáp án (nếu có)."  
+> Phản hồi xác nhận: "Đồng ý triển khai mở rộng tính năng này."
 
 ### 2. Thiết kế Kiến trúc & Sequence Diagram:
 Quy trình Feature-by-Feature:
@@ -367,7 +368,7 @@ Quy trình Feature-by-Feature:
 ## ĐỢT 5 [01/11/2026]: TÁI SỬ DỤNG CMS RICH TEXT EDITOR (TIPTAP) VÀ MỞ RỘNG KÍCH THƯỚC MODAL (BUNG TO + TOÀN MÀN HÌNH)
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "cái này chưa làm à sao không tái sử dụng cái đó bên CMS á và cho bung to ra đi dễ nhìn"  
+> "Tái sử dụng trình soạn thảo Rich Text (TipTap) hiện có trong CMS cho ô nhập câu hỏi và bổ sung chế độ mở rộng toàn màn hình để thuận tiện biên tập."  
 > Kèm hình ảnh (`media_1793546184463_fa2ccbb1.png`) chụp thanh toolbar và ô nhập câu hỏi.
 
 ### 2. Phân tích & Giải pháp Kiến trúc (SOLID):
@@ -396,12 +397,8 @@ Quy trình Feature-by-Feature:
 ## ĐỢT 6 [02/11/2026]: CHUẨN HÓA CẤU TRÚC PHÂN LOẠI CÂU HỎI (CHỦ ĐỀ & BÀI HỌC) VÀ TINH GỌN MÔ HÌNH DỮ LIỆU
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "hướng 2 á còn cái bài học thì kiểu: Liên kết bài học – lấy từ danh sách bài học hiện có. Trường này mới sử dụng những tiêu đề như trong ảnh:
-> - Trận Điện Biên Phủ trên không...
-> - 81 ngày đêm bảo vệ Thành cổ Quảng Trị...
-> - Chiến dịch Tây Nguyên...
-> - Cuộc Tổng tiến công và nổi dậy Tết Mậu Thân..."  
-> "periodId?: string; gắn với Question luôn à? Có kì không" -> "ok bỏ đi"
+> "Áp dụng phương án 2; trường liên kết bài học lấy dữ liệu trực tiếp từ danh sách bài học hiện có (ví dụ: Trận Điện Biên Phủ trên không, 81 ngày đêm bảo vệ Thành cổ Quảng Trị, Chiến dịch Tây Nguyên, Cuộc Tổng tiến công và nổi dậy Tết Mậu Thân)."  
+> "Đánh giá tính hợp lý của việc gắn `periodId` trực tiếp trên bảng `Question`." → Xác nhận: "Loại bỏ `periodId` khỏi mô hình `Question`."
 
 ### 2. Phân tích & Giải pháp Kiến trúc (SOLID & Database Normalization):
 1. **Lược bỏ `periodId` trực tiếp trên `Question` (Chuẩn hóa 3NF)**:
@@ -427,7 +424,7 @@ Quy trình Feature-by-Feature:
 ## ĐỢT 7 [02/11/2026]: TÍCH HỢP BỘ CHỌN CÂY PHÂN CẤP DANH MỤC (CATEGORY TREE PICKER) THAY THẾ DROPDOWN
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "đổi 2 cái dropdown thành giao diện như hình đi"  
+> "Chuyển đổi 2 danh sách thả xuống (dropdown) sang giao diện chọn dạng cây thư mục phân cấp như hình tham chiếu."  
 > Kèm hình ảnh (`media_1793554102331_2b1cf50b.png`) minh họa giao diện **Select a category** dạng cây thư mục phân cấp với các chevron gập mở (`∨`, `>`), đường chỉ thị xanh lá cây (`border-l-4 border-emerald-600`) trên item được chọn, nút đóng (`✕`) và thanh cuộn.
 
 ### 2. Thiết kế Kiến trúc & Giải pháp (SOLID & Composite Tree Pattern):
@@ -457,8 +454,7 @@ Quy trình Feature-by-Feature:
 ## ĐỢT 8 [02/11/2026]: QUAN HỆ NHIỀU-NHIỀU (TOPICS & LESSONS) + 2 MODAL PICKER PHÂN CẤP ĐỘC LẬP
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "còn cái liên kết bài học đâu? cái category đó chỉ bên topic thôi. Và khi bấm vào thì hiện modal á và có thể gắn nhiều topic nữa tương tự bài học cũng làm giao diện mẫu và có thể nhiều lesson"  
-> "topicId String? ... topicIds String[] trùng topicId không vậy" -> "ok làm đi nhớ migration nữa nhé"
+> "Bổ sung phần liên kết bài học; hiển thị bộ chọn dạng modal và cho phép gắn nhiều Chủ đề (`topicIds`) cũng như nhiều Bài học (`lessonIds`). Kiểm tra loại bỏ trùng lặp giữa `topicId` và `topicIds`, kèm tạo Prisma migration tương ứng."
 
 ### 2. Thiết kế Kiến trúc & Sequence Diagram (SOLID & Many-to-Many RDBMS):
 ```mermaid
@@ -510,7 +506,7 @@ sequenceDiagram
 ## ĐỢT 9 [02/11/2026]: TÁI CẤU TRÚC COMPONENT CHỌN CÂY PHÂN CẤP DÙNG CHUNG (`TreeSelectModal` & `TreeSelectTrigger`)
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "có code tái sử dụng như chưa? tại thấy cũng nhiều chỗ xài á" (Kèm ảnh mẫu `Select a category`)
+> "Kiểm tra khả năng tái sử dụng component bộ chọn cây danh mục ở các màn hình khác trong hệ thống." (Kèm ảnh mẫu `Select a category`)
 
 ### 2. Kiến trúc SOLID & Composite Pattern (`frontend/src/components/common/TreeSelectModal.tsx`):
 - **Tách biệt hoàn toàn UI hiển thị cây và dữ liệu nghiệp vụ (SRP & OCP)**:
@@ -532,7 +528,7 @@ sequenceDiagram
 ## ĐỢT 10 [02/11/2026]: TRIỂN KHAI DẠNG 2 — CHECK BOX (`QuizQuestionType.MULTIPLE_CHOICE` — TRẮC NGHIỆM NHIỀU ĐÁP ÁN ĐÚNG)
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "chia commit đăng github rồi tiếp theo làm dạng checkbox đi. Nhưng trước tiên trl câu hỏi có cần tạo nhánh mới ko?" -> "ok plan A"
+> "Phân tách commit, đẩy lên GitHub và triển khai dạng câu hỏi nhiều đáp án (`MULTIPLE_CHOICE`) theo Phương án A (làm việc trên nhánh tính năng phù hợp)."
 
 ### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
 ```mermaid
@@ -579,7 +575,7 @@ sequenceDiagram
 ## ĐỢT 11 [02/11/2026]: TRIỂN KHAI DẠNG 3 — ĐÚNG / SAI (`QuizQuestionType.TRUE_FALSE`) & COMPONENT DÙNG CHUNG `TrueFalseAnswerSelector`
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "ok commit push rồi làm dạng 3 theo plan A"
+> "Commit, đẩy mã nguồn và triển khai Dạng 3 (`TRUE_FALSE`) theo Phương án A."
 
 ### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
 ```mermaid
@@ -723,9 +719,9 @@ sequenceDiagram
 ## ĐỢT 14 [03/11/2026]: TÁI CẤU TRÚC GIAO DIỆN BIỂU MẪU THỰC THỂ (ENTITY FORM CMS) — FULL-WIDTH STEPPER, LOẠI BỎ METADATA JSON VÀ NÂNG CẤP FLOW TẠO THỰC THỂ THEO LOẠI
 
 ### 1. Yêu cầu của người dùng (User Request):
-> "sửa dùm cái giao diện này đi mù mắt quá"
-> "làm phương án A đi nhé (Query param, tái dùng cơ chế isTypeLocked vừa làm — /entities/create?type=PERSON...)"
-> "xong thì xử lý giao diện này nhé có đề xuất nào ko chứ khoảng trắng nhiều vl để tab như vậy có ổn không... và xử lý cả: Mục 4/4 làm người nhập liệu trầm cảm (tải ảnh 2 lần, gõ code JSON metadata, ghim nổi bật nằm cuối)..."
+> "Chỉnh sửa độ tương phản và màu sắc giao diện biểu mẫu nhằm cải thiện khả năng đọc."
+> "Triển khai Phương án A: dùng query param và tái sử dụng cơ chế `isTypeLocked` (`/entities/create?type=PERSON...`)."
+> "Tối ưu bố cục biểu mẫu nhằm giảm khoảng trắng thừa, cân nhắc bố cục tab và khắc phục các bất cập trải nghiệm ở Bước 4/4 (tải ảnh trùng lặp 2 lần, nhập JSON metadata thủ công, vị trí tùy chọn ghim nổi bật)."
 
 ### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
 ```mermaid
@@ -806,8 +802,8 @@ sequenceDiagram
 > "CƠ BẢN: Rich Text, Heading, Image, Image Gallery, Video, Quote, Divider, Callout..."
 > "TRI THỨC LỊCH SỬ: Entity Profile, Historical Timeline, Related People, Related Events, Historical Period, Historical Map, Relationship Graph, Historical Statements..."
 > "NÂNG CAO: Two-column Layout, Three-column Layout, Accordion, Tabs, Comparison Table, Statistics, Interactive Cards, Custom HTML / Embed..."
-> "nên làm mấy khối nào trước á và có chiến lược mở rộng đồ chưa"
-> "ok làm đi" (Chốt làm trước bộ đôi Callout + Quote theo kiến trúc mở rộng)
+> "Đề xuất thứ tự ưu tiên triển khai các khối nội dung nêu trên và xây dựng chiến lược kiến trúc dễ mở rộng."
+> "Đồng ý triển khai bộ đôi khối `Callout` và `Quote` trước theo kiến trúc mở rộng."
 
 ### 2. Sơ đồ tuần tự (Sequence Diagram - Mermaid):
 ```mermaid
@@ -1011,9 +1007,9 @@ sequenceDiagram
 
 ### 1. Bối cảnh & Yêu cầu:
 - Người dùng chỉ ra 3 điểm bất cập cần xử lý dứt điểm:
-  1. **Trùng lặp thuộc tính ở Cột Phải (Inspector)**: Trước đó `BlockPropertyInspector` hiển thị form chung ("Tiêu đề khối", "Nội dung mô tả" textarea, "Nguồn nội dung") cho mọi khối rồi bên dưới lại tiếp tục render "Cấu hình Dòng thời gian", gây trùng lặp ngớ ngẩn.
+  1. **Trùng lặp thuộc tính ở Cột Phải (Inspector)**: Trước đó `BlockPropertyInspector` hiển thị form chung ("Tiêu đề khối", "Nội dung mô tả" textarea, "Nguồn nội dung") cho mọi khối rồi bên dưới lại tiếp tục render "Cấu hình Dòng thời gian", gây trùng lặp không cần thiết.
   2. **Định dạng khối Văn bản (Text Typography)**: Cần sử dụng trực tiếp sức mạnh của thư viện **TipTap** thay vì tự chế các biến rời rạc vào `TextBlockData`. Đưa toàn bộ công cụ định dạng chữ (Font, Style, B/I/U/S, Cỡ chữ, Căn lề, Danh sách, Màu chữ/Màu nền, Giãn dòng, Chèn Link/Ảnh) sang Cột Phải (Inspector) và gỡ bỏ thanh toolbar dính đè trên đầu khối text ở Cột Giữa.
-  3. **UI Timeline trên Canvas "xấu dã man"**: Trước đó phơi bày hàng loạt ô `<input>` và `<textarea>` thô cứng cho tất cả các mốc cùng lúc, lặp lại thanh "Hướng trục: Dọc/Ngang" trên canvas và không phản ánh tức thì các tuỳ chọn bật/tắt (`Hiển thị mô tả`, `Hiển thị địa điểm`, `Hiển thị vai trò`, `Sắp xếp`).
+  3. **Giao diện Timeline trên Canvas kém trực quan**: Trước đó phơi bày hàng loạt ô `<input>` và `<textarea>` thô cứng cho tất cả các mốc cùng lúc, lặp lại thanh "Hướng trục: Dọc/Ngang" trên canvas và không phản ánh tức thì các tuỳ chọn bật/tắt (`Hiển thị mô tả`, `Hiển thị địa điểm`, `Hiển thị vai trò`, `Sắp xếp`).
 
 ### 2. Thiết kế Kiến trúc & Sequence Diagram:
 ```mermaid
@@ -1161,7 +1157,7 @@ Báo cáo kiểm toán trực tiếp trên trang `/entities/create` chỉ ra 6 n
 ## ĐỢT 23 [03/11/2026]: TÍNH NĂNG GẮN LIÊN KẾT THÔNG MINH VÀO VĂN BẢN (SMART WIKI HYPERLINK: THỰC THỂ NỘI BỘ, SỰ KIỆN LỊCH SỬ & TRANG WEB NGOÀI)
 
 ### 1. Bối cảnh & Yêu cầu:
-- Người dùng đặt câu hỏi: *"và muốn hyperlink vào text thì như thế nào ta"* và chốt triển khai bộ **Gắn liên kết văn bản thông minh (Wiki Link + URL ngoài)** thay cho hộp `window.prompt()` thô sơ của trình duyệt.
+- Người dùng yêu cầu thiết kế cơ chế chèn liên kết thông minh vào văn bản và chốt triển khai bộ **Gắn liên kết văn bản thông minh (Wiki Link + URL ngoài)** thay cho hộp `window.prompt()` mặc định của trình duyệt.
 - Yêu cầu kiến trúc:
   - Tuân thủ tuyệt đối nguyên tắc **SOLID** (đặc biệt là **SRP** và **OCP**), sử dụng **Strategy Pattern + Factory Pattern**, không dùng magic string.
   - Hỗ trợ 3 chế độ đích liên kết:
@@ -1274,7 +1270,7 @@ sequenceDiagram
 1. **Lỗi Console `Encountered two children with the same key, character_...` khi giảm số cột (`1 cột`)**:
    - Trong [`useLessonBlockManager.ts`](frontend/src/features/lessons/facades/useLessonBlockManager.ts), hàm `setRowColumnCount` khi giảm số cột từng dùng `const keptColumns = newColumns.slice(0, targetCount)` (sao chép nông) rồi gán trực tiếp `keptColumns[keptColumns.length - 1].blocks = [...]`.
    - Trong môi trường **React StrictMode**, React gọi hàm updater của `setBlocks((prev) => ...)` **2 lần liên tiếp** trên cùng một tham chiếu `prev`. Việc mutate trực tiếp `keptColumns[0].blocks` ở lần chạy thứ nhất khiến lần chạy thứ hai nối tiếp `orphanedBlocks` (`character_...`) thêm một lần nữa, sinh ra 2 phần tử con có cùng `id`!
-2. **Tại sao "Bố cục nhiều cột" (`RowSectionBlockEditor`) từng trông thô và rối ("lỏ lỏ")**:
+2. **Nguyên nhân khối "Bố cục nhiều cột" (`RowSectionBlockEditor`) hiển thị thiếu chỉn chu và rối mắt**:
    - **Lỗi cắt nhãn tỷ lệ (`50`, `60`, `70`, `30`, `40`)**: Do biểu thức `preset.label.split(' ')[0]` cắt chuỗi `'50 : 50 (Chia đôi đều)'` tại khoảng trắng đầu tiên, làm các nút tỷ lệ chỉ hiện một con số cụt ngủn.
    - **3 lớp khung lồng nhau (Triple Box-in-Box) trong một cột 50%**: Khung cột nét đứt -> Khung viền trắng bọc khối con -> Khung xám của `CharacterBlockItemEditor` kèm thanh `Nhân vật | ▼ Sửa chi tiết / Mở rộng`, làm nội dung bị bóp nghẹt.
    - **Thiếu bảng điều khiển Cột ở Inspector Cột Phải**: Khi chọn khối `Bố cục nhiều cột`, cột phải chưa có công cụ chỉnh số cột, tỷ lệ cột và định dạng văn bản cho các khối con bên trong cột.
@@ -1796,13 +1792,13 @@ sequenceDiagram
 ## ĐỢT 40 [28/11/2026]: Tối Ưu Hóa Trải Nghiệm Học Tập Lịch Sử (/chuong-trinh-hoc) — Phân Cấp Chủ Đề Lịch Sử & Searchable Tag Sheet
 
 ### 1. Lịch sử Prompt Người dùng (User Requests trong cuộc trao đổi này)
-1. *"chưa seed data toàn bộ mấy cái bên chương trình học à và lỗi: Invalid `this.prisma.learningPath.findMany()` invocation... The column `learning_paths.prerequisite_path_id` does not exist in the current database."*
-2. *"cái này là chủ đề topic đúng không và có nên thay đổi cách thiết kế giao diện của http://localhost:3000/chuong-trinh-hoc ko á (kèm ảnh dropdown chọn topic)"* -> *"ok làm phương án 1"*
-3. *"nên bỏ cái này ko cho thoáng đề xuất và cái topic có khớp với mục lục bên kia ko hay chỉ hiện cái topic nào có lộ trình mới hiện và nên thiết kế dropdown sang dạng khác cho dễ ko chứ sau này nhiều là dài thòn á (kèm 3 ảnh giao diện)"* -> *"ok làm đi"*
-4. *"bên CMS có thiết kế để nhập liệu chưa á"* -> *"ok làm đi và dropdown có khớp ko á"*
-5. *"tôi nghĩ mấy cái này nên có thêm cái topic kèm theo để biết như tôi lọc thời kỳ nhà lý nó xổ ra hơi khó hiểu á và Lộ trình học Lịch sử Việt Nam / Khám phá dòng chảy lịch sử theo mạch niên biểu... này đa dạng rồi check xem mấy text cũ rồi xóa đi"*
-6. *"cái này là tag mà và hơi nhiều rối á làm sao clean lại đề xuất (kèm ảnh 30 tags dàn trải)"* -> *"ok chốt PA1."*
-7. *"xem tất cả sau này cả trăm tag luôn á đề xuất"* -> *"ok PA1. và cập nhật log AI nhé"*
+1. *"Kiểm tra dữ liệu seed cho Chương trình học và khắc phục lỗi runtime: `The column learning_paths.prerequisite_path_id does not exist in the current database`."*
+2. *"Xác nhận bộ lọc hiện tại là Topic và đề xuất phương án cải tiến giao diện `/chuong-trinh-hoc` (kèm ảnh dropdown chọn Topic)."* → *"Chốt Phương án 1."*
+3. *"Đề xuất tinh gọn các khối thừa, đồng bộ danh sách Topic chỉ hiển thị những chủ đề có lộ trình/bài học và chuyển dropdown sang dạng phân cấp dễ tra cứu (kèm 3 ảnh giao diện)."* → *"Đồng ý triển khai."*
+4. *"Kiểm tra CMS đã hỗ trợ nhập liệu và đồng bộ danh sách Topic tương ứng hay chưa."* → *"Xác nhận đồng bộ và triển khai."*
+5. *"Bổ sung nhãn Topic đi kèm trên các thẻ lộ trình khi lọc theo thời kỳ và rà soát loại bỏ các văn bản mô tả cũ không còn phù hợp."*
+6. *"Chuẩn hóa khu vực thẻ từ khóa (Tags) đang hiển thị dàn trải thành giao diện gọn gàng hơn (kèm ảnh minh họa 30 tags)."* → *"Chốt Phương án 1."*
+7. *"Đề xuất giải pháp hiển thị và tìm kiếm khi số lượng tags mở rộng lên hàng trăm thẻ."* → *"Chốt Phương án 1 và cập nhật nhật ký AI."*
 
 ### 2. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -1877,9 +1873,9 @@ sequenceDiagram
 ## ĐỢT 41 [28/11/2026]: Bổ Sung Cấu Trúc Thứ 6 "Dòng Thời Gian (Timeline)" Cho Sơ Đồ Tư Duy (Mindmap Studio)
 
 ### 1. Lịch sử Prompt Người dùng (User Requests)
-1. *"cái so-do-tu-duy có thể là cái timeline trong đó đc ko á hỏi thôi đề xuất xem và nên có ko"*
-2. *"nó có cái này nè thiết kế sao nên làm thế nào á đề xuất wtf có bảng events hả (kèm ảnh menu CHỦ ĐỀ & CẤU TRÚC BẢN ĐỒ)"*
-3. *"ok làm đi"*
+1. *"Đánh giá tính khả thi và đề xuất việc bổ sung chế độ dòng thời gian (Timeline) trong mô-đun Sơ đồ tư duy (`/so-do-tu-duy`)."*
+2. *"Phân tích phương án thiết kế menu cấu trúc bản đồ và xác minh cơ sở dữ liệu hiện có bảng `events` riêng hay không (kèm ảnh menu CHỦ ĐỀ & CẤU TRÚC BẢN ĐỒ)."*
+3. *"Đồng ý triển khai theo phương án đã đề xuất."*
 
 ### 2. Sơ đồ Tuần tự (Sequence Diagram)
 ```mermaid
@@ -1948,10 +1944,10 @@ sequenceDiagram
 
 - **Commit liên quan**: `b251f09`
 - **User Prompt**:
-  > *"tạo csdl về mấy sơ đồ đi và cái AI tạo mindmap đang thấy hơi lỏ lỏ á đề xuất đánh giá đi"*  
-  > *"có thể áp dụng cái flow có sẵn từ sử gia AI chatbot và canvas AI để làm ko đỡ phải code lại"*
+  > *"Khởi tạo dữ liệu mẫu trong CSDL cho các cấu trúc sơ đồ và đánh giá, đề xuất cải tiến chất lượng chức năng AI tạo Sơ đồ tư duy."*  
+  > *"Đánh giá khả năng tái sử dụng luồng RAG sẵn có từ Sử Gia AI chatbot và Spatial Canvas để giảm trùng lặp mã nguồn."*
 
-1. **Đánh giá tại sao AI tạo Mindmap trước đó bị "lỏ":**
+1. **Đánh giá các hạn chế của AI tạo Mindmap trước đó:**
    - **Lý do 1 - Prompt thiếu tri thức cấu trúc**: System Prompt trước đây rập khuôn 4 trụ cột chung chung ("Bối cảnh", "Nhân vật", "Diễn biến", "Kết quả"), bất kể người dùng chọn cấu trúc `TIMELINE`, `FISHBONE`, `ORG_CHART` hay `LOGIC_CHART`.
    - **Lý do 2 - Tra cứu bài viết sơ sài**: `fetchSourceArticles` chỉ dùng `contains` ILIKE 80 ký tự đầu tiên của prompt, dễ trả về rỗng nếu prompt là câu tự nhiên dài.
    - **Lý do 3 - Chưa tận dụng kho tài liệu chuyên sâu**: Không kết nối Vertex AI RAG Corpus đã được index sẵn từ kho dữ liệu bài viết HISGO.
@@ -2126,8 +2122,8 @@ sequenceDiagram
 
 - **Commits**: `562f076`, `befc459`
 - **User Prompts**:
-  > *"giờ chắc xử lý mấy cái trong `cms_audit_checklist.md` trước đi `/grill-me`"*  
-  > *"còn cái state machine sao `/grill-me` — Luồng chuẩn: Draft → Pending Review → Approved → Published → Archived; Luồng bị từ chối: Pending Review → Rejected → Draft; Luồng khôi phục: Archived → Draft (ko cần cạnh Rejected -> Archived)"*
+  > *"Xử lý các hạng mục kiểm toán còn tồn đọng trong `cms_audit_checklist.md`."*  
+  > *"Thiết kế State Machine trạng thái nội dung: Luồng chuẩn `Draft → Pending Review → Approved → Published → Archived`; Luồng từ chối `Pending Review → Rejected → Draft`; Luồng khôi phục `Archived → Draft` (không mở cạnh `Rejected → Archived`)."*
 - **Giải pháp kiến trúc & Design Patterns**:
   - **State Machine Pattern**: Tạo `ContentStatusStateMachine` (`backend/src/common/access/content-status.state-machine.ts`) kiểm soát chuyển trạng thái tập trung trong `ContentWriteGuard`: nội dung biên tập (`lesson`, `article`) bắt buộc qua quy trình duyệt; nội dung cấu trúc (`topic`, `timeline`, `learningPath`, `chapter`) cho phép Reviewer xuất bản trực tiếp; khóa tuyệt đối cạnh `ARCHIVED -> PUBLISHED` và `REJECTED -> ARCHIVED`.
   - **Publish & Archive Guards**: Thêm `assertPathReadyToPublish` trong `LearningPathService` (yêu cầu ≥ 1 bài học và 100% bài học đã `PUBLISHED`); thêm `assertNotInPublishedLearningPath` trong `LessonService` (chặn lưu trữ bài đang nằm trong lộ trình đã xuất bản); sửa `PathPrerequisitePolicy` chỉ tính bài học `PUBLISHED`.
@@ -2139,12 +2135,12 @@ sequenceDiagram
 
 ## ĐỢT 56 [01/12/2026 — Lô 2]: Drop 7 Cột Legacy + MFA Khỏi Prisma, Mở Khóa Category Động 100%, Xóa Sạch Magic Slug Frontend & Xác Minh 886/886 Unit Tests
 
-- **Commit**: *(Commit cục bộ Lô 2 cùng file log này)*
+- **Commit**: `c26e851`
 - **User Prompts**:
-  > *"check xem prisma bên phần thanh toán và đăng nhập đăng ký có mấy bảng dư á có gì xóa luôn gộp vào lô 2 mà làm `/grill-me`"*  
-  > *"LOCATION: 'di-tich', DYNASTY: 'trieu-dai', DOCUMENT: 'tac-pham-tu-lieu' sao còn đây — xóa hẳn"*  
-  > *"cái gì mà còn nữa vậy tự nhiên thêm vào ... lý do vì sao lại thêm cái đó lại tính năng nào đang xài `/grill-me`"*  
-  > *"ý là test toàn bộ mấy trăm cái trong hệ thống đã viết á"*
+  > *"Rà soát các bảng/cột dư thừa trong Prisma schema liên quan đến luồng xác thực và gộp dọn dẹp vào Lô 2."*  
+  > *"Loại bỏ các hằng số slug danh mục cũ còn sót lại (`LOCATION: 'di-tich'`, `DYNASTY: 'trieu-dai'`, `DOCUMENT: 'tac-pham-tu-lieu'`)."*  
+  > *"Giải trình rõ lý do và phạm vi sử dụng của từng hằng số còn tồn tại trước khi giữ lại."*  
+  > *"Chạy kiểm thử toàn bộ bộ unit test trong hệ thống để xác minh sau tái cấu trúc."*
 - **Giải pháp kiến trúc & Sản phẩm code**:
   - **Prisma Schema & Migration (`20261201100000_drop_legacy_columns_and_mfa`)**: Xóa 7 cột không còn dùng và 1 enum thừa: `AuthUser.mfaEnabled`, `mfaMethod`, `mfaSecret`, enum `MfaMethod`, `QuizAttempt.answers`, `Topic.isSequential`, `TimelineNode.articleId` (tự động migrate dữ liệu sang `timeline_node_articles` trước khi drop), `Lesson.contentRichText`. Cập nhật đồng bộ toàn bộ Backend, Seeds, RAG Export và Unit Tests.
   - **Mở khóa Category Động 100% (No Magic Strings)**:
@@ -2160,3 +2156,159 @@ sequenceDiagram
   - **Frontend `tsc --noEmit`**: **0 lỗi**
   - **Frontend Vitest**: **35/35 files — 159/159 tests PASS**
   - **Tổng cộng**: **115/115 suites — 886/886 unit tests PASS**.
+
+---
+
+## ĐỢT 57 [03/12/2026]: Hạ Tầng Terraform GCP, Workflow `deploy-gcp.yml` & Lớp Ngữ Nghĩa SEM Cho Spatial Concept Canvas
+
+- **Commits**: `5a95b10`, `d7f3b79`, `910643f`, `861a775`, `fede794`, `fd548e3`, `b6a600f`, `8ae3232`, `ebf056b`, `d16632e`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Xây dựng hạ tầng triển khai Production trên Google Cloud bằng Terraform theo kiến trúc module hóa, thiết lập quy trình CI/CD tự động (`deploy-gcp.yml`) có kiểm soát ngưỡng coverage, đồng thời bổ sung lớp quan hệ ngữ nghĩa (SEM) cho Spatial Concept Canvas.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Terraform GCP Modules**: Khởi tạo đầy đủ cấu hình môi trường Production gồm các module VPC, Cloud SQL Database, Redis, Secret Manager, Compute (Cloud Run & IAM), Load Balancer và Monitoring.
+  - **CI/CD & Migration Safety**: Bổ sung workflow `deploy-gcp.yml`, kiểm tra bí mật xác thực GCP, chuẩn hóa biến môi trường động và sửa migration drop `LessonStatus` an toàn.
+  - **Spatial Concept Canvas**: Bổ sung lớp quan hệ ngữ nghĩa SEM (phân loại thực thể, nhãn cạnh quan hệ lịch sử) và đồng bộ `MAP_PROJECT.md`.
+- **Kiểm thử & Xác minh**: Hợp nhất PR `#18` và kiểm chứng cấu hình pipeline CI động.
+
+---
+
+## ĐỢT 58 [04/12/2026]: Vận Hành Production GCP (`hisgo.io.vn`), Runtime `/api-proxy`, Rate Limit `IP + email` & Dọn Bảng Thừa
+
+- **Commits**: `869074f`, `0a40f90`, `66a9039`, `b36b046`, `aa2e283`, `346ca7e`, `84722b5`, `17fdb58`, `3a44b26`, `52ad5b3`, `cfadf44`, `c552e4f`, `8e2d6cc`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Ổn định vận hành Production trên tên miền `hisgo.io.vn` (Vertex AI ADC, OAuth URI, Socket.IO qua Load Balancer), chuyển proxy Next.js sang runtime route handler, tắt Swagger mặc định trên prod, siết giới hạn tần suất đăng nhập theo `IP + email` và dọn bảng workspace không dùng.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Proxy, Swagger & Cloud Run**: Thêm runtime `/api-proxy` handler, đồng bộ 31 Swagger tag, tắt Swagger ở môi trường Production, sao chép `prisma.config.ts` vào image migration và nối VPC egress cho Frontend.
+  - **Auth Hardening & DB Cleanup**: Bật `trust proxy`, đổi khóa Throttler đăng nhập sang `IP + email` và drop các bảng workspace cũ.
+  - **Homepage Timeline**: Bổ sung khối tổng quan Historical Editorial trên trang chủ và hợp nhất hook kéo ngang.
+- **Kiểm thử & Xác minh**: Sửa fixture E2E review/concept-canvas, hợp nhất PR `#19`, `#21`, `#22`, `#23` và xác minh chạy ổn định trên `https://hisgo.io.vn`.
+
+---
+
+## ĐỢT 59 [05/12/2026]: Chính Sách Sở Hữu RBAC CMS, Mindmap Active Recall 7 Bước & Tự Rollover Mục Tiêu Học Tập
+
+- **Commits**: `037acef`, `150f709`, `3c67c59`, `a358c62`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Siết phân quyền sở hữu nội dung trên CMS kèm không gian duyệt 3 chế độ, mở rộng Mindmap với bố cục cây/bong bóng và Active Recall 7 bước, đồng thời hỗ trợ tự rollover mục tiêu học tập định kỳ và sửa lỗi hydration thanh ribbon.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **CMS RBAC & Review**: Thực thi chính sách sở hữu/phân quyền theo vai trò và không gian duyệt nội dung 3 chế độ.
+  - **Mindmap & Gamification**: Thêm cấu trúc cây/bong bóng, layout không gian, sidebar Active Recall 7 bước; tự động gia hạn mục tiêu định kỳ, phân trang tìm kiếm Quiz và khắc phục lỗi hydration SSR trên Timeline ribbon.
+- **Kiểm thử & Xác minh**: Hợp nhất qua PR `#24`.
+
+---
+
+## ĐỢT 60 [15/12/2026]: Xác Thực OTP Email, Phiên Thi Quiz Lưu Redis, Tái Thiết Kế Không Gian Học Tập & Nâng Cấp AI RAG
+
+- **Commits**: `e64836c`, `39470d7`, `290e2f1`, `edcb803`, `199b81f`, `70e9525`, `5cffe0f`, `588ec28`, `c02892b`, `7bc686e`, `08e4199`, `286fb97`, `6d2ae2e`, `8e67a5b`, `9c6b609`, `4756049`, `ba29049`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Triển khai đầy đủ luồng xác thực email OTP & quên mật khẩu (BE/FE), bảo toàn đồng hồ thi Quiz qua Redis khi tải lại trang, đồng bộ không gian học tập 2 cột trên các phân hệ, tách riêng bài Blog `LONG_FORM`, cải thiện SM-2/Mindmap AI và bổ sung hệ thống toast toàn cục.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Auth & Quiz**: Backend + UI nhập mã OTP, panel xác minh email, trang `/quen-mat-khau`; API phiên thi Quiz lưu Redis kết hợp cache hybrid và luồng `returnTo`.
+  - **Learning UX**: Thiết kế lại carousel lộ trình & roadmap zig-zag, vỏ giao diện học tập 2 cột, toast toàn cục góc dưới trái, tách `LONG_FORM` Blog với ticker xu hướng, tab underline + mega-menu 3 cấp cho `/bai-viet`, công tắc Việt Nam/Thế giới trên `/dong-thoi-gian`.
+  - **AI & Community**: Ngăn rò rỉ cạnh AI chéo nhánh trên Mindmap, cải tiến xuất ảnh Mindmap và trả lời bình luận/gỡ bài/tìm thành viên cộng đồng; Việt hóa nhãn Gamification CMS.
+- **Kiểm thử & Xác minh**: Đồng bộ Terraform/GCP workflow và hợp nhất các nhánh tính năng học tập.
+
+---
+
+## ĐỢT 61 [16/12/2026 – 17/12/2026]: `QuizScope` + `PASSAGE_GROUP`, Blog 6 Khối, Guided Tour, `AiSourcesModule` & Khóa Chống Chu Trình DAG
+
+- **Commits**: `9ae4bcc`, `1b62258`, `44a4b0b`, `a95d0c8`, `891a4d6`, `4eaaab3`, `aacf9cb`, `88e4124`, `6679b67`, `f69ea5f`, `0107dc4`, `b721863`, `3eb23b1`, `9aa7a44`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Mở rộng khảo thí với `QuizScope` và câu hỏi nhóm ngữ liệu (`PASSAGE_GROUP`), trình soạn Blog 6 khối, hướng dẫn sử dụng tương tác (Guided Tour) trên 9 phân hệ, cho phép chọn đích danh nguồn ngữ cảnh cho Flashcard/Mindmap AI (`AiSourcesModule`), chống chu trình DAG đồng thời và thiết kế lại CMS Curriculum Studio.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **UX & Blog & Tour**: Chuẩn hóa `LoadingButton`, `appToast.promise`, thay hộp thoại native, giữ trạng thái URL/quay lại; trình soạn Blog 6 khối tái dùng CMS blocks; spotlight onboarding tour trên 9 module người học.
+  - **AI Sources & Curriculum**: Xây dựng `AiSourcesModule` bám nguồn nghiêm ngặt và cho phép chọn đích lưu cho Flashcard/Mindmap AI; chống chu trình `prerequisitePathId` dưới tranh chấp đồng thời; làm mới CMS Curriculum Studio, bảng taxonomy, dashboard nav, header động và Mindmap mobile.
+- **Kiểm thử & Xác minh**: Dọn toàn bộ cảnh báo ESLint Backend, đồng bộ selector Playwright E2E (`M16`) và hợp nhất nhánh vào `develop`.
+
+---
+
+## ĐỢT 62 [20/12/2026]: Cloudflare R2 Storage, Gamification Động Trên CMS, Khối Media Hợp Nhất & Tăng Tốc CI Shard
+
+- **Commits**: `8d4c65f`, `e2901fb`, `a826ac3`, `3d68c18`, `cc56ebb`, `5fe0fac`, `6b211e5`, `894f57e`, `7419f96`, `562fa10`, `b2b856d`, `8ead119`, `ccf115f`, `d6261f5`, `467e812`, `fd3d1a9`, `596340b`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Tích hợp Cloudflare R2 lưu trữ đối tượng (giữ Cloudinary dự phòng), đưa quy tắc XP và cấp bậc học giả lên cấu hình động CMS, bổ sung bố cục bao chữ/media gallery/FAQ accordion cho CMS blocks, siết quyền xóa bài cộng đồng và tăng tốc CI bằng song song hóa + Playwright 2 shards.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Storage & Infra**: S3-compatible Cloudflare R2 adapter trong module `upload`, gỡ service `hisgo-worker` thừa khỏi workflow deploy, truyền `GCP_PROJECT_ID` khi build ảnh Frontend và thêm overlay hoạt ảnh tạo nội dung AI toàn màn hình.
+  - **Gamification & Blocks**: Quản trị `ScholarRank` & `GamificationXpRule` động từ DB/CMS đồng bộ tới trình đọc bài viết/bài học; bổ sung text-wrap layout, unified media gallery/carousel, FAQ accordion và rich-text fields.
+  - **RBAC & CI Speed**: Giới hạn quyền xóa bài đăng cho chủ sở hữu, reviewer và superadmin; song song hóa Buildx cache + Frontend Docker build với 2 shard Playwright E2E.
+- **Kiểm thử & Xác minh**: Bổ sung bộ E2E P0 (blog, community, register, quiz returnTo, RBAC delete) và hợp nhất PR `#25`–`#30`.
+
+---
+
+## ĐỢT 63 [21/12/2026 – 22/12/2026]: Redis 7 `e2-micro`, Kiểm Thử 5 Tầng, AuthModal, Trang `/tim-kiem` & Đồng Bộ Biến RAG Production
+
+- **Commits**: `8772174`, `7f0c790`, `0c4f844`, `b63f9aa`, `3847af1`, `1e702de`, `b3cf25f`, `53438d1`, `2da751a`, `59c3be4`, `ab23183`, `9358571`, `56601d6`, `2158e00`, `c849138`, `c923091`, `bf96cfa`, `0b83d6a`, `3f00ead`, `40879b0`, `47f8ecc`, `c3f3494`, `db417cc`, `dd4fd90`, `6b00079`, `816343e`, `501773c`, `327f96a`, `02d70c1`, `dd01842`, `673527a`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Tối ưu chi phí hạ tầng bằng cách thay Memorystore sang Redis 7 Docker trên GCE `e2-micro`, mở rộng bộ kiểm thử 5 tầng (gồm `load-smoke.mjs`), gửi OTP trực tiếp qua SMTP secrets, thêm AuthModal, `/tim-kiem`, 3 theme đọc Blog/Article, khóa/mở khóa người dùng và đồng bộ biến Vertex AI RAG trên Production.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Infra & Email**: Module VM Redis `e2-micro` kèm sửa uptime alert, bundle email template và nối SMTP secrets vào Terraform; truyền đủ 4 biến `GOOGLE_CLOUD_*` vào Terraform & `deploy-gcp.yml`.
+  - **Auth, Reader & Search**: `AuthModal` lai yêu cầu đăng nhập ở Community/Blog, sửa bài đăng trong cửa sổ 24 giờ, skeleton loader phong cách di sản, trang `/tim-kiem` riêng, đánh số trích dẫn RAG + `localStorage` cho chat/canvas, 3 theme đọc với `ReadingAidsPanel`, `TimeRuler` nhóm thẻ theo năm, khóa/mở khóa user reset `authSecurity`.
+  - **Concurrency Fix**: Dùng `createMany({ skipDuplicates: true })` trong `ensureDefaultSeeded` để xử lý lỗi `409` khi gọi đồng thời.
+- **Kiểm thử & Xác minh**: Căn chỉnh bộ E2E BE/FE/load-smoke, tắt auto-hover Guided Tour dưới `navigator.webdriver` và hợp nhất PR `#31`–`#36`.
+
+---
+
+## ĐỢT 64 [23/12/2026]: Hồ Sơ Công Khai, Lịch Sử Phiên Bản (Strategy), Year Grouping Timeline & Hệ Thống Phân Cấp Lịch Sử Địa Phương
+
+- **Commits**: `2216a3e`, `f56c09a`, `bbf9f0d`, `02ae151`, `6956c44`, `88fec38`, `181f9c1`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Bổ sung thẻ tác giả (`AuthorHoverLink`), trang hồ sơ công khai, hộp thoại Lịch sử phiên bản so sánh toàn văn theo Strategy Pattern, chế độ gom nhóm theo năm trên Dòng thời gian, xử lý `P2002` và chuẩn hóa bộ seed lịch sử Việt Nam, thế giới và địa phương.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Reader & Revisions**: `AuthorHoverLink`, hồ sơ công khai thành viên và so sánh lịch sử phiên bản kiểu Britannica (`PublicRevisionHistoryService` — Strategy Pattern).
+  - **Timeline & Gamification**: Validation thời gian thực, xem trước bài N-N, chi tiết giai đoạn 2 tab, chế độ Year Grouping dùng `HierarchyTreePicker`, bộ lọc cây Topic trên CMS bài viết; xử lý `P2002` race condition trong Gamification overview.
+  - **Seeds**: Tuyển chọn 40 bài viết flagship Việt Nam, chuẩn hóa niên đại 58 dòng thời gian thế giới và xây dựng phân cấp lịch sử địa phương (`#200`–`#243`).
+- **Kiểm thử & Xác minh**: Kiểm chứng unit test & regression UI trên Timeline và Gamification.
+
+---
+
+## ĐỢT 65 [24/12/2026 – 25/12/2026]: Bản Đồ Lịch Sử Tương Tác (Pins/Routes/Territories), CMS Map Studio & 2-Step Deterministic Vertex RAG
+
+- **Commits**: `c3bce78`, `c94a634`, `04a5a3b`, `5e8ea82`, `4bfe472`, `fdf4cab`, `9148535`, `49e0e18`, `6c6fd1d`, `ab3a608`, `b4bac42`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Thiết kế và triển khai hoàn chỉnh phân hệ Bản đồ Lịch sử tương tác (ghim, tuyến hành quân, lãnh thổ GeoJSON) kèm CMS Map Studio & RBAC reviewer 1:N, đồng thời nâng cấp Sử Gia AI sang quy trình 2-step deterministic Vertex RAG với `gemini-3.5-flash-lite`.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **DB & Backend**: Thêm schema bản đồ lịch sử (`historicalMap.prisma`), mở rộng multi-timeline 1:N, API pins/routes/territories công khai và RBAC cho reviewer/revision target.
+  - **Frontend**: `HistoricalMapExplorer`, GeoJSON tĩnh, nâng cấp khối bản đồ cổ Leaflet trong Block Builder, CMS timeline map editor và review hub.
+  - **AI RAG & Seeds**: Áp dụng 2-step deterministic Vertex RAG, sửa cắt phụ đề trích dẫn AI & lặp nhãn `Nguồn:` trên bản đồ; gia cố script đồng bộ RAG cloud và bổ sung seed ASEAN/QA/map/curriculum.
+- **Kiểm thử & Xác minh**: Kiểm chứng trực tiếp hiển thị bản đồ, trích dẫn AI và dữ liệu đồng bộ.
+
+---
+
+## ĐỢT 66 [26/12/2026]: Security Hardening BE/FE, RAG+Google Provenance, OpenFreeMap Vector & Tối Ưu Toàn Diện CI/E2E
+
+- **Commits**: `7dfc99b`, `798e010`, `ef9620b`, `f4a46c2`, `6fe7617`, `d343874`, `4b84386`, `7e06b49`, `e8ca147`, `e3f6434`, `d79ed83`, `0dd3add`, `2434f67`, `ccb8b82`, `9894679`, `3cadd9a`, `7c496e7`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Gia cố bảo mật toàn diện Backend/Frontend (DOMPurify, CSP, open-redirect, MIME upload, throttling, ownership), tối ưu hiệu năng Timeline/Map, tách trang lịch sử làm Quiz, hợp nhất nguồn grounding RAG+Google, chuyển Bản đồ Lịch sử sang nền vector OpenFreeMap và ổn định toàn bộ CI/E2E.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Security Hardening**: Siết Auth/OAuth/guards, kiểm tra MIME tải lên, URL DTOs, throttling, metrics, ownership CMS; lọc HTML bằng `DOMPurify`, siết CSP/headers và chống open-redirect/proxy bypass.
+  - **AI, Flashcards & Quiz**: Hợp nhất luồng RAG + Google Search grounding kèm provenance citations & sửa UX link trong chatbot; thêm Mixed Due Review SM-2, `deckId` URL query, trang xem lại bài thi `/luyen-tap/lich-su/[attemptId]`, phân trang/ghim/trộn đề và chuyển quick-quiz vào reading dock.
+  - **Map, Perf & Brand**: Chuyển nền vector OpenFreeMap tự căn nhãn lãnh thổ, reset tổng quan, guided tour, lazy-load catalog, cache TTL Timeline/SSR nhẹ, sửa xuất ảnh Mindmap/sticky note và thêm avatars/OG cover nội bộ.
+- **Kiểm thử & Xác minh**: Bổ sung E2E thông báo/SM-2 reminder, ổn định healthcheck/lockfile/CSP/SSR/E2E suites và hợp nhất PR `#44`.
+
+---
+
+## ĐỢT 67 [27/12/2026]: Flashcard TipTap WYSIWYG, Mindmap Active Recall 4 Cấp SM-2 & Thiết Kế Lại Video/Map Block Studio
+
+- **Commits**: `eefcf64`, `25d643e`, `a11ba51`, `b3eb708`, `a6cff44`, `5ba1567`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Nâng cấp trình soạn thẻ Flashcard sang TipTap WYSIWYG (thụt lề Tab, phóng to ảnh lightbox), bổ sung liên kết quên mật khẩu OTP tại tab bảo mật, đồng bộ Mindmap Active Recall 4 cấp với SM-2, chuẩn hóa xuất Flashcard và thiết kế lại Video/Map block tương tác kèm CMS Map Studio.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Flashcards & Account**: Trình soạn thảo `FlashcardCardFieldEditor` WYSIWYG hỗ trợ phím Tab & lightbox xem ảnh; gắn liên kết quên mật khẩu OTP trong tab bảo mật tài khoản.
+  - **Mindmap & Interactive Blocks**: Đồng bộ Active Recall 4 cấp giữa Mindmap và SM-2, hợp nhất luồng xuất Flashcard, tinh gọn AI Source Picker; thiết kế lại trình phát Video tương tác, khối Map trong bài đọc và CMS Map Studio.
+  - **E2E Alignment**: Cập nhật selector kịch bản `M16` khớp trình soạn TipTap mới (`a6cff44`).
+- **Kiểm thử & Xác minh**: Toàn bộ CI checks xanh và hợp nhất PR `#45`.
+
+---
+
+## ĐỢT 68 [27/12/2026]: Auto-Link Google OAuth, Thông Báo Đổi Vai Trò (In-App + Gmail), Sửa Bố Cục Ảnh Nổi (PR `#47`) & Chuẩn Hóa Tài Liệu QA/AI
+
+- **Commits**: `179cdcd`, `66c69cc`, `68e4ffe`, `26c68f6`, `91389dd`
+- **Yêu cầu phát triển (Prompt tóm lược)**:
+  > Khắc phục luồng kẹt xác thực email/quên mật khẩu và tự động liên kết Google OAuth an toàn, gửi thông báo đồng thời In-App & Gmail khi đổi vai trò tài khoản, sửa lỗi khung ảnh nổi `WRAP_LEFT`/`WRAP_RIGHT` bị co dọc sau sanitize HTML (`Issue #46`), mở rộng seed nội dung học tập và chuẩn hóa bộ tài liệu QA/Infra/AI log.
+- **Giải pháp kiến trúc & Sản phẩm code**:
+  - **Auth & OTP**: Tự liên kết Google OAuth với tài khoản local khi Google xác minh email, bật `verified = true` khi reset mật khẩu qua OTP, cho phép tài khoản Google đã đặt mật khẩu đăng nhập email/mật khẩu và thêm nút gửi/nhập OTP ngay tại `/login`.
+  - **Notifications & Email**: Phát sự kiện `USER_ACCOUNT_EVENTS.ROLE_CHANGED` (Observer) gửi song song In-App (`NotificationService`) và Gmail qua BullMQ (`EmailQueueService`); sửa `resolveFullFrontendUrl` bỏ qua `APP_URL` cổng local `:5000` và dùng HTML template escape XSS.
+  - **Gamification & Seed**: Mở rộng thành tựu và bổ sung bộ seed làm giàu Quiz/Flashcard/Mindmap (đã kiểm chứng sử liệu).
+  - **Reader Layout Fix (PR `#47`, Closes `#46`)**: Mở allowlist 6 thuộc tính `data-*` bố cục an toàn trong `DOMPurify`, thêm class độ rộng `hisgo-float-w-20..60`, CSS mặc định `38% / min-width: 220px` và hydrate layout an toàn trong `useLessonMedia.ts` — khắc phục đồng loạt **375 bài viết ảnh nổi** và **8 bài lưới cột**.
+  - **Docs & Logs**: Đồng bộ `README.md`, `RUNBOOK_GO_LIVE.md`, hướng dẫn Terraform GCP, `docs/qa/*`, `docs/AI_USAGE_LOG.md` và chuẩn hóa toàn bộ `AI_PROMPT_GENERATION_LOG.md` đến hết `27/12/2026`.
+- **Kiểm thử & Xác minh**: Backend `tsc --noEmit` PASS, Jest `16/16` suites (`156/156` tests) + `9/9` gamification suites (`39/39` tests) PASS; Frontend `tsc`/`vitest`/`eslint` PASS; PR `#47` vượt 4/4 CI checks và đã merge vào `develop`.

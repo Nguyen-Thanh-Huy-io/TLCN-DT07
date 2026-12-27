@@ -19,6 +19,7 @@ import {
   FLASHCARD_LIMITS,
   FLASHCARD_MESSAGES,
   FlashcardRating,
+  SM2_DEFAULTS,
 } from './flashcard.constant';
 import { Sm2Scheduler } from './sm2.scheduler';
 
@@ -264,6 +265,34 @@ export class FlashcardService {
     });
   }
 
+  async listAllDueCards(userId: string) {
+    const now = new Date();
+    const dueCards = await this.prisma.flashcard.findMany({
+      where: {
+        ownerId: userId,
+        nextReviewAt: { lte: now },
+      },
+      include: {
+        deck: { select: { id: true, title: true } },
+      },
+    });
+
+    const sorted = [...dueCards].sort((a, b) => this.compareDuePriority(a, b));
+    const cards = sorted
+      .slice(0, FLASHCARD_LIMITS.MIXED_DUE_BATCH_LIMIT)
+      .map(({ deck, ...card }) => ({
+        ...card,
+        deckTitle: deck.title,
+      }));
+    const totalDueCount = dueCards.length;
+
+    return {
+      cards,
+      totalDueCount,
+      hasMore: totalDueCount > cards.length,
+    };
+  }
+
   async listDueCards(ownerId: string, deckId: string) {
     await this.assertDeckOwned(ownerId, deckId);
     return this.prisma.flashcard.findMany({
@@ -340,6 +369,31 @@ export class FlashcardService {
       rating,
     });
     return updated;
+  }
+
+  private isHardDueCard(card: {
+    repetitions: number;
+    easeFactor: number;
+  }): boolean {
+    return (
+      card.repetitions === 0 ||
+      card.easeFactor <= SM2_DEFAULTS.HARD_EASE_THRESHOLD
+    );
+  }
+
+  private compareDuePriority(
+    a: { repetitions: number; easeFactor: number; nextReviewAt: Date },
+    b: { repetitions: number; easeFactor: number; nextReviewAt: Date },
+  ): number {
+    const isHardA = this.isHardDueCard(a);
+    const isHardB = this.isHardDueCard(b);
+    if (isHardA !== isHardB) {
+      return isHardA ? -1 : 1;
+    }
+    if (isHardA && isHardB && a.easeFactor !== b.easeFactor) {
+      return a.easeFactor - b.easeFactor;
+    }
+    return a.nextReviewAt.getTime() - b.nextReviewAt.getTime();
   }
 
   private async assertDeckOwned(ownerId: string, deckId: string) {

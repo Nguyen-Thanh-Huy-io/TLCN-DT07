@@ -162,28 +162,22 @@ export function LazySubEraList({
   );
 }
 
-function countSubEraEvents(sub: SubEra): number {
-  return sub.timeNodes.reduce((sum, node) => sum + node.events.length, 0);
-}
-
 function TopicTimelineTabBar({
   panelId,
   timelines,
   activeId,
   onSelect,
   activeSub,
-  showPeriodBadge,
 }: {
   panelId: string;
   timelines: SubEra[];
   activeId: string;
   onSelect: (id: string) => void;
   activeSub: SubEra;
-  showPeriodBadge: boolean;
 }) {
-  const showMetaRow = Boolean((showPeriodBadge && activeSub.periodLabel) || activeSub.summary);
+  const hasSummary = Boolean(activeSub.summary);
   return (
-    <div className="mb-4 rounded-2xl border border-[#E2D5B8] bg-[#FFFCF5]/95 p-3 shadow-xs">
+    <div className="sk-topic-tabbar relative z-[5] mt-3.5 mb-3 px-1">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div
           role="tablist"
@@ -192,7 +186,6 @@ function TopicTimelineTabBar({
         >
           {timelines.map((item) => {
             const isSelected = item.id === activeId;
-            const eventCount = countSubEraEvents(item);
             return (
               <button
                 key={item.id}
@@ -202,22 +195,11 @@ function TopicTimelineTabBar({
                 aria-selected={isSelected}
                 aria-controls={panelId}
                 onClick={() => onSelect(item.id)}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition sm:text-[13px] ${
-                  isSelected
-                    ? 'border-[#7A1F24] bg-[#7A1F24] text-[#FFFDF8] shadow-xs'
-                    : 'border-[#E2D5B8] bg-white text-[#4A3828] hover:border-[#D4AE67] hover:bg-[#FAF5E6] hover:text-[#7A1F24]'
+                className={`sk-topic-tab inline-flex cursor-pointer items-center rounded-full border px-3.5 py-1.5 text-xs font-bold sm:text-[13px] ${
+                  isSelected ? 'sk-is-active' : ''
                 }`}
               >
                 <span>{item.title}</span>
-                <span
-                  className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
-                    isSelected
-                      ? 'bg-white/20 text-[#FFFDF8]'
-                      : 'bg-[#F5EEDC] text-[#6E5D4C]'
-                  }`}
-                >
-                  {eventCount.toLocaleString('vi-VN')}
-                </span>
               </button>
             );
           })}
@@ -226,7 +208,7 @@ function TopicTimelineTabBar({
         {activeSub.slug && (
           <Link
             href={`/giai-doan/${activeSub.slug}`}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#D4AE67] bg-[#FAF5E6] px-3 py-1.5 text-xs font-bold text-[#7A1F24] transition hover:bg-[#F3E9D2]"
+            className="sk-topic-tab-link inline-flex shrink-0 items-center gap-1 text-xs font-semibold hover:underline"
           >
             <span>Xem chi tiết</span>
             <ArrowUpRight size={13} />
@@ -234,13 +216,10 @@ function TopicTimelineTabBar({
         )}
       </div>
 
-      {showMetaRow && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[#EDE3CC] pt-2 text-xs text-[#5C4433]">
-          {showPeriodBadge && activeSub.periodLabel && <Badge>{activeSub.periodLabel}</Badge>}
-          {activeSub.summary && (
-            <p className="m-0 leading-relaxed text-[#5C4433]">{activeSub.summary}</p>
-          )}
-        </div>
+      {hasSummary && (
+        <p className="sk-topic-tab-summary m-0 mt-1.5 line-clamp-1 text-xs">
+          {activeSub.summary}
+        </p>
       )}
     </div>
   );
@@ -326,7 +305,6 @@ export function SubEraSection({
           activeId={activeSub.id}
           onSelect={setSelectedTabId}
           activeSub={activeSub}
-          showPeriodBadge={hideSubHeading}
         />
       )}
 

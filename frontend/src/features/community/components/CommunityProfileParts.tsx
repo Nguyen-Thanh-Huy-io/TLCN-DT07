@@ -8,7 +8,8 @@ import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { formatPublishedDate } from '@/utils/common';
 import { COMMUNITY_FEED_PAGE_SIZE, type CommunityMemberProfile, type CommunityMemberSummary, type CommunityPost, type PublishedWorkArticle, type PublishedWorkLesson } from '../api';
 import { useInfiniteScrollObserver } from '../hooks/useCommunityFeedHooks';
-import { getAuthorTint, getInitials } from '../community-content.util';
+import { getAuthorTint } from '../community-content.util';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import { PostCard } from './PostActionBar';
 
 // --- profile.types.ts ---
@@ -165,13 +166,14 @@ export function ProfileMembersList({
                 <div className="flex min-w-0 flex-1 items-start gap-3.5">
                   <Link
                     href={`/cong-dong/thanh-vien/${encodeURIComponent(member.username)}`}
-                    style={{
-                      backgroundColor: mTint.bg,
-                      color: mTint.ink,
-                    }}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold"
+                    className="shrink-0 rounded-full transition-opacity hover:opacity-85"
                   >
-                    {getInitials(member.displayName)}
+                    <UserAvatar
+                      src={member.avatarUrl}
+                      name={member.displayName}
+                      fallbackStyle={{ backgroundColor: mTint.bg, color: mTint.ink }}
+                      className="h-11 w-11 text-[14px] font-semibold"
+                    />
                   </Link>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

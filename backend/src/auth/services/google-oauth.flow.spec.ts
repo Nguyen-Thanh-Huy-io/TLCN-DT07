@@ -87,9 +87,13 @@ describe('GoogleOAuthService — luồng đăng nhập Google (PKCE + kiểm ch�
     setNX: jest.fn().mockResolvedValue(true),
   };
   const tx = {
-    authUser: { create: jest.fn() },
+    authUser: { create: jest.fn(), update: jest.fn() },
     authSecurity: { create: jest.fn() },
-    userProfile: { create: jest.fn() },
+    userProfile: {
+      create: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
   };
   const prisma = {
     authUser: { findFirst: jest.fn(), findUnique: jest.fn() },
@@ -108,7 +112,10 @@ describe('GoogleOAuthService — luồng đăng nhập Google (PKCE + kiểm ch�
 
   /** Bắt đầu đăng nhập rồi giả Google trả về token cho đúng `state` vừa cấp. */
   const startLogin = async (tokenBody: object) => {
-    const { state } = await service.getAuthorizationUrl(META, '/hoc-tap');
+    const { state } = await service.getAuthorizationUrl(
+      META,
+      'http://localhost:3000/hoc-tap',
+    );
     fetchMock.mockResolvedValueOnce(jsonResponse(tokenBody));
     return state;
   };
@@ -206,7 +213,7 @@ describe('GoogleOAuthService — luồng đăng nhập Google (PKCE + kiểm ch�
     expect(result).toMatchObject({
       isNewUser: true,
       accessToken: 'access',
-      redirectUrl: '/hoc-tap',
+      redirectUrl: 'http://localhost:3000/hoc-tap',
     });
 
     await expect(
@@ -235,13 +242,56 @@ describe('GoogleOAuthService — luồng đăng nhập Google (PKCE + kiểm ch�
     ).rejects.toMatchObject({ status: HttpStatus.FORBIDDEN });
   });
 
-  it('email đã đăng ký bằng mật khẩu: 409, không tự gộp tài khoản', async () => {
-    prisma.authUser.findUnique.mockResolvedValue({ provider: 'local' });
+  it('email đã đăng ký bằng mật khẩu và Google xác minh email: tự động liên kết providerId + verified=true', async () => {
+    const localUser = googleUserRow({
+      id: 'local-1',
+      provider: 'local',
+      providerId: null,
+      verified: false,
+    });
+    prisma.authUser.findUnique.mockResolvedValue(localUser);
+    tx.authUser.update.mockResolvedValue({
+      ...localUser,
+      providerId: 'google-sub-1',
+      verified: true,
+    });
+    tx.userProfile.findUnique.mockResolvedValue({
+      id: 'prof-1',
+      firstName: '',
+      lastName: 'Nguyen',
+      avatarUrl: null,
+    });
     const state = await startLogin({ access_token: 'g', id_token: idToken() });
+
+    const result = await service.handleCallback('auth-code', state, META);
+
+    expect(result.isNewUser).toBe(false);
+    expect(tx.authUser.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'local-1' },
+        data: { providerId: 'google-sub-1', verified: true },
+      }),
+    );
+    expect(tx.userProfile.update).toHaveBeenCalledWith({
+      where: { authId: 'local-1' },
+      data: expect.objectContaining({ firstName: 'Hoc' }),
+    });
+    expect(tx.authUser.create).not.toHaveBeenCalled();
+  });
+
+  it('email đã đăng ký bằng mật khẩu nhưng ID token Google chưa xác minh email: 401, không tự liên kết', async () => {
+    prisma.authUser.findUnique.mockResolvedValue(
+      googleUserRow({ provider: 'local', providerId: null }),
+    );
+    const state = await startLogin({
+      access_token: 'g',
+      id_token: idToken({ email_verified: false }),
+    });
 
     await expect(
       service.handleCallback('auth-code', state, META),
-    ).rejects.toMatchObject({ status: HttpStatus.CONFLICT });
+    ).rejects.toMatchObject({ status: HttpStatus.UNAUTHORIZED });
+    expect(tx.authUser.update).not.toHaveBeenCalled();
     expect(tx.authUser.create).not.toHaveBeenCalled();
   });
 

@@ -37,7 +37,7 @@ export const EXPLORE_STATIC_LABELS = {
   HISTORICAL_MAP: 'Bản đồ Lịch sử',
   HISTORICAL_MAP_DESC: 'Địa đồ tương tác 34 tỉnh/thành & văn minh thế giới',
   HISTORICAL_MAP_BADGE: 'Mới',
-  CONCEPT_MAP: 'Bản đồ Khái niệm AI',
+  CONCEPT_MAP: 'Sơ đồ Khái niệm AI',
   CONCEPT_MAP_DESC: 'Mở rộng mạch liên kết lịch sử trên không gian 2D',
   CONCEPT_MAP_BADGE: 'AI',
   ALL_ARTICLES: 'Tất cả bài viết',

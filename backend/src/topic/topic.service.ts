@@ -542,20 +542,29 @@ export class TopicService {
   }
 
   /**
-   * Lấy cấu trúc cây phân cấp Composite của các Chủ đề
+   * Lấy cấu trúc cây phân cấp Composite của các Chủ đề.
+   * Khi `publishedOnly: true`, chỉ trả chủ đề và bài học đã xuất bản (PUBLISHED).
    */
-  async getTopicTree(): Promise<ITopicTreeNode[]> {
+  async getTopicTree(options?: {
+    publishedOnly?: boolean;
+  }): Promise<ITopicTreeNode[]> {
+    const publishedFilter = options?.publishedOnly
+      ? { status: ContentStatus.PUBLISHED }
+      : undefined;
+
     const allTopics = await this.prisma.topic.findMany({
+      ...(publishedFilter ? { where: publishedFilter } : {}),
       orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
       include: {
         lessons: {
+          ...(publishedFilter ? { where: publishedFilter } : {}),
           select: TOPIC_TREE_LESSON_SELECT,
           orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
         },
         _count: {
           select: {
-            children: true,
-            lessons: true,
+            children: publishedFilter ? { where: publishedFilter } : true,
+            lessons: publishedFilter ? { where: publishedFilter } : true,
           },
         },
       },

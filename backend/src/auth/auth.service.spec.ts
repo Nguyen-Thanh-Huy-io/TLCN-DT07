@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { tokenVersionCacheKey } from '../common/constants/cache-keys.constant';
 import { AuthService } from './auth.service';
 import { AuthUtilsService } from './services/auth-utils.service';
 import { AuthSessionService } from './services/auth-session.service';
@@ -61,6 +62,7 @@ function createPrismaMock(transaction: jest.Mock) {
       create: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
+      upsert: jest.fn(),
     },
     emailHistory: {
       create: jest.fn(),
@@ -339,6 +341,42 @@ describe('AuthService', () => {
       );
     });
 
+    it('should increment attempts and lock/delete OTP after 5 invalid attempts', async () => {
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      redisService.get.mockResolvedValueOnce({
+        code: '654321',
+        userId: 'user-123',
+        email,
+        expiresAt,
+        attempts: 0,
+      });
+      redisService.set.mockResolvedValue(true);
+
+      await expect(service.verifyEmail(email, code, meta)).rejects.toThrow(
+        'Invalid verification code',
+      );
+      expect(redisService.set).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ code: '654321', attempts: 1 }),
+        expect.any(Number),
+      );
+      expect(redisService.del).not.toHaveBeenCalled();
+
+      redisService.get.mockResolvedValueOnce({
+        code: '654321',
+        userId: 'user-123',
+        email,
+        expiresAt,
+        attempts: 4,
+      });
+      redisService.del.mockResolvedValue(1);
+
+      await expect(service.verifyEmail(email, code, meta)).rejects.toThrow(
+        'Too many invalid verification attempts',
+      );
+      expect(redisService.del).toHaveBeenCalled();
+    });
+
     it('should throw error if verification code is invalid', async () => {
       const mockVerificationData = {
         code: '654321', // Different code
@@ -489,5 +527,66 @@ describe('AuthService', () => {
       ).rejects.toThrow('Failed to send verification email');
       expect(prismaService.emailHistory.updateMany).toHaveBeenCalled();
     });
+  });
+
+  describe('resetPassword (H6)', () => {
+    it('revokes all refresh tokens and invalidates tokenVersion cache after password reset', async () => {
+      const email = 'user@example.com';
+      const userId = 'user-reset-1';
+      const otpCode = 'AB12CD';
+
+      authUtilsService.validatePassword.mockReturnValue(true);
+      redisService.get.mockImplementation((key: string) => {
+        if (key.includes('password_reset')) {
+          return Promise.resolve({
+            code: otpCode,
+            userId,
+            email,
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+            attempts: 0,
+          });
+        }
+        if (key.includes('user_sessions')) {
+          return Promise.resolve(['jti-1', 'jti-2']);
+        }
+        return Promise.resolve(null);
+      });
+      redisService.del.mockResolvedValue(1);
+
+      const authUserUpdate = jest.fn().mockResolvedValue({});
+      const authSecurityUpsert = jest.fn().mockResolvedValue({});
+      mockTransaction.mockImplementation(async (callback) =>
+        callback({
+          authUser: { update: authUserUpdate },
+          authSecurity: { upsert: authSecurityUpsert },
+        }),
+      );
+
+      await service.resetPassword(email, otpCode, 'NewStrong@123', {
+        ip: '127.0.0.1',
+        userAgent: 'Jest',
+      });
+
+      expect(authUserUpdate).toHaveBeenCalledWith({
+        where: { id: userId },
+        data: {
+          password: expect.any(String),
+          verified: true,
+          tokenVersion: { increment: 1 },
+        },
+      });
+      expect(redisService.del).toHaveBeenCalledWith(
+        expect.stringContaining(`refresh_token:${userId}:jti-1`),
+      );
+      expect(redisService.del).toHaveBeenCalledWith(
+        expect.stringContaining(`refresh_token:${userId}:jti-2`),
+      );
+      expect(redisService.del).toHaveBeenCalledWith(
+        expect.stringContaining(`user_sessions:${userId}`),
+      );
+      expect(redisService.del).toHaveBeenCalledWith(
+        tokenVersionCacheKey(userId),
+      );
+    }, 20_000);
   });
 });

@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { LearningPathType, ContentStatus } from '@prisma/client';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export class CreateLearningPathDto {
   @ApiProperty({
@@ -29,6 +30,8 @@ export class CreateLearningPathDto {
   @ApiPropertyOptional({ description: 'Ảnh bìa lộ trình' })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   coverImageUrl?: string;
 
   @ApiPropertyOptional({
@@ -103,3 +106,24 @@ export class CreateLearningPathDto {
 
 /** PATCH/PUT một phần (vd. chỉ đổi `status`) — không bắt gửi lại `title`. */
 export class UpdateLearningPathDto extends PartialType(CreateLearningPathDto) {}
+
+export enum ReviewLearningPathDecision {
+  APPROVE = 'APPROVE',
+  REJECT = 'REJECT',
+}
+
+export class ReviewLearningPathDto {
+  @ApiProperty({
+    enum: ReviewLearningPathDecision,
+    description: 'Quyết định duyệt lộ trình học',
+  })
+  @IsEnum(ReviewLearningPathDecision)
+  decision: ReviewLearningPathDecision;
+
+  @ApiPropertyOptional({
+    description: 'Lý do từ chối (bắt buộc khi decision = REJECT)',
+  })
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}

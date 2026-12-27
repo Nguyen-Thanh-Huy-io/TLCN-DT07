@@ -145,12 +145,8 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
     });
     fireEvent.click(lessonCheckbox);
 
-    // Đủ điều kiện chỉ chọn đích danh -> nút Phân tích sáng ngay và RAG tự động TẮT
+    // Đủ điều kiện chỉ chọn đích danh -> nút Phân tích sáng ngay (mặc định không bật Google Search)
     expect(generateBtn).not.toBeDisabled();
-    const ragSwitch = screen.getByRole('switch', {
-      name: /Mở rộng thêm từ kho HISGO RAG/i,
-    });
-    expect(ragSwitch).toHaveAttribute('aria-checked', 'false');
 
     fireEvent.click(generateBtn);
 
@@ -161,7 +157,7 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
         articleIds: [],
         noteIds: [],
         wrongQuestionIds: [],
-        useRagExpansion: false,
+        useGoogleSearch: false,
       }),
     );
 
@@ -256,9 +252,11 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
       screen.getByRole('button', { name: /Vẽ lại toàn bộ sơ đồ/i }),
     );
 
-    // Mở picker đính kèm Bài viết đích danh (không gõ prompt)
+    // Mở picker chọn nguồn HISGO đích danh (không gõ prompt)
     fireEvent.click(
-      screen.getByRole('button', { name: /Đính kèm tài liệu/i }),
+      screen.getByRole('button', {
+        name: /Chọn bài học, bài viết hoặc giai đoạn trong kho HISGO làm nguồn cho AI/i,
+      }),
     );
     const articleCheckbox = await screen.findByRole('checkbox', {
       name: /Chiến thắng Bạch Đằng 938/i,
@@ -277,7 +275,7 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
         articleIds: ['art-111'],
         lessonIds: [],
         noteIds: [],
-        useRagExpansion: false,
+        useGoogleSearch: false,
         applyMode: MindmapApplyMode.REPLACE_CANVAS,
       }),
     );

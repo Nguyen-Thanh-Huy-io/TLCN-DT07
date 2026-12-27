@@ -67,8 +67,15 @@ const ROW_WRAP_RIGHT_CLASS = 'hisgo-row-section--wrap-right';
 const ROW_WRAP_LEFT_CLASS = 'hisgo-row-section--wrap-left';
 const COLUMN_FLOAT_RIGHT_CLASS = 'hisgo-column--float-right';
 const COLUMN_FLOAT_LEFT_CLASS = 'hisgo-column--float-left';
+const COLUMN_FLOAT_WIDTH_CLASS_PREFIX = 'hisgo-float-w-';
 const COLUMN_FLOW_BODY_CLASS = 'hisgo-column--flow-body';
 const EMPTY_COLUMN_FALLBACK_HTML = '<p class="text-slate-400 italic text-xs">Cột trống</p>';
+
+function resolveFloatWidthClass(widthPercent: number): string {
+  const rounded = Math.round(widthPercent / 5) * 5;
+  const clamped = Math.max(20, Math.min(60, rounded));
+  return `${COLUMN_FLOAT_WIDTH_CLASS_PREFIX}${clamped}`;
+}
 
 type RowRenderStrategy = (
   row: RowSectionBlockData,
@@ -121,6 +128,8 @@ function compileFloatWrapRowHtml(
   const bodyColIndex = isRight ? 0 : 1;
   const extraBlocks = row.columns.slice(2).flatMap((c) => c.blocks);
   const floatWidth = RowLayoutStrategy.clampFloatWidth(floatCol.widthPercent);
+  const floatWidthRounded = Math.round(floatWidth);
+  const floatWidthClass = resolveFloatWidthClass(floatWidth);
   const colWidthsAttr = row.columns.map((c) => Math.round(c.widthPercent)).join(',');
   const gapAttr = row.gapSize ?? RowGapSize.MD;
   const wrapClass = isRight ? ROW_WRAP_RIGHT_CLASS : ROW_WRAP_LEFT_CLASS;
@@ -131,7 +140,7 @@ function compileFloatWrapRowHtml(
   const bodyInnerHtml = [...bodyCol.blocks, ...extraBlocks].map(blockToHtmlFn).join('\n');
 
   // Đặt khối float trước khối văn bản trong DOM để trình duyệt cho chữ chảy bao quanh tự nhiên
-  const floatHtml = `<div class="${ROW_COLUMN_CLASS} ${floatClass} col-index-${floatColIndex}" style="width: ${floatWidth}%;">${floatInnerHtml || EMPTY_COLUMN_FALLBACK_HTML}</div>`;
+  const floatHtml = `<div class="${ROW_COLUMN_CLASS} ${floatClass} ${floatWidthClass} col-index-${floatColIndex}" data-float-width="${floatWidthRounded}" style="width: ${floatWidth}%;">${floatInnerHtml || EMPTY_COLUMN_FALLBACK_HTML}</div>`;
   const bodyHtml = `<div class="${ROW_COLUMN_CLASS} ${COLUMN_FLOW_BODY_CLASS} col-index-${bodyColIndex}">${bodyInnerHtml || EMPTY_COLUMN_FALLBACK_HTML}</div>`;
 
   return `<div class="${wrapperCls}">${frameIconHtml}<div class="${ROW_SECTION_CLASS} ${wrapClass}" data-columns="${row.columns.length}" data-column-widths="${colWidthsAttr}" data-gap="${gapAttr}" data-layout-mode="${mode}">${floatHtml}\n${bodyHtml}</div></div>`;

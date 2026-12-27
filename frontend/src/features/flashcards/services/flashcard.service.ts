@@ -1,5 +1,8 @@
 import api from '@/services/api';
-import type { AiProvenanceSummary } from '@/features/ai-sources/services/ai-source.service';
+import type {
+  AiProvenanceSummary,
+  AiWebSource,
+} from '@/features/ai-sources/services/ai-source.service';
 import {
   AiGeneratorEngine,
   FLASHCARD_API,
@@ -26,6 +29,7 @@ export interface FlashcardDeck {
 export interface FlashcardItem {
   id: string;
   deckId: string;
+  deckTitle?: string;
   front: string;
   back: string;
   sourceNoteId: string | null;
@@ -38,10 +42,17 @@ export interface FlashcardItem {
   updatedAt: string;
 }
 
+export interface MixedDueCardsResponse {
+  cards: FlashcardItem[];
+  totalDueCount: number;
+  hasMore: boolean;
+}
+
 export interface GeneratedCardDraft {
   front: string;
   back: string;
   sourceNoteId?: string;
+  sourceHint?: string;
 }
 
 export interface GeneratedFlashcardPreview {
@@ -52,6 +63,10 @@ export interface GeneratedFlashcardPreview {
   articleCount: number;
   lessonCount?: number;
   wrongQuizCount: number;
+  usedGoogleSearch?: boolean;
+  webSources?: AiWebSource[];
+  webSearchQueries?: string[];
+  pipelineSteps?: string[];
   provenance?: AiProvenanceSummary;
 }
 
@@ -63,6 +78,9 @@ export interface AddCardsBatchResult {
 }
 
 export const FlashcardApiService = {
+  async getAllDueCards(): Promise<MixedDueCardsResponse> {
+    return unwrap(await api.get(FLASHCARD_API.ALL_DUE));
+  },
   async listDecks(): Promise<FlashcardDeck[]> {
     return unwrap(await api.get(FLASHCARD_API.DECKS));
   },
@@ -93,6 +111,7 @@ export const FlashcardApiService = {
     lessonIds?: string[];
     noteIds?: string[];
     wrongQuestionIds?: string[];
+    useGoogleSearch?: boolean;
     useRagExpansion?: boolean;
     maxCards?: number;
   }): Promise<GeneratedFlashcardPreview> {

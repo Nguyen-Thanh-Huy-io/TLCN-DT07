@@ -3,12 +3,13 @@ import type { Request } from 'express';
 import { BlogController } from './blog.controller';
 import { BlogService } from './blog.service';
 import { AuthGuard } from '../common/guards/auth.guard';
+import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 
 type TestAuthedRequest = Request & { user: { userId: string; role: string } };
 const TEST_POST_ID = 'post-1';
 const TEST_COMMENT_ID = 'comment-1';
 
-// Mock AuthGuard để tránh inject RedisService + PrismaService trong unit test
+// Mock AuthGuard & OptionalAuthGuard để tránh inject RedisService + PrismaService trong unit test
 const mockAuthGuard = { canActivate: jest.fn(() => true) };
 
 describe('BlogController', () => {
@@ -34,6 +35,8 @@ describe('BlogController', () => {
       ],
     })
       .overrideGuard(AuthGuard)
+      .useValue(mockAuthGuard)
+      .overrideGuard(OptionalAuthGuard)
       .useValue(mockAuthGuard)
       .compile();
 

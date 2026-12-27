@@ -51,6 +51,7 @@ const mapPostToCard = (post: PublicBlogPostSummary, index: number) => {
     excerpt: post.excerpt || 'Bài viết lịch sử được HISGO biên tập và cập nhật.',
     category: 'Blog',
     author: post.author?.username || 'HISGO Editorial',
+    authorAvatarUrl: post.author?.avatarUrl ?? null,
     date: formatBlogDateTime(post.publishedAt || post.createdAt),
     image: post.coverImageUrl || '',
     accent: accentPalette[index % accentPalette.length],

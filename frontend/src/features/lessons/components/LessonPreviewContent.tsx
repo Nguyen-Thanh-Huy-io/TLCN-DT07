@@ -9,7 +9,7 @@ import { DIFFICULTY_LABEL_MAP } from '@/constants/ui-theme';
 import { TagItem } from '@/types/models';
 import { LessonMediaItem } from '../types/editor.types';
 import { TocItem } from '../types/editor.types';
-import { sanitizeRichHtml } from '@/utils/common';
+import { getSafeExternalHref, sanitizeRichHtml } from '@/utils/common';
 import type { QuizBlockData } from '../types/block-builder.types';
 import type { InteractiveBlockItem } from '../utils/interactive-media.strategy';
 import { LessonInteractiveIslandsSlot } from '@/components/common/CmsFeatureSlots';
@@ -244,24 +244,42 @@ export function LessonPreviewContent({
                 <span>📄 Tài liệu tham khảo đính kèm ({documentMediaItems.length})</span>
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {documentMediaItems.map((doc, idx) => (
-                  <a
-                    key={idx}
-                    href={doc.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-blue-50/50 hover:border-blue-200 transition group"
-                  >
-                    <span className="text-xl">📄</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-slate-800 group-hover:text-blue-700 truncate">
-                        {doc.caption || 'Tài liệu nghiên cứu'}
+                {documentMediaItems.map((doc, idx) => {
+                  const safeHref = getSafeExternalHref(doc.url);
+                  if (!safeHref) {
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70"
+                      >
+                        <span className="text-xl">📄</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-slate-800 truncate">
+                            {doc.caption || 'Tài liệu nghiên cứu'}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[10px] text-slate-400 truncate">{doc.url}</div>
-                    </div>
-                    <span className="text-xs text-blue-600 font-medium shrink-0">Mở xem ↗</span>
-                  </a>
-                ))}
+                    );
+                  }
+                  return (
+                    <a
+                      key={idx}
+                      href={safeHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-blue-50/50 hover:border-blue-200 transition group"
+                    >
+                      <span className="text-xl">📄</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-slate-800 group-hover:text-blue-700 truncate">
+                          {doc.caption || 'Tài liệu nghiên cứu'}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">{safeHref}</div>
+                      </div>
+                      <span className="text-xs text-blue-600 font-medium shrink-0">Mở xem ↗</span>
+                    </a>
+                  );
+                })}
               </div>
             </div>
           )}

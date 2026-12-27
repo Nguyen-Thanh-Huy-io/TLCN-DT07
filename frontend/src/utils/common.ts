@@ -1,34 +1,78 @@
 /**
- * Các hàm tiện ích dùng chung (HTML sanitization, thời gian, năm lịch sử).
+ * Các hàm tiện ích dùng chung (HTML sanitization, URL validation, thời gian, năm lịch sử).
  */
+import DOMPurify from 'isomorphic-dompurify';
 
-const FORBIDDEN_CONTAINER_TAGS_REGEX =
-  /<\s*(script|object|embed|applet|style|form|textarea|select)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
+const FORBIDDEN_HTML_TAGS = ['style', 'form', 'input', 'button', 'textarea', 'select'];
+const FORBIDDEN_HTML_ATTRS = ['style', 'srcdoc'];
+// Các thuộc tính KHÔNG chứa URI cần giữ nguyên khi bật `ALLOWED_URI_REGEXP` + `ALLOW_DATA_ATTR: false`
+// (tuyệt đối KHÔNG đưa `href`/`src` vào danh sách này).
+const EXTRA_NON_URI_ATTRS = [
+  'target',
+  'rel',
+  'colspan',
+  'rowspan',
+  'loading',
+  'data-interactive-map',
+  'data-interactive-comparison',
+  'data-interactive-faq',
+  'data-interactive-video',
+  'data-interactive-image',
+  'data-lesson-quiz',
+  'data-footnote',
+  'data-list-style',
+  'data-columns',
+  'data-column-widths',
+  'data-gap',
+  'data-layout-mode',
+  'data-preset',
+  'data-float-width',
+];
 
-const FORBIDDEN_STANDALONE_TAGS_REGEX =
-  /<\s*\/?\s*(script|object|embed|applet|base|meta|link|form|input|button|textarea|select)\b[^>]*\/?>/gi;
+const SAFE_HTML_URI_REGEXP = /^(?:(?:https?|mailto):|\/(?![/\\]))/i;
+const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
+const SAFE_RELATIVE_PATH_REGEX = /^\/(?![/\\])/;
 
-const INLINE_EVENT_HANDLER_ATTR_REGEX =
-  /\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi;
-
-const SRCDOC_ATTR_REGEX =
-  /\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi;
-
-const DANGEROUS_URI_ATTR_REGEX =
-  /(\s+(?:href|src|xlink:href|action|formaction)\s*=\s*)(?:"\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^"]*"|'\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^']*'|(?:\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^\s"'=<>`]*))/gi;
-
-/** Bộ lọc HTML an toàn (SSR-compatible) dùng cho Rich Text. */
+/** Bộ lọc HTML an toàn (DOMPurify HTML5 profile, đồng bộ & SSR-safe) dùng cho Rich Text. */
 export function sanitizeRichHtml(rawHtml: string | null | undefined): string {
   if (!rawHtml || typeof rawHtml !== 'string') {
     return '';
   }
 
-  return rawHtml
-    .replace(FORBIDDEN_CONTAINER_TAGS_REGEX, '')
-    .replace(FORBIDDEN_STANDALONE_TAGS_REGEX, '')
-    .replace(INLINE_EVENT_HANDLER_ATTR_REGEX, '')
-    .replace(SRCDOC_ATTR_REGEX, '')
-    .replace(DANGEROUS_URI_ATTR_REGEX, '$1"#"');
+  return DOMPurify.sanitize(rawHtml, {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: FORBIDDEN_HTML_TAGS,
+    FORBID_ATTR: FORBIDDEN_HTML_ATTRS,
+    ALLOWED_URI_REGEXP: SAFE_HTML_URI_REGEXP,
+    ALLOW_DATA_ATTR: false,
+    ADD_ATTR: EXTRA_NON_URI_ATTRS,
+    ADD_URI_SAFE_ATTR: EXTRA_NON_URI_ATTRS,
+  });
+}
+
+/**
+ * Kiểm tra & chuẩn hóa URL dùng cho `href` / `iframe src`.
+ * Chỉ cho phép `http:`, `https:`, `mailto:`, hoặc đường dẫn nội bộ `/...` (chặn `//`, `/\`, control chars).
+ */
+export function getSafeExternalHref(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  if (CONTROL_CHAR_REGEX.test(raw)) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (SAFE_RELATIVE_PATH_REGEX.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol === 'http:' ||
+      parsed.protocol === 'https:' ||
+      parsed.protocol === 'mailto:'
+    ) {
+      return trimmed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   HeadingBlockData,
   ImageBlockData,
   LessonBlockItem,
+  MapBlockData,
   RowSectionBlockData,
   TimelineBlockData,
   VideoBlockData,
@@ -40,6 +41,7 @@ import {
   ImageBlockInspector,
   VideoBlockInspector,
 } from './inspectors/InteractiveBlockInspectors';
+import { MapBlockInspector } from './inspectors/MapBlockInspector';
 
 export interface ParentRowContext {
   rowId: string;
@@ -121,8 +123,11 @@ const BLOCK_INSPECTOR_STRATEGIES: BlockInspectorStrategyMap = {
   [LessonBlockType.CHARACTER]: ({ compact, accentColor }) => (
     <TypographyInspectorPanel compact={compact} accentColor={accentColor} hideEditorialLayout />
   ),
-  [LessonBlockType.MAP]: ({ compact, accentColor }) => (
-    <TypographyInspectorPanel compact={compact} accentColor={accentColor} hideEditorialLayout />
+  [LessonBlockType.MAP]: ({ block, onUpdateBlock }) => (
+    <MapBlockInspector
+      block={block as MapBlockData}
+      onUpdateBlock={(updates) => onUpdateBlock(block.id, updates)}
+    />
   ),
   [LessonBlockType.QUOTE]: ({ compact, accentColor }) => (
     <TypographyInspectorPanel compact={compact} accentColor={accentColor} hideEditorialLayout />

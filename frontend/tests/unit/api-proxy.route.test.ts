@@ -40,6 +40,9 @@ describe('Runtime /api-proxy/[...path] Route Handler & resolveRuntimeBackendUrl'
         'content-type': 'application/json',
         authorization: 'Bearer token-123',
         host: 'hisgo.io.vn',
+        'x-forwarded-for': '1.2.3.4, 5.6.7.8',
+        'x-real-ip': '1.2.3.4',
+        forwarded: 'for=1.2.3.4',
       },
       body: JSON.stringify({ email: 'test@hisgo.vn' }),
     });
@@ -56,6 +59,36 @@ describe('Runtime /api-proxy/[...path] Route Handler & resolveRuntimeBackendUrl'
     const sentHeaders = calledInit?.headers as Headers;
     expect(sentHeaders.get('authorization')).toBe('Bearer token-123');
     expect(sentHeaders.get('host')).toBeNull();
+    expect(sentHeaders.get('x-forwarded-for')).toBeNull();
+    expect(sentHeaders.get('x-real-ip')).toBeNull();
+    expect(sentHeaders.get('forwarded')).toBeNull();
+  });
+
+  it('chặn các đường dẫn nội bộ /metrics, /docs, /docs-json và biến thể traversal/encoding', async () => {
+    delete process.env.INTERNAL_API_URL;
+    process.env.BACKEND_INTERNAL_URL = 'https://hisgo-backend-demo.a.run.app';
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+
+    const blockedPaths = [
+      ['metrics'],
+      ['metrics', 'json'],
+      ['METRICS'],
+      ['docs'],
+      ['docs', 'swagger-ui.css'],
+      ['docs-json'],
+      ['public', '..', 'metrics'],
+      ['%6detrics'],
+    ];
+
+    for (const segments of blockedPaths) {
+      const req = new NextRequest(`https://hisgo.io.vn/api-proxy/${segments.join('/')}`, {
+        method: 'GET',
+      });
+      const res = await GET(req, { params: Promise.resolve({ path: segments }) });
+      expect(res.status).toBe(404);
+    }
+
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('trả về 502 JSON thân thiện khi Backend không thể kết nối', async () => {

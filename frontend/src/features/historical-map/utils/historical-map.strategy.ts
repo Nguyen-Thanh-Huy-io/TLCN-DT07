@@ -75,6 +75,7 @@ export interface CampaignNodeStop {
   readonly pinCount: number;
   readonly territoryCount: number;
   readonly hasMapData: boolean;
+  readonly articles: readonly PublicTimelineNodeArticle[];
 }
 
 export interface AtlasFilterState {
@@ -194,6 +195,11 @@ function dbPinToSeed(
   };
 }
 
+function normalizeCoverImageUrl(url: string | null | undefined): string | null {
+  const trimmed = url?.trim();
+  return trimmed ? trimmed : null;
+}
+
 function hydratePinLinkedArticles(
   dbPin: PublicHistoricalMapPin | undefined,
   seed: AtlasPinSeed,
@@ -213,19 +219,22 @@ function hydratePinLinkedArticles(
 
     const matchedPreview = previewBySlug.get(slug);
     const fallbackTitle = item.title?.trim() || slug;
+    const itemCover = normalizeCoverImageUrl(item.coverImageUrl);
     if (matchedPreview) {
-      resolved.push(
-        matchedPreview.title?.trim()
-          ? matchedPreview
-          : { ...matchedPreview, title: fallbackTitle },
-      );
+      const resolvedCover =
+        normalizeCoverImageUrl(matchedPreview.coverImageUrl) ?? itemCover;
+      resolved.push({
+        ...matchedPreview,
+        title: matchedPreview.title?.trim() || fallbackTitle,
+        coverImageUrl: resolvedCover,
+      });
     } else {
       resolved.push({
         id: item.id,
         slug,
         title: fallbackTitle,
         summary: seed.summary?.trim() || null,
-        coverImageUrl: null,
+        coverImageUrl: itemCover,
         dateText: seed.dateText?.trim() || null,
         startYear: seed.startYear ?? null,
         endYear: seed.endYear ?? null,
@@ -468,6 +477,28 @@ export function extractChronologicalKey(node: {
   return parsed.year * CHRONO_YEAR_WEIGHT + parsed.month * CHRONO_MONTH_WEIGHT + parsed.day;
 }
 
+function extractTimelineNodeArticles(node: {
+  article?: PublicTimelineNodeArticle | null;
+  articles?: readonly PublicTimelineNodeArticle[] | null;
+}): readonly PublicTimelineNodeArticle[] {
+  const candidates: PublicTimelineNodeArticle[] = [];
+  if (Array.isArray(node.articles)) {
+    candidates.push(...node.articles);
+  }
+  if (node.article) {
+    candidates.push(node.article);
+  }
+  const seenSlugs = new Set<string>();
+  const result: PublicTimelineNodeArticle[] = [];
+  for (const item of candidates) {
+    const slug = item.slug?.trim();
+    if (!slug || seenSlugs.has(slug)) continue;
+    seenSlugs.add(slug);
+    result.push(item);
+  }
+  return result;
+}
+
 export function buildCampaignNodeStops(
   timeline: PublicTimeline | null,
   pins: readonly ResolvedAtlasPin[],
@@ -488,18 +519,7 @@ export function buildCampaignNodeStops(
     }
   }
 
-  const indexed = timeline.nodes.map((node, index) => ({
-    node,
-    index,
-    sortKey: extractChronologicalKey(node),
-  }));
-
-  indexed.sort((a, b) => {
-    if (a.sortKey === b.sortKey) return a.index - b.index;
-    return a.sortKey - b.sortKey;
-  });
-
-  return indexed.map(({ node }) => {
+  return timeline.nodes.map((node) => {
     const pinCount = pinCounts.get(node.id) ?? 0;
     const territoryCount = terrCounts.get(node.id) ?? 0;
     return {
@@ -510,6 +530,7 @@ export function buildCampaignNodeStops(
       pinCount,
       territoryCount,
       hasMapData: pinCount > 0 || territoryCount > 0,
+      articles: extractTimelineNodeArticles(node),
     };
   });
 }
@@ -620,5 +641,73 @@ export function resolvePinArticles(pin: ResolvedAtlasPin): ResolvedPinArticlesRe
   return {
     mode: PinArticleListMode.TOPIC_FALLBACK,
     items: pin.previewArticles.slice(0, MAX_TOPIC_FALLBACK_ARTICLES),
+  };
+}
+
+export interface MergedPinAndNodeArticlesResult extends ResolvedPinArticlesResult {
+  readonly hasNodeArticles: boolean;
+}
+
+function appendOrEnrichArticle(
+  items: PublicTimelineNodeArticle[],
+  indexBySlug: Map<string, number>,
+  article: PublicTimelineNodeArticle,
+): boolean {
+  const slug = article.slug?.trim();
+  if (!slug) return false;
+
+  const candidateCover = normalizeCoverImageUrl(article.coverImageUrl);
+  const existingIndex = indexBySlug.get(slug);
+  if (existingIndex !== undefined) {
+    const existing = items[existingIndex];
+    if (existing && !normalizeCoverImageUrl(existing.coverImageUrl) && candidateCover) {
+      items[existingIndex] = { ...existing, coverImageUrl: candidateCover };
+    }
+    return false;
+  }
+
+  indexBySlug.set(slug, items.length);
+  items.push(
+    article.coverImageUrl === candidateCover
+      ? article
+      : { ...article, coverImageUrl: candidateCover },
+  );
+  return true;
+}
+
+export function mergePinAndNodeArticles(
+  pin: ResolvedAtlasPin,
+  nodeArticles?: readonly PublicTimelineNodeArticle[],
+): MergedPinAndNodeArticlesResult {
+  const pinResolved = resolvePinArticles(pin);
+  const directPinItems =
+    pinResolved.mode === PinArticleListMode.PIN_LINKED ? pinResolved.items : [];
+  const validNodeItems = Array.isArray(nodeArticles) ? nodeArticles : [];
+
+  if (directPinItems.length === 0 && validNodeItems.length === 0) {
+    return {
+      ...pinResolved,
+      hasNodeArticles: false,
+    };
+  }
+
+  const indexBySlug = new Map<string, number>();
+  const items: PublicTimelineNodeArticle[] = [];
+  let hasNodeArticles = false;
+
+  for (const article of directPinItems) {
+    appendOrEnrichArticle(items, indexBySlug, article);
+  }
+
+  for (const article of validNodeItems) {
+    if (appendOrEnrichArticle(items, indexBySlug, article)) {
+      hasNodeArticles = true;
+    }
+  }
+
+  return {
+    mode: PinArticleListMode.PIN_LINKED,
+    items,
+    hasNodeArticles,
   };
 }

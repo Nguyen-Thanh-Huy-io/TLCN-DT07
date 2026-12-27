@@ -29,26 +29,49 @@ const playfair = Playfair_Display({
   display: "swap",
 });
 
+const SITE_TITLE = "HISGO — Nền tảng Học tập & Khám phá Lịch sử Tương tác";
+const SITE_DESCRIPTION =
+  "Khám phá Lịch sử Việt Nam, Thế giới & Địa phương 34 tỉnh/thành qua Dòng thời gian, Bản đồ Lịch sử tương tác, Lộ trình học, Luyện đề và Trợ lý AI bám nguồn.";
+const OG_COVER_PATH = "/og-cover.png";
+
 export const metadata: Metadata = {
-  title: "HISGO — Nền tảng Khám phá Lịch sử Việt Nam",
-  description:
-    "Khám phá lịch sử Việt Nam qua những dòng thời gian sống động, những câu chuyện ý nghĩa và những nhân vật kiệt xuất.",
+  metadataBase: new URL(SOCIAL_LINKS.HOMEPAGE),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
   keywords: [
     "lịch sử việt nam",
-    "dòng chảy lịch sử",
-    "nhân vật lịch sử",
-    "văn lang âu lạc",
-    "triều đại việt nam",
+    "lịch sử thế giới",
+    "lịch sử địa phương",
+    "34 tỉnh thành",
+    "dòng thời gian lịch sử",
+    "bản đồ lịch sử tương tác",
+    "sơ đồ khái niệm ai",
+    "lộ trình học lịch sử",
+    "luyện đề lịch sử",
+    "trợ lý ai lịch sử",
   ],
   authors: [{ name: "HISGO" }],
   openGraph: {
-    title: "HISGO — Nền tảng Khám phá Lịch sử Việt Nam",
-    description:
-      "Khám phá lịch sử Việt Nam qua những dòng thời gian sống động, những câu chuyện ý nghĩa và những nhân vật kiệt xuất.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     url: SOCIAL_LINKS.HOMEPAGE,
     siteName: "HISGO",
     locale: "vi_VN",
     type: "website",
+    images: [
+      {
+        url: OG_COVER_PATH,
+        width: 1200,
+        height: 630,
+        alt: SITE_TITLE,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [OG_COVER_PATH],
   },
   icons: {
     icon: "/favicon.ico",

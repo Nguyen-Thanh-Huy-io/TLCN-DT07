@@ -29,6 +29,7 @@ model CurriculumTrack {
   coverImageUrl String?       @map("cover_image_url") @db.VarChar(500)
   displayOrder  Int           @default(0) @map("display_order")
   status        ContentStatus @default(PUBLISHED)
+  createdBy     String?       @map("created_by")
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
@@ -37,6 +38,7 @@ model CurriculumTrack {
 
   @@index([status])
   @@index([displayOrder])
+  @@index([createdBy])
   @@map("curriculum_tracks")
 }
 
@@ -55,6 +57,7 @@ model LearningPath {
   prerequisitePathId String?          @map("prerequisite_path_id")
   stageExamQuizId    String?          @map("stage_exam_quiz_id")
   stageExamPassScore Int?             @map("stage_exam_pass_score")
+  createdBy          String?          @map("created_by")
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @updatedAt @map("updated_at")
 
@@ -73,6 +76,7 @@ model LearningPath {
   @@index([trackId, stageOrder])
   @@index([prerequisitePathId])
   @@index([stageExamQuizId])
+  @@index([createdBy])
   @@map("learning_paths")
 }
 

@@ -4,8 +4,17 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { NoteColor, NoteKind, NoteTargetType } from '@prisma/client';
+import {
+  NoteColor,
+  NoteKind,
+  NoteTargetType,
+  UserStatus,
+} from '@prisma/client';
+import * as jwt from 'jsonwebtoken';
 import request from 'supertest';
+import config from '../common/config/app.config';
+import { PrismaService } from '../common/services/prisma.service';
+import { RedisService } from '../common/services/redis.service';
 import { NoteController } from './note.controller';
 import { NoteAnchorMode, NoteInkTool, NoteMarkupStyle } from './note.constant';
 import { NoteService } from './note.service';
@@ -20,8 +29,12 @@ describe('NoteController (Mock HTTP + ValidationPipe)', () => {
     update: jest.Mock;
     remove: jest.Mock;
   };
+  let mockRedisService: { get: jest.Mock; set: jest.Mock };
+  let mockPrismaService: { authUser: { findUnique: jest.Mock } };
+  const savedSecret = config.jwt_access_secret;
 
   beforeAll(async () => {
+    config.jwt_access_secret = 'test-note-jwt-secret';
     mockNoteService = {
       findAll: jest.fn().mockResolvedValue([]),
       findLabels: jest.fn().mockResolvedValue(['Ý nghĩa ĐBP']),
@@ -30,10 +43,26 @@ describe('NoteController (Mock HTTP + ValidationPipe)', () => {
       update: jest.fn(),
       remove: jest.fn(),
     };
+    mockRedisService = {
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn().mockResolvedValue(undefined),
+    };
+    mockPrismaService = {
+      authUser: {
+        findUnique: jest.fn().mockResolvedValue({
+          tokenVersion: 1,
+          status: UserStatus.ACTIVE,
+        }),
+      },
+    };
 
     const moduleRef = await Test.createTestingModule({
       controllers: [NoteController],
-      providers: [{ provide: NoteService, useValue: mockNoteService }],
+      providers: [
+        { provide: NoteService, useValue: mockNoteService },
+        { provide: RedisService, useValue: mockRedisService },
+        { provide: PrismaService, useValue: mockPrismaService },
+      ],
     }).compile();
 
     app = moduleRef.createNestApplication();
@@ -48,6 +77,7 @@ describe('NoteController (Mock HTTP + ValidationPipe)', () => {
   });
 
   afterAll(async () => {
+    config.jwt_access_secret = savedSecret;
     await app.close();
   });
 
@@ -240,5 +270,44 @@ describe('NoteController (Mock HTTP + ValidationPipe)', () => {
         },
       });
     expect(badRes.status).toBe(400);
+  });
+
+  it('kiểm tra tokenVersion và trạng thái ACTIVE khi đọc Bearer token (H7)', async () => {
+    const validToken = jwt.sign(
+      { userId: 'u-active', role: 'USER', tokenVersion: 1 },
+      config.jwt_access_secret,
+    );
+    await request(app.getHttpServer())
+      .get('/notes')
+      .set('Authorization', `Bearer ${validToken}`)
+      .expect(200);
+    expect(mockNoteService.findAll).toHaveBeenLastCalledWith(
+      'u-active',
+      expect.any(Object),
+    );
+
+    mockRedisService.get.mockResolvedValueOnce(2);
+    await request(app.getHttpServer())
+      .get('/notes')
+      .set('Authorization', `Bearer ${validToken}`)
+      .expect(200);
+    expect(mockNoteService.findAll).toHaveBeenLastCalledWith(
+      undefined,
+      expect.any(Object),
+    );
+
+    mockRedisService.get.mockResolvedValueOnce(null);
+    mockPrismaService.authUser.findUnique.mockResolvedValueOnce({
+      tokenVersion: 1,
+      status: UserStatus.SUSPENDED,
+    });
+    await request(app.getHttpServer())
+      .get('/notes')
+      .set('Authorization', `Bearer ${validToken}`)
+      .expect(200);
+    expect(mockNoteService.findAll).toHaveBeenLastCalledWith(
+      undefined,
+      expect.any(Object),
+    );
   });
 });

@@ -29,6 +29,7 @@ import type { BlogMetadataReference } from '../utils/blog-metadata.util';
 import {
   formatPublishedDate,
   getInitials,
+  getSafeExternalHref,
   hasMeaningfulUpdate,
   sanitizeRichHtml,
 } from '@/utils/common';
@@ -595,30 +596,33 @@ export function BlogReaderWorkspace({
                     Tài liệu tham khảo
                   </p>
                   <ul className="list-disc space-y-2 pl-5 text-[0.95rem] leading-7">
-                    {references.map((reference, index) => (
-                      <li
-                        key={`${reference.title || reference.source || 'source'}-${index}`}
-                      >
-                        {reference.url ? (
-                          <a
-                            href={reference.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="blog-muted font-medium underline underline-offset-3 hover:opacity-80"
-                          >
-                            {reference.title || 'Nguồn tham khảo'}
-                          </a>
-                        ) : (
-                          <span>{reference.title || 'Nguồn tham khảo'}</span>
-                        )}
-                        {reference.source && (
-                          <span className="blog-muted text-[#7D6E62]">
-                            {' '}
-                            — {reference.source}
-                          </span>
-                        )}
-                      </li>
-                    ))}
+                    {references.map((reference, index) => {
+                      const safeHref = getSafeExternalHref(reference.url);
+                      return (
+                        <li
+                          key={`${reference.title || reference.source || 'source'}-${index}`}
+                        >
+                          {safeHref ? (
+                            <a
+                              href={safeHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="blog-muted font-medium underline underline-offset-3 hover:opacity-80"
+                            >
+                              {reference.title || 'Nguồn tham khảo'}
+                            </a>
+                          ) : (
+                            <span>{reference.title || 'Nguồn tham khảo'}</span>
+                          )}
+                          {reference.source && (
+                            <span className="blog-muted text-[#7D6E62]">
+                              {' '}
+                              — {reference.source}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}

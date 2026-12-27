@@ -1,9 +1,14 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { HistoricalMapPinKind, Prisma } from '@prisma/client';
+import {
+  isSuperAdminActor,
+  type ContentActor,
+} from '../common/access/content-ownership.policy';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import {
@@ -55,8 +60,12 @@ export class TimelineMapPinService {
     return this.hydratePinArticles(pins);
   }
 
-  async create(timelineId: string, dto: CreateTimelineMapPinDto) {
-    const timeline = await this.ensureTimelineExists(timelineId);
+  async create(
+    timelineId: string,
+    dto: CreateTimelineMapPinDto,
+    actor?: ContentActor,
+  ) {
+    const timeline = await this.ensureTimelineExists(timelineId, actor);
     const slugSource = dto.slug?.trim() || `${timeline.slug}-${dto.title}`;
     const uniqueSlug = await this.slugService.generateUnique(
       slugSource,
@@ -111,7 +120,9 @@ export class TimelineMapPinService {
     timelineId: string,
     pinId: string,
     dto: UpdateTimelineMapPinDto,
+    actor?: ContentActor,
   ) {
+    await this.ensureTimelineExists(timelineId, actor);
     await this.ensurePinInTimeline(timelineId, pinId);
 
     const data: Record<string, unknown> = {};
@@ -159,7 +170,8 @@ export class TimelineMapPinService {
     return hydrated;
   }
 
-  async remove(timelineId: string, pinId: string) {
+  async remove(timelineId: string, pinId: string, actor?: ContentActor) {
+    await this.ensureTimelineExists(timelineId, actor);
     await this.ensurePinInTimeline(timelineId, pinId);
     await this.prisma.historicalMapPin.delete({ where: { id: pinId } });
     return { deleted: true, id: pinId };
@@ -179,14 +191,16 @@ export class TimelineMapPinService {
   async saveTerritoriesByTimeline(
     timelineId: string,
     territories: TimelineMapTerritoryItemDto[],
+    actor?: ContentActor,
   ) {
     const timeline = await this.prisma.timeline.findUnique({
       where: { id: timelineId },
-      select: { id: true, mapTerritories: true },
+      select: { id: true, authorId: true, mapTerritories: true },
     });
     if (!timeline) {
       throw new NotFoundException(TIMELINE_NOT_FOUND_MESSAGE);
     }
+    this.assertCanManageTimeline(timeline.authorId, actor);
     const normalizedTerritories = territories.map((item) =>
       this.normalizeTerritoryItem(item),
     );
@@ -255,14 +269,16 @@ export class TimelineMapPinService {
   async saveRoutesByTimeline(
     timelineId: string,
     routes: TimelineMapRouteItemDto[],
+    actor?: ContentActor,
   ) {
     const timeline = await this.prisma.timeline.findUnique({
       where: { id: timelineId },
-      select: { id: true, mapTerritories: true },
+      select: { id: true, authorId: true, mapTerritories: true },
     });
     if (!timeline) {
       throw new NotFoundException(TIMELINE_NOT_FOUND_MESSAGE);
     }
+    this.assertCanManageTimeline(timeline.authorId, actor);
     for (const item of routes) {
       if (item.fromPinId === item.toPinId) {
         throw new BadRequestException(
@@ -301,20 +317,18 @@ export class TimelineMapPinService {
       (MAP_PIN_PRECISIONS as readonly string[]).includes(metadata.precision)
         ? metadata.precision
         : null;
-    const historicalName = metadata.historicalName?.trim() || null;
-    const modernName = metadata.modernName?.trim() || null;
     const roleLabel = metadata.roleLabel?.trim() || null;
     const timeLabel = metadata.timeLabel?.trim() || null;
+    const emoji = metadata.emoji?.trim() || null;
     const articleIds = normalizeMapPinArticleIds(metadata.articleIds);
 
     if (
       !sourceText &&
       !sourceUrl &&
       !precision &&
-      !historicalName &&
-      !modernName &&
       !roleLabel &&
       !timeLabel &&
+      !emoji &&
       articleIds.length === 0
     ) {
       return Prisma.JsonNull;
@@ -324,10 +338,9 @@ export class TimelineMapPinService {
     if (sourceText) cleaned.sourceText = sourceText;
     if (sourceUrl) cleaned.sourceUrl = sourceUrl;
     if (precision) cleaned.precision = precision;
-    if (historicalName) cleaned.historicalName = historicalName;
-    if (modernName) cleaned.modernName = modernName;
     if (roleLabel) cleaned.roleLabel = roleLabel;
     if (timeLabel) cleaned.timeLabel = timeLabel;
+    if (emoji) cleaned.emoji = emoji;
     if (articleIds.length > 0) cleaned.articleIds = articleIds;
     return cleaned as Prisma.InputJsonValue;
   }
@@ -372,13 +385,30 @@ export class TimelineMapPinService {
     });
   }
 
-  private async ensureTimelineExists(timelineId: string) {
+  private assertCanManageTimeline(
+    authorId: string | null,
+    actor?: ContentActor,
+  ): void {
+    if (!actor?.role || isSuperAdminActor(actor)) {
+      return;
+    }
+    if (!actor.userId || authorId !== actor.userId) {
+      throw new ForbiddenException(
+        'Bạn chỉ có thể chỉnh sửa hoặc xóa bản đồ của dòng thời gian do chính mình tạo.',
+      );
+    }
+  }
+
+  private async ensureTimelineExists(timelineId: string, actor?: ContentActor) {
     const timeline = await this.prisma.timeline.findUnique({
       where: { id: timelineId },
-      select: { id: true, slug: true, topicId: true },
+      select: { id: true, slug: true, topicId: true, authorId: true },
     });
     if (!timeline) {
       throw new NotFoundException(TIMELINE_NOT_FOUND_MESSAGE);
+    }
+    if (actor) {
+      this.assertCanManageTimeline(timeline.authorId, actor);
     }
     return timeline;
   }

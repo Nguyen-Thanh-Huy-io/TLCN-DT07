@@ -356,6 +356,10 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     ? access.can(CmsAction.EDIT, CmsResource.LESSON, { createdBy: authorId })
     : access.can(CmsAction.CREATE, CmsResource.LESSON);
 
+  const showReadOnlyCmsPreview = !canEditLesson;
+  const showInteractivePreview = canEditLesson && activeTab === EditorViewMode.PREVIEW;
+  const showCmsWorkspace = canEditLesson && activeTab !== EditorViewMode.PREVIEW;
+
   return (
     <ActiveEditorProvider isInspectorVisible={isInspectorVisible}>
     <div className="editor-wrap space-y-3">
@@ -465,21 +469,25 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
       )}
 
       {/* TAB 2: CMS SOẠN THẢO NỘI DUNG */}
-      {mainTab === LessonEditorMainTab.CMS && (
-        <>
-          {activeTab === EditorViewMode.PREVIEW ? (
-            <div className="space-y-3">
-              <LessonEditorSubHeader
-                activeTab={activeTab}
-                onChangeTab={setActiveTab}
-                isFullscreen={isFullscreen}
-                onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
-                showLeftToc={showLeftToc}
-                onToggleLeftToc={() => setShowLeftToc(!showLeftToc)}
-              />
-              <div className="h-[calc(100vh-170px)] min-h-[550px]">{renderPreview()}</div>
-            </div>
-          ) : (
+      {mainTab === LessonEditorMainTab.CMS && showReadOnlyCmsPreview && (
+        <div className="h-[calc(100vh-170px)] min-h-[550px]">{renderPreview()}</div>
+      )}
+
+      {mainTab === LessonEditorMainTab.CMS && showInteractivePreview && (
+        <div className="space-y-3">
+          <LessonEditorSubHeader
+            activeTab={activeTab}
+            onChangeTab={setActiveTab}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
+            showLeftToc={showLeftToc}
+            onToggleLeftToc={() => setShowLeftToc(!showLeftToc)}
+          />
+          <div className="h-[calc(100vh-170px)] min-h-[550px]">{renderPreview()}</div>
+        </div>
+      )}
+
+      {mainTab === LessonEditorMainTab.CMS && showCmsWorkspace && (
             <div
               className={`flex flex-col lg:flex-row gap-4 items-stretch transition-all ${
                 isFullscreen ? 'fixed inset-0 z-50 bg-slate-100 p-4' : ''
@@ -582,8 +590,6 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
                 />
               )}
             </div>
-          )}
-        </>
       )}
 
       {/* Modal chọn Chủ đề chính cho bài học */}

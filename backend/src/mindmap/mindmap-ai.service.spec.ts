@@ -21,11 +21,13 @@ describe('MindmapAiService', () => {
   const originalKey = config.gemini_api_key;
   const originalSa = config.google_cloud_service_account_json;
   const originalCreds = config.google_application_credentials;
+  const originalRagCorpus = config.google_cloud_rag_corpus;
 
   beforeEach(() => {
     config.gemini_api_key = '';
     config.google_application_credentials = '';
     config.google_cloud_service_account_json = '';
+    config.google_cloud_rag_corpus = '';
     mockPrisma = {
       note: { findMany: jest.fn().mockResolvedValue([]) },
       article: { findMany: jest.fn().mockResolvedValue([]) },
@@ -38,6 +40,7 @@ describe('MindmapAiService', () => {
     config.gemini_api_key = originalKey;
     config.google_cloud_service_account_json = originalSa;
     config.google_application_credentials = originalCreds;
+    config.google_cloud_rag_corpus = originalRagCorpus;
   });
 
   it('ném BadRequestException khi không có prompt lẫn nguồn dữ liệu nào', async () => {
@@ -208,6 +211,7 @@ describe('MindmapAiService', () => {
               ],
             },
             groundingMetadata: {
+              webSearchQueries: ['khởi nghĩa Lam Sơn 1418 1427'],
               groundingChunks: [
                 {
                   web: {
@@ -228,6 +232,26 @@ describe('MindmapAiService', () => {
     });
 
     expect(res.engine).toBe(MindmapAiEngine.GEMINI_FLASH);
+    expect(res.usedGoogleSearch).toBe(true);
+    expect(res.webSearchQueries).toEqual(['khởi nghĩa Lam Sơn 1418 1427']);
+    expect(res.webSources).toEqual([
+      {
+        title: 'Khởi nghĩa Lam Sơn – Wikipedia',
+        uri: mockUrl('vi.wikipedia.org', 'wiki/Khởi_nghĩa_Lam_Sơn'),
+        domain: 'vi.wikipedia.org',
+      },
+    ]);
+    expect(res.provenance).toMatchObject({
+      usedRag: false,
+      usedGoogleSearch: true,
+      strictSourceMode: false,
+    });
+    expect(res.pipelineSteps).toHaveLength(3);
+    expect(res.pipelineSteps[1]).toContain('Google Search');
+    expect(res.pipelineSteps[1]).toContain('1 truy vấn');
+    expect(res.pipelineSteps[1]).toContain('1 nguồn web');
+    expect(res.pipelineSteps[2]).toContain('2 nút, 1 liên kết');
+    expect(res.pipelineSteps[2]).toContain('1 nguồn web');
     // Node gốc tự động có imageUrl từ coverImageUrl của bài viết khớp
     expect(res.graph.nodes[0].imageUrl).toBe(
       mockUrl('hisgo.vn', 'images/lam-son.jpg'),
@@ -239,6 +263,138 @@ describe('MindmapAiService', () => {
       mockUrl('vi.wikipedia.org', 'wiki/Khởi_nghĩa_Lam_Sơn'),
     );
     fetchSpy.mockRestore();
+  });
+
+  it('ghi nhận pipelineSteps và provenance chính xác ở chế độ HISGO RAG kèm bài viết hydrate bổ sung', async () => {
+    config.google_cloud_rag_corpus =
+      'projects/hisgo/locations/us-central1/ragCorpora/history';
+    const extraSlug = 'bach-dang-938';
+    mockPrisma.article.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 'art-bach-dang',
+          slug: extraSlug,
+          title: 'Chiến thắng Bạch Đằng 938',
+          summary: 'Ngô Quyền đánh tan quân Nam Hán.',
+          dateText: '938',
+          coverImageUrl: null,
+          contentBlocks: [],
+        },
+      ]);
+
+    const mockGoogleAi = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      generateGroundedJson: jest.fn().mockResolvedValue({
+        data: {
+          title: 'Chiến thắng Bạch Đằng 938',
+          periodLabel: '938',
+          nodes: [
+            {
+              id: 'n-root',
+              x: 420,
+              y: 240,
+              title: 'Chiến thắng Bạch Đằng 938',
+              color: MindmapBranchColor.CRIMSON,
+            },
+            {
+              id: 'n-1',
+              x: 700,
+              y: 180,
+              title: 'Trận địa cọc ngầm',
+              color: MindmapBranchColor.TEAL,
+            },
+          ],
+          edges: [{ id: 'e-1', fromId: 'n-root', toId: 'n-1' }],
+        },
+        groundingChunks: [
+          {
+            uri: mockUrl('hisgo.local', `bai-viet/${extraSlug}`),
+            title: 'article-bach-dang-938.md',
+            text: `Tư liệu /bai-viet/${extraSlug} về trận địa cọc ngầm sông Bạch Đằng.`,
+            isWeb: false,
+          },
+          {
+            uri: mockUrl('hisgo.local', 'rag/ngo-quyen'),
+            title: 'ngo-quyen.md',
+            text: 'Ngô Quyền lợi dụng thủy triều đánh thắng quân Nam Hán.',
+            isWeb: false,
+          },
+        ],
+        webSearchQueries: [],
+        usedRag: true,
+        usedGoogleSearch: false,
+      }),
+      generateJson: jest.fn(),
+    };
+
+    const ragService = new MindmapAiService(
+      mockPrisma as never,
+      mockGoogleAi as never,
+    );
+    const res = await ragService.generatePreview('user-1', {
+      prompt: 'Trận Bạch Đằng năm 938',
+      useGoogleSearch: false,
+      useRagExpansion: true,
+    });
+
+    expect(res.engine).toBe(MindmapAiEngine.GEMINI_FLASH);
+    expect(res.usedGoogleSearch).toBe(false);
+    expect(res.webSources).toEqual([]);
+    expect(res.webSearchQueries).toEqual([]);
+    expect(res.provenance).toMatchObject({
+      usedRag: true,
+      usedGoogleSearch: false,
+      strictSourceMode: false,
+    });
+    expect(res.provenance.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'art-bach-dang',
+          slug: extraSlug,
+        }),
+      ]),
+    );
+    expect(res.pipelineSteps).toHaveLength(3);
+    expect(res.pipelineSteps[1]).toContain('HISGO RAG');
+    expect(res.pipelineSteps[1]).toContain('2 đoạn tư liệu');
+    expect(res.pipelineSteps[1]).toContain('1 bài viết');
+    expect(res.pipelineSteps[2]).toContain('2 nút, 1 liên kết');
+    expect(res.pipelineSteps[2]).toContain('1 nguồn nội bộ');
+  });
+
+  it('không báo usedGoogleSearch=true khi yêu cầu Google Search nhưng fallback sang direct Gemini', async () => {
+    const mockGoogleAi = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      generateGroundedJson: jest.fn().mockResolvedValue(null),
+      generateJson: jest.fn().mockResolvedValue({
+        title: 'Khởi nghĩa Hai Bà Trưng',
+        nodes: [
+          {
+            id: 'n-root',
+            x: 420,
+            y: 240,
+            title: 'Khởi nghĩa Hai Bà Trưng',
+          },
+        ],
+        edges: [],
+      }),
+    };
+
+    const fallbackService = new MindmapAiService(
+      mockPrisma as never,
+      mockGoogleAi as never,
+    );
+    const res = await fallbackService.generatePreview('user-1', {
+      prompt: 'Khởi nghĩa Hai Bà Trưng năm 40',
+      useGoogleSearch: true,
+    });
+
+    expect(res.usedGoogleSearch).toBe(false);
+    expect(res.webSources).toEqual([]);
+    expect(res.webSearchQueries).toEqual([]);
+    expect(res.provenance.usedGoogleSearch).toBe(false);
+    expect(res.pipelineSteps[1]).not.toContain('Google Search');
   });
 
   it('bảo toàn các node người học đã tự soạn trên Canvas và nối tiếp nhánh mới khi truyền existingGraph', async () => {
@@ -548,7 +704,12 @@ describe('MindmapAiService', () => {
 
     expect(res.lessonCount).toBe(1);
     expect(res.title).toContain('Cải cách Hồ Quý Ly');
-    expect(res.provenance?.strictSourceMode).toBe(true);
+    expect(res.usedGoogleSearch).toBe(false);
+    expect(res.webSources).toEqual([]);
+    expect(res.webSearchQueries).toEqual([]);
+    expect(res.provenance.strictSourceMode).toBe(true);
+    expect(res.pipelineSteps).toHaveLength(3);
+    expect(res.pipelineSteps[1]).toContain('Heuristic');
     expect(res.graph.nodes.some((n) => n.title === 'Sơ đồ cũ cần thay')).toBe(
       false,
     );

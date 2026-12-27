@@ -1,13 +1,16 @@
 export const RETURN_TO_QUERY_PARAM = 'returnTo';
 const SCROLL_STORAGE_PREFIX = 'hisgo:scroll:';
 
+const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
+
 /**
- * Chỉ chấp nhận đường dẫn nội bộ dạng `/path?query#hash`, chặn open-redirect (`//...`, `http://`, `javascript:`).
+ * Chỉ chấp nhận đường dẫn nội bộ dạng `/path?query#hash`, chặn open-redirect (`//...`, `/\...`, control chars, `http://`, `javascript:`).
  */
 export function sanitizeInternalReturnUrl(raw: string | null | undefined): string | null {
-  if (!raw) return null;
+  if (!raw || typeof raw !== 'string') return null;
+  if (CONTROL_CHAR_REGEX.test(raw)) return null;
   const trimmed = raw.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+  if (!/^\/(?![/\\])/.test(trimmed) || trimmed.includes('\\')) {
     return null;
   }
   return trimmed;

@@ -52,6 +52,8 @@ import { MindmapNodeCard } from './MindmapNodeCard';
 const MINDMAP_FLOW_NODE_TYPE = 'mindmapNode';
 const MINDMAP_FLOW_EDGE_TYPE = 'mindmapEdge';
 const NODE_CHANGE_POSITION = 'position';
+const DEFAULT_NODE_Z_INDEX = 1;
+const ELEVATED_NODE_Z_INDEX = 1000;
 
 interface DragGhostState {
   readonly nodeId: string;
@@ -85,6 +87,7 @@ interface MindmapFlowNodeData extends Record<string, unknown> {
   isDraggingOrigin: boolean;
   descendantCount: number;
   isStudyMode: boolean;
+  isNoteOpen: boolean;
   recallMask?: NodeRecallMask;
   onRegisterRef: (el: HTMLElement | null) => void;
   onClick: (e: React.MouseEvent) => void;
@@ -96,6 +99,7 @@ interface MindmapFlowNodeData extends Record<string, unknown> {
   onDelete: () => void;
   onToggleCollapse: () => void;
   onChangeNote: (note: string) => void;
+  onNoteOpenChange: (open: boolean) => void;
   onOpenInspector: (tab: MindmapInspectorTab) => void;
   onToggleLink?: () => void;
   onOpenArticleInReader: (slug: string) => void;
@@ -145,6 +149,7 @@ function MindmapFlowNodeRenderer({ data }: NodeProps<MindmapFlowNode>) {
         isDropTarget={data.isDropTarget}
         descendantCount={data.descendantCount}
         isStudyMode={data.isStudyMode}
+        isNoteOpen={data.isNoteOpen}
         recallMask={data.recallMask}
         onRegisterRef={data.onRegisterRef}
         onClick={data.onClick}
@@ -156,6 +161,7 @@ function MindmapFlowNodeRenderer({ data }: NodeProps<MindmapFlowNode>) {
         onDelete={data.onDelete}
         onToggleCollapse={data.onToggleCollapse}
         onChangeNote={data.onChangeNote}
+        onNoteOpenChange={data.onNoteOpenChange}
         onOpenInspector={data.onOpenInspector}
         onToggleLink={data.onToggleLink}
         onOpenArticleInReader={data.onOpenArticleInReader}
@@ -366,8 +372,10 @@ export function MindmapFlowStage({
   const { measuredMap, captureDimensionChanges } = useFlowNodeDimensions();
   const [dragGhost, setDragGhost] = useState<DragGhostState | null>(null);
   const [dropPreview, setDropPreview] = useState<CanvasDropPreview | null>(null);
+  const [noteOpenNodeId, setNoteOpenNodeId] = useState<string | null>(null);
   const dropPreviewRef = useRef<CanvasDropPreview | null>(null);
 
+  const activeNoteOpenNodeId = isStudyMode ? null : noteOpenNodeId;
   const draggingNodeId = dragGhost?.nodeId ?? null;
   const hasDropPreview = Boolean(dropPreview);
 
@@ -379,6 +387,8 @@ export function MindmapFlowStage({
       const palette = resolveNodePalette(node, tree, theme);
       const measured = measuredMap.get(node.id);
       const isFreeNode = structure === MindmapStructure.FREEFORM || Boolean(node.isStickyNote);
+      const isSelected = selectedNodeId === node.id;
+      const isNoteOpen = activeNoteOpenNodeId === node.id;
       result.push({
         id: node.id,
         type: MINDMAP_FLOW_NODE_TYPE,
@@ -386,6 +396,7 @@ export function MindmapFlowStage({
         initialWidth: placement.width,
         initialHeight: placement.height,
         ...(measured ? { measured } : {}),
+        zIndex: isSelected || isNoteOpen ? ELEVATED_NODE_Z_INDEX : DEFAULT_NODE_Z_INDEX,
         draggable: canDragNodes && editingNodeId !== node.id && (isFreeNode || node.id !== tree.rootId),
         data: {
           node,
@@ -395,13 +406,14 @@ export function MindmapFlowStage({
           theme,
           palette,
           isRoot: node.id === tree.rootId,
-          isSelected: selectedNodeId === node.id,
+          isSelected,
           isEditing: editingNodeId === node.id && !isStudyMode,
           isLinkSource: linkFromId === node.id,
           isDropTarget: dropTargetId === node.id && !hasDropPreview,
           isDraggingOrigin: draggingNodeId === node.id,
           descendantCount: tree.descendantCountMap.get(node.id) ?? 0,
           isStudyMode,
+          isNoteOpen,
           recallMask: nodeMasks.get(node.id),
           onRegisterRef: registerNodeRef(node.id),
           onClick: (e) => onNodeClick(node.id, e),
@@ -413,6 +425,8 @@ export function MindmapFlowStage({
           onDelete: () => onDeleteNode(node.id),
           onToggleCollapse: () => onToggleCollapse(node.id),
           onChangeNote: (note) => onChangeNote(node.id, note),
+          onNoteOpenChange: (open) =>
+            setNoteOpenNodeId((prev) => (open ? node.id : prev === node.id ? null : prev)),
           onOpenInspector: (tab) => onOpenInspector(node.id, tab),
           onToggleLink: onToggleLink ? () => onToggleLink(node.id) : undefined,
           onOpenArticleInReader,
@@ -422,6 +436,7 @@ export function MindmapFlowStage({
     return result;
   }, [
     activeGraph.nodes,
+    activeNoteOpenNodeId,
     canDragNodes,
     direction,
     draggingNodeId,

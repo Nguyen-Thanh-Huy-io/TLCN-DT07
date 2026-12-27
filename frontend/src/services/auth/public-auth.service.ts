@@ -64,19 +64,28 @@ const DISALLOWED_POST_AUTH_PATHS: ReadonlyArray<string> = [
   APP_ROUTES.GOOGLE_CALLBACK,
 ];
 
-/** Chặn open-redirect và tránh lặp vô hạn về các trang đăng nhập/đăng ký. */
+const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
+
+/** Chặn open-redirect (gồm `//`, `/\`, control chars) và tránh lặp vô hạn về các trang đăng nhập/đăng ký. */
 export function resolveSafeAuthRedirect(
   raw: string | null | undefined,
   fallback: string = APP_ROUTES.DASHBOARD,
 ): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) {
+  if (!raw || typeof raw !== 'string') {
     return fallback;
   }
-  const pathname = raw.split('?')[0]?.split('#')[0] ?? raw;
+  if (CONTROL_CHAR_REGEX.test(raw)) {
+    return fallback;
+  }
+  const trimmed = raw.trim();
+  if (!/^\/(?![/\\])/.test(trimmed) || trimmed.includes('\\')) {
+    return fallback;
+  }
+  const pathname = trimmed.split('?')[0]?.split('#')[0] ?? trimmed;
   if (DISALLOWED_POST_AUTH_PATHS.includes(pathname)) {
     return fallback;
   }
-  return raw;
+  return trimmed;
 }
 
 function readStorage(key: string): string | null {

@@ -5,7 +5,6 @@ import type { TopicItem } from '@/types/models';
 export enum TimelineStatusFilter {
   ALL = 'ALL',
   PUBLISHED = 'PUBLISHED',
-  PENDING_REVIEW = 'PENDING_REVIEW',
   DRAFT = 'DRAFT',
   ARCHIVED = 'ARCHIVED',
   EMPTY_NODES = 'EMPTY_NODES',

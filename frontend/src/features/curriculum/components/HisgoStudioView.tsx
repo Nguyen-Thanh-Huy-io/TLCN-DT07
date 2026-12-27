@@ -24,10 +24,6 @@ export { StudioTab };
 
 type HisgoStudioState = ReturnType<typeof useHisgoStudio>;
 
-function pickIfReviewer<T>(isReviewer: boolean, value: T): T | undefined {
-  return isReviewer ? value : undefined;
-}
-
 function StudioNoticeBanner({
   notice,
   onClose,
@@ -65,7 +61,7 @@ function FrameworkReadOnlyBanner() {
     >
       <Info size={15} className="mt-0.5 shrink-0 text-sky-600" />
       <span>
-        Khung chương trình do Quản lý nội dung thiết lập. Bạn có thể mở các mục đã xuất bản để gửi đề xuất chỉnh sửa.
+        Cây Chủ đề / Thời kỳ do Quản lý nội dung thiết lập. Bạn vẫn có thể tự tạo và đề xuất Lộ trình / Chuyên đề ở tab Chương trình học.
       </span>
     </div>
   );
@@ -89,13 +85,13 @@ function StudioCurriculumSection({
         onSelectPath={studio.selectPath}
         onCreatePath={() => studio.setShowCreatePathModal(true)}
         onEditPath={(path) => studio.handleOpenEditPathModal(path)}
-        onDeletePath={pickIfReviewer(isReviewer, (path) => studio.handleDeletePath(path))}
-        onCreateTrack={pickIfReviewer(isReviewer, studio.handleOpenCreateTrackModal)}
-        onEditTrack={pickIfReviewer(isReviewer, studio.handleOpenEditTrackModal)}
-        onDeleteTrack={pickIfReviewer(isReviewer, studio.handleDeleteTrack)}
-        onCreateStageInTrack={pickIfReviewer(isReviewer, studio.handleOpenCreateStageInTrack)}
-        onCreateThematicPath={pickIfReviewer(isReviewer, studio.handleOpenCreateThematicPath)}
-        canManageTracks={isReviewer}
+        onDeletePath={(path) => studio.handleDeletePath(path)}
+        onCreateTrack={studio.handleOpenCreateTrackModal}
+        onEditTrack={studio.handleOpenEditTrackModal}
+        onDeleteTrack={studio.handleDeleteTrack}
+        onCreateStageInTrack={studio.handleOpenCreateStageInTrack}
+        onCreateThematicPath={studio.handleOpenCreateThematicPath}
+        canManageTracks={true}
         isReviewer={isReviewer}
       />
     );
@@ -109,7 +105,7 @@ function StudioCurriculumSection({
         onOpenEditPath={() => studio.handleOpenEditPathModal()}
         onOpenCreateLesson={() => studio.router.push(APP_ROUTES.LESSONS.CREATE)}
         onChangePathStatus={studio.handleChangePathStatus}
-        onDeletePath={pickIfReviewer(isReviewer, () => studio.handleDeletePath())}
+        onDeletePath={() => studio.handleDeletePath()}
         canPublish={isReviewer}
         actionLoading={studio.actionLoading}
       />
@@ -164,7 +160,7 @@ function StudioCurriculumSection({
         onDragOver={studio.handleDragOver}
         onDrop={studio.handleDrop}
         isReviewer={isReviewer}
-        readOnly={!isReviewer || studio.structureLocked}
+        readOnly={studio.structureLocked}
         onEditChapter={(chapter) => void studio.handleOpenEditChapter(chapter)}
       />
     </div>
@@ -227,7 +223,15 @@ function StudioChapterModals({ studio }: { studio: HisgoStudioState }) {
   );
 }
 
-function StudioModalsSection({ studio }: { studio: HisgoStudioState }) {
+function StudioModalsSection({
+  studio,
+  modalTracks,
+  modalPrerequisitePaths,
+}: {
+  studio: HisgoStudioState;
+  modalTracks: HisgoStudioState['tracks'];
+  modalPrerequisitePaths: HisgoStudioState['learningPaths'];
+}) {
   const activeEditPath = studio.editingPath ?? studio.currentPath;
   const trackHeading = studio.editingTrackId
     ? 'Sửa mạch tiến trình'
@@ -285,10 +289,10 @@ function StudioModalsSection({ studio }: { studio: HisgoStudioState }) {
         onPathTypeChange={studio.setNewPathType}
         trackId={studio.newPathTrackId}
         onTrackIdChange={studio.setNewPathTrackId}
-        availableTracks={studio.tracks}
+        availableTracks={modalTracks}
         prerequisitePathId={studio.newPathPrerequisiteId}
         onPrerequisitePathIdChange={studio.setNewPathPrerequisiteId}
-        availablePrerequisitePaths={studio.learningPaths}
+        availablePrerequisitePaths={modalPrerequisitePaths}
         stageExamQuizId={studio.newPathStageExamQuizId}
         onStageExamQuizIdChange={studio.setNewPathStageExamQuizId}
         stageExamPassScore={studio.newPathStageExamPassScore}
@@ -318,10 +322,10 @@ function StudioModalsSection({ studio }: { studio: HisgoStudioState }) {
         onPathTypeChange={studio.setEditPathType}
         trackId={studio.editPathTrackId}
         onTrackIdChange={studio.setEditPathTrackId}
-        availableTracks={studio.tracks}
+        availableTracks={modalTracks}
         prerequisitePathId={studio.editPathPrerequisiteId}
         onPrerequisitePathIdChange={studio.setEditPathPrerequisiteId}
-        availablePrerequisitePaths={studio.learningPaths}
+        availablePrerequisitePaths={modalPrerequisitePaths}
         stageExamQuizId={studio.editPathStageExamQuizId}
         onStageExamQuizIdChange={studio.setEditPathStageExamQuizId}
         stageExamPassScore={studio.editPathStageExamPassScore}
@@ -373,8 +377,16 @@ function StudioModalsSection({ studio }: { studio: HisgoStudioState }) {
 export function HisgoStudioView() {
   const sessionUser = useAuthSession();
   const isReviewer = Boolean(sessionUser && isTaxonomyManagerRole(sessionUser.role));
+  const currentUserId = sessionUser?.id ?? null;
   const showFrameworkReadOnlyBanner = Boolean(sessionUser && !isReviewer);
   const studio = useHisgoStudio();
+
+  const modalTracks = isReviewer
+    ? studio.tracks
+    : studio.tracks.filter((t) => Boolean(currentUserId && t.createdBy === currentUserId));
+  const modalPrerequisitePaths = isReviewer
+    ? studio.learningPaths
+    : studio.learningPaths.filter((p) => Boolean(currentUserId && p.createdBy === currentUserId));
 
   return (
     <div className="hisgo-studio-container w-full space-y-5">
@@ -389,10 +401,12 @@ export function HisgoStudioView() {
         activeTab={studio.activeTab}
         onTabChange={studio.setActiveTab}
         currentPath={studio.currentPath}
-        libraryCount={studio.libraryLessons.length}
       />
 
-      {showFrameworkReadOnlyBanner && <FrameworkReadOnlyBanner />}
+      {showFrameworkReadOnlyBanner &&
+        studio.activeTab === StudioTab.TOPIC_TREE && (
+          <FrameworkReadOnlyBanner />
+        )}
 
       {studio.activeTab === StudioTab.CURRICULUM && (
         <StudioCurriculumSection studio={studio} isReviewer={isReviewer} />
@@ -415,7 +429,11 @@ export function HisgoStudioView() {
         />
       )}
 
-      <StudioModalsSection studio={studio} />
+      <StudioModalsSection
+        studio={studio}
+        modalTracks={modalTracks}
+        modalPrerequisitePaths={modalPrerequisitePaths}
+      />
     </div>
   );
 }

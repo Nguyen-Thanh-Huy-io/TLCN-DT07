@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { LoginAction } from '@prisma/client';
 import crypto from 'crypto';
 import * as jwt from 'jsonwebtoken';
@@ -22,6 +22,69 @@ import {
 import { IStoredRefreshToken, UserRole } from '../interfaces/auth.interface';
 import AppError from '../../common/errors/app.error';
 import config from '../../common/config/app.config';
+
+const DEV_ALLOWED_REDIRECT_ORIGINS = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+] as const;
+
+const ALLOWED_REDIRECT_PROTOCOLS = new Set(['http:', 'https:']);
+
+function collectOriginFromCandidate(raw: string | undefined, out: Set<string>) {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (ALLOWED_REDIRECT_PROTOCOLS.has(parsed.protocol)) {
+      out.add(parsed.origin);
+    }
+  } catch {
+    // Ignore malformed environment variable entries
+  }
+}
+
+export function getAllowedOAuthRedirectOrigins(): Set<string> {
+  const origins = new Set<string>();
+  const corsList = process.env.CORS_ORIGINS?.split(',') ?? [];
+  for (const entry of corsList) {
+    collectOriginFromCandidate(entry, origins);
+  }
+  collectOriginFromCandidate(process.env.APP_URL, origins);
+  collectOriginFromCandidate(process.env.FRONTEND_URL, origins);
+
+  if (process.env.NODE_ENV !== 'production') {
+    for (const devOrigin of DEV_ALLOWED_REDIRECT_ORIGINS) {
+      origins.add(devOrigin);
+    }
+  }
+
+  return origins;
+}
+
+/**
+ * Strictly validate an OAuth redirect URL against the configured origin allowlist.
+ */
+export function validateOAuthRedirectUrl(redirectUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(redirectUrl);
+  } catch {
+    throw new BadRequestException('Invalid redirectUrl');
+  }
+
+  if (!ALLOWED_REDIRECT_PROTOCOLS.has(parsed.protocol)) {
+    throw new BadRequestException('Invalid redirectUrl protocol');
+  }
+
+  const allowedOrigins = getAllowedOAuthRedirectOrigins();
+  if (!allowedOrigins.has(parsed.origin)) {
+    throw new BadRequestException('redirectUrl origin is not allowed');
+  }
+
+  return parsed.toString();
+}
 
 /**
  * Google OAuth Service
@@ -178,6 +241,10 @@ export class GoogleOAuthService {
     meta: { ip: string; userAgent: string },
     redirectUrl?: string,
   ): Promise<{ url: string; state: string }> {
+    const validatedRedirectUrl = redirectUrl
+      ? validateOAuthRedirectUrl(redirectUrl)
+      : undefined;
+
     const { clientId, redirectUri } = getGoogleOAuthCredentials();
 
     // Generate state and PKCE parameters
@@ -189,7 +256,7 @@ export class GoogleOAuthService {
     const stateData: IGoogleOAuthState = {
       state,
       codeVerifier,
-      redirectUrl,
+      redirectUrl: validatedRedirectUrl,
       ip: meta.ip,
       userAgent: meta.userAgent,
       createdAt: new Date().toISOString(),
@@ -384,11 +451,97 @@ export class GoogleOAuthService {
       this.context,
     );
 
+    // Re-validate redirectUrl from state as defense-in-depth before returning
+    const safeRedirectUrl = stateData.redirectUrl
+      ? validateOAuthRedirectUrl(stateData.redirectUrl)
+      : undefined;
+
     // Include redirectUrl from state if it exists
     return {
       ...result,
-      redirectUrl: stateData.redirectUrl,
+      redirectUrl: safeRedirectUrl,
     };
+  }
+
+  private assertAccountActive(status: string): void {
+    if (status === 'BLOCKED' || status === 'SUSPENDED') {
+      throw AppError.forbidden(
+        `Your account has been ${status.toLowerCase()}. Please contact support.`,
+      );
+    }
+    if (status === 'DELETED' || status === 'INACTIVE') {
+      throw AppError.unauthorized('Invalid credentials');
+    }
+  }
+
+  private async linkGoogleToLocalAccount(
+    existingUserId: string,
+    googleUser: IGoogleUserInfo,
+  ) {
+    const linked = await this.prismaService.$transaction(async (tx) => {
+      const linkedUser = await tx.authUser.update({
+        where: { id: existingUserId },
+        data: { providerId: googleUser.sub, verified: true },
+        select: {
+          id: true,
+          email: true,
+          username: true,
+          role: true,
+          verified: true,
+          status: true,
+          provider: true,
+          providerId: true,
+          tokenVersion: true,
+        },
+      });
+
+      const existingProfile = await tx.userProfile.findUnique({
+        where: { authId: linkedUser.id },
+        select: { id: true, firstName: true, lastName: true, avatarUrl: true },
+      });
+      const defaultFirstName =
+        googleUser.given_name || googleUser.name?.split(' ')[0] || '';
+
+      if (!existingProfile) {
+        await tx.userProfile.create({
+          data: {
+            authId: linkedUser.id,
+            firstName: defaultFirstName,
+            lastName: googleUser.family_name || '',
+            avatarUrl: googleUser.picture || null,
+          },
+        });
+      } else {
+        const profilePatch: {
+          firstName?: string;
+          lastName?: string;
+          avatarUrl?: string;
+        } = {};
+        if (!existingProfile.firstName) {
+          profilePatch.firstName = defaultFirstName;
+        }
+        if (!existingProfile.lastName && googleUser.family_name) {
+          profilePatch.lastName = googleUser.family_name;
+        }
+        if (!existingProfile.avatarUrl && googleUser.picture) {
+          profilePatch.avatarUrl = googleUser.picture;
+        }
+        if (Object.keys(profilePatch).length > 0) {
+          await tx.userProfile.update({
+            where: { authId: linkedUser.id },
+            data: profilePatch,
+          });
+        }
+      }
+
+      return linkedUser;
+    });
+
+    this.customLogger.log(
+      `Auto-linked Google account (${googleUser.sub}) to existing local user: ${googleUser.email}`,
+      this.context,
+    );
+    return linked;
   }
 
   /**
@@ -400,12 +553,9 @@ export class GoogleOAuthService {
   ): Promise<IGoogleOAuthLoginResponse> {
     const { ip, userAgent, device } = meta;
 
-    // Check if user exists by provider ID (Google's sub)
+    // Check if user exists by provider ID (Google's sub) — includes linked local accounts
     let user = await this.prismaService.authUser.findFirst({
-      where: {
-        provider: 'google',
-        providerId: googleUser.sub,
-      },
+      where: { providerId: googleUser.sub },
       select: {
         id: true,
         email: true,
@@ -421,46 +571,12 @@ export class GoogleOAuthService {
 
     let isNewUser = false;
 
-    if (!user) {
-      // Check if user exists with same email but different provider
+    if (user) {
+      this.assertAccountActive(user.status);
+    } else {
       const existingUserWithEmail =
         await this.prismaService.authUser.findUnique({
           where: { email: googleUser.email },
-        });
-
-      if (existingUserWithEmail) {
-        // Link Google account to existing user
-        if (existingUserWithEmail.provider === 'local') {
-          this.customLogger.warn(
-            `Email ${googleUser.email} already registered with local provider`,
-            this.context,
-          );
-          throw AppError.conflict(
-            'An account with this email already exists. Please sign in with your email and password, then link your Google account in settings.',
-          );
-        } else {
-          throw AppError.conflict(
-            `This email is already associated with a ${existingUserWithEmail.provider} account.`,
-          );
-        }
-      }
-
-      // Create new user
-      const username = this.generateUsername(googleUser);
-
-      user = await this.prismaService.$transaction(async (tx) => {
-        // Create auth user
-        const newUser = await tx.authUser.create({
-          data: {
-            email: googleUser.email,
-            username,
-            password: '', // OAuth users don't have a password
-            role: 'USER',
-            verified: true, // Google verified the email
-            status: 'ACTIVE',
-            provider: 'google',
-            providerId: googleUser.sub,
-          },
           select: {
             id: true,
             email: true,
@@ -474,44 +590,71 @@ export class GoogleOAuthService {
           },
         });
 
-        // Create auth security record
-        await tx.authSecurity.create({
-          data: {
-            authId: newUser.id,
-            failedAttempts: 0,
-          },
-        });
-
-        // Create user profile with Google data
-        await tx.userProfile.create({
-          data: {
-            authId: newUser.id,
-            firstName:
-              googleUser.given_name || googleUser.name?.split(' ')[0] || '',
-            lastName: googleUser.family_name || '',
-            avatarUrl: googleUser.picture || null,
-          },
-        });
-
-        return newUser;
-      });
-
-      isNewUser = true;
-
-      this.customLogger.log(
-        `New user created via Google OAuth: ${googleUser.email}`,
-        this.context,
-      );
-    } else {
-      // Check account status
-      if (user.status === 'BLOCKED' || user.status === 'SUSPENDED') {
-        throw AppError.forbidden(
-          `Your account has been ${user.status.toLowerCase()}. Please contact support.`,
+      if (existingUserWithEmail) {
+        if (existingUserWithEmail.provider !== 'local') {
+          throw AppError.conflict(
+            `Email này đã được liên kết với tài khoản ${existingUserWithEmail.provider} khác.`,
+          );
+        }
+        if (!googleUser.email_verified) {
+          throw AppError.conflict(
+            'Tài khoản Google chưa xác minh email nên không thể tự liên kết. Vui lòng đăng nhập bằng email và mật khẩu.',
+          );
+        }
+        this.assertAccountActive(existingUserWithEmail.status);
+        user = await this.linkGoogleToLocalAccount(
+          existingUserWithEmail.id,
+          googleUser,
         );
-      }
+      } else {
+        const username = this.generateUsername(googleUser);
+        user = await this.prismaService.$transaction(async (tx) => {
+          const newUser = await tx.authUser.create({
+            data: {
+              email: googleUser.email,
+              username,
+              password: '',
+              role: 'USER',
+              verified: true,
+              status: 'ACTIVE',
+              provider: 'google',
+              providerId: googleUser.sub,
+            },
+            select: {
+              id: true,
+              email: true,
+              username: true,
+              role: true,
+              verified: true,
+              status: true,
+              provider: true,
+              providerId: true,
+              tokenVersion: true,
+            },
+          });
 
-      if (user.status === 'DELETED' || user.status === 'INACTIVE') {
-        throw AppError.unauthorized('Invalid credentials');
+          await tx.authSecurity.create({
+            data: { authId: newUser.id, failedAttempts: 0 },
+          });
+
+          await tx.userProfile.create({
+            data: {
+              authId: newUser.id,
+              firstName:
+                googleUser.given_name || googleUser.name?.split(' ')[0] || '',
+              lastName: googleUser.family_name || '',
+              avatarUrl: googleUser.picture || null,
+            },
+          });
+
+          return newUser;
+        });
+
+        isNewUser = true;
+        this.customLogger.log(
+          `New user created via Google OAuth: ${googleUser.email}`,
+          this.context,
+        );
       }
     }
 

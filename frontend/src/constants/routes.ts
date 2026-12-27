@@ -88,10 +88,20 @@ export const LEARNING_ROUTES = {
 } as const;
 
 export const MINDMAP_OPEN_ID_PARAM = 'mindmapId';
+export const FLASHCARD_DECK_ID_PARAM = 'deckId';
 
 export function practiceWorkspaceRoute(tab?: PracticeWorkspaceTab): string {
   if (!tab || tab === PracticeWorkspaceTab.QUIZZES) return LEARNING_ROUTES.PRACTICE;
   return `${LEARNING_ROUTES.PRACTICE}?${PRACTICE_WORKSPACE_TAB_PARAM}=${tab}`;
+}
+
+export function flashcardDeckRoute(deckId?: string): string {
+  if (!deckId) return LEARNING_ROUTES.FLASHCARDS;
+  const params = new URLSearchParams({
+    [PRACTICE_WORKSPACE_TAB_PARAM]: PracticeWorkspaceTab.FLASHCARDS,
+    [FLASHCARD_DECK_ID_PARAM]: deckId,
+  });
+  return `${LEARNING_ROUTES.PRACTICE}?${params.toString()}`;
 }
 
 export function mindmapStudioRoute(mindmapId?: string): string {
@@ -101,6 +111,13 @@ export function mindmapStudioRoute(mindmapId?: string): string {
     [MINDMAP_OPEN_ID_PARAM]: mindmapId,
   });
   return `${LEARNING_ROUTES.PRACTICE}?${params.toString()}`;
+}
+
+export function quizAttemptReviewRoute(attemptId: string, returnTo?: string): string {
+  const basePath = `${LEARNING_ROUTES.PRACTICE}/lich-su/${encodeURIComponent(attemptId)}`;
+  if (!returnTo) return basePath;
+  const params = new URLSearchParams({ returnTo });
+  return `${basePath}?${params.toString()}`;
 }
 
 /** Đường dẫn công khai thuộc không gian Cộng đồng HISGO. */
@@ -158,6 +175,7 @@ export const SAMPLE_REMOTE_LINKS = {
 } as const;
 
 export const MAP_EXTERNAL_URLS = {
+  OPENFREEMAP_POSITRON_STYLE: 'https://tiles.openfreemap.org/styles/positron',
   ARCGIS_LIGHT_GRAY_TILES:
     'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
   OSM_STANDARD_TILES: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',

@@ -395,65 +395,106 @@ export function normalizeQuizQuestionForDisplay(rawQ: RawQuizQuestionInput): Qui
   return rawQ as QuizQuestion;
 }
 
+function getQuestionGroupKey(question: QuizQuestion): string | null {
+  const rawGroupId = (question as { groupId?: unknown }).groupId;
+  if (typeof rawGroupId !== 'string') return null;
+  const trimmed = rawGroupId.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * Xáo trộn thứ tự câu hỏi bằng Fisher-Yates nhưng giữ nguyên cụm câu hỏi có cùng `groupId`
+ * (và không tách nhỏ `PASSAGE_GROUP` vì câu con nằm sẵn trong `subQuestions`).
+ */
+export function shuffleQuestionsPreservingGroups(questions: readonly QuizQuestion[]): QuizQuestion[] {
+  if (questions.length < 2) return [...questions];
+  const buckets: QuizQuestion[][] = [];
+  const groupBucketIndex = new Map<string, number>();
+
+  for (const question of questions) {
+    const groupKey = getQuestionGroupKey(question);
+    if (!groupKey) {
+      buckets.push([question]);
+      continue;
+    }
+    const existingIndex = groupBucketIndex.get(groupKey);
+    if (existingIndex !== undefined) {
+      buckets[existingIndex].push(question);
+    } else {
+      groupBucketIndex.set(groupKey, buckets.length);
+      buckets.push([question]);
+    }
+  }
+
+  return shuffleArray(buckets).flat();
+}
+
+function shuffleSingleQuestionOptions(
+  rawQ: RawQuizQuestionInput,
+  initialAnswers: Record<string, UserQuizAnswer>,
+): QuizQuestion {
+  const q = normalizeQuizQuestionForDisplay(rawQ);
+
+  if (
+    q.type === QuizQuestionType.SINGLE_CHOICE ||
+    q.type === QuizQuestionType.MULTIPLE_CHOICE
+  ) {
+    return {
+      ...q,
+      options: shuffleArray(q.options),
+    };
+  }
+
+  if (q.type === QuizQuestionType.ORDERING) {
+    const allIds = q.items.map((it) => it.id);
+    const targetCorrect =
+      Array.isArray(q.correctOrder) && q.correctOrder.length === allIds.length
+        ? q.correctOrder
+        : allIds;
+    initialAnswers[q.id] = shuffleOrderingIds(allIds, targetCorrect);
+    return q;
+  }
+
+  if (q.type === QuizQuestionType.MATCHING) {
+    const shuffledRight = shuffleArray(q.rightItems);
+    if (shuffledRight.length >= 2 && q.leftItems.length >= 2 && q.correctPairs.length > 0) {
+      const pairByLeft = new Map(q.correctPairs.map((p) => [p.leftId, p.rightId]));
+      const isAlignedWithLeft = q.leftItems.every(
+        (left, idx) => shuffledRight[idx]?.id === pairByLeft.get(left.id),
+      );
+      if (isAlignedWithLeft) {
+        [shuffledRight[0], shuffledRight[1]] = [shuffledRight[1], shuffledRight[0]];
+      }
+    }
+    return {
+      ...q,
+      rightItems: shuffledRight,
+    };
+  }
+
+  if (q.type === QuizQuestionType.PASSAGE_GROUP) {
+    return {
+      ...q,
+      subQuestions: q.subQuestions.map((sub) =>
+        sub.type === QuizQuestionType.SINGLE_CHOICE
+          ? { ...sub, options: shuffleArray(sub.options) }
+          : sub,
+      ),
+    };
+  }
+
+  return q;
+}
+
 export function prepareQuizSessionForLearner<T extends Pick<QuizItem, 'questions'>>(rawQuiz: T): {
   preparedQuiz: T;
   initialAnswers: Record<string, UserQuizAnswer>;
 } {
   const initialAnswers: Record<string, UserQuizAnswer> = {};
-
-  const shuffledQuestions: QuizQuestion[] = (rawQuiz.questions || []).map((rawQ) => {
-    const q = normalizeQuizQuestionForDisplay(rawQ as unknown as RawQuizQuestionInput);
-
-    if (
-      q.type === QuizQuestionType.SINGLE_CHOICE ||
-      q.type === QuizQuestionType.MULTIPLE_CHOICE
-    ) {
-      return {
-        ...q,
-        options: shuffleArray(q.options),
-      };
-    }
-
-    if (q.type === QuizQuestionType.ORDERING) {
-      const allIds = q.items.map((it) => it.id);
-      const targetCorrect =
-        Array.isArray(q.correctOrder) && q.correctOrder.length === allIds.length
-          ? q.correctOrder
-          : allIds;
-      initialAnswers[q.id] = shuffleOrderingIds(allIds, targetCorrect);
-      return q;
-    }
-
-    if (q.type === QuizQuestionType.MATCHING) {
-      const shuffledRight = shuffleArray(q.rightItems);
-      if (shuffledRight.length >= 2) {
-        const pairByLeft = new Map(q.correctPairs.map((p) => [p.leftId, p.rightId]));
-        const isAlignedWithLeft = q.leftItems.every(
-          (left, idx) => shuffledRight[idx]?.id === pairByLeft.get(left.id),
-        );
-        if (isAlignedWithLeft) {
-          [shuffledRight[0], shuffledRight[1]] = [shuffledRight[1], shuffledRight[0]];
-        }
-      }
-      return {
-        ...q,
-        rightItems: shuffledRight,
-      };
-    }
-
-    if (q.type === QuizQuestionType.PASSAGE_GROUP) {
-      return {
-        ...q,
-        subQuestions: q.subQuestions.map((sub) =>
-          sub.type === QuizQuestionType.SINGLE_CHOICE
-            ? { ...sub, options: shuffleArray(sub.options) }
-            : sub,
-        ),
-      };
-    }
-
-    return q;
-  });
+  const preparedQuestions = (rawQuiz.questions || []).map((rawQ) =>
+    shuffleSingleQuestionOptions(rawQ as unknown as RawQuizQuestionInput, initialAnswers),
+  );
+  const shuffledQuestions = shuffleQuestionsPreservingGroups(preparedQuestions);
 
   return {
     preparedQuiz: {

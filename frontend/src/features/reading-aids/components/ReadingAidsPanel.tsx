@@ -106,6 +106,15 @@ function DockIconButton({
   );
 }
 
+export interface ReadingDockAction {
+  key: string;
+  icon: LucideIcon;
+  label: string;
+  badge?: number;
+  active?: boolean;
+  onClick: () => void;
+}
+
 interface ReadingAidsPanelProps {
   contentRef: React.RefObject<HTMLElement | null>;
   htmlTrigger: string;
@@ -115,6 +124,7 @@ interface ReadingAidsPanelProps {
   noteFacade?: NoteFacade;
   readingControls?: ReadingDisplayControls;
   articleId?: string;
+  extraActions?: readonly ReadingDockAction[];
 }
 
 /**
@@ -130,6 +140,7 @@ export function ReadingAidsPanel({
   noteFacade,
   readingControls,
   articleId,
+  extraActions,
 }: ReadingAidsPanelProps) {
   const router = useRouter();
   const sessionUser = useAuthSession();
@@ -285,6 +296,17 @@ export function ReadingAidsPanel({
                 onClick={handleToggleSave}
               />
             )}
+
+            {extraActions?.map((action) => (
+              <DockIconButton
+                key={action.key}
+                icon={action.icon}
+                label={action.label}
+                active={Boolean(action.active)}
+                badge={action.badge}
+                onClick={action.onClick}
+              />
+            ))}
 
             {readingControls && (
               <DockIconButton

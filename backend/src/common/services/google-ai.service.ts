@@ -6,15 +6,17 @@ import config from '../config/app.config';
 import {
   buildGeminiApiGenerateEndpoint,
   buildVertexGenerateEndpoint,
+  buildVertexRetrieveContextsEndpoint,
   extractCandidateText,
   extractGroundingMetadata,
+  extractRetrievedRagChunks,
   fetchGoogleEndpoint,
   GCP_METADATA_HEADERS,
   GOOGLE_AI_ENDPOINTS,
   isCloudRunMetadataRuntime,
   parseAiJsonText,
   parseServiceAccountJsonText,
-  shouldUseLowRagThinking,
+  resolveRagThinkingConfig,
 } from './google-ai.helper';
 import {
   CachedAccessToken,
@@ -23,8 +25,10 @@ import {
   GoogleAiProviderMode,
   GoogleServiceAccountCredentials,
   GroundedJsonResult,
+  GroundedTextResult,
   RagGroundingChunk,
   ResolvedEndpointRequest,
+  RetrieveRagContextsOptions,
   VertexAuthSource,
   VertexResolvedConfig,
 } from './google-ai.types';
@@ -35,7 +39,9 @@ export type {
   GenerateAiJsonOptions,
   GenerateGroundedJsonOptions,
   GroundedJsonResult,
+  GroundedTextResult,
   RagGroundingChunk,
+  RetrieveRagContextsOptions,
 } from './google-ai.types';
 
 const DEFAULT_VERTEX_LOCATION = 'us-central1';
@@ -49,7 +55,6 @@ const DEFAULT_RAG_TIMEOUT_MS = 30_000;
 const DEFAULT_TEMPERATURE = 0.35;
 const ERROR_SNIPPET_MAX_CHARS = 300;
 const JSON_MIME_TYPE = 'application/json';
-const LOW_RAG_THINKING_CONFIG = { thinkingLevel: 'LOW' } as const;
 
 @Injectable()
 export class GoogleAiService {
@@ -95,6 +100,129 @@ export class GoogleAiService {
       timeoutMs: options.timeoutMs ?? DEFAULT_GENERATE_TIMEOUT_MS,
     });
     return executed?.data ?? null;
+  }
+
+  /** Truy xuất trực tiếp các đoạn tư liệu từ Vertex AI RAG Engine (`:retrieveContexts`). */
+  async retrieveRagContexts(
+    options: RetrieveRagContextsOptions,
+  ): Promise<RagGroundingChunk[] | null> {
+    const ragCorpus = options.ragCorpus?.trim();
+    const query = options.query?.trim();
+    if (!ragCorpus || !query) return [];
+
+    const auth = await this.getCloudAccessContext();
+    if (!auth) return null;
+
+    const ragLocation =
+      config.google_cloud_rag_location?.trim() || DEFAULT_VERTEX_LOCATION;
+    const url = buildVertexRetrieveContextsEndpoint(
+      auth.projectId,
+      ragLocation,
+    );
+    const effectiveThreshold =
+      options.vectorDistanceThreshold ??
+      config.google_cloud_rag_distance_threshold;
+    const ragFilter =
+      typeof effectiveThreshold === 'number'
+        ? { filter: { vectorDistanceThreshold: effectiveThreshold } }
+        : {};
+    const label = options.contextLabel || 'rag-retrieve';
+
+    try {
+      const response = await fetchGoogleEndpoint(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${auth.accessToken}`,
+          'Content-Type': JSON_MIME_TYPE,
+        },
+        body: JSON.stringify({
+          vertexRagStore: {
+            ragResources: [{ ragCorpus }],
+          },
+          query: {
+            text: query,
+            ragRetrievalConfig: {
+              topK: options.topK ?? config.google_cloud_rag_top_k,
+              ...ragFilter,
+            },
+          },
+        }),
+        timeoutMs: options.timeoutMs ?? DEFAULT_GENERATE_TIMEOUT_MS,
+      });
+
+      if (!response.ok) {
+        const errBody =
+          typeof response.text === 'function'
+            ? (await response.text()).slice(0, ERROR_SNIPPET_MAX_CHARS)
+            : '';
+        this.logger.warn(
+          `[${label}] HTTP ${response.status}${errBody ? `: ${errBody}` : ''}`,
+        );
+        return null;
+      }
+
+      return extractRetrievedRagChunks(await response.json());
+    } catch (err) {
+      this.logger.warn(
+        `[${label}] lỗi truy xuất Vertex RAG: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Gọi Google Search Grounding trả thẳng văn bản thuần + `groundingMetadata` (không ép JSON mode).
+   */
+  async generateGroundedText(
+    options: GenerateGroundedJsonOptions,
+  ): Promise<GroundedTextResult | null> {
+    if (this.getProviderMode() === GoogleAiProviderMode.NONE) return null;
+    const request = await this.resolveEndpointRequest('v1beta1');
+    if (!request) return null;
+
+    const label = options.contextLabel || 'google-ai-text';
+    const requestOptions: GenerateGroundedJsonOptions = {
+      ...options,
+      ragCorpus: undefined,
+      enableGoogleSearch: true,
+    };
+
+    try {
+      const response = await fetchGoogleEndpoint(request.url, {
+        method: 'POST',
+        headers: request.headers,
+        body: JSON.stringify(this.buildRequestPayload(requestOptions, true)),
+        timeoutMs: options.timeoutMs ?? DEFAULT_RAG_TIMEOUT_MS,
+      });
+
+      if (!response.ok) {
+        const errBody =
+          typeof response.text === 'function'
+            ? (await response.text()).slice(0, ERROR_SNIPPET_MAX_CHARS)
+            : '';
+        this.logger.warn(
+          `[${label}] ${request.mode}+GoogleSearch HTTP ${response.status}${errBody ? `: ${errBody}` : ''}`,
+        );
+        return null;
+      }
+
+      const payload: unknown = await response.json();
+      const rawText = extractCandidateText(payload)?.trim();
+      if (!rawText) return null;
+
+      const meta = extractGroundingMetadata(payload);
+      return {
+        text: rawText,
+        groundingChunks: meta.groundingChunks,
+        webSearchQueries: meta.webSearchQueries,
+        providerMode: request.mode,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `[${label}] ${request.mode}+GoogleSearch fallback: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
   }
 
   /**
@@ -198,12 +326,19 @@ export class GoogleAiService {
 
   private buildRequestPayload(
     options: GenerateGroundedJsonOptions,
+    plainText = false,
   ): Record<string, unknown> {
     const tools = this.buildGroundingTools(options);
     const useGoogleSearch = Boolean(options.enableGoogleSearch);
-    const systemText = useGoogleSearch
-      ? `${options.systemPrompt}\nBẮT BUỘC: Chỉ xuất ra duy nhất 1 JSON object hợp lệ, không thêm lời dẫn hay markdown.`
-      : options.systemPrompt;
+    const systemText =
+      useGoogleSearch && !plainText
+        ? `${options.systemPrompt}\nBẮT BUỘC: Chỉ xuất ra duy nhất 1 JSON object hợp lệ, không thêm lời dẫn hay markdown.`
+        : options.systemPrompt;
+
+    const thinkingConfig = resolveRagThinkingConfig(
+      options,
+      config.gemini_model,
+    );
 
     return {
       systemInstruction: { parts: [{ text: systemText }] },
@@ -214,10 +349,10 @@ export class GoogleAiService {
         ...(typeof options.maxOutputTokens === 'number'
           ? { maxOutputTokens: options.maxOutputTokens }
           : {}),
-        ...(!useGoogleSearch ? { responseMimeType: JSON_MIME_TYPE } : {}),
-        ...(shouldUseLowRagThinking(options, config.gemini_model)
-          ? { thinkingConfig: LOW_RAG_THINKING_CONFIG }
+        ...(!useGoogleSearch && !plainText
+          ? { responseMimeType: JSON_MIME_TYPE }
           : {}),
+        ...(thinkingConfig ? { thinkingConfig } : {}),
       },
     };
   }

@@ -23,6 +23,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     launchOptions: {
       channel: 'chrome',
+      slowMo: Number(process.env.E2E_SLOW_MO) || 0,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-proxy-server'],
     },
   },

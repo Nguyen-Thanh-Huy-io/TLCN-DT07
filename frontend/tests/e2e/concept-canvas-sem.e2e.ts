@@ -61,7 +61,7 @@ test.describe('Concept Canvas SEM & Interactive Controls E2E', () => {
 
     await installMockConceptCanvasApi(page);
 
-    // Mục 1: Mở trang Bản đồ Khái niệm công khai
+    // Mục 1: Mở trang Sơ đồ Khái niệm công khai
     await page.goto(E2eRoutes.CONCEPT_CANVAS, { waitUntil: 'networkidle' });
     await expect(
       page.getByRole('heading', { name: 'Khám phá Không gian Lịch sử' }),

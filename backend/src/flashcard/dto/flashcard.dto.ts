@@ -169,11 +169,20 @@ export class GenerateFlashcardsDto {
 
   @ApiPropertyOptional({
     description:
-      'Mở rộng thêm tri thức từ kho HISGO RAG (mặc định bật khi có chủ đề, tắt khi chỉ chọn tài liệu)',
+      'Mở rộng thêm tri thức từ kho HISGO RAG (mặc định bật khi tắt Google Search)',
   })
   @IsOptional()
   @IsBoolean()
   useRagExpansion?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Bật tra cứu mở rộng từ Google Search (kèm nguồn web và truy vấn tham khảo)',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  useGoogleSearch?: boolean;
 
   @ApiPropertyOptional({
     description: 'Số lượng thẻ tối đa cần sinh',

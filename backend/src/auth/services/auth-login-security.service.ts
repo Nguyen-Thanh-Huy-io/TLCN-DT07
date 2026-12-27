@@ -108,7 +108,7 @@ export class AuthLoginSecurityService {
         failureReason: 'email_not_verified',
       });
       throw AppError.forbidden(
-        'Please verify your email address before logging in',
+        'Vui lòng xác minh địa chỉ email trước khi đăng nhập.',
       );
     }
   }

@@ -27,17 +27,17 @@ import {
   DAILY_NEW_CARD_LIMIT_OPTIONS,
   DAILY_NEW_LIMIT_STORAGE_KEY,
   DEFAULT_DAILY_NEW_CARD_LIMIT,
-  REMINDER_PREF_STORAGE_KEY,
+  MIXED_DUE_BATCH_LIMIT,
   REMINDER_TIME_PRESETS,
   estimateReviewMinutes,
   formatNextDueLabel,
 } from '../constants/flashcard.constants';
+import {
+  readFlashcardReminderPref,
+  writeFlashcardReminderPref,
+  type ReminderPreference,
+} from '../utils/flashcard-reminder-pref.util';
 import type { FlashcardDeck } from '../services/flashcard.service';
-
-interface ReminderPreference {
-  enabled: boolean;
-  time: string;
-}
 
 enum DeckSortKey {
   DUE_FIRST = 'DUE_FIRST',
@@ -50,26 +50,6 @@ const DECK_SORT_OPTIONS: ReadonlyArray<{ key: DeckSortKey; label: string }> = [
   { key: DeckSortKey.NEWEST, label: 'Mới cập nhật' },
   { key: DeckSortKey.TITLE_ASC, label: 'Tên A–Z' },
 ];
-
-const DEFAULT_REMINDER_PREF: ReminderPreference = {
-  enabled: true,
-  time: '19:30',
-};
-
-function readReminderPref(): ReminderPreference {
-  if (typeof window === 'undefined') return DEFAULT_REMINDER_PREF;
-  try {
-    const raw = window.localStorage.getItem(REMINDER_PREF_STORAGE_KEY);
-    if (!raw) return DEFAULT_REMINDER_PREF;
-    const parsed = JSON.parse(raw) as Partial<ReminderPreference>;
-    return {
-      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
-      time: typeof parsed.time === 'string' && parsed.time ? parsed.time : '19:30',
-    };
-  } catch {
-    return DEFAULT_REMINDER_PREF;
-  }
-}
 
 function readDailyNewLimit(): number {
   if (typeof window === 'undefined') return DEFAULT_DAILY_NEW_CARD_LIMIT;
@@ -600,9 +580,83 @@ function buildTodayCtaLabel(
   return `Học thẻ mới hôm nay (${plannedNew} thẻ · ~${estTotalMinutes} phút)`;
 }
 
+function buildMixedStudyLabel(totalDue: number): string {
+  if (totalDue > MIXED_DUE_BATCH_LIMIT) {
+    return `Ôn tổng hợp (${MIXED_DUE_BATCH_LIMIT}/${totalDue} thẻ)`;
+  }
+  return `Ôn tổng hợp hôm nay (${totalDue} thẻ)`;
+}
+
+function TodayHeroActions({
+  totalDue,
+  totalReviewDue,
+  plannedNew,
+  estTotalMinutes,
+  onStudyAllDue,
+  onStartMixedStudy,
+  startingMixedStudy,
+}: {
+  totalDue: number;
+  totalReviewDue: number;
+  plannedNew: number;
+  estTotalMinutes: number;
+  onStudyAllDue: () => void;
+  onStartMixedStudy?: () => void;
+  startingMixedStudy?: boolean;
+}) {
+  if (totalDue > 0 && onStartMixedStudy) {
+    return (
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+        <button
+          type="button"
+          disabled={startingMixedStudy}
+          onClick={onStartMixedStudy}
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-5 py-3 text-white shadow-sm transition hover:brightness-110 disabled:opacity-70 cursor-pointer"
+        >
+          {startingMixedStudy ? (
+            <Loader2 size={15} className="animate-spin" />
+          ) : (
+            <Sparkles size={15} />
+          )}
+          <span className="text-xs sm:text-sm font-extrabold">
+            {buildMixedStudyLabel(totalDue)}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={onStudyAllDue}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C9B896] bg-white px-4 py-2.5 text-xs font-bold text-[#2D1A10] transition hover:border-[#7A1F24] hover:bg-[#FAF5E6] hover:text-[#7A1F24] cursor-pointer"
+        >
+          <Play size={13} />
+          <span>{totalReviewDue > 0 ? 'Ôn theo bộ' : 'Học thẻ mới'}</span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onStudyAllDue}
+      className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-5 py-3 text-white shadow-sm transition hover:brightness-110 cursor-pointer"
+    >
+      {totalReviewDue > 0 ? <Play size={15} /> : <Sparkles size={15} />}
+      <span className="text-xs sm:text-sm font-extrabold">
+        {buildTodayCtaLabel(totalReviewDue, plannedNew, estTotalMinutes)}
+      </span>
+      {totalReviewDue > 0 && plannedNew > 0 && (
+        <span className="hidden sm:inline-block rounded-full bg-black/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#FBE8C2]">
+          {totalReviewDue} ôn lại + {plannedNew} thẻ mới
+        </span>
+      )}
+    </button>
+  );
+}
+
 function TodayReviewHeroCard({
   totalCards,
   deckCount,
+  totalDue,
   totalReviewDue,
   totalNew,
   plannedNew,
@@ -612,12 +666,15 @@ function TodayReviewHeroCard({
   dailyNewLimit,
   reminderPref,
   onStudyAllDue,
+  onStartMixedStudy,
+  startingMixedStudy,
   onChangeDailyNewLimit,
   onToggleReminder,
   onOpenReminderSettings,
 }: {
   totalCards: number;
   deckCount: number;
+  totalDue: number;
   totalReviewDue: number;
   totalNew: number;
   plannedNew: number;
@@ -627,6 +684,8 @@ function TodayReviewHeroCard({
   dailyNewLimit: number;
   reminderPref: ReminderPreference;
   onStudyAllDue: () => void;
+  onStartMixedStudy?: () => void;
+  startingMixedStudy?: boolean;
   onChangeDailyNewLimit: (limit: number) => void;
   onToggleReminder: () => void;
   onOpenReminderSettings: () => void;
@@ -698,21 +757,15 @@ function TodayReviewHeroCard({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={onStudyAllDue}
-              className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-[#7A1F24] to-[#91252B] px-5 py-3 text-white shadow-sm transition hover:brightness-110 cursor-pointer"
-            >
-              {totalReviewDue > 0 ? <Play size={15} /> : <Sparkles size={15} />}
-              <span className="text-xs sm:text-sm font-extrabold">
-                {buildTodayCtaLabel(totalReviewDue, plannedNew, estTotalMinutes)}
-              </span>
-              {totalReviewDue > 0 && plannedNew > 0 && (
-                <span className="hidden sm:inline-block rounded-full bg-black/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#FBE8C2]">
-                  {totalReviewDue} ôn lại + {plannedNew} thẻ mới
-                </span>
-              )}
-            </button>
+            <TodayHeroActions
+              totalDue={totalDue}
+              totalReviewDue={totalReviewDue}
+              plannedNew={plannedNew}
+              estTotalMinutes={estTotalMinutes}
+              onStudyAllDue={onStudyAllDue}
+              onStartMixedStudy={onStartMixedStudy}
+              startingMixedStudy={startingMixedStudy}
+            />
 
             {earliestNextDueLabel && (
               <p className="inline-flex items-center gap-1.5 text-xs text-[#4A3B31]">
@@ -868,6 +921,8 @@ export function FlashcardDeckListPanel({
   onOpenAiGenerator,
   onDeleteDeck,
   onStudyAllDue,
+  onStartMixedStudy,
+  startingMixedStudy,
   onStudyDue,
   onStudyAll,
   onOpenDeck,
@@ -881,11 +936,15 @@ export function FlashcardDeckListPanel({
   onOpenAiGenerator: () => void;
   onDeleteDeck: (deckId: string) => void;
   onStudyAllDue: (maxNewCards: number) => void;
+  onStartMixedStudy?: () => void;
+  startingMixedStudy?: boolean;
   onStudyDue: (deck: FlashcardDeck) => void;
   onStudyAll: (deck: FlashcardDeck) => void;
   onOpenDeck: (deck: FlashcardDeck) => void;
 }) {
-  const [reminderPref, setReminderPref] = useState<ReminderPreference>(() => readReminderPref());
+  const [reminderPref, setReminderPref] = useState<ReminderPreference>(() =>
+    readFlashcardReminderPref(),
+  );
   const [dailyNewLimit, setDailyNewLimit] = useState<number>(() => readDailyNewLimit());
   const [showReminderModal, setShowReminderModal] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -904,6 +963,7 @@ export function FlashcardDeckListPanel({
   }, [sortedDecks, normalizedSearch]);
 
   const totalCards = decks.reduce((sum, d) => sum + d.totalCards, 0);
+  const totalDue = decks.reduce((sum, d) => sum + d.dueCards, 0);
   const totalReviewDue = decks.reduce((sum, d) => sum + getDeckDistribution(d).dueReviewCards, 0);
   const totalNew = decks.reduce((sum, d) => sum + getDeckDistribution(d).newCards, 0);
   const totalMastered = decks.reduce((sum, d) => sum + getDeckDistribution(d).masteredCards, 0);
@@ -938,11 +998,7 @@ export function FlashcardDeckListPanel({
 
   const persistReminder = (next: ReminderPreference) => {
     setReminderPref(next);
-    try {
-      window.localStorage.setItem(REMINDER_PREF_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn storage
-    }
+    writeFlashcardReminderPref(next);
   };
 
   const handleSaveReminder = (next: ReminderPreference) => {
@@ -991,6 +1047,7 @@ export function FlashcardDeckListPanel({
         <TodayReviewHeroCard
           totalCards={totalCards}
           deckCount={decks.length}
+          totalDue={totalDue}
           totalReviewDue={totalReviewDue}
           totalNew={totalNew}
           plannedNew={plannedNew}
@@ -1000,6 +1057,8 @@ export function FlashcardDeckListPanel({
           dailyNewLimit={dailyNewLimit}
           reminderPref={reminderPref}
           onStudyAllDue={() => onStudyAllDue(dailyNewLimit)}
+          onStartMixedStudy={onStartMixedStudy}
+          startingMixedStudy={startingMixedStudy}
           onChangeDailyNewLimit={handleChangeDailyNewLimit}
           onToggleReminder={() =>
             persistReminder({ ...reminderPref, enabled: !reminderPref.enabled })

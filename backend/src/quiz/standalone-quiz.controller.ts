@@ -11,6 +11,7 @@ import {
   UseGuards,
   HttpStatus,
   HttpCode,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -40,7 +41,7 @@ import { RequirePolicy } from '../common/access/access.decorator';
 import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
 
 interface AuthenticatedQuizRequest extends Request {
-  user?: { id?: string; sub?: string };
+  user?: { userId?: string };
 }
 
 const QUIZ_ID_PARAM = {
@@ -59,7 +60,11 @@ export class StandaloneQuizController {
   ) {}
 
   private extractUserId(req: AuthenticatedQuizRequest): string {
-    return req.user?.id || req.user?.sub || '';
+    const userId = req.user?.userId?.trim();
+    if (!userId) {
+      throw new UnauthorizedException('Không xác định được người dùng');
+    }
+    return userId;
   }
 
   @Get(':id/session')

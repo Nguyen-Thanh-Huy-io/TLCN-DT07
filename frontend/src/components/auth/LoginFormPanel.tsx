@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { EmailOtpVerifyPanel } from '@/components/auth/EmailOtpVerifyPanel';
 import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { APP_ROUTES } from '@/constants/routes';
 import { PublicAuthService } from '@/services/auth/public-auth.service';
@@ -11,6 +12,11 @@ import { PublicAuthService } from '@/services/auth/public-auth.service';
 export enum AuthFormVariant {
   PAGE = 'PAGE',
   MODAL = 'MODAL',
+}
+
+function isEmailVerificationRequiredError(message?: string | null): boolean {
+  if (!message) return false;
+  return /verify your email|xác minh.*email/i.test(message);
 }
 
 interface LoginFormPanelProps {
@@ -41,6 +47,21 @@ export function LoginFormPanel({
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [needsEmailVerify, setNeedsEmailVerify] = useState(false);
+  const [showOtpPanel, setShowOtpPanel] = useState(false);
+  const [sendingVerifyOtp, setSendingVerifyOtp] = useState(false);
+
+  const finishLoginSuccess = () => {
+    if (isModal) {
+      onSuccess?.();
+      router.refresh();
+      return;
+    }
+
+    router.push(redirectTo);
+    router.refresh();
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -56,27 +77,88 @@ export function LoginFormPanel({
 
     setLoading(true);
     setError(null);
+    setInfo(null);
+    setNeedsEmailVerify(false);
     const result = await PublicAuthService.login(email.trim(), password);
     setLoading(false);
 
     if (!result.success) {
-      setError(result.message || 'Đăng nhập thất bại. Vui lòng thử lại.');
+      const message = result.message || 'Đăng nhập thất bại. Vui lòng thử lại.';
+      setError(message);
+      if (isEmailVerificationRequiredError(message)) {
+        setNeedsEmailVerify(true);
+      }
       return;
     }
 
-    if (isModal) {
-      onSuccess?.();
-      router.refresh();
+    finishLoginSuccess();
+  };
+
+  const handleStartEmailVerify = async () => {
+    if (sendingVerifyOtp || !email.trim()) return;
+    setSendingVerifyOtp(true);
+    setError(null);
+    const res = await PublicAuthService.resendVerificationEmail(email.trim());
+    setSendingVerifyOtp(false);
+
+    if (!res.success) {
+      setError(res.message || 'Không thể gửi mã OTP xác minh lúc này. Vui lòng thử lại.');
       return;
     }
 
-    router.push(redirectTo);
-    router.refresh();
+    setShowOtpPanel(true);
+  };
+
+  const handleVerifiedThenLogin = async () => {
+    setNeedsEmailVerify(false);
+    if (!email.trim() || !password) {
+      setShowOtpPanel(false);
+      setInfo('Xác minh email thành công! Bạn có thể đăng nhập ngay.');
+      return;
+    }
+
+    const result = await PublicAuthService.login(email.trim(), password);
+    if (!result.success) {
+      setShowOtpPanel(false);
+      setError(result.message || 'Đã xác minh email nhưng chưa thể đăng nhập tự động. Vui lòng thử lại.');
+      return;
+    }
+
+    finishLoginSuccess();
   };
 
   const forgotPasswordHref = email.trim()
     ? `${APP_ROUTES.FORGOT_PASSWORD}?email=${encodeURIComponent(email.trim())}`
     : APP_ROUTES.FORGOT_PASSWORD;
+
+  if (showOtpPanel) {
+    return (
+      <>
+        {!isModal && (
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7a1d1f]">
+            HISGO
+          </p>
+        )}
+        <h1
+          className={`${
+            isModal ? 'text-2xl' : 'mt-2 text-3xl'
+          } font-[family-name:var(--font-heading)] font-bold text-[#172b46]`}
+        >
+          Xác minh email
+        </h1>
+        <EmailOtpVerifyPanel
+          email={email.trim()}
+          submitLabel="Xác minh & Đăng nhập"
+          skipLabel="← Quay lại đăng nhập"
+          verifiedDescription="Đang đăng nhập vào hệ thống..."
+          onVerified={handleVerifiedThenLogin}
+          onSkip={() => {
+            setShowOtpPanel(false);
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -146,12 +228,36 @@ export function LoginFormPanel({
           </div>
         </div>
 
+        {info && (
+          <div
+            role="status"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800"
+          >
+            {info}
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
-            className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+            className="space-y-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
           >
-            {error}
+            <p>{error}</p>
+            {needsEmailVerify && (
+              <button
+                type="button"
+                disabled={sendingVerifyOtp}
+                onClick={() => void handleStartEmailVerify()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#6e181b] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#501013] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <ShieldCheck size={14} />
+                <span>
+                  {sendingVerifyOtp
+                    ? 'Đang gửi mã OTP...'
+                    : 'Gửi mã OTP & Xác minh email ngay'}
+                </span>
+              </button>
+            )}
           </div>
         )}
 

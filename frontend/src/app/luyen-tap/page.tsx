@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, Suspense } from 'react';
+import React, { useEffect, useState, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/hisgo/Header';
@@ -21,8 +21,12 @@ import {
   topicLabelOf,
 } from '@/features/quiz/utils/practice-quiz.helper';
 import {
+  EXAM_QUESTIONS_PER_PAGE,
   ExamMobileBar,
+  ExamPaginationBar,
+  ExamQuestionFilter,
   PracticeExamDialog,
+  PracticeExamSidebar,
   PracticeQuestionCard,
   QuizAttemptStatus,
   QuizBriefingCard,
@@ -31,13 +35,11 @@ import {
   resolveQuizAttemptInfo,
 } from '@/features/quiz/components/PracticeQuizParts';
 import { useLessonProgress } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
-import { QuizExamSidebar } from '@/features/quiz/components/QuestionOptionsEditor';
 import { QuizStatisticsModal } from '@/features/quiz/components/QuizStatisticsModal';
 import {
   QuizBriefingAttemptsCard,
   QuizSidebarAttemptsList,
 } from '@/features/quiz/components/QuizMyAttemptsPanel';
-import { QuizAttemptReviewModal } from '@/features/account/components/QuizAttemptReviewModal';
 import { useQuizAttemptHistory } from '@/features/quiz/hooks/useQuizAttemptHistory';
 import {
   DEFAULT_TIME_LIMIT_MINUTES,
@@ -55,6 +57,7 @@ import {
   PRACTICE_WORKSPACE_TAB_PARAM,
   PracticeWorkspaceTab,
   practiceWorkspaceRoute,
+  quizAttemptReviewRoute,
 } from '@/constants/routes';
 import { FlashcardsSection } from '@/features/flashcards/components/FlashcardsSection';
 import { MindmapsSection } from '@/features/mindmap/components/MindmapsSection';
@@ -765,6 +768,22 @@ function ExamReturnBanner({
   );
 }
 
+const EMPTY_FILTER_MESSAGE: Record<ExamQuestionFilter, string> = {
+  [ExamQuestionFilter.ALL]: 'Không có câu hỏi nào trong đề này.',
+  [ExamQuestionFilter.UNANSWERED]: 'Bạn đã trả lời tất cả câu hỏi!',
+  [ExamQuestionFilter.FLAGGED]: 'Chưa có câu hỏi nào được ghim.',
+};
+
+function matchesActiveExamFilter(
+  filter: ExamQuestionFilter,
+  isAnswered: boolean,
+  isFlagged: boolean,
+): boolean {
+  if (filter === ExamQuestionFilter.UNANSWERED) return !isAnswered;
+  if (filter === ExamQuestionFilter.FLAGGED) return isFlagged;
+  return true;
+}
+
 /** Màn chuẩn bị trước giờ làm, hoặc phòng thi (câu hỏi + bảng điều khiển) khi đã bắt đầu / đã nộp. */
 function PracticeExamStage({
   quiz,
@@ -778,6 +797,7 @@ function PracticeExamStage({
   returnContext,
   onOpenStatistics,
 }: PracticeExamStageProps) {
+  const router = useRouter();
   const { questions, result, submitted } = exam;
   const timeLimitMinutes = quiz.timeLimitMinutes ?? DEFAULT_TIME_LIMIT_MINUTES;
   const passingScorePercent = quiz.passingScorePercent ?? DEFAULT_PASSING_SCORE_PERCENT;
@@ -787,20 +807,106 @@ function PracticeExamStage({
     fallbackBestScore: bestQuizScore,
     refreshKey: result?.attemptId ?? null,
   });
-  const [inspectingAttemptId, setInspectingAttemptId] = useState<string | null>(null);
+  const [questionFilter, setQuestionFilter] = useState<ExamQuestionFilter>(ExamQuestionFilter.ALL);
+  const [currentPage, setCurrentPage] = useState(1);
+  const questionListRef = useRef<HTMLDivElement | null>(null);
+
+  const openAttemptReview = (attemptId: string) => {
+    router.push(
+      quizAttemptReviewRoute(
+        attemptId,
+        `${LEARNING_ROUTES.PRACTICE}?quizId=${encodeURIComponent(quiz.id)}`,
+      ),
+    );
+  };
+
   const passed = Boolean(result && result.scorePercent >= passingScorePercent);
+  const questionIds = useMemo(() => questions.map((q) => q.id), [questions]);
   const isCorrectAt = (index: number) => Boolean(result?.results[questions[index]?.id]);
-  const visibleQuestions = questions
-    .map((question, index) => ({ question, index }))
-    .filter(({ index }) => !exam.showWrongOnly || !isCorrectAt(index));
-  const toggleWrongOnly = () => exam.setShowWrongOnly((prev) => !prev);
+  const visibleQuestions = useMemo(
+    () =>
+      questions
+        .map((question, index) => ({ question, index }))
+        .filter(({ question, index }) => {
+          if (submitted) return !exam.showWrongOnly || !result?.results[question.id];
+          return matchesActiveExamFilter(
+            questionFilter,
+            Boolean(exam.answered[index]),
+            exam.flaggedIds.has(question.id),
+          );
+        }),
+    [questions, submitted, exam.showWrongOnly, result, questionFilter, exam.answered, exam.flaggedIds],
+  );
+
+  const totalPages = Math.max(1, Math.ceil(visibleQuestions.length / EXAM_QUESTIONS_PER_PAGE));
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const pageStartIndex = (safeCurrentPage - 1) * EXAM_QUESTIONS_PER_PAGE;
+  const pagedQuestions = useMemo(
+    () => visibleQuestions.slice(pageStartIndex, pageStartIndex + EXAM_QUESTIONS_PER_PAGE),
+    [visibleQuestions, pageStartIndex],
+  );
+  const currentPageQuestionIndices = useMemo(
+    () => new Set(pagedQuestions.map((entry) => entry.index)),
+    [pagedQuestions],
+  );
+  const startItem = visibleQuestions.length > 0 ? pageStartIndex + 1 : 0;
+  const endItem = Math.min(pageStartIndex + EXAM_QUESTIONS_PER_PAGE, visibleQuestions.length);
+
+  const scrollQuestionListTop = () => {
+    questionListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    const bounded = Math.min(Math.max(1, nextPage), totalPages);
+    setCurrentPage(bounded);
+    scrollQuestionListTop();
+  };
+
+  const handleFilterChange = (nextFilter: ExamQuestionFilter) => {
+    setQuestionFilter(nextFilter);
+    setCurrentPage(1);
+  };
+
+  const toggleWrongOnly = () => {
+    exam.setShowWrongOnly((prev) => !prev);
+    setCurrentPage(1);
+  };
+
+  const handleResetExam = () => {
+    setQuestionFilter(ExamQuestionFilter.ALL);
+    setCurrentPage(1);
+    exam.reset();
+  };
 
   const handleJumpToQuestion = (index: number) => {
-    if (exam.showWrongOnly && isCorrectAt(index)) exam.setShowWrongOnly(false);
-    // Đợi React vẽ lại câu vừa bỏ lọc rồi mới cuộn tới.
+    let targetList = visibleQuestions;
+    if (submitted && exam.showWrongOnly && isCorrectAt(index)) {
+      exam.setShowWrongOnly(false);
+      targetList = questions.map((question, idx) => ({ question, index: idx }));
+    } else if (!submitted) {
+      const targetQuestion = questions[index];
+      const matchesCurrent =
+        Boolean(targetQuestion) &&
+        matchesActiveExamFilter(
+          questionFilter,
+          Boolean(exam.answered[index]),
+          exam.flaggedIds.has(targetQuestion.id),
+        );
+      if (!matchesCurrent) {
+        setQuestionFilter(ExamQuestionFilter.ALL);
+        targetList = questions.map((question, idx) => ({ question, index: idx }));
+      }
+    }
+
+    const posInList = targetList.findIndex((entry) => entry.index === index);
+    const targetPage =
+      posInList >= 0 ? Math.floor(posInList / EXAM_QUESTIONS_PER_PAGE) + 1 : 1;
+    setCurrentPage(targetPage);
+
+    // Đợi React vẽ lại trang chứa câu hỏi (hoặc bỏ lọc) rồi mới cuộn tới.
     setTimeout(() => {
       document.getElementById(questionBoxId(index))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
+    }, 0);
   };
 
   if (!exam.examStarted && !submitted) {
@@ -817,7 +923,8 @@ function PracticeExamStage({
           guestName={guestName}
           onGuestNameChange={onGuestNameChange}
           onStartExam={() => {
-            setInspectingAttemptId(null);
+            setQuestionFilter(ExamQuestionFilter.ALL);
+            setCurrentPage(1);
             exam.start();
           }}
         />
@@ -825,12 +932,7 @@ function PracticeExamStage({
           quizId={quiz.id}
           isLoggedIn={isLoggedIn}
           history={attemptHistory}
-          onInspectAttempt={setInspectingAttemptId}
-        />
-        <QuizAttemptReviewModal
-          attemptId={inspectingAttemptId}
-          onClose={() => setInspectingAttemptId(null)}
-          hideRetryLink
+          onInspectAttempt={openAttemptReview}
         />
       </>
     );
@@ -855,7 +957,7 @@ function PracticeExamStage({
           </div>
         </div>
 
-        <div className="p-5 md:p-6 space-y-6">
+        <div ref={questionListRef} className="scroll-mt-24 p-5 md:p-6 space-y-6">
           {submitted && returnContext && result && (
             <ExamReturnBanner
               returnContext={returnContext}
@@ -909,23 +1011,58 @@ function PracticeExamStage({
             </div>
           )}
 
-          {visibleQuestions.map(({ question, index }) => (
-            <PracticeQuestionCard
-              key={question.id}
-              domId={questionBoxId(index)}
-              question={question}
-              index={index}
-              answer={exam.answers[question.id]}
-              submitted={submitted}
-              isCorrect={result?.results[question.id]}
-              setAnswer={exam.setAnswer}
-              moveOrderingItem={exam.moveOrderingItem}
-            />
-          ))}
+          {pagedQuestions.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/70 p-8 text-center">
+              <p className="text-sm font-medium text-stone-600">
+                {submitted
+                  ? 'Không có câu sai nào để hiển thị.'
+                  : EMPTY_FILTER_MESSAGE[questionFilter]}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (submitted) {
+                    exam.setShowWrongOnly(false);
+                  } else {
+                    setQuestionFilter(ExamQuestionFilter.ALL);
+                  }
+                  setCurrentPage(1);
+                }}
+                className="mt-3 rounded-full bg-[#8B261E]/10 px-4 py-1.5 text-xs font-bold text-[#8B261E] hover:bg-[#8B261E]/20 cursor-pointer"
+              >
+                Xem tất cả câu hỏi
+              </button>
+            </div>
+          ) : (
+            pagedQuestions.map(({ question, index }) => (
+              <PracticeQuestionCard
+                key={question.id}
+                domId={questionBoxId(index)}
+                question={question}
+                index={index}
+                answer={exam.answers[question.id]}
+                submitted={submitted}
+                isCorrect={result?.results[question.id]}
+                flagged={exam.flaggedIds.has(question.id)}
+                onToggleFlag={exam.toggleFlag}
+                setAnswer={exam.setAnswer}
+                moveOrderingItem={exam.moveOrderingItem}
+              />
+            ))
+          )}
+
+          <ExamPaginationBar
+            currentPage={safeCurrentPage}
+            totalPages={totalPages}
+            startItem={startItem}
+            endItem={endItem}
+            totalItems={visibleQuestions.length}
+            onPageChange={handlePageChange}
+          />
         </div>
       </div>
 
-      <QuizExamSidebar
+      <PracticeExamSidebar
         timeLeft={exam.timeLeft}
         totalTimeMinutes={timeLimitMinutes}
         examStarted={exam.examStarted}
@@ -934,8 +1071,13 @@ function PracticeExamStage({
         submitError={exam.submitError}
         onStartExam={exam.start}
         onSubmitExam={exam.requestSubmit}
-        onResetExam={exam.reset}
+        onResetExam={handleResetExam}
         answered={exam.answered}
+        questionIds={questionIds}
+        flaggedIds={exam.flaggedIds}
+        activeFilter={questionFilter}
+        onFilterChange={handleFilterChange}
+        currentPageQuestionIndices={currentPageQuestionIndices}
         correctness={result ? questions.map((_, index) => isCorrectAt(index)) : null}
         scorePercent={result?.scorePercent ?? 0}
         correctCount={result?.correctCount ?? 0}
@@ -955,16 +1097,10 @@ function PracticeExamStage({
             <QuizSidebarAttemptsList
               history={attemptHistory}
               currentAttemptId={result?.attemptId}
-              onInspectAttempt={setInspectingAttemptId}
+              onInspectAttempt={openAttemptReview}
             />
           ) : null
         }
-      />
-
-      <QuizAttemptReviewModal
-        attemptId={inspectingAttemptId}
-        onClose={() => setInspectingAttemptId(null)}
-        hideRetryLink
       />
 
       <ExamMobileBar

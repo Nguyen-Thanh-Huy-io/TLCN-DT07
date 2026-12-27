@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaService } from '../common/services/prisma.service';
+import { RedisService } from '../common/services/redis.service';
 import { NoteController } from './note.controller';
 import { NoteService } from './note.service';
 import {
@@ -28,6 +29,7 @@ import {
     InkAnchorStrategy,
     NoteAnchorStrategyRegistry,
     PrismaService,
+    RedisService,
   ],
   exports: [NoteService, NoteStrategyRegistry, NoteAnchorStrategyRegistry],
 })

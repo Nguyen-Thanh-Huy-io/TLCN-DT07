@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 import { PublicContentController } from './public-content.controller';
 import { PublicContentService } from './public-content.service';
 import { PublicArticleCatalogService } from './public-article-catalog.service';
@@ -53,7 +54,10 @@ describe('PublicContentController', () => {
           useValue: historicalMapService,
         },
       ],
-    }).compile();
+    })
+      .overrideGuard(OptionalAuthGuard)
+      .useValue({ canActivate: jest.fn(() => true) })
+      .compile();
 
     controller = module.get<PublicContentController>(PublicContentController);
     jest.clearAllMocks();

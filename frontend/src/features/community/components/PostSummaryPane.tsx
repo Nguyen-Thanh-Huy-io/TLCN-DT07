@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { BookOpen, Clock, ExternalLink, Flag, MapPin, X } from 'lucide-react';
-import { getAuthorTint, getInitials } from '../community-content.util';
+import { getAuthorTint } from '../community-content.util';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import { CommunityApi, CommunityPost, extractCommunityContent } from '../api';
 import { CommunityPostMediaGallery } from './CommunityPostMediaGallery';
 import { PostActionBar } from './PostActionBar';
@@ -130,12 +131,12 @@ export function PostSummaryPane({
     <div className="rounded-[8px] border border-[#E5DAC4] bg-[#FDF9F0] p-4 md:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div
-            style={{ backgroundColor: authorTint.bg, color: authorTint.ink }}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold"
-          >
-            {getInitials(authorName)}
-          </div>
+          <UserAvatar
+            src={post.author?.avatarUrl}
+            name={authorName}
+            fallbackStyle={{ backgroundColor: authorTint.bg, color: authorTint.ink }}
+            className="h-10 w-10 text-[13px] font-semibold"
+          />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[15px] font-semibold text-[#14233F]">

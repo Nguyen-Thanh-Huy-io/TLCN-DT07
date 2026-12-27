@@ -35,9 +35,10 @@ test.describe('Cross-Feature Ecosystem Bridges E2E (6 Pillars)', () => {
     const tracker = new ConsoleErrorTracker(page);
     const periodPath = await resolveE2ePeriodPath(request);
     const res = await page.goto(periodPath, {
-      waitUntil: 'networkidle',
+      waitUntil: 'domcontentloaded',
     });
     expect(res?.status()).toBe(200);
+    await expect(page.locator('.pd-hero-ctas')).toBeVisible();
 
     // [TL-01] Hero CTAs nối sang Chương trình học & Luyện đề theo đúng topicId
     const heroLessonLink = page.locator('.pd-hero-ctas a', {
@@ -80,13 +81,14 @@ test.describe('Cross-Feature Ecosystem Bridges E2E (6 Pillars)', () => {
     page,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
-    await page.goto(E2eRoutes.ARTICLES, { waitUntil: 'networkidle' });
+    await page.goto(E2eRoutes.ARTICLES, { waitUntil: 'domcontentloaded' });
 
     const firstArticleLink = page.locator('a[href^="/bai-viet/"]').first();
+    await expect(firstArticleLink).toBeVisible();
     const articleHref = await firstArticleLink.getAttribute('href');
     expect(articleHref).toBeTruthy();
 
-    await page.goto(articleHref!, { waitUntil: 'networkidle' });
+    await page.goto(articleHref!, { waitUntil: 'domcontentloaded' });
     const nextStepsCard = page.locator('section[aria-label="Bước học tiếp theo"]');
     await expect(nextStepsCard).toBeVisible();
     await expect(nextStepsCard.getByRole('link', { name: /Luyện đề kiểm tra/i })).toBeVisible();
@@ -106,7 +108,7 @@ test.describe('Cross-Feature Ecosystem Bridges E2E (6 Pillars)', () => {
     const tracker = new ConsoleErrorTracker(page);
     await injectE2eStaffSession(page, request);
     const res = await page.goto(EcosystemRoutes.COMMUNITY_ASK_PREFILL, {
-      waitUntil: 'networkidle',
+      waitUntil: 'domcontentloaded',
     });
     expect(res?.status()).toBe(200);
 

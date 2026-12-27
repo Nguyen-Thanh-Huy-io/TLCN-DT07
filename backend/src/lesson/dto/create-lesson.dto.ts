@@ -12,6 +12,7 @@ import {
   Min,
 } from 'class-validator';
 import { DifficultyLevel, ContentStatus } from '@prisma/client';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export class CreateLessonDto {
   @ApiProperty({
@@ -85,6 +86,8 @@ export class CreateLessonDto {
   @ApiPropertyOptional({ description: 'Ảnh bìa bài học (tùy chọn)' })
   @IsString()
   @IsOptional()
+  @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   thumbnailUrl?: string;
 
   @ApiPropertyOptional({

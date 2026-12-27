@@ -11,6 +11,7 @@ export interface LocalExamSessionCache {
   expiresAt: number;
   answers: Record<string, UserQuizAnswer>;
   touchedIds: string[];
+  flaggedIds?: string[];
   sessionQuestions: QuizQuestion[];
   updatedAt: number;
 }
@@ -48,6 +49,9 @@ export function readLocalExamSession(quizId: string): LocalExamSessionCache | nu
       expiresAt: parsed.expiresAt,
       answers: parsed.answers ?? {},
       touchedIds: Array.isArray(parsed.touchedIds) ? parsed.touchedIds : [],
+      flaggedIds: Array.isArray(parsed.flaggedIds)
+        ? parsed.flaggedIds.filter((id): id is string => typeof id === 'string')
+        : [],
       sessionQuestions: Array.isArray(parsed.sessionQuestions) ? parsed.sessionQuestions : [],
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : parsed.startedAt,
     };

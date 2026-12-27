@@ -52,6 +52,15 @@ export class FlashcardController {
     return this.flashcardAiService.generatePreview(req.user.userId, dto);
   }
 
+  @Get(FLASHCARD_ROUTES.ALL_DUE)
+  @ApiOperation({
+    summary:
+      'Danh sách tối đa 30 thẻ đến hạn ôn tập tổng hợp từ tất cả bộ thẻ (ưu tiên thẻ khó/quên)',
+  })
+  listAllDueCards(@Req() req: AuthedRequest) {
+    return this.flashcardService.listAllDueCards(req.user.userId);
+  }
+
   @Get(FLASHCARD_ROUTES.DECKS)
   @ApiOperation({ summary: 'Danh sách bộ thẻ và số thẻ cần ôn hôm nay' })
   listDecks(@Req() req: AuthedRequest) {

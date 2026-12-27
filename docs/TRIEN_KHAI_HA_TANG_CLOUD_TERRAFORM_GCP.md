@@ -4,36 +4,32 @@ Tài liệu này cung cấp toàn bộ quy trình thiết lập, khởi tạo v�
 
 ---
 
-## 1. Bản đồ Kiến trúc Đám mây (GCP Architecture)
+## 1. Bản đồ Kiến trúc Đám mây (GCP Architecture — cập nhật `23/12/2026`)
 
 ```mermaid
 flowchart TD
-    Client["Người dùng (Web / Mobile)"] -->|HTTPS| CloudDNS["Cloud DNS (hisgo.vn)"]
+    Client["Người dùng (Web / Mobile)"] -->|HTTPS| CloudDNS["Cloud DNS (hisgo.io.vn)"]
     CloudDNS --> ALB["External HTTPS Load Balancer (Anycast IP)"]
     ALB --- Armor["Cloud Armor (WAF / Anti-DDoS / Rate Limit)"]
 
     ALB -->|Path /*| CDN["Cloud CDN (Next.js Static Assets Cache)"]
     CDN --> FrontendRun["Cloud Run: hisgo-frontend (Next.js 16)"]
 
-    ALB -->|Path /api/*| BackendRun["Cloud Run: hisgo-backend (NestJS v11 API)"]
+    ALB -->|Path /api/* & /socket.io/*| BackendRun["Cloud Run: hisgo-backend (NestJS 11 + Socket.IO + BullMQ)"]
 
     subgraph VPC["Private VPC Network (hisgo-prod-vpc)"]
-        VPCConnector["Serverless VPC Access Connector (10.8.0.0/28)"]
-        CloudSQL[("Cloud SQL for PostgreSQL 16<br/>(Private IP: 10.0.16.0/20)<br/>tlcn_db (22 Schemas / 27 Migrations)")]
-        RedisCache[("Memorystore for Redis 7.2<br/>(Private IP)<br/>Cache đa tầng & BullMQ Queue")]
+        CloudSQL[("Cloud SQL for PostgreSQL 16<br/>(Private IP · PITR 7 ngày)<br/>tlcn_db (50 bảng / 35 Migrations)")]
+        RedisCache[("Redis 7 (Docker trên GCE e2-micro nội bộ)<br/>Cache đa tầng & BullMQ Queue")]
     end
 
-    BackendRun -->|Private Network| VPCConnector
-    WorkerRun["Cloud Run: hisgo-worker (BullMQ Background)"] -->|Private Network| VPCConnector
-    MigrateJob["Cloud Run Job: hisgo-db-migrate"] -->|Private Network| VPCConnector
-
-    VPCConnector --> CloudSQL
-    VPCConnector --> RedisCache
+    FrontendRun -->|Direct VPC Egress| VPC
+    BackendRun -->|Direct VPC Egress| VPC
+    MigrateJob["Cloud Run Job: hisgo-db-migrate"] -->|Direct VPC Egress| CloudSQL
 
     subgraph ManagedGCP["Dịch vụ Quản lý & Trí tuệ Nhân tạo"]
-        GSM["Secret Manager (DB_URL, JWT, OAuth, Cloudinary)"]
-        GCS_Corpus["GCS Bucket (gs://hisgo-rag-corpus-*)"]
-        VertexAI["Google Cloud Vertex AI RAG Engine & Gemini Flash"]
+        GSM["Secret Manager (16 khóa bí mật)"]
+        GCS_Corpus["GCS Bucket (gs://hisgo-rag-knowledge)"]
+        VertexAI["Google Cloud Vertex AI RAG Engine & Gemini"]
         ArtifactReg["Artifact Registry (asia-southeast1-docker.pkg.dev/.../hisgo-docker)"]
     end
 
@@ -44,19 +40,20 @@ flowchart TD
 
 ---
 
-## 2. Danh mục Các Module Terraform Đã Thiết kế
+## 2. Danh mục Các Module Terraform Đã Thiết kế (8 module)
 
 Toàn bộ mã nguồn Terraform được đặt tại thư mục `terraform/` theo chuẩn **Modular & Separation of Concerns**:
 
 | Module | Đường dẫn | Chức năng chi tiết |
 | :--- | :--- | :--- |
-| **`vpc`** | `terraform/modules/vpc` | Tạo mạng VPC `hisgo-prod-vpc`, Subnet, Private IP Allocation cho Peering nội bộ, và Serverless VPC Access Connector (`hisgo-vpc-connector`). |
-| **`database`** | `terraform/modules/database` | Khởi tạo Cloud SQL PostgreSQL 16 trong Private VPC, cấu hình tự động sao lưu, tạo database `tlcn_db` và user `hisgo_admin`. |
-| **`redis`** | `terraform/modules/redis` | Khởi tạo Cloud Memorystore for Redis 7.2 (1 GB Basic Tier) trong mạng nội bộ phục vụ cache đa tầng và BullMQ. |
-| **`storage`** | `terraform/modules/storage` | Tạo GCS Bucket lưu trữ ngữ liệu lịch sử số hóa cho Vertex AI RAG Corpus, và Google Artifact Registry repo (`hisgo-docker`). |
-| **`secrets`** | `terraform/modules/secrets` | Quản lý tập trung các biến môi trường nhạy cảm trong Google Secret Manager: `DATABASE_URL`, `JWT_SECRET`, Cloudinary, Google OAuth. |
-| **`compute`** | `terraform/modules/compute` | Tạo Service Account IAM, 3 Cloud Run v2 Services (`hisgo-backend`, `hisgo-worker`, `hisgo-frontend`) và Cloud Run Job (`hisgo-db-migrate`). |
+| **`vpc`** | `terraform/modules/vpc` | Tạo mạng VPC `hisgo-prod-vpc`, Subnet, Private IP Allocation cho Peering nội bộ (kết nối từ Cloud Run dùng Direct VPC Egress). |
+| **`database`** | `terraform/modules/database` | Khởi tạo Cloud SQL PostgreSQL 16 trong Private VPC (sao lưu tự động & PITR 7 ngày), tạo database `tlcn_db` và user `hisgo_admin`. |
+| **`redis`** | `terraform/modules/redis` | Khởi tạo Redis 7 chạy bằng Docker trên 1 máy ảo Compute Engine `e2-micro` nội bộ phục vụ cache đa tầng và BullMQ (tối ưu chi phí). |
+| **`storage`** | `terraform/modules/storage` | Tạo GCS Bucket (`gs://hisgo-rag-knowledge`) lưu trữ ngữ liệu lịch sử số hóa cho Vertex AI RAG Corpus, và Google Artifact Registry repo (`hisgo-docker`). |
+| **`secrets`** | `terraform/modules/secrets` | Quản lý tập trung **16 khóa bí mật** trong Google Secret Manager: `DATABASE_URL`, `JWT_SECRET`, Cloudflare R2 (5), Cloudinary dự phòng (3), Google OAuth (2), GCP SA JSON (1) và Email SMTP (3). |
+| **`compute`** | `terraform/modules/compute` | Tạo Service Account IAM, **2 Cloud Run v2 Services** (`hisgo-backend` tích hợp BullMQ/cron, `hisgo-frontend`) và **1 Cloud Run Job** (`hisgo-db-migrate`). *(Đã gỡ bỏ dịch vụ worker tách rời để tránh chạy trùng tác vụ nền và tối ưu chi phí.)* |
 | **`loadbalancer`** | `terraform/modules/loadbalancer` | Tạo Serverless NEGs, Global Anycast IP, Cloud Armor WAF (chặn SQLi, XSS, rate-limit), Cloud CDN cho Next.js, và Google Managed SSL. |
+| **`monitoring`** | `terraform/modules/monitoring` | Tạo HTTPS Uptime Check mỗi 60 giây, log metric lỗi `5xx` và chính sách cảnh báo email tự động. |
 
 ---
 
@@ -202,15 +199,13 @@ Tệp `.github/workflows/deploy-gcp.yml` đã được cài đặt sẵn sàng. 
    ```
 
 2. Vào GitHub Repository $\to$ **Settings** $\to$ **Secrets and variables** $\to$ **Actions**:
-   * `GCP_PROJECT_ID`: Điền Project ID của GCP.
-   * `GCP_SA_KEY`: Dán toàn bộ nội dung tệp `sa-key.json`.
-   * `HISGO_DOMAIN`: Tên miền của dự án (ví dụ `hisgo.vn`).
+   * **Secrets:** `GCP_PROJECT_ID` (Project ID GCP), `GCP_SA_KEY` (toàn bộ JSON `sa-key.json`), `HISGO_DOMAIN` (ví dụ `hisgo.io.vn`).
+   * **Variables (không nhạy cảm):** `GOOGLE_CLOUD_AI_MODEL`, `GOOGLE_CLOUD_RAG_LOCATION`, `GOOGLE_CLOUD_RAG_BUCKET`, `GOOGLE_CLOUD_RAG_CORPUS`.
 
 3. Mỗi khi `git push` lên nhánh `main`, GitHub Actions sẽ tự động:
-   * Chạy bộ Unit Tests Jest Backend (Coverage $\ge 70\%$).
-   * Đóng gói Docker Frontend & Backend đẩy lên Artifact Registry.
-   * Kích hoạt Cloud Run Job `hisgo-db-migrate` thực thi 27 bản Prisma Migration trong VPC.
-   * Cập nhật phiên bản mới nhất cho `hisgo-backend`, `hisgo-worker` và `hisgo-frontend` mà không gián đoạn dịch vụ (Zero-downtime).
+   * Chạy song song Unit Tests Jest Backend (Coverage $\ge 70\%$) và đóng gói Docker Frontend & Backend đẩy lên Artifact Registry (`:SHA8`).
+   * Kích hoạt Cloud Run Job `hisgo-db-migrate` thực thi **35 bản Prisma Migration** trong VPC.
+   * Cập nhật song song phiên bản mới nhất cho `hisgo-backend` (tích hợp BullMQ/cron + 4 biến `GOOGLE_CLOUD_*`) và `hisgo-frontend` (Direct VPC Egress) mà không gián đoạn dịch vụ (Zero-downtime).
 
 ---
 

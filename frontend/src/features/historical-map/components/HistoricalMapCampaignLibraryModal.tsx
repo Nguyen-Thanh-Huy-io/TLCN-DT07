@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, FolderTree, Search, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, FolderTree, Search, X } from 'lucide-react';
 import { normalizeVietnameseText } from '@/components/common/hierarchy-tree-picker.util';
 import { expandCategorySubtreeIds } from '@/components/filters/CategoryHierarchyFilterSection';
 import {
@@ -30,6 +30,82 @@ export interface HistoricalMapCampaignLibraryModalProps {
 
 const KEY_ESCAPE = 'Escape';
 const EMPTY_TOPICS: readonly PublicTopicRef[] = [];
+const BOUNDARY_GROUP_ID = '__boundary__';
+const BOUNDARY_GROUP_LABEL = 'Biến động địa giới hành chính';
+const OTHER_GROUP_ID = '__other__';
+const OTHER_GROUP_LABEL = 'Chuyên đề khác';
+
+interface CampaignSectionGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly items: CampaignLibraryItem[];
+}
+
+function isBoundaryCampaign(item: CampaignLibraryItem): boolean {
+  const normalizedTitle = normalizeVietnameseText(item.title);
+  const normalizedSlug = normalizeVietnameseText(item.slug);
+  return (
+    normalizedTitle.includes('bien dong dia gioi') ||
+    normalizedSlug.includes('bien-dong-dia-gioi')
+  );
+}
+
+function resolveTopicSection(
+  topicId: string | null,
+  topicById: ReadonlyMap<string, PublicTopicRef>,
+): { id: string; label: string } {
+  if (!topicId) {
+    return { id: OTHER_GROUP_ID, label: OTHER_GROUP_LABEL };
+  }
+  const chain: PublicTopicRef[] = [];
+  const visited = new Set<string>();
+  let cursor = topicById.get(topicId);
+  while (cursor && !visited.has(cursor.id)) {
+    visited.add(cursor.id);
+    chain.unshift(cursor);
+    cursor = cursor.parentId ? topicById.get(cursor.parentId) : undefined;
+  }
+  if (chain.length === 0) {
+    return { id: OTHER_GROUP_ID, label: OTHER_GROUP_LABEL };
+  }
+  const target = chain.length >= 2 ? chain[1] : chain[0];
+  return { id: target.id, label: target.name };
+}
+
+function groupCampaignsByTopicSection(
+  items: readonly CampaignLibraryItem[],
+  topics: readonly PublicTopicRef[],
+): CampaignSectionGroup[] {
+  const topicById = new Map(topics.map((t) => [t.id, t]));
+  const topicOrder = new Map(topics.map((t, index) => [t.id, index]));
+  const groups = new Map<string, CampaignSectionGroup>();
+
+  const pushToGroup = (id: string, label: string, item: CampaignLibraryItem) => {
+    const existing = groups.get(id);
+    if (existing) {
+      existing.items.push(item);
+      return;
+    }
+    groups.set(id, { id, label, items: [item] });
+  };
+
+  for (const item of items) {
+    if (isBoundaryCampaign(item)) {
+      pushToGroup(BOUNDARY_GROUP_ID, BOUNDARY_GROUP_LABEL, item);
+      continue;
+    }
+    const section = resolveTopicSection(item.topicId, topicById);
+    pushToGroup(section.id, section.label, item);
+  }
+
+  const orderRank = (groupId: string): number => {
+    if (groupId === OTHER_GROUP_ID) return Number.MAX_SAFE_INTEGER - 1;
+    if (groupId === BOUNDARY_GROUP_ID) return Number.MAX_SAFE_INTEGER;
+    return topicOrder.get(groupId) ?? Number.MAX_SAFE_INTEGER - 2;
+  };
+
+  return [...groups.values()].sort((a, b) => orderRank(a.id) - orderRank(b.id));
+}
 
 function matchesSearchQuery(item: CampaignLibraryItem, normalizedQuery: string): boolean {
   if (!normalizedQuery) return true;
@@ -39,21 +115,7 @@ function matchesSearchQuery(item: CampaignLibraryItem, normalizedQuery: string):
   return haystack.includes(normalizedQuery);
 }
 
-function formatCampaignSubtitle(item: CampaignLibraryItem): string {
-  const parts: string[] = [];
-  const trimmedTopic = item.topicName?.trim();
-  if (trimmedTopic) {
-    parts.push(trimmedTopic);
-  }
-  parts.push(`${item.nodeCount} mốc`);
-  const trimmedRange = item.dateRangeLabel?.trim();
-  if (trimmedRange) {
-    parts.push(trimmedRange);
-  }
-  return parts.join(' · ');
-}
-
-function CampaignLibraryCard({
+function CampaignLibraryRow({
   item,
   isSelected,
   onSelect,
@@ -62,35 +124,38 @@ function CampaignLibraryCard({
   readonly isSelected: boolean;
   readonly onSelect: (slug: string) => void;
 }) {
-  const subtitle = formatCampaignSubtitle(item);
+  const metaParts: string[] = [];
+  if (item.dateRangeLabel?.trim()) metaParts.push(item.dateRangeLabel.trim());
+  metaParts.push(`${item.nodeCount} mốc`);
+  const metaText = metaParts.join(' · ');
 
   return (
     <button
       type="button"
       onClick={() => onSelect(item.slug)}
       aria-pressed={isSelected}
-      className={`flex w-full cursor-pointer items-start justify-between gap-2.5 rounded-xl border p-3.5 text-left transition-colors ${
+      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
         isSelected
-          ? 'border-[#7A1F24]/55 bg-[#F8EBDC] text-[#4F3B2C] shadow-sm'
-          : 'border-[#B8893F]/30 bg-white/85 text-[#4F3B2C] hover:border-[#B8893F]/60 hover:bg-[#FAF2E1]'
+          ? 'bg-[#F8EBDC] text-[#5C191C] ring-1 ring-[#7A1F24]/35'
+          : 'text-[#4F3B2C] hover:bg-[#FAF2E1]'
       }`}
     >
-      <span className="min-w-0 flex-1">
-        <span className="block whitespace-normal break-words font-serif text-sm font-bold leading-snug text-[#5C191C]">
-          {item.title}
-        </span>
-        <span className="mt-1 block whitespace-normal break-words text-xs leading-snug text-[#6F5744]">
-          {subtitle}
-        </span>
+      <span className="min-w-0 flex-1 truncate font-serif text-sm font-semibold text-[#5C191C]">
+        {item.title}
       </span>
-      {isSelected ? (
-        <span
-          className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#7A1F24] text-[#FFF6E3]"
-          aria-hidden="true"
-        >
-          <Check size={12} strokeWidth={2.75} />
+      <span className="flex shrink-0 items-center gap-2">
+        <span className="whitespace-nowrap text-xs text-[#6F5744]">
+          {metaText}
         </span>
-      ) : null}
+        {isSelected ? (
+          <span
+            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#7A1F24] text-[#FFF6E3]"
+            aria-hidden="true"
+          >
+            <Check size={10} strokeWidth={2.75} />
+          </span>
+        ) : null}
+      </span>
     </button>
   );
 }
@@ -138,6 +203,7 @@ function CampaignLibraryDialog({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [topicModalOpen, setTopicModalOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -181,6 +247,16 @@ function CampaignLibraryDialog({
       return matchesSearchQuery(item, normalizedQuery);
     });
   }, [items, allowedTopicIds, searchQuery]);
+
+  const groupedItems = useMemo(
+    () => groupCampaignsByTopicSection(filteredItems, topics),
+    [filteredItems, topics],
+  );
+  const isSearching = searchQuery.trim().length > 0;
+
+  const toggleGroup = (groupId: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
 
   const handleBackdropClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (event.target === event.currentTarget) {
@@ -282,15 +358,44 @@ function CampaignLibraryDialog({
               Không tìm thấy chiến dịch phù hợp với bộ lọc hiện tại.
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {filteredItems.map((item) => (
-                <CampaignLibraryCard
-                  key={item.slug}
-                  item={item}
-                  isSelected={item.slug === selectedSlug}
-                  onSelect={handleSelectItem}
-                />
-              ))}
+            <div className="space-y-3">
+              {groupedItems.map((group) => {
+                const isCollapsed = !isSearching && Boolean(collapsedGroups[group.id]);
+                return (
+                  <section
+                    key={group.id}
+                    className="overflow-hidden rounded-xl border border-[#B8893F]/25 bg-white/80"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group.id)}
+                      aria-expanded={!isCollapsed}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 border-b border-[#B8893F]/15 bg-[#F8F1E3]/70 px-3.5 py-2 text-left transition-colors hover:bg-[#F3E7CC]/60"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#5C191C]">
+                        {isCollapsed ? (
+                          <ChevronRight size={14} className="shrink-0 text-[#8A7058]" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown size={14} className="shrink-0 text-[#8A7058]" aria-hidden="true" />
+                        )}
+                        <span className="truncate">{group.label}</span>
+                      </span>
+                    </button>
+                    {!isCollapsed && (
+                      <div className="divide-y divide-[#B8893F]/10 p-1.5">
+                        {group.items.map((item) => (
+                          <CampaignLibraryRow
+                            key={item.slug}
+                            item={item}
+                            isSelected={item.slug === selectedSlug}
+                            onSelect={handleSelectItem}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </div>
           )}
         </div>

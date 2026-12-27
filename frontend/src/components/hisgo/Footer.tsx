@@ -100,7 +100,7 @@ export function Footer() {
                   href="/kham-pha-khai-niem"
                   className="text-[var(--ink)] hover:text-[var(--primary)] transition-colors inline-block py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded"
                 >
-                  Bản đồ Khái niệm AI
+                  Sơ đồ Khái niệm AI
                 </Link>
               </li>
               <li>

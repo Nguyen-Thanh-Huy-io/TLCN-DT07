@@ -19,6 +19,7 @@ import {
   User,
 } from 'lucide-react';
 import { URL_PROTOCOLS } from '@/constants/routes';
+import { getSafeExternalHref } from '@/utils/common';
 import {
   ASSISTANT_LINK_KIND_META,
   AssistantChatRole,
@@ -50,11 +51,9 @@ export interface ChatMessageItem {
 
 export function AssistantChatMessages({
   messages,
-  onNavigate,
   onRetryWithGoogle,
 }: {
   messages: ChatMessageItem[];
-  onNavigate: () => void;
   onRetryWithGoogle: (prompt: string) => void;
 }): React.ReactNode {
   return (
@@ -105,7 +104,6 @@ export function AssistantChatMessages({
                   {renderFormattedText(
                     msg.content,
                     msg.inlineCitations,
-                    onNavigate,
                     citationIndex ?? undefined,
                   )}
                   <AssistantMessageAttachments
@@ -118,7 +116,6 @@ export function AssistantChatMessages({
                     suggestGoogleFallback={msg.suggestGoogleFallback}
                     retryPrompt={msg.retryPrompt}
                     onRetryWithGoogle={onRetryWithGoogle}
-                    onNavigate={onNavigate}
                   />
                 </>
               )}
@@ -192,7 +189,6 @@ function sortLinksByCitationNumber(
 export function renderFormattedText(
   text: string,
   citations: readonly AssistantInlineCitation[] = [],
-  onNavigate?: () => void,
   precomputedIndex?: InlineCitationIndex,
 ): React.ReactNode {
   const lines = text.split('\n');
@@ -228,7 +224,6 @@ export function renderFormattedText(
               key={number}
               citation={citation}
               number={number}
-              onNavigate={onNavigate}
             />
           ),
         )}
@@ -240,22 +235,25 @@ export function renderFormattedText(
 function AssistantInlineSource({
   citation,
   number,
-  onNavigate,
 }: {
   citation: AssistantInlineCitation;
   number: number;
-  onNavigate?: () => void;
 }) {
   const className =
     'peer ml-1 inline-block align-super text-[11px] leading-none font-semibold text-[#7A1F24] focus-visible:rounded-sm focus-visible:outline-2';
   const label = 'Nguồn: ' + citation.title;
   const marker = '[' + number + ']';
+  const safeHref =
+    citation.href && /^\/(?![/\\])/.test(citation.href)
+      ? getSafeExternalHref(citation.href)
+      : null;
   return (
     <span className="inline">
-      {citation.href && /^\/(?![/\\])/.test(citation.href) ? (
+      {safeHref ? (
         <Link
-          href={citation.href}
-          onClick={onNavigate}
+          href={safeHref}
+          target="_blank"
+          rel="noopener noreferrer"
           className={className + ' hover:underline'}
           title={label}
           aria-label={marker + ' ' + label}
@@ -317,11 +315,9 @@ function renderLinkKindIcon(kind: AssistantLinkKind, className: string) {
 function AssistantLinkCard({
   link,
   citationNumber,
-  onNavigate,
 }: {
   link: AssistantSuggestedLink;
   citationNumber?: number;
-  onNavigate: () => void;
 }) {
   const meta =
     ASSISTANT_LINK_KIND_META[link.kind] ??
@@ -355,7 +351,7 @@ function AssistantLinkCard({
             </span>
           </div>
           {link.subtitle && (
-            <div className="mt-0.5 truncate text-xs text-stone-500">
+            <div className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-stone-500">
               {link.subtitle}
             </div>
           )}
@@ -369,10 +365,15 @@ function AssistantLinkCard({
     </>
   );
 
+  const safeHref = getSafeExternalHref(link.href);
+  if (!safeHref) {
+    return <div className={LINK_CARD_CLASS}>{innerContent}</div>;
+  }
+
   if (external) {
     return (
       <a
-        href={link.href}
+        href={safeHref}
         target="_blank"
         rel="noopener noreferrer"
         className={LINK_CARD_CLASS}
@@ -383,7 +384,12 @@ function AssistantLinkCard({
   }
 
   return (
-    <Link href={link.href} onClick={onNavigate} className={LINK_CARD_CLASS}>
+    <Link
+      href={safeHref}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={LINK_CARD_CLASS}
+    >
       {innerContent}
     </Link>
   );
@@ -399,7 +405,6 @@ export function AssistantMessageAttachments({
   suggestGoogleFallback,
   retryPrompt,
   onRetryWithGoogle,
-  onNavigate,
 }: {
   links?: AssistantSuggestedLink[];
   citationNumbers?: ReadonlyMap<string, number>;
@@ -410,7 +415,6 @@ export function AssistantMessageAttachments({
   suggestGoogleFallback?: boolean;
   retryPrompt?: string;
   onRetryWithGoogle?: (prompt: string) => void;
-  onNavigate: () => void;
 }) {
   const internalLinks = sortLinksByCitationNumber(
     (links ?? []).filter((l) => !isExternalUrl(l)),
@@ -464,7 +468,6 @@ export function AssistantMessageAttachments({
               key={link.href}
               link={link}
               citationNumber={resolveCitationNumber(link, citationNumbers)}
-              onNavigate={onNavigate}
             />
           ))}
         </div>
@@ -480,7 +483,6 @@ export function AssistantMessageAttachments({
               key={link.href}
               link={link}
               citationNumber={resolveCitationNumber(link, citationNumbers)}
-              onNavigate={onNavigate}
             />
           ))}
         </div>
@@ -533,35 +535,39 @@ export function AssistantMessageAttachments({
 
           {webSources && webSources.length > 0 && (
             <div className="space-y-1.5">
-              {webSources.map((src, idx) => (
-                <a
-                  key={`${src.uri}-${idx}`}
-                  href={src.uri}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex flex-col gap-0.5 rounded-xl border border-sky-200 bg-sky-50/40 px-3 py-2 text-left transition hover:border-sky-500 hover:bg-sky-50"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <Globe size={13} className="shrink-0 text-sky-700" />
-                      <span className="truncate text-xs font-bold text-stone-900">
-                        {src.title}
-                      </span>
-                      {src.domain && src.domain !== src.title && (
-                        <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-stone-500">
-                          {src.domain}
+              {webSources.map((src, idx) => {
+                const safeUri = getSafeExternalHref(src.uri);
+                if (!safeUri) return null;
+                return (
+                  <a
+                    key={`${src.uri}-${idx}`}
+                    href={safeUri}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex flex-col gap-0.5 rounded-xl border border-sky-200 bg-sky-50/40 px-3 py-2 text-left transition hover:border-sky-500 hover:bg-sky-50"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Globe size={13} className="shrink-0 text-sky-700" />
+                        <span className="truncate text-xs font-bold text-stone-900">
+                          {src.title}
                         </span>
-                      )}
+                        {src.domain && src.domain !== src.title && (
+                          <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-stone-500">
+                            {src.domain}
+                          </span>
+                        )}
+                      </div>
+                      <ExternalLink size={12} className="shrink-0 text-sky-700" />
                     </div>
-                    <ExternalLink size={12} className="shrink-0 text-sky-700" />
-                  </div>
-                  {src.snippet && (
-                    <p className="line-clamp-2 pl-5 text-[11px] leading-snug text-stone-600">
-                      {src.snippet}
-                    </p>
-                  )}
-                </a>
-              ))}
+                    {src.snippet && (
+                      <p className="line-clamp-2 pl-5 text-[11px] leading-snug text-stone-600">
+                        {src.snippet}
+                      </p>
+                    )}
+                  </a>
+                );
+              })}
             </div>
           )}
         </div>
@@ -569,17 +575,22 @@ export function AssistantMessageAttachments({
 
       {hasActions && (
         <div className="flex flex-wrap gap-2">
-          {actions!.map((act) => (
-            <Link
-              key={`${act.href}-${act.label}`}
-              href={act.href}
-              onClick={onNavigate}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AE67]/80 bg-[#FAF5E6] px-3 py-1.5 text-xs font-bold text-[#7A1F24] transition hover:bg-[#F3E6C8]"
-            >
-              <span>{act.label}</span>
-              <ArrowRight size={12} />
-            </Link>
-          ))}
+          {actions!.map((act) => {
+            const safeHref = getSafeExternalHref(act.href);
+            if (!safeHref) return null;
+            return (
+              <Link
+                key={`${act.href}-${act.label}`}
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AE67]/80 bg-[#FAF5E6] px-3 py-1.5 text-xs font-bold text-[#7A1F24] transition hover:bg-[#F3E6C8]"
+              >
+                <span>{act.label}</span>
+                <ArrowRight size={12} />
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

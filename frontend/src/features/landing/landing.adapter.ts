@@ -368,8 +368,8 @@ export function buildCuriosityPrompts(
   }
   candidates.push({
     id: 'concept-canvas',
-    question: 'Kết nối nhân vật, sự kiện và nguyên nhân trên Bản đồ Khái niệm?',
-    topicLabel: 'Bản đồ Khái niệm AI',
+    question: 'Kết nối nhân vật, sự kiện và nguyên nhân trên Sơ đồ Khái niệm?',
+    topicLabel: 'Sơ đồ Khái niệm AI',
     href: LANDING_ROUTES.CONCEPT_CANVAS,
   });
 

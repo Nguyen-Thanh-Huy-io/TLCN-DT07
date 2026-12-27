@@ -2,18 +2,28 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, HelpCircle } from 'lucide-react';
 import { EntityReaderModel } from './entity-reader-adapter';
 import { EntityRelatedByTag, EntitySourcesSection } from './EntityReaderParts';
 import { useNoteFacade } from '@/features/notes/facades/useNoteFacade';
 import { NoteReaderLayer } from '@/features/notes/components/NoteReaderLayer';
-import { ReadingAidsPanel } from '@/features/reading-aids/components/ReadingAidsPanel';
+import {
+  ReadingAidsPanel,
+  type ReadingDockAction,
+} from '@/features/reading-aids/components/ReadingAidsPanel';
 import { useReadingControls } from '@/features/reading-aids/components/ReadingAidsParts';
 import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotations';
 import {
   useInteractiveBlockIslands,
   useLessonMedia,
 } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
+import {
+  LESSON_QUICK_QUIZ_ACTION_KEY,
+  dispatchLessonQuickQuizOpen,
+  extractQuizBlocks,
+  formatQuickQuizTooltip,
+  useLessonQuickQuizStatus,
+} from '@/features/public-curriculum/components/hub/LessonQuickQuizParts';
 import type { InteractiveBlockItem } from '@/features/lessons/utils/interactive-media.strategy';
 import { NOTE_TARGET_TYPE } from '@/features/notes/services/note.service';
 import { ArticleReadCompleteButton } from '@/features/gamification/components/ArticleReadCompleteButton';
@@ -24,7 +34,7 @@ import {
 import { READER_RIGHT_SIDEBAR_ATTR } from '@/features/notes/utils/note-cluster.util';
 import { SmartBackButton } from '@/components/common/SmartBackButton';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
-import { sanitizeRichHtml } from '@/utils/common';
+import { getSafeExternalHref, sanitizeRichHtml } from '@/utils/common';
 
 const EMPTY_INTERACTIVE_BLOCKS: readonly InteractiveBlockItem[] = [];
 
@@ -38,11 +48,32 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
   const [rightRailOpen, setRightRailOpen] = useState(true);
   useLessonMedia(contentRef, model.html);
   const interactiveBlocks = model.interactiveBlocks ?? EMPTY_INTERACTIVE_BLOCKS;
+  const quizScopeKey = `article:${model.id || model.slug}`;
+  const quizBlocksList = useMemo(
+    () => extractQuizBlocks(interactiveBlocks),
+    [interactiveBlocks],
+  );
+  const { totalQuestions: quizCount, allDone: allQuizzesDone } = useLessonQuickQuizStatus(
+    quizScopeKey,
+    quizBlocksList,
+  );
+  const toolbarExtraActions = useMemo<readonly ReadingDockAction[] | undefined>(() => {
+    if (quizCount <= 0) return undefined;
+    return [
+      {
+        key: LESSON_QUICK_QUIZ_ACTION_KEY,
+        icon: HelpCircle,
+        label: formatQuickQuizTooltip(quizCount, allQuizzesDone),
+        badge: quizCount,
+        onClick: dispatchLessonQuickQuizOpen,
+      },
+    ];
+  }, [quizCount, allQuizzesDone]);
   const interactiveIslands = useInteractiveBlockIslands(
     contentRef,
     model.html,
     interactiveBlocks,
-    `article:${model.id || model.slug}`,
+    quizScopeKey,
   );
   const sanitizedHtmlMarkup = useMemo(
     () => ({ __html: sanitizeRichHtml(model.html) }),
@@ -117,20 +148,31 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
               <div className="ue-resource-links">
                 <h2>Sử liệu & liên kết tham khảo</h2>
                 <div className="ue-resource-links-grid">
-                  {model.resourceLinks.map((link) => (
-                    <a
-                      key={link.id}
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="ue-resource-link-card"
-                    >
-                      <span className="ue-resource-link-title">
-                        {link.title} <ExternalLink size={14} />
-                      </span>
-                      {link.note && <p>{link.note}</p>}
-                    </a>
-                  ))}
+                  {model.resourceLinks.map((link) => {
+                    const safeHref = getSafeExternalHref(link.url);
+                    if (!safeHref) {
+                      return (
+                        <div key={link.id} className="ue-resource-link-card">
+                          <span className="ue-resource-link-title">{link.title}</span>
+                          {link.note && <p>{link.note}</p>}
+                        </div>
+                      );
+                    }
+                    return (
+                      <a
+                        key={link.id}
+                        href={safeHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ue-resource-link-card"
+                      >
+                        <span className="ue-resource-link-title">
+                          {link.title} <ExternalLink size={14} />
+                        </span>
+                        {link.note && <p>{link.note}</p>}
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -233,6 +275,7 @@ export const EntityReader: React.FC<EntityReaderProps> = ({ model }) => {
           noteFacade={noteFacade}
           articleId={model.id || model.slug}
           readingControls={readingControls}
+          extraActions={toolbarExtraActions}
         />
         <NoteReaderLayer
           contentRef={contentRef}

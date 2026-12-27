@@ -259,12 +259,8 @@ describe('Auth & User E2E Tests (Automated Integration)', () => {
       expect(response.body.data).toBe('Hello World!');
     });
 
-    it('Positive: Should return metrics from /metrics endpoint', async () => {
-      const response = await request(app.getHttpServer())
-        .get('/metrics')
-        .expect(200);
-
-      expect(response.text).toContain('http_requests_total');
+    it('Negative: Should reject unauthenticated requests to /metrics endpoint', async () => {
+      await request(app.getHttpServer()).get('/metrics').expect(401);
     });
   });
 });

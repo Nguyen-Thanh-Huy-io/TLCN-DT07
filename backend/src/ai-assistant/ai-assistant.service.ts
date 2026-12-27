@@ -1,4 +1,3 @@
-import { performance } from 'node:perf_hooks';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import config from '../common/config/app.config';
 import {
@@ -6,30 +5,29 @@ import {
   RagGroundingChunk,
 } from '../common/services/google-ai.service';
 import { PrismaService } from '../common/services/prisma.service';
-import { shouldUseLowRagThinking } from '../common/services/google-ai.helper';
-import type {
-  GenerateGroundedJsonOptions,
-  GroundedJsonResult,
-} from '../common/services/google-ai.types';
 import {
   AI_ASSISTANT_LIMITS,
   AI_ASSISTANT_MESSAGES,
+  ALLOWED_QUICK_ACTION_HREFS,
   AssistantEngine,
   AssistantLinkKind,
   HISGO_GOOGLE_GROUNDED_PROMPT,
   HISGO_SYSTEM_PROMPT,
+  LOW_TRUST_WEB_DOMAINS,
+  TIER_1_DOMAINS,
+  TIER_2_DOMAINS,
 } from './ai-assistant.constant';
 import {
-  isWikipediaChunk,
+  extractBracketCitationsFromReply,
+  formatNumberedRagSourcesForPrompt,
+  groupUniqueHisgoRagSources,
   mergeAssistantSuggestedLinks,
   resolveRagGroundingAttachments,
-  resolveRagInlineCitations,
-  selectStrictHisgoRagChunks,
+  resolveVerifiedLinkForHref,
   verifyRagSuggestedLinksInDb,
 } from './ai-assistant.rag';
 import {
   LABEL_CURRICULUM,
-  matchFeatureGuideRule,
   ROUTE_ARTICLES,
   ROUTE_CURRICULUM,
   ROUTE_FLASHCARDS,
@@ -39,9 +37,8 @@ import {
   ROUTE_TIMELINE,
 } from './ai-assistant.guide';
 import {
-  hasHistoricalQuerySignal,
+  isAccountProgressIntent,
   isAskingCurrentPageSummary,
-  isClearlyNonHistoricalQuery,
   isDeterministicSystemQuery,
   resolveCurrentPageSnapshot,
   shouldUseRagForMessage,
@@ -65,42 +62,91 @@ export type {
 } from './ai-assistant.types';
 
 interface RawGeminiAssistantPayload {
+  isConversational?: unknown;
   groundedInCorpus?: unknown;
   isHistoricalScope?: unknown;
   reply?: unknown;
   quickActions?: Array<{ label?: unknown; href?: unknown }>;
 }
 
-function hasStrictRagEvidence(
-  grounded: GroundedJsonResult<RawGeminiAssistantPayload>,
-): boolean {
-  return (
-    grounded.data?.groundedInCorpus !== false &&
-    grounded.groundingChunks.some(
-      (chunk) => !chunk.isWeb && !isWikipediaChunk(chunk),
-    )
-  );
+const VERTEX_SEARCH_REDIRECT_HOST = 'vertexaisearch.cloud.google.com';
+const HOSTNAME_LIKE_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+
+function normalizeDomain(domain: string | undefined): string {
+  return (domain ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '')
+    .replace(/\.$/, '');
 }
 
-function resolveWebHostname(uri: string, explicitDomain?: string): string {
-  if (explicitDomain?.trim()) return explicitDomain.trim();
-  try {
-    const host = new URL(uri).hostname.replace(/^www\./i, '');
-    return host.includes('vertexaisearch.cloud.google.com') ? '' : host;
-  } catch {
-    return '';
+export function matchesDomain(host: string, domain: string): boolean {
+  const h = normalizeDomain(host);
+  const d = normalizeDomain(domain).replace(/^\./, '');
+  return Boolean(h && d) && (h === d || h.endsWith(`.${d}`));
+}
+
+function resolveWebHostname(
+  uri: string,
+  explicitDomain?: string,
+  title?: string,
+): string {
+  const explicit = normalizeDomain(explicitDomain);
+  if (explicit && !matchesDomain(explicit, VERTEX_SEARCH_REDIRECT_HOST)) {
+    return explicit;
   }
+
+  try {
+    const host = normalizeDomain(new URL(uri).hostname);
+    if (host && !matchesDomain(host, VERTEX_SEARCH_REDIRECT_HOST)) {
+      return host;
+    }
+  } catch {
+    // fallback to title below
+  }
+
+  const candidateTitle = normalizeDomain(title);
+  if (
+    candidateTitle &&
+    HOSTNAME_LIKE_RE.test(candidateTitle) &&
+    !matchesDomain(candidateTitle, VERTEX_SEARCH_REDIRECT_HOST)
+  ) {
+    return candidateTitle;
+  }
+
+  return '';
 }
 
-function extractAssistantWebSources(
+function matchesAnyDomain(
+  host: string | undefined,
+  domains: readonly string[],
+): boolean {
+  if (!host) return false;
+  return domains.some((domain) => matchesDomain(host, domain));
+}
+
+function resolveWebSourceTier(domain: string | undefined): number {
+  if (matchesAnyDomain(domain, TIER_1_DOMAINS)) return 1;
+  if (matchesAnyDomain(domain, TIER_2_DOMAINS)) return 2;
+  return 3;
+}
+
+function dedupeWebSourcesByDomain(
   chunks: ReadonlyArray<RagGroundingChunk>,
 ): AssistantWebSource[] {
-  const seen = new Set<string>();
+  const seenUris = new Set<string>();
+  const seenDomains = new Set<string>();
   const sources: AssistantWebSource[] = [];
+
   for (const chunk of chunks) {
-    if (!chunk.isWeb || !chunk.uri || seen.has(chunk.uri)) continue;
-    seen.add(chunk.uri);
-    const domain = resolveWebHostname(chunk.uri, chunk.domain);
+    if (!chunk.isWeb || !chunk.uri || seenUris.has(chunk.uri)) continue;
+    const domain = resolveWebHostname(chunk.uri, chunk.domain, chunk.title);
+    const domainKey = normalizeDomain(domain);
+    if (domainKey && seenDomains.has(domainKey)) continue;
+
+    seenUris.add(chunk.uri);
+    if (domainKey) seenDomains.add(domainKey);
+
     const snippet = chunk.text?.trim() || undefined;
     sources.push({
       title: chunk.title || domain || chunk.uri,
@@ -108,9 +154,26 @@ function extractAssistantWebSources(
       ...(domain ? { domain } : {}),
       ...(snippet ? { snippet } : {}),
     });
-    if (sources.length >= AI_ASSISTANT_LIMITS.MAX_WEB_SOURCES) break;
   }
   return sources;
+}
+
+export function extractAssistantWebSources(
+  chunks: ReadonlyArray<RagGroundingChunk>,
+): AssistantWebSource[] {
+  const deduped = dedupeWebSourcesByDomain(chunks);
+  const trustedPool = deduped.filter(
+    (s) => !matchesAnyDomain(s.domain, LOW_TRUST_WEB_DOMAINS),
+  );
+  const pool = trustedPool.length > 0 ? trustedPool : deduped;
+
+  const tier1 = pool.filter((s) => resolveWebSourceTier(s.domain) === 1);
+  const tier2 = pool.filter((s) => resolveWebSourceTier(s.domain) === 2);
+  const regular = pool.filter((s) => resolveWebSourceTier(s.domain) === 3);
+  return [...tier1, ...tier2, ...regular].slice(
+    0,
+    AI_ASSISTANT_LIMITS.MAX_WEB_SOURCES,
+  );
 }
 
 @Injectable()
@@ -134,10 +197,6 @@ export class AiAssistantService {
     const pageContext = dto.pageContext?.trim();
     const history = dto.history ?? [];
     const useGoogleSearch = Boolean(dto.useGoogleSearch);
-
-    if (isClearlyNonHistoricalQuery(message)) {
-      return this.buildNonHistoricalRejectedReply(null);
-    }
 
     const [pageSnapshot, userSnapshot] = await Promise.all([
       resolveCurrentPageSnapshot(this.prisma, currentPath, pageContext).catch(
@@ -188,47 +247,27 @@ export class AiAssistantService {
       };
     }
 
-    const grounded =
-      await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>({
-        systemPrompt: this.buildContextualSystemPrompt(
-          HISGO_GOOGLE_GROUNDED_PROMPT,
-          message,
-          currentPath,
-          history.filter(
-            (h) =>
-              !h.content.includes('chưa có tư liệu trong kho dữ liệu lịch sử'),
-          ),
-          pageSnapshot,
-          userSnapshot,
-          true,
+    const grounded = await this.googleAi.generateGroundedText({
+      systemPrompt: this.buildContextualSystemPrompt(
+        HISGO_GOOGLE_GROUNDED_PROMPT,
+        message,
+        currentPath,
+        history.filter(
+          (h) =>
+            !h.content.includes('chưa có tư liệu trong kho dữ liệu lịch sử'),
         ),
-        userPrompt: message,
-        enableGoogleSearch: true,
-        disableUngroundedFallback: true,
-        temperature: 0.3,
-        timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
-        contextLabel: 'assistant-google',
-      });
+        pageSnapshot,
+        userSnapshot,
+        true,
+      ),
+      userPrompt: message,
+      enableGoogleSearch: true,
+      temperature: 0.3,
+      timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
+      contextLabel: 'assistant-google',
+    });
 
     if (!grounded) {
-      return {
-        reply: AI_ASSISTANT_MESSAGES.GOOGLE_UNAVAILABLE,
-        engine: AssistantEngine.HEURISTIC,
-        contextLabel: pageSnapshot?.title,
-        suggestedLinks: [],
-        sourceCitations: [],
-        webSources: [],
-        webSearchQueries: [],
-        quickActions: [],
-      };
-    }
-
-    if (grounded.data?.isHistoricalScope === false) {
-      return this.buildNonHistoricalRejectedReply(pageSnapshot);
-    }
-
-    const parsed = this.parseGeminiChatResponse(grounded.data);
-    if (!parsed) {
       return {
         reply: AI_ASSISTANT_MESSAGES.GOOGLE_UNAVAILABLE,
         engine: AssistantEngine.HEURISTIC,
@@ -249,15 +288,26 @@ export class AiAssistantService {
       [],
     );
 
+    const webSources = extractAssistantWebSources(grounded.groundingChunks);
+    const missingSources =
+      grounded.webSearchQueries.length === 0 && webSources.length === 0;
+    const isRefusal = grounded.text.includes('Sử Gia AI** chuyên hỗ trợ');
+    const reply =
+      missingSources &&
+      !isRefusal &&
+      !grounded.text.includes(AI_ASSISTANT_MESSAGES.GOOGLE_NO_SOURCES_NOTE)
+        ? `${grounded.text}${AI_ASSISTANT_MESSAGES.GOOGLE_NO_SOURCES_NOTE}`
+        : grounded.text;
+
     return {
-      reply: parsed.reply,
+      reply,
       engine: AssistantEngine.GOOGLE_GROUNDED,
       contextLabel: pageSnapshot?.title,
       suggestedLinks,
       sourceCitations: [],
-      webSources: extractAssistantWebSources(grounded.groundingChunks),
-      webSearchQueries: grounded.webSearchQueries ?? [],
-      quickActions: parsed.quickActions,
+      webSources,
+      webSearchQueries: grounded.webSearchQueries,
+      quickActions: [],
     };
   }
 
@@ -283,9 +333,20 @@ export class AiAssistantService {
       ? config.google_cloud_rag_corpus?.trim()
       : '';
 
-    if (this.googleAi.isConfigured() && (!useRagSearch || Boolean(ragCorpus))) {
-      const grounded = await this.generateAssistantGroundedReply(
-        {
+    if (useRagSearch && ragCorpus && this.googleAi.isConfigured()) {
+      return this.handleTwoStepRagChat(
+        message,
+        currentPath,
+        history,
+        pageSnapshot,
+        userSnapshot,
+        ragCorpus,
+      );
+    }
+
+    if (this.googleAi.isConfigured() && !useRagSearch) {
+      const grounded =
+        await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>({
           systemPrompt: this.buildContextualSystemPrompt(
             HISGO_SYSTEM_PROMPT,
             message,
@@ -296,46 +357,28 @@ export class AiAssistantService {
             false,
           ),
           userPrompt: message,
-          temperature: 0.25,
+          temperature: 0.1,
           timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
-          contextLabel: 'assistant-rag',
-          ...(ragCorpus
-            ? {
-                ragCorpus,
-                topK: Math.max(
-                  config.google_cloud_rag_top_k,
-                  AI_ASSISTANT_LIMITS.RAG_TOP_K,
-                ),
-                vectorDistanceThreshold:
-                  AI_ASSISTANT_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
-                disableUngroundedFallback: true,
-              }
-            : {}),
-        },
-        message,
-      );
+          contextLabel: 'assistant-page',
+        });
 
-      if (grounded) {
-        const reply = await this.buildStrictGroundedReply(
-          grounded,
-          useRagSearch,
-          pageSnapshot,
-        );
-        if (reply) return reply;
-      } else if (useRagSearch) {
+      const parsed = grounded
+        ? this.parseGeminiChatResponse(grounded.data)
+        : null;
+      if (parsed) {
+        const isConv = grounded?.data?.isConversational === true;
         return {
-          reply: AI_ASSISTANT_MESSAGES.RAG_TEMPORARILY_UNAVAILABLE,
-          engine: AssistantEngine.HEURISTIC,
+          reply: parsed.reply,
+          engine: AssistantEngine.GEMINI_FLASH,
           contextLabel: pageSnapshot?.title,
-          suggestGoogleFallback: true,
-          suggestedLinks: [],
+          suggestedLinks: isConv
+            ? []
+            : mergeAssistantSuggestedLinks(pageSnapshot, [], []),
           sourceCitations: [],
+          inlineCitations: [],
           webSources: [],
           webSearchQueries: [],
-          quickActions: [
-            { label: 'Khám phá Kho bài viết', href: ROUTE_ARTICLES },
-            { label: 'Bản đồ Khái niệm AI', href: '/kham-pha-khai-niem' },
-          ],
+          quickActions: parsed.quickActions,
         };
       }
     } else if (useRagSearch) {
@@ -347,6 +390,168 @@ export class AiAssistantService {
       pageSnapshot,
       userSnapshot,
     );
+  }
+
+  private buildRagUnavailableReply(
+    pageSnapshot: PageContentSnapshot | null,
+  ): AiAssistantChatResponse {
+    return {
+      reply: AI_ASSISTANT_MESSAGES.RAG_TEMPORARILY_UNAVAILABLE,
+      engine: AssistantEngine.HEURISTIC,
+      contextLabel: pageSnapshot?.title,
+      suggestGoogleFallback: true,
+      suggestedLinks: [],
+      sourceCitations: [],
+      webSources: [],
+      webSearchQueries: [],
+      quickActions: [
+        { label: 'Khám phá Kho bài viết', href: ROUTE_ARTICLES },
+        { label: 'Bản đồ Khái niệm AI', href: '/kham-pha-khai-niem' },
+      ],
+    };
+  }
+
+  private async handleTwoStepRagChat(
+    message: string,
+    currentPath: string | undefined,
+    history: ChatHistoryItemDto[],
+    pageSnapshot: PageContentSnapshot | null,
+    userSnapshot: UserStudySnapshot | null,
+    ragCorpus: string,
+  ): Promise<AiAssistantChatResponse> {
+    const retrieved = await this.googleAi.retrieveRagContexts({
+      ragCorpus,
+      query: message,
+      topK: Math.max(
+        config.google_cloud_rag_top_k,
+        AI_ASSISTANT_LIMITS.RAG_TOP_K,
+      ),
+      vectorDistanceThreshold:
+        AI_ASSISTANT_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
+      timeoutMs: 12_000,
+      contextLabel: 'assistant-retrieve',
+    });
+    if (retrieved === null) {
+      return this.buildRagUnavailableReply(pageSnapshot);
+    }
+
+    const hisgoSources = groupUniqueHisgoRagSources(
+      retrieved,
+      AI_ASSISTANT_LIMITS.MAX_SUGGESTED_LINKS,
+    );
+    const userPrompt = `CÂU HỎI CỦA NGƯỜI DÙNG:\n${message}\n\nTƯ LIỆU TRUY XUẤT TỪ KHO HISGO:\n${formatNumberedRagSourcesForPrompt(hisgoSources)}`;
+
+    const grounded =
+      await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>({
+        systemPrompt: this.buildContextualSystemPrompt(
+          HISGO_SYSTEM_PROMPT,
+          message,
+          currentPath,
+          history,
+          pageSnapshot,
+          userSnapshot,
+          false,
+        ),
+        userPrompt,
+        temperature: 0.1,
+        ragThinkingLevel: 'LOW',
+        timeoutMs: AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS,
+        contextLabel: 'assistant-rag-synth',
+      });
+
+    if (!grounded) {
+      return this.buildRagUnavailableReply(pageSnapshot);
+    }
+
+    return this.buildTwoStepRagReply(grounded.data, hisgoSources, pageSnapshot);
+  }
+
+  private async buildTwoStepRagReply(
+    rawPayload: RawGeminiAssistantPayload,
+    hisgoSources: readonly RagGroundingChunk[],
+    pageSnapshot: PageContentSnapshot | null,
+  ): Promise<AiAssistantChatResponse> {
+    const parsed = this.parseGeminiChatResponse(rawPayload);
+    if (rawPayload?.isConversational === true && parsed) {
+      return {
+        reply: parsed.reply,
+        engine: AssistantEngine.GEMINI_FLASH,
+        contextLabel: pageSnapshot?.title,
+        suggestedLinks: [],
+        sourceCitations: [],
+        inlineCitations: [],
+        webSources: [],
+        webSearchQueries: [],
+        quickActions: parsed.quickActions,
+      };
+    }
+
+    if (
+      rawPayload?.groundedInCorpus === false ||
+      hisgoSources.length === 0 ||
+      !parsed
+    ) {
+      return this.buildOutOfCorpusRagReply(pageSnapshot);
+    }
+
+    const ragAttachments = resolveRagGroundingAttachments([...hisgoSources]);
+    const verifiedRagLinks = await verifyRagSuggestedLinksInDb(
+      this.prisma,
+      ragAttachments.links,
+    );
+    const { cleanReply, inlineCitations, citedSourceIndices } =
+      extractBracketCitationsFromReply(
+        parsed.reply,
+        hisgoSources,
+        verifiedRagLinks,
+      );
+    const ragLinksToShow = this.selectCitedRagLinks(
+      citedSourceIndices,
+      hisgoSources,
+      verifiedRagLinks,
+    );
+    const includeCurrentPage =
+      Boolean(pageSnapshot) && pageSnapshot?.kind !== AssistantLinkKind.ROUTE;
+
+    return {
+      reply: cleanReply,
+      engine: AssistantEngine.VERTEX_RAG,
+      contextLabel: pageSnapshot?.title,
+      suggestedLinks: mergeAssistantSuggestedLinks(
+        includeCurrentPage ? pageSnapshot : null,
+        ragLinksToShow,
+        [],
+      ),
+      sourceCitations: ragAttachments.citations,
+      inlineCitations,
+      webSources: [],
+      webSearchQueries: [],
+      quickActions: parsed.quickActions,
+    };
+  }
+
+  private selectCitedRagLinks(
+    citedSourceIndices: readonly number[],
+    hisgoSources: readonly RagGroundingChunk[],
+    verifiedRagLinks: readonly AssistantSuggestedLink[],
+  ): AssistantSuggestedLink[] {
+    if (citedSourceIndices.length === 0) {
+      return verifiedRagLinks.slice(0, 3);
+    }
+    const citedChunks = citedSourceIndices
+      .map((idx) => hisgoSources[idx - 1])
+      .filter((chunk): chunk is RagGroundingChunk => Boolean(chunk));
+    const citedAttachments = resolveRagGroundingAttachments(citedChunks);
+    const linksByHref = new Map(verifiedRagLinks.map((l) => [l.href, l]));
+    const ordered: AssistantSuggestedLink[] = [];
+    const seenHrefs = new Set<string>();
+    for (const link of citedAttachments.links) {
+      const verified = resolveVerifiedLinkForHref(linksByHref, link.href);
+      if (!verified || seenHrefs.has(verified.href)) continue;
+      seenHrefs.add(verified.href);
+      ordered.push(verified);
+    }
+    return ordered.length > 0 ? ordered : verifiedRagLinks.slice(0, 3);
   }
 
   private buildDirectHeuristicResponse(
@@ -388,102 +593,6 @@ export class AiAssistantService {
         { label: 'Khám phá Bài viết', href: ROUTE_ARTICLES },
         { label: 'Bản đồ Khái niệm AI', href: '/kham-pha-khai-niem' },
       ],
-    };
-  }
-
-  private async generateAssistantGroundedReply(
-    options: GenerateGroundedJsonOptions,
-    message: string,
-  ): Promise<GroundedJsonResult<RawGeminiAssistantPayload> | null> {
-    const startedAt = performance.now();
-    const grounded =
-      await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>(
-        options,
-      );
-    if (
-      !grounded ||
-      !shouldUseLowRagThinking(options, config.gemini_model) ||
-      hasStrictRagEvidence(grounded)
-    ) {
-      return grounded;
-    }
-
-    if (
-      grounded.groundingChunks.length === 0 &&
-      !hasHistoricalQuerySignal(message)
-    ) {
-      return grounded;
-    }
-
-    const remainingMs = Math.floor(
-      AI_ASSISTANT_LIMITS.AI_TIMEOUT_MS - (performance.now() - startedAt),
-    );
-    if (remainingMs < AI_ASSISTANT_LIMITS.MIN_RAG_RETRY_BUDGET_MS)
-      return grounded;
-
-    const retry =
-      await this.googleAi.generateGroundedJson<RawGeminiAssistantPayload>({
-        ...options,
-        useLowRagThinking: false,
-        topK: Math.max(
-          options.topK ?? AI_ASSISTANT_LIMITS.RAG_TOP_K,
-          AI_ASSISTANT_LIMITS.RAG_RETRY_TOP_K,
-        ),
-        vectorDistanceThreshold:
-          AI_ASSISTANT_LIMITS.RAG_RETRY_DISTANCE_THRESHOLD,
-        timeoutMs: remainingMs,
-      });
-    return retry ?? grounded;
-  }
-
-  private async buildStrictGroundedReply(
-    grounded: GroundedJsonResult<RawGeminiAssistantPayload>,
-    useRagSearch: boolean,
-    pageSnapshot: PageContentSnapshot | null,
-  ): Promise<AiAssistantChatResponse | null> {
-    const allRagChunks = grounded.groundingChunks.filter((c) => !c.isWeb);
-    const { hisgoChunks, relevantChunks } =
-      selectStrictHisgoRagChunks(allRagChunks);
-
-    if (useRagSearch && !hasStrictRagEvidence(grounded)) {
-      return this.buildOutOfCorpusRagReply(pageSnapshot);
-    }
-
-    const parsed = this.parseGeminiChatResponse(grounded.data);
-    if (!parsed) return null;
-
-    const ragAttachments = resolveRagGroundingAttachments(relevantChunks);
-    const verifiedRagLinks = await verifyRagSuggestedLinksInDb(
-      this.prisma,
-      ragAttachments.links,
-    );
-    const includeCurrentPage =
-      Boolean(pageSnapshot) &&
-      (pageSnapshot?.kind !== AssistantLinkKind.ROUTE || !useRagSearch);
-
-    const suggestedLinks = mergeAssistantSuggestedLinks(
-      includeCurrentPage ? pageSnapshot : null,
-      verifiedRagLinks,
-      [],
-    );
-
-    return {
-      reply: parsed.reply,
-      engine:
-        useRagSearch && hisgoChunks.length > 0
-          ? AssistantEngine.VERTEX_RAG
-          : AssistantEngine.GEMINI_FLASH,
-      contextLabel: pageSnapshot?.title,
-      suggestedLinks,
-      sourceCitations: ragAttachments.citations,
-      inlineCitations: resolveRagInlineCitations(
-        parsed.reply,
-        relevantChunks,
-        verifiedRagLinks,
-      ),
-      webSources: [],
-      webSearchQueries: [],
-      quickActions: parsed.quickActions,
     };
   }
 
@@ -597,7 +706,7 @@ export class AiAssistantService {
         label: typeof a.label === 'string' ? a.label.trim().slice(0, 45) : '',
         href: typeof a.href === 'string' ? a.href.trim() : '',
       }))
-      .filter((a) => a.label && a.href.startsWith('/'))
+      .filter((a) => a.label && ALLOWED_QUICK_ACTION_HREFS.has(a.href))
       .slice(0, AI_ASSISTANT_LIMITS.MAX_QUICK_ACTIONS);
 
     return { reply, quickActions };
@@ -621,7 +730,7 @@ export class AiAssistantService {
       };
     }
 
-    if (/tiến độ|hôm nay|cần ôn|tài khoản của tôi|thành tích/i.test(message)) {
+    if (isAccountProgressIntent(message)) {
       if (userSnapshot) {
         return {
           reply: `📊 **Tổng quan học tập hiện tại của bạn trên HISGO**:\n• Chuỗi ngày học liên tiếp (Streak): **${userSnapshot.currentDayStreak} ngày** | Tổng điểm: **${userSnapshot.totalXp} XP**\n• Thẻ ghi nhớ (Flashcards) cần ôn hôm nay: **${userSnapshot.dueFlashcards} thẻ**\n• Sơ đồ tư duy đã dựng: **${userSnapshot.mindmapCount} sơ đồ** | Tư liệu đã lưu: **${userSnapshot.savedCount} mục**`,
@@ -643,11 +752,6 @@ export class AiAssistantService {
           { label: LABEL_CURRICULUM, href: ROUTE_CURRICULUM },
         ],
       };
-    }
-
-    const matchedGuide = matchFeatureGuideRule(message);
-    if (matchedGuide) {
-      return { reply: matchedGuide.reply, quickActions: matchedGuide.actions };
     }
 
     if (suggestedLinks.length > 0) {

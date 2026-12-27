@@ -29,7 +29,7 @@ export interface TimelineEvent {
   title: string;
   slug?: string | null;
   summary: string;
-  content: string;
+  content?: string;
   imageUrl?: string;
   tags: string[];
   tagItems: PublicTag[];
@@ -116,7 +116,6 @@ function toTimelineEvent(
     title: event.title,
     slug: event.slug,
     summary: event.description || "Chưa có mô tả cho dấu mốc này.",
-    content: event.description || "Chưa có nội dung chi tiết cho dấu mốc này.",
     imageUrl: event.imageUrl || undefined,
     tags: tagNames,
     tagItems,

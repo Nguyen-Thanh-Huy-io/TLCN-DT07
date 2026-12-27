@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   BookOpen,
@@ -16,6 +17,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { LearnerHistoryKindEnum } from '@/constants/enums';
+import {
+  AccountTabKey,
+  accountTabRoute,
+  quizAttemptReviewRoute,
+} from '@/constants/routes';
 import { PUBLIC_CURRICULUM_ROUTES } from '@/features/public-curriculum/facades/usePublicCurriculumFacade';
 import { formatExamTime } from '@/features/quiz/utils/practice-quiz.helper';
 import { extractErrorMessage } from '@/services/api';
@@ -27,7 +33,6 @@ import {
 } from '@/services/entities/learner.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { AccountCard } from './AccountSections';
-import { QuizAttemptReviewModal } from './QuizAttemptReviewModal';
 
 const PAGE_LIMIT = 8;
 
@@ -280,6 +285,7 @@ function ReadArticlesList({
 }
 
 export function LearnerActivityHistoryPanel() {
+  const router = useRouter();
   const [activeKind, setActiveKind] = useState<LearnerHistoryKindEnum>(
     LearnerHistoryKindEnum.QUIZ_ATTEMPTS,
   );
@@ -290,7 +296,6 @@ export function LearnerActivityHistoryPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const [inspectAttemptId, setInspectAttemptId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -393,7 +398,14 @@ export function LearnerActivityHistoryPanel() {
             {activeKind === LearnerHistoryKindEnum.QUIZ_ATTEMPTS && (
               <QuizAttemptsList
                 items={items as LearnerQuizAttemptHistoryItem[]}
-                onInspectAttempt={setInspectAttemptId}
+                onInspectAttempt={(attemptId) =>
+                  router.push(
+                    quizAttemptReviewRoute(
+                      attemptId,
+                      accountTabRoute(AccountTabKey.HISTORY),
+                    ),
+                  )
+                }
               />
             )}
             {activeKind === LearnerHistoryKindEnum.COMPLETED_LESSONS && (
@@ -436,11 +448,6 @@ export function LearnerActivityHistoryPanel() {
           </>
         )}
       </AccountCard>
-
-      <QuizAttemptReviewModal
-        attemptId={inspectAttemptId}
-        onClose={() => setInspectAttemptId(null)}
-      />
     </>
   );
 }

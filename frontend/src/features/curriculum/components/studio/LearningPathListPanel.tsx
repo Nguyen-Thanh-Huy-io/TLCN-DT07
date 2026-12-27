@@ -13,11 +13,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { LearningPathType } from '@/constants/enums';
+import { ContentStatus, LearningPathType } from '@/constants/enums';
 import {
   CurriculumTrackItem,
   LearningPathItem,
 } from '@/services/entities/learner.service';
+import {
+  CmsOwnershipScope,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 import { StatusPill } from '@/features/articles/components/ArticleList';
 
 export interface LearningPathListPanelProps {
@@ -47,7 +51,44 @@ const TRACK_ACTION_BTN_CLASS =
   'inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer';
 const ICON_ACTION_BTN_CLASS =
   'rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer';
+const SCOPE_BTN_ACTIVE = 'bg-white text-slate-900 shadow-2xs';
+const SCOPE_BTN_IDLE = 'text-slate-600 hover:text-slate-900';
 const ACTIVATE_KEYS = new Set(['Enter', ' ']);
+
+function ScopeToggle({
+  mineOnly,
+  onSelect,
+}: {
+  readonly mineOnly: boolean;
+  readonly onSelect: (scope: CmsOwnershipScope) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Phạm vi lộ trình"
+      className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold"
+    >
+      <button
+        type="button"
+        onClick={() => onSelect(CmsOwnershipScope.MINE)}
+        className={`h-full rounded-md px-2.5 transition cursor-pointer ${
+          mineOnly ? SCOPE_BTN_ACTIVE : SCOPE_BTN_IDLE
+        }`}
+      >
+        Của tôi
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelect(CmsOwnershipScope.ALL)}
+        className={`h-full rounded-md px-2.5 transition cursor-pointer ${
+          !mineOnly ? SCOPE_BTN_ACTIVE : SCOPE_BTN_IDLE
+        }`}
+      >
+        Tất cả
+      </button>
+    </div>
+  );
+}
 
 function sortStagesInTrack(items: readonly LearningPathItem[]): LearningPathItem[] {
   const byId = new Map(items.map((p) => [p.id, p]));
@@ -208,6 +249,7 @@ interface TrackSectionProps {
   readonly onEditPath?: (path: LearningPathItem) => void;
   readonly onDeletePath?: (path: LearningPathItem) => void;
   readonly canManageTracks: boolean;
+  readonly isReviewer: boolean;
   readonly onEditTrack?: (track: CurriculumTrackItem) => void;
   readonly onDeleteTrack?: (track: CurriculumTrackItem) => void;
   readonly onCreateStageInTrack?: (
@@ -227,6 +269,7 @@ function TrackSection({
   onEditPath,
   onDeletePath,
   canManageTracks,
+  isReviewer,
   onEditTrack,
   onDeleteTrack,
   onCreateStageInTrack,
@@ -331,7 +374,7 @@ function TrackSection({
                 onSelect={onSelectPath}
                 onEditPath={onEditPath}
                 onDeletePath={onDeletePath}
-                canDeletePath={canManageTracks}
+                canDeletePath={isReviewer || stage.status === ContentStatus.DRAFT}
               />
             ))
           )}
@@ -358,27 +401,57 @@ export function LearningPathListPanel({
   canManageTracks = false,
   isReviewer,
 }: LearningPathListPanelProps) {
-  const canManage = isReviewer ?? canManageTracks;
+  const access = useCmsAccess();
+  const currentUserId = access.user?.id ?? null;
+  const canManage = canManageTracks || Boolean(isReviewer);
+  const effectiveIsReviewer = Boolean(isReviewer);
+  const canViewAll = effectiveIsReviewer;
+  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(null);
+  const mineOnly = canViewAll
+    ? (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE
+    : true;
   const [search, setSearch] = useState('');
   const [collapsedTracks, setCollapsedTracks] = useState<Record<string, boolean>>({});
 
   const query = search.trim().toLowerCase();
 
+  const scopedPaths = useMemo(
+    () =>
+      mineOnly
+        ? paths.filter((p) => Boolean(currentUserId && p.createdBy === currentUserId))
+        : paths,
+    [mineOnly, paths, currentUserId],
+  );
+
+  const scopedTracks = useMemo(
+    () =>
+      mineOnly
+        ? tracks.filter((t) =>
+            Boolean(
+              currentUserId &&
+                (t.createdBy === currentUserId ||
+                  scopedPaths.some((p) => p.trackId === t.id)),
+            ),
+          )
+        : tracks,
+    [mineOnly, tracks, currentUserId, scopedPaths],
+  );
+
   const chronologicalPaths = useMemo(
-    () => paths.filter((p) => p.pathType !== LearningPathType.THEMATIC),
-    [paths],
+    () => scopedPaths.filter((p) => p.pathType !== LearningPathType.THEMATIC),
+    [scopedPaths],
   );
   const thematicPaths = useMemo(
     () =>
-      paths.filter(
+      scopedPaths.filter(
         (p) =>
           p.pathType === LearningPathType.THEMATIC && matchesPathSearch(p, query),
       ),
-    [paths, query],
+    [scopedPaths, query],
   );
 
   const visibleTracks = useMemo(() => {
-    return tracks
+    return scopedTracks
       .map((track, idx) => {
         const allStages = sortStagesInTrack(
           chronologicalPaths.filter((p) => p.trackId === track.id),
@@ -393,10 +466,10 @@ export function LearningPathListPanel({
         return { track, index: idx, stages, visible: trackMatched || stages.length > 0 };
       })
       .filter((entry) => entry.visible);
-  }, [tracks, chronologicalPaths, query]);
+  }, [scopedTracks, chronologicalPaths, query]);
 
   const unassignedChrono = useMemo(() => {
-    const assignedTrackIds = new Set(tracks.map((t) => t.id));
+    const assignedTrackIds = new Set(scopedTracks.map((t) => t.id));
     return sortStagesInTrack(
       chronologicalPaths.filter(
         (p) =>
@@ -404,7 +477,7 @@ export function LearningPathListPanel({
           matchesPathSearch(p, query),
       ),
     );
-  }, [tracks, chronologicalPaths, query]);
+  }, [scopedTracks, chronologicalPaths, query]);
 
   const areAllCollapsed =
     visibleTracks.length > 0 &&
@@ -467,6 +540,8 @@ export function LearningPathListPanel({
     );
   }
 
+  const isScopedEmpty = mineOnly && scopedPaths.length === 0 && scopedTracks.length === 0;
+
   return (
     <div className="space-y-5">
       {/* Toolbar 1 hàng gọn */}
@@ -495,6 +570,10 @@ export function LearningPathListPanel({
               </button>
             )}
           </div>
+
+          {canViewAll && (
+            <ScopeToggle mineOnly={mineOnly} onSelect={setScopeOverride} />
+          )}
 
           {visibleTracks.length > 1 && !query && (
             <button
@@ -539,93 +618,127 @@ export function LearningPathListPanel({
         </div>
       </div>
 
-      {/* Khu vực 1: Các Mạch tiến trình cốt lõi */}
-      <div className="space-y-4">
-        {visibleTracks.map(({ track, index, stages }) => (
-          <TrackSection
-            key={track.id}
-            track={track}
-            index={index}
-            stages={stages}
-            isCollapsed={!query && Boolean(collapsedTracks[track.id])}
-            onToggleCollapse={toggleTrack}
-            onSelectPath={onSelectPath}
-            onEditPath={onEditPath}
-            onDeletePath={onDeletePath}
-            canManageTracks={canManage}
-            onEditTrack={onEditTrack}
-            onDeleteTrack={onDeleteTrack}
-            onCreateStageInTrack={onCreateStageInTrack}
-          />
-        ))}
-
-        {unassignedChrono.length > 0 && (
-          <section className="overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-white">
-            <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Lộ trình niên biểu chưa gắn mạch ({unassignedChrono.length})
-              </h3>
-            </div>
-            <div className="divide-y divide-slate-100">
-              {unassignedChrono.map((stage, idx) => (
-                <PathSequenceRow
-                  key={stage.id}
-                  path={stage}
-                  orderLabel={String(idx + 1).padStart(2, '0')}
-                  onSelect={onSelectPath}
-                  onEditPath={onEditPath}
-                  onDeletePath={onDeletePath}
-                  canDeletePath={canManage}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
-
-      {/* Khu vực 2: Chuyên đề chuyên sâu */}
-      {(thematicPaths.length > 0 || !query) && (
-        <section className={SECTION_CARD_CLASS}>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-4">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Chuyên đề chuyên sâu ({thematicPaths.length})
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Các lộ trình học độc lập theo chủ điểm, không ràng buộc thứ tự chặng.
-              </p>
-            </div>
-            {canManage && onCreateThematicPath && (
+      {isScopedEmpty ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-14 text-center">
+          <p className="text-sm font-semibold text-slate-900">
+            Bạn chưa tạo mạch tiến trình hay lộ trình học nào
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Tạo một Mạch tiến trình hoặc Chuyên đề để bắt đầu tổ chức chương trình học.
+          </p>
+          <div className="mt-4 flex justify-center gap-2">
+            {canManage && onCreateTrack && (
               <button
                 type="button"
-                onClick={onCreateThematicPath}
-                className={TRACK_ACTION_BTN_CLASS}
+                onClick={onCreateTrack}
+                className="secondary-button !h-9 !px-4 !text-xs font-semibold"
               >
-                <Plus size={13} /> Tạo chuyên đề
+                <Plus size={14} /> Tạo mạch tiến trình
+              </button>
+            )}
+            {canManage && (
+              <button
+                type="button"
+                onClick={onCreatePath}
+                className="primary-button !h-9 !px-4 !text-xs font-bold"
+              >
+                <Plus size={14} /> Tạo lộ trình đầu tiên
               </button>
             )}
           </div>
+        </div>
+      ) : (
+        <>
+          {/* Khu vực 1: Các Mạch tiến trình cốt lõi */}
+          <div className="space-y-4">
+            {visibleTracks.map(({ track, index, stages }) => (
+              <TrackSection
+                key={track.id}
+                track={track}
+                index={index}
+                stages={stages}
+                isCollapsed={!query && Boolean(collapsedTracks[track.id])}
+                onToggleCollapse={toggleTrack}
+                onSelectPath={onSelectPath}
+                onEditPath={onEditPath}
+                onDeletePath={onDeletePath}
+                canManageTracks={canManage}
+                isReviewer={effectiveIsReviewer}
+                onEditTrack={onEditTrack}
+                onDeleteTrack={onDeleteTrack}
+                onCreateStageInTrack={onCreateStageInTrack}
+              />
+            ))}
 
-          {thematicPaths.length === 0 ? (
-            <p className="px-5 py-6 text-center text-xs text-slate-500">
-              Chưa có chuyên đề chuyên sâu nào.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {thematicPaths.map((path) => (
-                <PathSequenceRow
-                  key={path.id}
-                  path={path}
-                  orderLabel={null}
-                  onSelect={onSelectPath}
-                  onEditPath={onEditPath}
-                  onDeletePath={onDeletePath}
-                  canDeletePath={canManage}
-                />
-              ))}
-            </div>
+            {unassignedChrono.length > 0 && (
+              <section className="overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-white">
+                <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Lộ trình niên biểu chưa gắn mạch ({unassignedChrono.length})
+                  </h3>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {unassignedChrono.map((stage, idx) => (
+                    <PathSequenceRow
+                      key={stage.id}
+                      path={stage}
+                      orderLabel={String(idx + 1).padStart(2, '0')}
+                      onSelect={onSelectPath}
+                      onEditPath={onEditPath}
+                      onDeletePath={onDeletePath}
+                      canDeletePath={effectiveIsReviewer || stage.status === ContentStatus.DRAFT}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* Khu vực 2: Chuyên đề chuyên sâu */}
+          {(thematicPaths.length > 0 || !query) && (
+            <section className={SECTION_CARD_CLASS}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Chuyên đề chuyên sâu ({thematicPaths.length})
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Các lộ trình học độc lập theo chủ điểm, không ràng buộc thứ tự chặng.
+                  </p>
+                </div>
+                {canManage && onCreateThematicPath && (
+                  <button
+                    type="button"
+                    onClick={onCreateThematicPath}
+                    className={TRACK_ACTION_BTN_CLASS}
+                  >
+                    <Plus size={13} /> Tạo chuyên đề
+                  </button>
+                )}
+              </div>
+
+              {thematicPaths.length === 0 ? (
+                <p className="px-5 py-6 text-center text-xs text-slate-500">
+                  Chưa có chuyên đề chuyên sâu nào.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {thematicPaths.map((path) => (
+                    <PathSequenceRow
+                      key={path.id}
+                      path={path}
+                      orderLabel={null}
+                      onSelect={onSelectPath}
+                      onEditPath={onEditPath}
+                      onDeletePath={onDeletePath}
+                      canDeletePath={effectiveIsReviewer || path.status === ContentStatus.DRAFT}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
           )}
-        </section>
+        </>
       )}
     </div>
   );

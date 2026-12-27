@@ -3,16 +3,16 @@
 ## 1) Mục tiêu
 Runbook này hướng dẫn triển khai HISGO lên GCP theo thứ tự ưu tiên, giảm rủi ro khi go-live lần đầu.
 
-## 2) Phạm vi hạ tầng hiện tại
-- Terraform environment: `terraform/environments/prod`
-- Compute: Cloud Run (frontend, backend, worker, migration job)
-- Database: Cloud SQL PostgreSQL (private IP)
-- Cache/Queue: Memorystore Redis
-- Secret: Secret Manager
-- Networking: VPC + Serverless VPC Access + peering
-- Edge: External HTTPS Load Balancer + Cloud Armor + Managed SSL + CDN
-- Artifact: Artifact Registry
-- Storage: GCS bucket cho RAG corpus
+## 2) Phạm vi hạ tầng hiện tại (`23/12/2026`, `main` `0d902f0`)
+- Terraform environment: `terraform/environments/prod` (8 module: `vpc`, `database`, `redis`, `storage`, `secrets`, `compute`, `loadbalancer`, `monitoring`)
+- Compute: Cloud Run (`hisgo-frontend`, `hisgo-backend` tích hợp BullMQ/cron, `hisgo-db-migrate` migration job; đã gỡ dịch vụ worker chạy riêng)
+- Database: Cloud SQL PostgreSQL 16 (private IP, PITR 7 ngày)
+- Cache/Queue: Redis 7 (Docker trên Compute Engine `e2-micro` nội bộ)
+- Secret: Secret Manager (16 khóa bí mật) + GitHub Secrets (`GCP_SA_KEY`) + 4 GitHub Actions Variables (`GOOGLE_CLOUD_*`)
+- Networking: VPC + Direct VPC Egress + private peering
+- Edge: External HTTPS Load Balancer + Cloud Armor + Managed SSL + CDN (`https://hisgo.io.vn`)
+- Artifact: Artifact Registry (`hisgo-docker`)
+- Storage: GCS bucket cho RAG corpus (`gs://hisgo-rag-knowledge`) + Cloudflare R2 (giữ Cloudinary dự phòng)
 
 ## 3) Điều kiện trước khi chạy
 - Có quyền trên GCP project production.
@@ -146,15 +146,14 @@ Tiêu chí pass:
 - Vẫn bắt buộc bật `deletion_protection = true`, backup và PITR.
 - Đặt deadline nâng lên `REGIONAL` ngay sau khi có traffic thật ổn định.
 
-### P0.5. Nạp secrets production vào Secret Manager
+### P0.5. Nạp secrets production vào Secret Manager (16 khóa)
 Xác nhận đủ secrets mà Cloud Run đang mount:
-- database url
-- jwt secret
-- cloudinary
-- google oauth
-- service account json (nếu dùng)
+- database url, jwt secret
+- bộ 5 khóa Cloudflare R2 + bộ 3 khóa Cloudinary dự phòng
+- google oauth client id/secret & GCP service account json
+- bộ 3 khóa email SMTP
 
-Kiểm tra runtime đọc secret thành công ở log backend/worker.
+Kiểm tra runtime đọc secret thành công ở log `hisgo-backend`.
 
 ### P0.6. Build & push image có version tag
 1. Build image backend/frontend
@@ -249,7 +248,7 @@ Tất cả điều kiện sau đều đúng:
 1. Domain HTTPS hoạt động ổn định.
 2. Frontend gọi backend thành công.
 3. Cloud SQL private connectivity hoạt động.
-4. Redis + worker xử lý queue ổn định.
+4. Redis nội bộ + BullMQ trong `hisgo-backend` xử lý queue ổn định.
 5. Không còn secret hardcode.
 6. Có alert tối thiểu cho uptime và lỗi nghiêm trọng.
 7. Có rollback plan đã kiểm chứng.

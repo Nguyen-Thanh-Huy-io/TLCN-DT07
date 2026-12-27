@@ -273,8 +273,189 @@ describe('FlashcardAiService', () => {
       }),
     );
     expect(res.lessonCount).toBe(1);
+    expect(res.usedGoogleSearch).toBe(false);
+    expect(res.webSources).toEqual([]);
+    expect(res.webSearchQueries).toEqual([]);
     expect(res.provenance.strictSourceMode).toBe(true);
     expect(res.provenance.usedRag).toBe(false);
+    expect(res.provenance.usedGoogleSearch).toBe(false);
     expect(res.provenance.sources[0].title).toBe('Chiến thắng Bạch Đằng 938');
+    expect(res.pipelineSteps.length).toBeGreaterThanOrEqual(3);
+    expect(res.cards.every((c) => Boolean(c.sourceHint?.trim()))).toBe(true);
+  });
+
+  it('mặc định bật HISGO RAG ngay cả khi chỉ truyền lessonIds (không truyền useRagExpansion) và trả về pipelineSteps + sourceHint', async () => {
+    config.google_cloud_rag_corpus =
+      'projects/demo/locations/us-central1/ragCorpora/999';
+    const googleAi = new GoogleAiService();
+    jest.spyOn(googleAi, 'isConfigured').mockReturnValue(true);
+    const ragSpy = jest
+      .spyOn(googleAi, 'generateGroundedJson')
+      .mockResolvedValue({
+        data: {
+          deckTitle: 'Ôn tập: Hội nghị Diên Hồng',
+          cards: [
+            {
+              front: 'Hội nghị Diên Hồng diễn ra vào năm nào?',
+              back: 'Tháng 12/1284 (âm lịch), Thượng hoàng Trần Thánh Tông triệu tập các bô lão về điện Diên Hồng bàn kế đánh giặc Nguyên Mông.',
+            },
+          ],
+        },
+        groundingChunks: [
+          {
+            uri: 'gs://hisgo-rag/hoi-nghi-dien-hong.md',
+            title: 'Hội nghị Diên Hồng',
+            text: 'Bô lão đồng thanh hô Đánh!',
+          },
+        ],
+        usedRag: true,
+        usedGoogleSearch: false,
+        providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+      });
+
+    mockPrisma.lesson.findMany.mockResolvedValue([
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        slug: 'hoi-nghi-dien-hong',
+        title: 'Hội nghị Diên Hồng 1284',
+        description: 'Biểu tượng đoàn kết toàn dân thời Trần.',
+        content: [{ type: 'TEXT', content: '<p>Điện Diên Hồng năm 1284.</p>' }],
+      },
+    ]);
+
+    const ragDefaultService = new FlashcardAiService(
+      mockPrisma as never,
+      googleAi,
+    );
+    const res = await ragDefaultService.generatePreview('user-1', {
+      lessonIds: ['33333333-3333-4333-8333-333333333333'],
+      maxCards: 3,
+    });
+
+    expect(ragSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        enableGoogleSearch: false,
+        ragCorpus: 'projects/demo/locations/us-central1/ragCorpora/999',
+        contextLabel: 'flashcard-rag',
+      }),
+    );
+    expect(res.usedGoogleSearch).toBe(false);
+    expect(res.provenance.usedRag).toBe(true);
+    expect(res.provenance.strictSourceMode).toBe(false);
+    expect(res.pipelineSteps.some((step) => step.includes('HISGO RAG'))).toBe(
+      true,
+    );
+    expect(res.cards.every((c) => Boolean(c.sourceHint?.trim()))).toBe(true);
+    expect(res.cards[0].sourceHint).toBe('Hội nghị Diên Hồng 1284');
+  });
+
+  it('bật Google Search (useGoogleSearch: true): tắt ragCorpus, lọc webSources an toàn/uy tín, dedupe theo domain, trả về webSearchQueries + pipelineSteps + sourceHint', async () => {
+    config.google_cloud_rag_corpus =
+      'projects/demo/locations/us-central1/ragCorpora/999';
+    const googleAi = new GoogleAiService();
+    jest.spyOn(googleAi, 'isConfigured').mockReturnValue(true);
+    const ragSpy = jest
+      .spyOn(googleAi, 'generateGroundedJson')
+      .mockResolvedValue({
+        data: {
+          deckTitle: 'Chiến dịch Điện Biên Phủ 1954',
+          cards: [
+            {
+              front: 'Chiến dịch Điện Biên Phủ kết thúc vào ngày nào?',
+              back: 'Chiều 7/5/1954, quân đội nhân dân Việt Nam bắt sống tướng De Castries tại hầm chỉ huy, kết thúc thắng lợi 56 ngày đêm.',
+              sourceHint: 'Bảo tàng Lịch sử Quốc gia',
+            },
+            {
+              front:
+                'Đợt tiến công thứ nhất vào Điện Biên Phủ bắt đầu khi nào?',
+              back: 'Ngày 13/3/1954, quân ta mở màn đánh vào cụm cứ điểm Him Lam và đồi Độc Lập, mở toang cánh cửa phía Bắc.',
+            },
+            {
+              front: 'Ý nghĩa quốc tế của thắng lợi 7/5/1954 là gì?',
+              back: 'Cổ vũ mạnh mẽ phong trào giải phóng dân tộc ở châu Á, châu Phi và Mỹ Latinh, đánh dấu sự sụp đổ của chủ nghĩa thực dân cũ.',
+            },
+          ],
+        },
+        groundingChunks: [
+          {
+            uri: ['https:/', 'baotanglichsu.vn', 'dien-bien-phu'].join('/'),
+            title: 'Bảo tàng Lịch sử Quốc gia',
+            domain: 'baotanglichsu.vn',
+            text: '',
+            isWeb: true,
+          },
+          {
+            uri: ['https:/', 'baotanglichsu.vn', 'bai-khac'].join('/'),
+            title: 'Bài trùng domain',
+            domain: 'baotanglichsu.vn',
+            text: '',
+            isWeb: true,
+          },
+          {
+            uri: ['https:/', 'www.scribd.com', 'tai-lieu-tu-dang'].join('/'),
+            title: 'Scribd low trust',
+            domain: 'scribd.com',
+            text: '',
+            isWeb: true,
+          },
+          {
+            uri: ['javascript', 'alert(1)'].join(':'),
+            title: 'Unsafe URL',
+            domain: 'evil.example',
+            text: '',
+            isWeb: true,
+          },
+          {
+            uri: ['https:/', 'vi.wikipedia.org', 'wiki', 'Dien_Bien_Phu'].join(
+              '/',
+            ),
+            title: 'Wikipedia - Điện Biên Phủ',
+            domain: 'vi.wikipedia.org',
+            text: '',
+            isWeb: true,
+          },
+        ],
+        webSearchQueries: [
+          'chiến dịch Điện Biên Phủ 1954',
+          'chiến dịch Điện Biên Phủ 1954',
+          'diễn biến Him Lam 13/3/1954',
+        ],
+        usedRag: false,
+        usedGoogleSearch: true,
+        providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+      });
+
+    const googleService = new FlashcardAiService(mockPrisma as never, googleAi);
+    const res = await googleService.generatePreview('user-1', {
+      topicHint: 'Chiến dịch Điện Biên Phủ 1954',
+      useGoogleSearch: true,
+      maxCards: 3,
+    });
+
+    expect(ragSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        enableGoogleSearch: true,
+        ragCorpus: undefined,
+        contextLabel: 'flashcard-google-search',
+      }),
+    );
+    expect(res.usedGoogleSearch).toBe(true);
+    expect(res.provenance.usedGoogleSearch).toBe(true);
+    expect(res.provenance.usedRag).toBe(false);
+    expect(res.provenance.strictSourceMode).toBe(false);
+    expect(res.webSources).toHaveLength(2);
+    expect(res.webSources[0].domain).toBe('baotanglichsu.vn');
+    expect(res.webSources[1].domain).toBe('vi.wikipedia.org');
+    expect(res.webSearchQueries).toEqual([
+      'chiến dịch Điện Biên Phủ 1954',
+      'diễn biến Him Lam 13/3/1954',
+    ]);
+    expect(
+      res.pipelineSteps.some((step) => step.includes('Google Search')),
+    ).toBe(true);
+    expect(res.cards.every((c) => Boolean(c.sourceHint?.trim()))).toBe(true);
+    expect(res.cards[0].sourceHint).toBe('Bảo tàng Lịch sử Quốc gia');
+    expect(res.cards[1].sourceHint).toBe('Wikipedia - Điện Biên Phủ');
+    expect(res.cards[2].sourceHint).toBe('Bảo tàng Lịch sử Quốc gia');
   });
 });

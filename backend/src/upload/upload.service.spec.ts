@@ -3,7 +3,32 @@ import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { Request } from 'express';
 import { v2 as cloudinary } from 'cloudinary';
 import config from '../common/config/app.config';
-import { UploadService } from './upload.service';
+import { DEFAULT_MIME_TYPE, EXTENSION_TO_MIME } from './upload.constant';
+import {
+  getCanonicalMimeType,
+  UploadService,
+  validateFileMagicBytes,
+} from './upload.service';
+
+const PNG_HEADER = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+]);
+const JPEG_HEADER = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+const GIF89A_HEADER = Buffer.from('GIF89a\x01\x00\x01\x00', 'binary');
+const WEBP_HEADER = Buffer.from('RIFF\x24\x00\x00\x00WEBP', 'binary');
+const PDF_HEADER = Buffer.from('%PDF-1.7\n');
+const ZIP_HEADER = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+const MP4_HEADER = Buffer.from('\x00\x00\x00\x18ftypisom\x00\x00', 'binary');
+const WEBM_HEADER = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42]);
+const MP3_ID3_HEADER = Buffer.from('ID3\x03\x00\x00\x00\x00', 'binary');
+const MP3_FRAME_HEADER = Buffer.from([0xff, 0xfb, 0x90, 0x64]);
+const WAV_HEADER = Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt ', 'binary');
+const OGG_HEADER = Buffer.from('OggS\x00\x02\x00\x00', 'binary');
+const OLE2_HEADER = Buffer.from([
+  0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1,
+]);
+const UUID_SUFFIX_REGEX =
+  /^hisgo\/uploads\/history\/history-\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
 
 describe('UploadService', () => {
   const originalR2AccountId = config.r2_account_id;
@@ -77,6 +102,7 @@ describe('UploadService', () => {
       filename: 'history-123.png',
       originalname: 'map.png',
       size: 2048,
+      buffer: PNG_HEADER,
       path: '',
     } as Express.Multer.File;
 
@@ -101,7 +127,7 @@ describe('UploadService', () => {
     });
   });
 
-  it('tải buffer trực tiếp lên Cloudflare R2 và trả về public URL khi đã cấu hình đủ R2', async () => {
+  it('tải buffer trực tiếp lên Cloudflare R2, ép ContentType chuẩn theo extension và dùng CSPRNG UUID', async () => {
     setDemoR2Config();
     clearCloudinaryConfig();
 
@@ -112,9 +138,9 @@ describe('UploadService', () => {
     const service = new UploadService();
     const mockFile = {
       originalname: 'ban-do-dai-viet.webp',
-      mimetype: 'image/webp',
+      mimetype: 'text/html',
       size: 4096,
-      buffer: Buffer.from('fake-webp-bytes'),
+      buffer: WEBP_HEADER,
     } as Express.Multer.File;
 
     const result = await service.processUploadedFile(
@@ -129,11 +155,57 @@ describe('UploadService', () => {
     expect(command).toBeInstanceOf(PutObjectCommand);
     expect(command.input.Bucket).toBe('hisgo-media');
     expect(command.input.ContentType).toBe('image/webp');
-    expect(command.input.Key).toMatch(
-      /^hisgo\/uploads\/history\/history-\d+-\d+\.webp$/,
-    );
+    expect(command.input.Key).toMatch(UUID_SUFFIX_REGEX);
     expect(result.url).toBe(`${demoR2PublicBase}/${command.input.Key}`);
     expect(result.success).toBe(true);
+  });
+
+  it('từ chối file HTML/SVG giả mạo phần mở rộng ảnh bằng BadRequestException', async () => {
+    setDemoR2Config();
+    clearCloudinaryConfig();
+
+    const sendSpy = jest
+      .spyOn(S3Client.prototype, 'send')
+      .mockResolvedValue({} as never);
+
+    const service = new UploadService();
+    const htmlAsPng = {
+      originalname: 'payload.png',
+      mimetype: 'image/png',
+      size: 64,
+      buffer: Buffer.from('<!DOCTYPE html><script>alert(1)</script>'),
+    } as Express.Multer.File;
+    const svgAsJpg = {
+      originalname: 'vector.jpg',
+      mimetype: 'image/jpeg',
+      size: 64,
+      buffer: Buffer.from('<svg xmlns="urn:example"><script/></svg>'),
+    } as Express.Multer.File;
+
+    await expect(
+      service.processUploadedFile(htmlAsPng, undefined, 'Missing', 'history'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.processUploadedFile(svgAsJpg, undefined, 'Missing', 'history'),
+    ).rejects.toThrow(BadRequestException);
+    expect(sendSpy).not.toHaveBeenCalled();
+  });
+
+  it('từ chối phần mở rộng không nằm trong allowlist', async () => {
+    clearR2Config();
+    clearCloudinaryConfig();
+    const service = new UploadService();
+
+    const htmlFile = {
+      originalname: 'page.html',
+      mimetype: 'text/html',
+      size: 32,
+      buffer: Buffer.from('<h1>Hi</h1>'),
+    } as Express.Multer.File;
+
+    await expect(
+      service.processUploadedFile(htmlFile, undefined, 'Missing', 'doc'),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('ném BadGatewayException kèm lý do rõ ràng nếu Cloudflare R2 từ chối upload', async () => {
@@ -149,7 +221,7 @@ describe('UploadService', () => {
       originalname: 'clip.mp4',
       mimetype: 'video/mp4',
       size: 102400,
-      buffer: Buffer.from('fake-mp4-bytes'),
+      buffer: MP4_HEADER,
     } as Express.Multer.File;
 
     await expect(
@@ -184,7 +256,7 @@ describe('UploadService', () => {
     const mockFile = {
       originalname: 'mindmap.png',
       size: 4096,
-      buffer: Buffer.from('fake-png-bytes'),
+      buffer: PNG_HEADER,
     } as Express.Multer.File;
 
     const result = await service.processUploadedFile(
@@ -195,5 +267,47 @@ describe('UploadService', () => {
 
     expect(uploadStreamSpy).toHaveBeenCalled();
     expect(result.url).toBe(expectedCloudinaryUrl);
+  });
+
+  it('validateFileMagicBytes xác thực đúng các định dạng nhị phân và văn bản thuần', () => {
+    expect(validateFileMagicBytes(PNG_HEADER, '.png')).toBe(true);
+    expect(validateFileMagicBytes(JPEG_HEADER, '.jpg')).toBe(true);
+    expect(validateFileMagicBytes(JPEG_HEADER, '.jpeg')).toBe(true);
+    expect(validateFileMagicBytes(GIF89A_HEADER, '.gif')).toBe(true);
+    expect(validateFileMagicBytes(WEBP_HEADER, '.webp')).toBe(true);
+    expect(validateFileMagicBytes(PDF_HEADER, '.pdf')).toBe(true);
+    expect(validateFileMagicBytes(ZIP_HEADER, '.zip')).toBe(true);
+    expect(validateFileMagicBytes(ZIP_HEADER, '.docx')).toBe(true);
+    expect(validateFileMagicBytes(ZIP_HEADER, '.xlsx')).toBe(true);
+    expect(validateFileMagicBytes(ZIP_HEADER, '.pptx')).toBe(true);
+    expect(validateFileMagicBytes(OLE2_HEADER, '.doc')).toBe(true);
+    expect(validateFileMagicBytes(MP4_HEADER, '.mp4')).toBe(true);
+    expect(validateFileMagicBytes(MP4_HEADER, '.m4a')).toBe(true);
+    expect(validateFileMagicBytes(WEBM_HEADER, '.webm')).toBe(true);
+    expect(validateFileMagicBytes(MP3_ID3_HEADER, '.mp3')).toBe(true);
+    expect(validateFileMagicBytes(MP3_FRAME_HEADER, '.mp3')).toBe(true);
+    expect(validateFileMagicBytes(WAV_HEADER, '.wav')).toBe(true);
+    expect(validateFileMagicBytes(OGG_HEADER, '.ogg')).toBe(true);
+    expect(validateFileMagicBytes(Buffer.from('plain text'), '.txt')).toBe(
+      true,
+    );
+    expect(validateFileMagicBytes(Buffer.from('# title'), '.md')).toBe(true);
+    expect(validateFileMagicBytes(Buffer.from('a,b\n1,2'), '.csv')).toBe(true);
+
+    expect(validateFileMagicBytes(Buffer.from('<svg></svg>'), '.png')).toBe(
+      false,
+    );
+    expect(validateFileMagicBytes(Buffer.alloc(0), '.txt')).toBe(false);
+    expect(validateFileMagicBytes(Buffer.from('data'), '.exe')).toBe(false);
+    expect(validateFileMagicBytes(PDF_HEADER, '.jpg')).toBe(false);
+  });
+
+  it('getCanonicalMimeType ánh xạ đúng extension và fallback về application/octet-stream', () => {
+    expect(getCanonicalMimeType('.png')).toBe(EXTENSION_TO_MIME['.png']);
+    expect(getCanonicalMimeType('.MP4')).toBe('video/mp4');
+    expect(getCanonicalMimeType('.pdf')).toBe('application/pdf');
+    expect(getCanonicalMimeType('.txt')).toBe('text/plain; charset=utf-8');
+    expect(getCanonicalMimeType('.unknown')).toBe(DEFAULT_MIME_TYPE);
+    expect(getCanonicalMimeType('toString')).toBe(DEFAULT_MIME_TYPE);
   });
 });

@@ -34,7 +34,7 @@ export function CurriculumTreeHeader({
   facade: CurriculumTreeFacade;
   onAddTopic?: () => void;
 }) {
-  const { searchTerm, setSearchTerm, activeFilter, setActiveFilter, expandAll, collapseAll, totalRootTopics, totalSubTopics, totalLessons, missingQuizLessons } = facade;
+  const { searchTerm, setSearchTerm, activeFilter, setActiveFilter, hasExpanded, expandAll, collapseAll, totalRootTopics, totalSubTopics, totalLessons } = facade;
   return (
     <div className="tree-header mb-2.5 border-b border-slate-200/80 pb-2.5">
       <div className="mb-2.5 flex items-start justify-between gap-2">
@@ -50,18 +50,10 @@ export function CurriculumTreeHeader({
           <button
             type="button"
             className="whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
-            onClick={expandAll}
-            title="Mở rộng tất cả"
+            onClick={hasExpanded ? collapseAll : expandAll}
+            title={hasExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}
           >
-            Mở hết
-          </button>
-          <button
-            type="button"
-            className="whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
-            onClick={collapseAll}
-            title="Thu gọn tất cả"
-          >
-            Thu gọn
+            {hasExpanded ? 'Thu gọn' : 'Mở hết'}
           </button>
           {onAddTopic && (
             <button
@@ -141,26 +133,6 @@ export function CurriculumTreeHeader({
         >
           Có bài học
         </button>
-        {missingQuizLessons > 0 && (
-          <button
-            type="button"
-            className={`flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-              activeFilter === CurriculumTreeFilter.NO_QUIZ
-                ? FILTER_BTN_ACTIVE
-                : FILTER_BTN_INACTIVE
-            }`}
-            onClick={() => {
-              setActiveFilter(CurriculumTreeFilter.NO_QUIZ);
-              expandAll();
-            }}
-            title="Lọc các bài học chưa có câu hỏi trắc nghiệm kiểm tra"
-          >
-            <span>Thiếu Quiz</span>
-            <span className="rounded bg-slate-200/80 px-1 text-[10px] font-semibold tabular-nums text-slate-700">
-              {missingQuizLessons}
-            </span>
-          </button>
-        )}
       </div>
     </div>
   );

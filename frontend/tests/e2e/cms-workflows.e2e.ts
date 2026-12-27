@@ -112,6 +112,11 @@ test.describe('CMS Content Management, Review & Taxonomy E2E (10 scenarios)', ()
     );
 
     await page.goto(E2eRoutes.CMS_TIMELINES, { waitUntil: 'domcontentloaded' });
+    const scopeGroup = page.getByRole('group', {
+      name: 'Phạm vi dòng thời gian',
+    });
+    await expect(scopeGroup).toBeVisible();
+    await scopeGroup.getByRole('button', { name: 'Tất cả' }).click();
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.timelineTitle,
     );
@@ -129,6 +134,9 @@ test.describe('CMS Content Management, Review & Taxonomy E2E (10 scenarios)', ()
     await page.goto(E2eRoutes.CMS_CURRICULUM, {
       waitUntil: 'domcontentloaded',
     });
+    const scopeGroup = page.getByRole('group', { name: 'Phạm vi lộ trình' });
+    await expect(scopeGroup).toBeVisible();
+    await scopeGroup.getByRole('button', { name: 'Tất cả' }).click();
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.pathTitle,
     );

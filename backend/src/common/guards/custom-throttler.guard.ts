@@ -3,7 +3,6 @@ import { ThrottlerException, ThrottlerGuard } from '@nestjs/throttler';
 import config from '../config/app.config';
 import {
   GUARD_RATE_LIMIT_EXEMPT_ENVS,
-  THROTTLER_HEADERS,
   THROTTLER_MESSAGES,
 } from '../config/throttler.config';
 
@@ -18,29 +17,28 @@ export interface ThrottlerRequestLike {
 }
 
 /**
- * Trích xuất IP thật của người dùng phía sau reverse proxy (GCP Load Balancer + Next.js /api-proxy).
+ * Lấy IP client từ `req.ip` do Express xác định theo cấu hình `trust proxy: 1`.
+ * Không đọc trực tiếp header `X-Forwarded-For` / `X-Real-IP` để tránh client tự giả mạo.
  */
 export function resolveClientIp(req: ThrottlerRequestLike): string {
-  const forwarded = req.headers?.[THROTTLER_HEADERS.FORWARDED_FOR];
-  const rawForwarded = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  if (typeof rawForwarded === 'string' && rawForwarded.trim()) {
-    const firstHop = rawForwarded.split(',')[0]?.trim();
-    if (firstHop) return firstHop;
+  if (typeof req.ip === 'string' && req.ip.trim()) {
+    return req.ip.trim();
   }
 
-  const realIp = req.headers?.[THROTTLER_HEADERS.REAL_IP];
-  const rawRealIp = Array.isArray(realIp) ? realIp[0] : realIp;
-  if (typeof rawRealIp === 'string' && rawRealIp.trim()) {
-    return rawRealIp.trim();
+  if (
+    typeof req.socket?.remoteAddress === 'string' &&
+    req.socket.remoteAddress.trim()
+  ) {
+    return req.socket.remoteAddress.trim();
   }
 
-  return req.ip || req.socket?.remoteAddress || UNKNOWN_CLIENT_IP;
+  return UNKNOWN_CLIENT_IP;
 }
 
 /**
  * Custom Throttler Guard:
  * - Bỏ qua Swagger, Prometheus metrics và favicon.
- * - Tách bộ đếm theo IP thật (X-Forwarded-For) kết hợp email khi gửi body Auth
+ * - Tách bộ đếm theo IP đã xác thực (`req.ip`) kết hợp email khi gửi body Auth
  *   để người dùng cùng mạng Wi-Fi / thử nhiều role không bị khóa chéo nhau.
  */
 @Injectable()

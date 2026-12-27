@@ -246,14 +246,22 @@ describe('AuthService — đăng nhập, làm mới token, đăng xuất', () =>
       });
     });
 
-    it('tài khoản Google không đăng nhập bằng mật khẩu: 400', async () => {
+    it('tài khoản Google chưa đặt mật khẩu không đăng nhập bằng mật khẩu: 400', async () => {
       prisma.authUser.findUnique.mockResolvedValue(
-        localUser({ provider: 'google' }),
+        localUser({ provider: 'google', password: '' }),
       );
 
       await expect(login()).rejects.toMatchObject({
         status: HttpStatus.BAD_REQUEST,
       });
+    });
+
+    it('tài khoản Google đã có mật khẩu đăng nhập được bằng email và mật khẩu', async () => {
+      prisma.authUser.findUnique.mockResolvedValue(
+        localUser({ provider: 'google' }),
+      );
+
+      await expect(login()).resolves.toMatchObject({ accessToken: 'access' });
     });
 
     it('người học chưa xác minh email vẫn vào được, nhân sự CMS thì không', async () => {

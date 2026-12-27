@@ -7,9 +7,11 @@ import {
   ArticleAdjacencyService,
   ArticleAdjacentSource,
 } from './article-adjacency.service';
+import { PublicContentController } from './public-content.controller';
 import { PublicContentService } from './public-content.service';
 import { PublicQuizService } from './public-quiz.service';
 import { PublicTimelineService } from './public-timeline.service';
+import { PUBLIC_CACHE_KEYS } from './public-ttl-cache';
 
 const PUBLISHED = ContentStatus.PUBLISHED;
 
@@ -33,16 +35,19 @@ const summaryRow = (id: string, overrides: object = {}) => ({
 
 describe('PublicContentService — dữ liệu trang công khai', () => {
   let service: PublicContentService;
+  let publicQuiz: PublicQuizService;
   const prisma = {
     category: { findMany: jest.fn(), findUnique: jest.fn() },
-    article: { findMany: jest.fn(), findFirst: jest.fn() },
+    article: { findMany: jest.fn(), findFirst: jest.fn(), groupBy: jest.fn() },
     blogPost: { findMany: jest.fn(), findFirst: jest.fn() },
     timeline: { findMany: jest.fn(), findFirst: jest.fn() },
+    timelineNode: { groupBy: jest.fn() },
     tag: { findMany: jest.fn() },
     lesson: { findMany: jest.fn() },
-    topic: { findFirst: jest.fn() },
+    topic: { findFirst: jest.fn(), findMany: jest.fn() },
     quiz: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
     authUser: { findMany: jest.fn().mockResolvedValue([]) },
+    $queryRaw: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -57,6 +62,7 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
       ],
     }).compile();
     service = moduleRef.get(PublicContentService);
+    publicQuiz = moduleRef.get(PublicQuizService);
   });
 
   describe('chuyên mục', () => {
@@ -469,6 +475,294 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
         'nha-tran-2',
       ]);
     });
+
+    it('getTimelines bỏ metadata khỏi select bài viết còn getTimelineBySlug vẫn giữ metadata', async () => {
+      prisma.timeline.findMany.mockResolvedValue([]);
+      await service.getTimelines();
+
+      const listCall = prisma.timeline.findMany.mock.calls[0]?.[0];
+      expect(
+        listCall.include.nodes.include.articles.include.article.select,
+      ).not.toHaveProperty('metadata');
+
+      prisma.timeline.findFirst.mockResolvedValue({
+        id: 'tl-1',
+        slug: 'nha-tran',
+        nodes: [],
+      });
+      await service.getTimelineBySlug('nha-tran');
+
+      const detailCall = prisma.timeline.findFirst.mock.calls[0]?.[0];
+      expect(
+        detailCall.include.nodes.include.articles.include.article.select,
+      ).toHaveProperty('metadata', true);
+    });
+
+    it('summary=true trả dữ liệu nhẹ không kéo nodes/articles, kèm nodeCount, mapPinCount, mapTerritoryCount, minYear, maxYear và nodes: []', async () => {
+      prisma.timeline.findMany.mockResolvedValue([
+        {
+          id: 'tl-1',
+          slug: 'dien-bien-phu-1954',
+          title: 'Chiến dịch Điện Biên Phủ',
+          description: 'Mô tả ngắn',
+          coverImageUrl: '/covers/dbp.jpg',
+          displayOrder: 1,
+          topicId: 'tp-kcp',
+          topic: {
+            id: 'tp-kcp',
+            name: 'Kháng chiến chống Pháp',
+            slug: 'khang-chien-chong-phap',
+            eyebrow: null,
+            displayOrder: 2,
+            parentId: 'tp-vn',
+          },
+          _count: { nodes: 8, mapPins: 6 },
+        },
+        {
+          id: 'tl-2',
+          slug: 'khong-co-pin',
+          title: 'Timeline chưa có bản đồ',
+          description: null,
+          coverImageUrl: null,
+          displayOrder: 2,
+          topicId: null,
+          topic: null,
+          _count: { nodes: 0, mapPins: 0 },
+        },
+      ]);
+      prisma.timelineNode.groupBy.mockResolvedValue([
+        {
+          timelineId: 'tl-1',
+          _min: { year: 1953 },
+          _max: { year: 1954 },
+        },
+      ]);
+      prisma.$queryRaw.mockResolvedValue([{ id: 'tl-1', territory_count: 3 }]);
+
+      const result = await service.getTimelines({ summary: true });
+
+      const queryArg = prisma.timeline.findMany.mock.calls[0]?.[0];
+      expect(queryArg).toEqual({
+        where: { status: PUBLISHED },
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          description: true,
+          coverImageUrl: true,
+          displayOrder: true,
+          topicId: true,
+          topic: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              eyebrow: true,
+              displayOrder: true,
+              parentId: true,
+            },
+          },
+          _count: {
+            select: {
+              nodes: true,
+              mapPins: { where: { isPublished: true } },
+            },
+          },
+        },
+      });
+      expect(prisma.timelineNode.groupBy).toHaveBeenCalledWith({
+        by: ['timelineId'],
+        where: { timeline: { status: PUBLISHED } },
+        _min: { year: true },
+        _max: { year: true },
+      });
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(result).toEqual([
+        {
+          id: 'tl-1',
+          slug: 'dien-bien-phu-1954',
+          title: 'Chiến dịch Điện Biên Phủ',
+          description: 'Mô tả ngắn',
+          coverImageUrl: '/covers/dbp.jpg',
+          displayOrder: 1,
+          topicId: 'tp-kcp',
+          topic: {
+            id: 'tp-kcp',
+            name: 'Kháng chiến chống Pháp',
+            slug: 'khang-chien-chong-phap',
+            eyebrow: null,
+            displayOrder: 2,
+            parentId: 'tp-vn',
+          },
+          nodeCount: 8,
+          mapPinCount: 6,
+          mapTerritoryCount: 3,
+          minYear: 1953,
+          maxYear: 1954,
+          nodes: [],
+        },
+        {
+          id: 'tl-2',
+          slug: 'khong-co-pin',
+          title: 'Timeline chưa có bản đồ',
+          description: null,
+          coverImageUrl: null,
+          displayOrder: 2,
+          topicId: null,
+          topic: null,
+          nodeCount: 0,
+          mapPinCount: 0,
+          mapTerritoryCount: 0,
+          minYear: null,
+          maxYear: null,
+          nodes: [],
+        },
+      ]);
+    });
+
+    it('rootTopicId lọc đúng các timeline thuộc nhánh con và scope enrichment theo nhánh đó', async () => {
+      prisma.topic.findMany.mockResolvedValue([
+        { id: 'tp-vn', parentId: null },
+        { id: 'tp-tran', parentId: 'tp-vn' },
+        { id: 'tp-tran-sub', parentId: 'tp-tran' },
+        { id: 'tp-world', parentId: null },
+      ]);
+      prisma.timeline.findMany.mockResolvedValue([
+        {
+          id: 'tl-tran',
+          slug: 'nha-tran',
+          title: 'Nhà Trần',
+          displayOrder: 1,
+          topicId: 'tp-tran',
+          topic: {
+            id: 'tp-tran',
+            name: 'Nhà Trần',
+            slug: 'nha-tran',
+            eyebrow: null,
+            displayOrder: 1,
+            parentId: 'tp-vn',
+          },
+          nodes: [],
+        },
+      ]);
+      prisma.article.groupBy.mockResolvedValue([
+        { topicId: 'tp-tran-sub', _count: { id: 4 } },
+      ]);
+      prisma.article.findMany.mockResolvedValue([]);
+
+      const result = await service.getTimelines({ rootTopicId: 'tp-vn' });
+
+      expect(prisma.topic.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.timeline.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: PUBLISHED,
+            topicId: { in: ['tp-vn', 'tp-tran', 'tp-tran-sub'] },
+          },
+        }),
+      );
+      expect(prisma.article.groupBy).toHaveBeenCalledWith({
+        by: ['topicId'],
+        where: {
+          status: PUBLISHED,
+          topicId: { in: ['tp-vn', 'tp-tran', 'tp-tran-sub'] },
+        },
+        _count: { id: true },
+      });
+      expect(result[0]).toMatchObject({
+        slug: 'nha-tran',
+        totalTopicArticles: 4,
+      });
+    });
+
+    it('nodeLimit truyền take vào Prisma nodes include, gắn totalNodeCount, ẩn _count và tách cache key độc lập', async () => {
+      prisma.topic.findMany.mockResolvedValue([
+        { id: 'tp-vn', parentId: null },
+        { id: 'tp-tran', parentId: 'tp-vn' },
+      ]);
+      prisma.timeline.findMany.mockResolvedValue([
+        {
+          id: 'tl-tran',
+          slug: 'nha-tran',
+          title: 'Nhà Trần',
+          displayOrder: 1,
+          topicId: 'tp-tran',
+          topic: {
+            id: 'tp-tran',
+            name: 'Nhà Trần',
+            slug: 'nha-tran',
+            eyebrow: null,
+            displayOrder: 1,
+            parentId: 'tp-vn',
+          },
+          _count: { nodes: 24 },
+          nodes: [],
+        },
+      ]);
+      prisma.article.groupBy.mockResolvedValue([]);
+      prisma.article.findMany.mockResolvedValue([]);
+
+      const result = await service.getTimelines({
+        rootTopicId: 'tp-vn',
+        nodeLimit: 5,
+      });
+
+      const listCall = prisma.timeline.findMany.mock.calls[0]?.[0];
+      expect(listCall.include.nodes.take).toBe(5);
+      expect(listCall.include._count).toEqual({ select: { nodes: true } });
+      expect(prisma.article.findMany).not.toHaveBeenCalled();
+      expect(result[0]).toMatchObject({
+        slug: 'nha-tran',
+        totalNodeCount: 24,
+      });
+      expect(result[0]).not.toHaveProperty('_count');
+
+      // Kiểm tra tách cache key giữa bản partial (limit=5) và bản full
+      expect(PUBLIC_CACHE_KEYS.timelinesByRootTopic('tp-vn', 5)).toBe(
+        'public:timelines:root:tp-vn:limit:5',
+      );
+      expect(PUBLIC_CACHE_KEYS.timelinesByRootTopic('tp-vn')).toBe(
+        'public:timelines:root:tp-vn',
+      );
+      expect(PUBLIC_CACHE_KEYS.timelinesAll(5)).toBe(
+        'public:timelines:all:limit:5',
+      );
+      expect(PUBLIC_CACHE_KEYS.timelinesAll()).toBe('public:timelines:all');
+    });
+
+    it('controller chuyển đổi đúng query summary=1/true, rootTopicId và nodeLimit sang service', async () => {
+      const mockService = { getTimelines: jest.fn() };
+      const controller = new PublicContentController(
+        mockService as unknown as PublicContentService,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+
+      await controller.getTimelines();
+      await controller.getTimelines('1');
+      await controller.getTimelines('true');
+      await controller.getTimelines('0', ' tp-vn ');
+      await controller.getTimelines('0', 'tp-vn', '5');
+      await controller.getTimelines('0', undefined, 'invalid');
+
+      expect(mockService.getTimelines).toHaveBeenNthCalledWith(1);
+      expect(mockService.getTimelines).toHaveBeenNthCalledWith(2, {
+        summary: true,
+      });
+      expect(mockService.getTimelines).toHaveBeenNthCalledWith(3, {
+        summary: true,
+      });
+      expect(mockService.getTimelines).toHaveBeenNthCalledWith(4, {
+        rootTopicId: 'tp-vn',
+      });
+      expect(mockService.getTimelines).toHaveBeenNthCalledWith(5, {
+        rootTopicId: 'tp-vn',
+        nodeLimit: 5,
+      });
+      expect(mockService.getTimelines).toHaveBeenNthCalledWith(6);
+    });
   });
 
   it('tag chỉ hiện khi có bài đã xuất bản', async () => {
@@ -628,6 +922,90 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
       await expect(service.getPublicQuizById('missing')).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  describe('cache TTL dữ liệu công khai', () => {
+    const originalEnv = process.env.NODE_ENV;
+
+    afterEach(() => {
+      process.env.NODE_ENV = originalEnv;
+    });
+
+    it('bypass cache mặc định khi NODE_ENV === test cho categories, topics, articles', async () => {
+      prisma.category.findMany.mockResolvedValue([
+        { id: 'c1', name: 'Nhân vật', _count: { articles: 1 } },
+      ]);
+      prisma.article.findMany.mockResolvedValue([summaryRow('a1')]);
+      const getTopicsSpy = jest
+        .spyOn(publicQuiz, 'getTopics')
+        .mockResolvedValue([]);
+
+      await service.getCategories();
+      await service.getCategories();
+      await service.getTopics();
+      await service.getTopics();
+      await service.getArticles({ category: 'su-kien' });
+      await service.getArticles({ category: 'su-kien' });
+
+      expect(prisma.category.findMany).toHaveBeenCalledTimes(2);
+      expect(getTopicsSpy).toHaveBeenCalledTimes(2);
+      expect(prisma.article.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('cache hit cho categories, topics và articles (chuẩn hóa thứ tự topicIds/ids) ngoài môi trường test', async () => {
+      process.env.NODE_ENV = 'production';
+      prisma.category.findMany.mockResolvedValue([
+        { id: 'c1', name: 'Nhân vật', _count: { articles: 2 } },
+      ]);
+      prisma.article.findMany.mockResolvedValue([summaryRow('a1')]);
+      const getTopicsSpy = jest
+        .spyOn(publicQuiz, 'getTopics')
+        .mockResolvedValue([
+          { id: 'tp-1', slug: 'nha-tran', name: 'Nhà Trần' } as never,
+        ]);
+
+      await expect(service.getCategories()).resolves.toEqual([
+        { id: 'c1', name: 'Nhân vật', articleCount: 2 },
+      ]);
+      await expect(service.getCategories()).resolves.toEqual([
+        { id: 'c1', name: 'Nhân vật', articleCount: 2 },
+      ]);
+      expect(prisma.category.findMany).toHaveBeenCalledTimes(1);
+
+      await service.getTopics();
+      await service.getTopics();
+      expect(getTopicsSpy).toHaveBeenCalledTimes(1);
+
+      await service.getArticles({
+        category: 'su-kien',
+        topicIds: ['tp-2', 'tp-1'],
+        ids: ['a2', 'a1'],
+      });
+      await service.getArticles({
+        category: 'su-kien',
+        topicIds: ['tp-1', 'tp-2'],
+        ids: ['a1', 'a2'],
+      });
+      expect(prisma.article.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('cache hit riêng biệt cho timelines summary và timelines theo rootTopicId ngoài môi trường test', async () => {
+      process.env.NODE_ENV = 'production';
+      prisma.timeline.findMany.mockResolvedValue([]);
+      prisma.timelineNode.groupBy.mockResolvedValue([]);
+      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.topic.findMany.mockResolvedValue([
+        { id: 'tp-vn', parentId: null },
+      ]);
+
+      await service.getTimelines({ summary: true });
+      await service.getTimelines({ summary: true });
+      expect(prisma.timeline.findMany).toHaveBeenCalledTimes(1);
+
+      await service.getTimelines({ rootTopicId: 'tp-vn' });
+      await service.getTimelines({ rootTopicId: 'tp-vn' });
+      expect(prisma.timeline.findMany).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -3,10 +3,10 @@
 import React, { useState } from 'react';
 import {
   Calendar,
-  Columns2,
   HelpCircle,
   Pause,
   Play,
+  RotateCcw,
   SkipBack,
   SkipForward,
   X,
@@ -19,16 +19,15 @@ export interface HistoricalMapCampaignBottomBarProps {
   campaignTitle: string;
   stops: readonly CampaignNodeStop[];
   selectedNodeId: string | null;
+  isFiltered?: boolean;
   isPlaying: boolean;
   playbackSpeed: PlaybackSpeed;
   drawerOpen?: boolean;
-  compareAvailable?: boolean;
-  compareOpen?: boolean;
   onSelectNode: (nodeId: string | null) => void;
+  onResetOverview?: () => void;
   onTogglePlay: () => void;
   onChangeSpeed: (speed: PlaybackSpeed) => void;
   onToggleDrawer?: () => void;
-  onToggleCompare?: () => void;
 }
 
 const SPEED_OPTIONS: readonly PlaybackSpeed[] = [1, 2, 3];
@@ -91,17 +90,26 @@ function resolveMarkerAriaLabel(stop: CampaignNodeStop): string {
   return `${datePrefix}${stop.title}${pinSuffix}`;
 }
 
+function resolveOverviewButtonClass(isActive: boolean): string {
+  return isActive
+    ? 'border-[#7A1C1C]/45 bg-[#7A1C1C]/10 text-[#7A1C1C] hover:bg-[#7A1C1C]/20'
+    : 'border-[#B8893F]/35 bg-white text-[#4F3B2C] hover:bg-[#F3E7CC]';
+}
+
 function TimelineStopsPopover({
   stops,
   selectedNodeId,
   onSelectNode,
+  onResetOverview,
   onClose,
 }: {
   stops: readonly CampaignNodeStop[];
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string | null) => void;
+  onResetOverview: () => void;
   onClose: () => void;
 }) {
+  const isOverview = selectedNodeId === null;
   return (
     <div
       role="dialog"
@@ -119,6 +127,32 @@ function TimelineStopsPopover({
           className="cursor-pointer rounded-full p-1 text-[#6E5846] hover:bg-[#F3E7CC] hover:text-[#5C191C]"
         >
           <X size={14} />
+        </button>
+      </div>
+      <div className="border-b border-[#B8893F]/20 bg-[#FAF4E6]/50 p-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            onResetOverview();
+            onClose();
+          }}
+          className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold transition ${
+            isOverview
+              ? 'bg-[#7A1C1C] text-[#FFFBF2]'
+              : 'text-[#7A1C1C] hover:bg-[#F3E7CC]/80'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <RotateCcw size={12} aria-hidden="true" />
+            Hiện toàn mốc (Tất cả điểm)
+          </span>
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+              isOverview ? 'bg-white/20 text-[#FFFBF2]' : 'bg-[#7A1C1C]/10 text-[#7A1C1C]'
+            }`}
+          >
+            {stops.length} mốc
+          </span>
         </button>
       </div>
       <ul className="m-0 max-h-72 list-none divide-y divide-[#B8893F]/15 overflow-y-auto p-1.5">
@@ -282,33 +316,42 @@ function TimelineLegendPopover({ onClose }: { onClose: () => void }) {
 
 function TimelineTooltip({
   stop,
-  leftPct,
+  reserveDrawerSpace,
 }: {
   stop: CampaignNodeStop;
-  leftPct: number;
+  reserveDrawerSpace: boolean;
 }) {
+  const rightBoundaryClass = reserveDrawerSpace
+    ? 'lg:right-[412px]'
+    : 'lg:right-0';
+
   return (
     <div
-      role="tooltip"
-      className="pointer-events-none absolute bottom-full z-30 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[#B8893F]/45 bg-[#FFFBF2] px-2.5 py-1 text-[11px] text-[#4F3B2C] shadow-md"
-      style={{ left: `${leftPct}%` }}
+      className={`pointer-events-none absolute bottom-full left-0 right-0 z-30 mb-2 flex justify-center px-3 ${rightBoundaryClass} lg:px-4`}
     >
-      {stop.dateLabel && (
-        <>
-          <span className="font-mono font-bold text-[#7A1C1C]">
-            {stop.dateLabel}
-          </span>
-          <span className="mx-1 text-[#9A6B2F]/60">·</span>
-        </>
-      )}
-      <span className="inline-block max-w-[260px] truncate align-bottom font-medium text-[#4F3B2C]">
-        {stop.title}
-      </span>
-      {stop.pinCount > 0 && (
-        <span className="ml-1.5 rounded bg-[#7A1C1C]/10 px-1.5 py-0.5 text-[9.5px] font-bold text-[#7A1C1C]">
-          {stop.pinCount} điểm
+      <div
+        role="tooltip"
+        className="inline-flex max-w-[min(24rem,100%)] items-center gap-1.5 rounded-lg border border-[#B8893F]/45 bg-[#FFFBF2] px-3 py-1.5 text-[11px] text-[#4F3B2C] shadow-md"
+      >
+        {stop.dateLabel && (
+          <>
+            <span className="shrink-0 font-mono font-bold text-[#7A1C1C]">
+              {stop.dateLabel}
+            </span>
+            <span aria-hidden="true" className="shrink-0 text-[#9A6B2F]/60">
+              ·
+            </span>
+          </>
+        )}
+        <span className="min-w-0 truncate font-medium text-[#4F3B2C]">
+          {stop.title}
         </span>
-      )}
+        {stop.pinCount > 0 && (
+          <span className="shrink-0 rounded bg-[#7A1C1C]/10 px-1.5 py-0.5 text-[9.5px] font-bold text-[#7A1C1C]">
+            {stop.pinCount} điểm
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -431,15 +474,12 @@ function TimelineControlRow({
   playbackSpeed,
   stopsListOpen,
   legendOpen,
-  compareAvailable,
-  compareOpen,
   onStep,
   onTogglePlay,
   onCycleSpeed,
   onShowAll,
   onToggleStopsList,
   onToggleLegend,
-  onToggleCompare,
 }: {
   stopsCount: number;
   activeStop: CampaignNodeStop | null;
@@ -448,25 +488,22 @@ function TimelineControlRow({
   playbackSpeed: PlaybackSpeed;
   stopsListOpen: boolean;
   legendOpen: boolean;
-  compareAvailable: boolean;
-  compareOpen: boolean;
   onStep: (delta: -1 | 1) => void;
   onTogglePlay: () => void;
   onCycleSpeed: () => void;
   onShowAll: () => void;
   onToggleStopsList: () => void;
   onToggleLegend: () => void;
-  onToggleCompare?: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 pr-14 sm:pr-16">
-      <div className="flex shrink-0 items-center gap-1">
+    <div className="flex items-center justify-between gap-2 pr-14 sm:pr-16">
+      <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           aria-label="Mốc trước"
           title="Mốc trước"
           onClick={() => onStep(-1)}
-          className="cursor-pointer rounded-md p-1.5 text-[#4F3B2C] transition hover:bg-[#F3E7CC]"
+          className="cursor-pointer rounded-md p-1 text-[#4F3B2C] transition hover:bg-[#F3E7CC]"
         >
           <SkipBack size={14} />
         </button>
@@ -475,7 +512,7 @@ function TimelineControlRow({
           aria-label={isPlaying ? 'Dừng dòng thời gian' : 'Chạy dòng thời gian'}
           aria-pressed={isPlaying}
           onClick={onTogglePlay}
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${resolvePlayButtonClass(isPlaying)}`}
+          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${resolvePlayButtonClass(isPlaying)}`}
         >
           {isPlaying ? <Pause size={12} /> : <Play size={12} />}
           <span>{isPlaying ? 'Dừng' : 'Chạy'}</span>
@@ -485,7 +522,7 @@ function TimelineControlRow({
           aria-label="Mốc tiếp theo"
           title="Mốc tiếp theo"
           onClick={() => onStep(1)}
-          className="cursor-pointer rounded-md p-1.5 text-[#4F3B2C] transition hover:bg-[#F3E7CC]"
+          className="cursor-pointer rounded-md p-1 text-[#4F3B2C] transition hover:bg-[#F3E7CC]"
         >
           <SkipForward size={14} />
         </button>
@@ -494,7 +531,7 @@ function TimelineControlRow({
           aria-label={`Tốc độ phát: ${playbackSpeed}x. Nhấn để đổi tốc độ`}
           title={`Đổi tốc độ (hiện tại ${playbackSpeed}x)`}
           onClick={onCycleSpeed}
-          className="ml-0.5 cursor-pointer rounded-md border border-[#B8893F]/35 bg-white px-2 py-1 font-mono text-[11px] font-bold text-[#4F3B2C] transition hover:bg-[#F3E7CC]"
+          className="ml-0.5 cursor-pointer rounded-md border border-[#B8893F]/35 bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#4F3B2C] transition hover:bg-[#F3E7CC]"
         >
           {playbackSpeed}x
         </button>
@@ -504,37 +541,25 @@ function TimelineControlRow({
         <TimelineStatusLabel activeStop={activeStop} stopsCount={stopsCount} />
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
-        {hasActiveSelection && (
-          <button
-            type="button"
-            onClick={onShowAll}
-            className="cursor-pointer rounded-md border border-[#B8893F]/35 bg-white px-2 py-1 text-[11px] font-semibold text-[#4F3B2C] transition hover:bg-[#F3E7CC]"
-          >
-            <span className="hidden sm:inline">Xem tất cả điểm</span>
-            <span className="sm:hidden">Tất cả</span>
-          </button>
-        )}
-        {compareAvailable && onToggleCompare && (
-          <button
-            type="button"
-            onClick={onToggleCompare}
-            aria-pressed={compareOpen}
-            aria-label="So sánh hai mốc"
-            title="So sánh hai mốc trên bản đồ"
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${resolveToggleButtonClass(compareOpen)}`}
-          >
-            <Columns2 size={12} />
-            <span className="hidden md:inline">So sánh</span>
-          </button>
-        )}
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={onShowAll}
+          title="Hiện toàn bộ các mốc và thu phóng toàn cảnh chiến dịch"
+          aria-label="Hiện toàn mốc"
+          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${resolveOverviewButtonClass(hasActiveSelection)}`}
+        >
+          <RotateCcw size={12} aria-hidden="true" />
+          <span className="hidden sm:inline">Hiện toàn mốc</span>
+          <span className="sm:hidden">Toàn mốc</span>
+        </button>
         <button
           type="button"
           onClick={onToggleStopsList}
           aria-expanded={stopsListOpen}
           aria-label={`Danh sách mốc (${stopsCount})`}
           title={`Danh sách mốc (${stopsCount})`}
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${resolveToggleButtonClass(stopsListOpen)}`}
+          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${resolveToggleButtonClass(stopsListOpen)}`}
         >
           <Calendar size={12} />
           <span className="hidden md:inline">Danh sách mốc</span>
@@ -546,10 +571,9 @@ function TimelineControlRow({
           aria-expanded={legendOpen}
           aria-label="Chú giải"
           title="Chú giải"
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${resolveToggleButtonClass(legendOpen)}`}
+          className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border transition ${resolveToggleButtonClass(legendOpen)}`}
         >
-          <HelpCircle size={12} />
-          <span className="hidden md:inline">Chú giải</span>
+          <HelpCircle size={13} aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -603,19 +627,22 @@ export function HistoricalMapCampaignBottomBar({
   campaignTitle,
   stops,
   selectedNodeId,
+  isFiltered = false,
   isPlaying,
   playbackSpeed,
-  compareAvailable = false,
-  compareOpen = false,
+  drawerOpen,
   onSelectNode,
+  onResetOverview,
   onTogglePlay,
   onChangeSpeed,
-  onToggleCompare,
 }: HistoricalMapCampaignBottomBarProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [focusedIdx, setFocusedIdx] = useState<number | null>(null);
   const [stopsListOpen, setStopsListOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
+
+  const handleReset = onResetOverview ?? (() => onSelectNode(null));
+  const hasActiveSelection = selectedNodeId !== null || isFiltered;
 
   const activeIdx = selectedNodeId
     ? stops.findIndex((s) => s.id === selectedNodeId)
@@ -625,10 +652,6 @@ export function HistoricalMapCampaignBottomBar({
 
   const tooltipIdx = resolveTooltipIdx(hoveredIdx, focusedIdx, activeIdx);
   const tooltipStop = tooltipIdx !== null ? stops[tooltipIdx] ?? null : null;
-  const tooltipLeftPct =
-    tooltipIdx !== null
-      ? Math.min(88, Math.max(12, getStopPositionPct(tooltipIdx, stops.length)))
-      : 50;
 
   const handleStep = (delta: -1 | 1) => {
     if (stops.length === 0) return;
@@ -648,13 +671,14 @@ export function HistoricalMapCampaignBottomBar({
     <div
       role="region"
       aria-label={regionLabel}
-      className="pointer-events-auto relative w-full border-t border-[#B8893F]/35 bg-[#FFFBF2] px-4 py-2 text-[#4F3B2C]"
+      className="pointer-events-auto relative w-full border-t border-[#B8893F]/35 bg-[#FFFBF2] px-3 py-1.5 text-[#4F3B2C]"
     >
       {stopsListOpen && (
         <TimelineStopsPopover
           stops={stops}
           selectedNodeId={selectedNodeId}
           onSelectNode={onSelectNode}
+          onResetOverview={handleReset}
           onClose={() => setStopsListOpen(false)}
         />
       )}
@@ -664,23 +688,24 @@ export function HistoricalMapCampaignBottomBar({
       )}
 
       {!stopsListOpen && !legendOpen && tooltipStop && (
-        <TimelineTooltip stop={tooltipStop} leftPct={tooltipLeftPct} />
+        <TimelineTooltip
+          stop={tooltipStop}
+          reserveDrawerSpace={drawerOpen !== false}
+        />
       )}
 
       <TimelineControlRow
         stopsCount={stops.length}
         activeStop={activeStop}
-        hasActiveSelection={selectedNodeId !== null}
+        hasActiveSelection={hasActiveSelection}
         isPlaying={isPlaying}
         playbackSpeed={playbackSpeed}
         stopsListOpen={stopsListOpen}
         legendOpen={legendOpen}
-        compareAvailable={compareAvailable}
-        compareOpen={compareOpen}
         onStep={handleStep}
         onTogglePlay={onTogglePlay}
         onCycleSpeed={() => onChangeSpeed(getNextPlaybackSpeed(playbackSpeed))}
-        onShowAll={() => onSelectNode(null)}
+        onShowAll={handleReset}
         onToggleStopsList={() => {
           setLegendOpen(false);
           setStopsListOpen((prev) => !prev);
@@ -689,14 +714,19 @@ export function HistoricalMapCampaignBottomBar({
           setStopsListOpen(false);
           setLegendOpen((prev) => !prev);
         }}
-        onToggleCompare={onToggleCompare}
       />
 
       <TimelineTrack
         stops={stops}
         activeIdx={activeIdx}
         progressPct={progressPct}
-        onSelectNode={(nodeId) => onSelectNode(nodeId)}
+        onSelectNode={(nodeId) => {
+          if (nodeId === selectedNodeId) {
+            handleReset();
+          } else {
+            onSelectNode(nodeId);
+          }
+        }}
         onHoverIdx={setHoveredIdx}
         onFocusIdx={setFocusedIdx}
       />

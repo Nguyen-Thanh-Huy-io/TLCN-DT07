@@ -26,7 +26,14 @@ import {
 } from '@/utils/navigation-state.util';
 import { extractErrorMessage } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isTaxonomyManagerRole } from '@/services/auth/public-auth.service';
+import {
+  isTaxonomyManagerRole,
+  USER_ROLE,
+} from '@/services/auth/public-auth.service';
+import {
+  CmsOwnershipScope,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 import {
   TimelineApiService,
   TopicApiService,
@@ -45,7 +52,6 @@ import { TimelineTreeRow } from './TimelineTreeRow';
 const STATUS_FILTER_TABS: ReadonlyArray<readonly [TimelineStatusFilter, string]> = [
   [TimelineStatusFilter.ALL, 'Tất cả'],
   [TimelineStatusFilter.PUBLISHED, 'Đã xuất bản'],
-  [TimelineStatusFilter.PENDING_REVIEW, 'Chờ duyệt'],
   [TimelineStatusFilter.DRAFT, 'Bản nháp'],
   [TimelineStatusFilter.EMPTY_NODES, 'Chưa có mốc'],
 ];
@@ -85,7 +91,14 @@ export function TimelineList() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const user = useAuthSession();
+  const access = useCmsAccess();
   const isReviewer = Boolean(user && isTaxonomyManagerRole(user.role));
+  const isSuperAdmin = user?.role === USER_ROLE.SUPERADMIN;
+  const currentUserId = user?.id ?? null;
+  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(null);
+  const mineOnly =
+    isReviewer &&
+    (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE;
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [topicTree, setTopicTree] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -147,16 +160,22 @@ export function TimelineList() {
     });
   }, [load]);
 
+  const scopedItems = useMemo(() => {
+    if (!mineOnly) return items;
+    if (!currentUserId) return [];
+    return items.filter((t) => t.authorId === currentUserId);
+  }, [items, mineOnly, currentUserId]);
+
   const stats = useMemo(() => {
-    const totalTimelines = items.length;
-    const totalNodes = items.reduce((sum, t) => sum + (t._count?.nodes ?? 0), 0);
-    const emptyTimelines = items.filter((t) => (t._count?.nodes ?? 0) === 0).length;
+    const totalTimelines = scopedItems.length;
+    const totalNodes = scopedItems.reduce((sum, t) => sum + (t._count?.nodes ?? 0), 0);
+    const emptyTimelines = scopedItems.filter((t) => (t._count?.nodes ?? 0) === 0).length;
     return { totalTimelines, totalNodes, emptyTimelines };
-  }, [items]);
+  }, [scopedItems]);
 
   const filteredItems = useMemo(
-    () => filterTimelines(items, topicTree, search, statusFilter),
-    [items, topicTree, search, statusFilter],
+    () => filterTimelines(scopedItems, topicTree, search, statusFilter),
+    [scopedItems, topicTree, search, statusFilter],
   );
 
   const treeNodes = useMemo(
@@ -234,13 +253,15 @@ export function TimelineList() {
             Tổ chức dòng thời gian theo cây Thời kỳ / Chủ đề và liên kết sự kiện lịch sử trên HISGO.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => navigateToCreate()}
-          className="primary-button !h-10 !px-4 !text-sm font-bold"
-        >
-          <Plus size={16} /> Tạo dòng thời gian
-        </button>
+        {isReviewer && (
+          <button
+            type="button"
+            onClick={() => navigateToCreate()}
+            className="primary-button !h-10 !px-4 !text-sm font-bold"
+          >
+            <Plus size={16} /> Tạo dòng thời gian
+          </button>
+        )}
       </div>
 
       {/* 3 thẻ thống kê tổng quan */}
@@ -306,6 +327,42 @@ export function TimelineList() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+            {isReviewer && (
+              <div
+                role="group"
+                aria-label="Phạm vi dòng thời gian"
+                className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScopeOverride(CmsOwnershipScope.MINE);
+                    setPage(1);
+                  }}
+                  className={`h-full rounded-md px-2.5 transition cursor-pointer ${
+                    mineOnly
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Của tôi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScopeOverride(CmsOwnershipScope.ALL);
+                    setPage(1);
+                  }}
+                  className={`h-full rounded-md px-2.5 transition cursor-pointer ${
+                    !mineOnly
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Tất cả
+                </button>
+              </div>
+            )}
             {collapsibleIds.length > 0 && !search.trim() && (
               <button
                 type="button"
@@ -389,6 +446,8 @@ export function TimelineList() {
                     key={row.key}
                     row={row}
                     isReviewer={isReviewer}
+                    currentUserId={currentUserId}
+                    isSuperAdmin={isSuperAdmin}
                     onToggleCollapse={toggleNodeCollapse}
                     onCreateUnderTopic={(topicId) => navigateToCreate(topicId)}
                     onEditTimeline={(id) =>

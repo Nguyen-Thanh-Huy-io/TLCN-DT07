@@ -2,12 +2,17 @@ import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentStatus, Prisma } from '@prisma/client';
+import {
+  isSuperAdminActor,
+  type ContentActor,
+} from '../common/access/content-ownership.policy';
 import {
   CONTENT_REVIEW_EVENTS,
   ReviewDecision,
@@ -241,7 +246,31 @@ export class TimelineService {
     return this.findOne(created.id);
   }
 
-  async update(id: string, dto: UpdateTimelineDto, reviewerId?: string) {
+  private assertCanManageTimeline(
+    authorId: string | null,
+    actor?: ContentActor,
+  ): void {
+    if (!actor?.role || isSuperAdminActor(actor)) {
+      return;
+    }
+    if (!actor.userId || authorId !== actor.userId) {
+      throw new ForbiddenException(
+        'Bạn chỉ có thể chỉnh sửa hoặc xóa dòng thời gian do chính mình tạo.',
+      );
+    }
+  }
+
+  async update(
+    id: string,
+    dto: UpdateTimelineDto,
+    actorOrReviewerId?: ContentActor | string,
+  ) {
+    const actor =
+      typeof actorOrReviewerId === 'string' ? undefined : actorOrReviewerId;
+    const reviewerId =
+      typeof actorOrReviewerId === 'string'
+        ? actorOrReviewerId
+        : (actorOrReviewerId?.userId ?? undefined);
     const current = await this.prisma.timeline.findUnique({
       where: { id },
       select: {
@@ -254,6 +283,7 @@ export class TimelineService {
       },
     });
     if (!current) throw new NotFoundException(TIMELINE_MESSAGES.NOT_FOUND(id));
+    this.assertCanManageTimeline(current.authorId, actor);
     if (dto.slug && dto.slug !== current.slug)
       await this.assertSlugFree(dto.slug, id);
     const { nodes, rejectionReason, ...rest } = dto;
@@ -437,8 +467,9 @@ export class TimelineService {
     }
   }
 
-  async remove(id: string) {
-    await this.findOne(id);
+  async remove(id: string, actor?: ContentActor) {
+    const existing = await this.findOne(id);
+    this.assertCanManageTimeline(existing.authorId, actor);
     await this.prisma.timeline.delete({ where: { id } });
     return { success: true };
   }

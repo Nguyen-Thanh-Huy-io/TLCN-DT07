@@ -6,6 +6,7 @@ import {
   type HistoricalMapPinKind,
 } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
+import { PUBLIC_CACHE_KEYS, PublicTtlCache } from './public-ttl-cache';
 import { gradeQuizAttempt } from '../quiz/quiz-grading';
 import { toQuizQuestion } from '../quiz/quiz-question.mapper';
 import {
@@ -148,8 +149,6 @@ export interface PublicHistoricalMapPinMetadataDto {
   sourceText: string | null;
   sourceUrl: string | null;
   precision: PublicHistoricalMapPinPrecision | null;
-  historicalName: string | null;
-  modernName: string | null;
   roleLabel: string | null;
   timeLabel: string | null;
   articleIds: string[] | null;
@@ -176,8 +175,6 @@ function parsePinMetadata(
     typeof obj.precision === 'string' && VALID_PIN_PRECISIONS.has(obj.precision)
       ? (obj.precision as PublicHistoricalMapPinPrecision)
       : null;
-  const historicalName = readOptionalTrimmedString(obj.historicalName);
-  const modernName = readOptionalTrimmedString(obj.modernName);
   const roleLabel = readOptionalTrimmedString(obj.roleLabel);
   const timeLabel = readOptionalTrimmedString(obj.timeLabel);
   const normalizedIds = normalizeMapPinArticleIds(obj.articleIds);
@@ -187,8 +184,6 @@ function parsePinMetadata(
     !sourceText &&
     !sourceUrl &&
     !precision &&
-    !historicalName &&
-    !modernName &&
     !roleLabel &&
     !timeLabel &&
     !articleIds
@@ -200,8 +195,6 @@ function parsePinMetadata(
     sourceText,
     sourceUrl,
     precision,
-    historicalName,
-    modernName,
     roleLabel,
     timeLabel,
     articleIds,
@@ -274,6 +267,10 @@ function toQuickCheckQuestion(
   }
 }
 
+export interface PublicMapPinArticleSummary extends MapPinArticleSummary {
+  coverImageUrl: string | null;
+}
+
 export interface PublicHistoricalMapPinDto {
   id: string;
   slug: string;
@@ -289,19 +286,29 @@ export interface PublicHistoricalMapPinDto {
   timelineNodeCount: number;
   articleSlug: string | null;
   articleTitle: string | null;
-  linkedArticles: MapPinArticleSummary[];
+  linkedArticles: PublicMapPinArticleSummary[];
   displayOrder: number;
   metadata: PublicHistoricalMapPinMetadataDto | null;
 }
 
 @Injectable()
 export class PublicHistoricalMapService {
+  private readonly cache = new PublicTtlCache();
+
   constructor(private readonly prisma: PrismaService) {}
 
   async getPublishedPins(
     timelineSlug?: string,
   ): Promise<PublicHistoricalMapPinDto[]> {
     const normalizedSlug = timelineSlug?.trim();
+    return this.cache.getOrLoad(PUBLIC_CACHE_KEYS.mapPins(normalizedSlug), () =>
+      this.fetchPublishedPins(normalizedSlug),
+    );
+  }
+
+  private async fetchPublishedPins(
+    normalizedSlug?: string,
+  ): Promise<PublicHistoricalMapPinDto[]> {
     const rows = await this.prisma.historicalMapPin.findMany({
       where: {
         isPublished: true,
@@ -331,7 +338,13 @@ export class PublicHistoricalMapService {
           select: { id: true, title: true },
         },
         article: {
-          select: { id: true, slug: true, title: true, status: true },
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            coverImageUrl: true,
+            status: true,
+          },
         },
       },
     });
@@ -343,17 +356,22 @@ export class PublicHistoricalMapService {
       new Set(parsedMetadataList.flatMap((meta) => meta?.articleIds ?? [])),
     );
 
-    const publishedArticleById = new Map<string, MapPinArticleSummary>();
+    const publishedArticleById = new Map<string, PublicMapPinArticleSummary>();
     if (allArticleIds.length > 0) {
       const publishedArticles = await this.prisma.article.findMany({
         where: {
           id: { in: allArticleIds },
           status: ContentStatus.PUBLISHED,
         },
-        select: { id: true, title: true, slug: true },
+        select: { id: true, title: true, slug: true, coverImageUrl: true },
       });
       for (const article of publishedArticles) {
-        publishedArticleById.set(article.id, article);
+        publishedArticleById.set(article.id, {
+          id: article.id,
+          title: article.title,
+          slug: article.slug,
+          coverImageUrl: article.coverImageUrl ?? null,
+        });
       }
     }
 
@@ -364,17 +382,18 @@ export class PublicHistoricalMapService {
       const topicPublished = row.topic?.status === ContentStatus.PUBLISHED;
 
       const orderedIds = metadata?.articleIds ?? [];
-      let linkedArticles: MapPinArticleSummary[];
+      let linkedArticles: PublicMapPinArticleSummary[];
       if (orderedIds.length > 0) {
         linkedArticles = orderedIds
           .map((id) => publishedArticleById.get(id))
-          .filter((item): item is MapPinArticleSummary => Boolean(item));
+          .filter((item): item is PublicMapPinArticleSummary => Boolean(item));
       } else if (row.article?.status === ContentStatus.PUBLISHED) {
         linkedArticles = [
           {
             id: row.article.id,
             title: row.article.title,
             slug: row.article.slug,
+            coverImageUrl: row.article.coverImageUrl ?? null,
           },
         ];
       } else {
@@ -415,6 +434,15 @@ export class PublicHistoricalMapService {
     timelineSlug?: string,
   ): Promise<PublicHistoricalMapTerritoryDto[]> {
     const normalizedSlug = timelineSlug?.trim();
+    return this.cache.getOrLoad(
+      PUBLIC_CACHE_KEYS.mapTerritories(normalizedSlug),
+      () => this.fetchPublishedTerritories(normalizedSlug),
+    );
+  }
+
+  private async fetchPublishedTerritories(
+    normalizedSlug?: string,
+  ): Promise<PublicHistoricalMapTerritoryDto[]> {
     const timelines = await this.prisma.timeline.findMany({
       where: {
         status: ContentStatus.PUBLISHED,
@@ -440,6 +468,15 @@ export class PublicHistoricalMapService {
     timelineSlug?: string,
   ): Promise<PublicHistoricalMapRouteDto[]> {
     const normalizedSlug = timelineSlug?.trim();
+    return this.cache.getOrLoad(
+      PUBLIC_CACHE_KEYS.mapRoutes(normalizedSlug),
+      () => this.fetchPublishedRoutes(normalizedSlug),
+    );
+  }
+
+  private async fetchPublishedRoutes(
+    normalizedSlug?: string,
+  ): Promise<PublicHistoricalMapRouteDto[]> {
     const timelines = await this.prisma.timeline.findMany({
       where: {
         status: ContentStatus.PUBLISHED,

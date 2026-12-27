@@ -24,6 +24,86 @@ interface LearningPathToolbarProps {
   actionLoading: boolean;
 }
 
+function PathStatusActions({
+  status,
+  canPublish,
+  actionLoading,
+  onChangePathStatus,
+}: {
+  status: ContentStatus;
+  canPublish: boolean;
+  actionLoading: boolean;
+  onChangePathStatus: (next: ContentStatus) => void;
+}) {
+  if (status === ContentStatus.ARCHIVED) {
+    return null;
+  }
+  if (canPublish) {
+    const isPublished = status === ContentStatus.PUBLISHED;
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          onChangePathStatus(
+            isPublished ? ContentStatus.DRAFT : ContentStatus.PUBLISHED,
+          )
+        }
+        disabled={actionLoading}
+        className={`!h-8 !text-xs !px-3 font-semibold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
+          isPublished
+            ? 'border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+            : 'bg-slate-900 text-white hover:bg-slate-800'
+        }`}
+      >
+        <Icon name={IconName.CHECK} size={13} />
+        <span>{isPublished ? 'Chuyển về Nháp' : 'Xuất bản Lộ trình'}</span>
+      </button>
+    );
+  }
+  if (status === ContentStatus.DRAFT) {
+    return (
+      <button
+        type="button"
+        onClick={() => onChangePathStatus(ContentStatus.PENDING_REVIEW)}
+        disabled={actionLoading}
+        className="!h-8 !text-xs !px-3 font-semibold rounded-lg flex items-center gap-1.5 bg-slate-900 text-white hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
+      >
+        <Icon name={IconName.CHECK} size={13} />
+        <span>Gửi duyệt</span>
+      </button>
+    );
+  }
+  if (status === ContentStatus.PENDING_REVIEW) {
+    return (
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-semibold rounded-lg px-2.5 py-1.5 bg-amber-50 text-amber-800 border border-amber-200">
+          Đang chờ duyệt
+        </span>
+        <button
+          type="button"
+          onClick={() => onChangePathStatus(ContentStatus.DRAFT)}
+          disabled={actionLoading}
+          className="secondary-button !h-8 !text-xs !px-3"
+        >
+          Rút về nháp
+        </button>
+      </div>
+    );
+  }
+  if (status === ContentStatus.PUBLISHED) {
+    return (
+      <span className="text-xs font-semibold rounded-lg px-2.5 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200">
+        {STATUS_LABEL_MAP[ContentStatus.PUBLISHED]}
+      </span>
+    );
+  }
+  return (
+    <span className="text-xs font-semibold rounded-lg px-2.5 py-1.5 bg-slate-100 text-slate-700">
+      {STATUS_LABEL_MAP[status] ?? 'Bản nháp — người duyệt sẽ xuất bản'}
+    </span>
+  );
+}
+
 /** Thanh tiêu đề của màn CHI TIẾT 1 Lộ trình (sau khi đã chọn từ LearningPathListPanel)
  * — không còn dropdown chọn lộ trình ở đây nữa (List → Detail: việc chọn lộ trình đã
  * xảy ra ở màn danh sách trước đó), chỉ còn nút "Quay lại" + nhóm hành động. */
@@ -93,7 +173,7 @@ export function LearningPathToolbar({
           onChangeStatus={onChangePathStatus}
           className="secondary-button !h-8 !text-xs !px-3"
         />
-        {canPublish && onDeletePath && (
+        {(canPublish || currentPath.status === ContentStatus.DRAFT) && onDeletePath && (
           <button
             type="button"
             onClick={onDeletePath}
@@ -105,29 +185,12 @@ export function LearningPathToolbar({
             <span>Xóa lộ trình</span>
           </button>
         )}
-        {currentPath.status === ContentStatus.ARCHIVED ? null : canPublish ? (
-        <button
-          type="button"
-          onClick={() =>
-            onChangePathStatus(
-              currentPath.status === ContentStatus.PUBLISHED ? ContentStatus.DRAFT : ContentStatus.PUBLISHED,
-            )
-          }
-          disabled={actionLoading}
-          className={`!h-8 !text-xs !px-3 font-semibold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer ${
-            currentPath.status === ContentStatus.PUBLISHED
-              ? 'border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-              : 'bg-slate-900 text-white hover:bg-slate-800'
-          }`}
-        >
-          <Icon name={IconName.CHECK} size={13} />
-          <span>{currentPath.status === ContentStatus.PUBLISHED ? 'Chuyển về Nháp' : 'Xuất bản Lộ trình'}</span>
-        </button>
-        ) : (
-          <span className="text-xs font-semibold rounded-lg px-2.5 py-1.5 bg-slate-100 text-slate-700">
-            {currentPath.status === ContentStatus.PUBLISHED ? STATUS_LABEL_MAP[ContentStatus.PUBLISHED] : 'Bản nháp — người duyệt sẽ xuất bản'}
-          </span>
-        )}
+        <PathStatusActions
+          status={currentPath.status}
+          canPublish={canPublish}
+          actionLoading={actionLoading}
+          onChangePathStatus={onChangePathStatus}
+        />
       </div>
     </div>
   );
@@ -138,7 +201,6 @@ interface StudioHeaderProps {
   activeTab: StudioTab;
   onTabChange: (tab: StudioTab) => void;
   currentPath: LearningPathItem | null;
-  libraryCount: number;
 }
 
 const STUDIO_TAB_BASE_CLASS =
@@ -148,7 +210,7 @@ const STUDIO_TAB_INACTIVE_CLASS =
   'border-transparent font-medium text-slate-500 hover:text-slate-800';
 
 /** Header chuẩn CMS + thanh 3 tab ngang duy nhất của HISGO Studio. */
-export function StudioHeader({ activeTab, onTabChange, currentPath, libraryCount }: StudioHeaderProps) {
+export function StudioHeader({ activeTab, onTabChange, currentPath }: StudioHeaderProps) {
   return (
     <header className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -206,9 +268,6 @@ export function StudioHeader({ activeTab, onTabChange, currentPath, libraryCount
           }`}
         >
           <span>Thư viện bài học</span>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-700">
-            {libraryCount}
-          </span>
         </button>
       </nav>
     </header>

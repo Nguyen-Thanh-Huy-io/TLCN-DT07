@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Check, UserPlus, ArrowLeft, Calendar, Edit3, FileText, Hash, Plus, X } from 'lucide-react';
 import { COMMUNITY_ROUTES } from '@/constants/routes';
 import { type CommunityMemberProfile, type CommunityMemberSummary } from '../api';
-import { getAuthorTint, getInitials } from '../community-content.util';
+import { getAuthorTint } from '../community-content.util';
+import { UserAvatar } from '@/components/common/UserAvatar';
 import { getRoleLabel } from './CommunityProfileParts';
 import type { ProfileComputedStats } from './CommunityProfileParts';
 
@@ -86,15 +87,12 @@ export function ProfileSidebar({
         {/* Thẻ định danh thành viên */}
         <div className="mt-4 rounded-[10px] bg-[#F1E6D0] p-4 md:p-5">
           <div className="flex items-center gap-4">
-            <div
-              style={{
-                backgroundColor: tint.bg,
-                color: tint.ink,
-              }}
-              className="flex h-15 w-15 shrink-0 items-center justify-center rounded-full text-[18px] font-bold"
-            >
-              {getInitials(profile.user.displayName)}
-            </div>
+            <UserAvatar
+              src={profile.user.avatarUrl}
+              name={profile.user.displayName}
+              fallbackStyle={{ backgroundColor: tint.bg, color: tint.ink }}
+              className="h-15 w-15 border-2 border-[#D4AE67] text-[18px] font-bold"
+            />
             <div className="min-w-0">
               <span className="inline-flex h-6 items-center rounded-[5px] bg-[#E5EFE6] px-2.5 text-[11.5px] font-semibold text-[#1E4620]">
                 {getRoleLabel(profile.user.role)}

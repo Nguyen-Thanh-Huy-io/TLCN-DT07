@@ -13,7 +13,10 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthGuard } from '../common/guards/auth.guard';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { GoogleOAuthService } from './services/google-oauth.service';
+import {
+  GoogleOAuthService,
+  validateOAuthRedirectUrl,
+} from './services/google-oauth.service';
 import { CreateAuthDto } from './dto/create-auth.dto';
 import {
   VerifyEmailDto,
@@ -256,9 +259,10 @@ export class AuthController {
       meta,
     );
 
-    // If redirectUrl is provided, redirect to it with tokens as query params
+    // If redirectUrl is provided, validate against allowlist and redirect with tokens as query params
     if (result.redirectUrl) {
-      const redirectUrl = new URL(result.redirectUrl);
+      const safeRedirectUrl = validateOAuthRedirectUrl(result.redirectUrl);
+      const redirectUrl = new URL(safeRedirectUrl);
       redirectUrl.searchParams.set('access_token', result.accessToken);
       redirectUrl.searchParams.set('refresh_token', result.refreshToken);
       redirectUrl.searchParams.set('user_id', result.user.id);

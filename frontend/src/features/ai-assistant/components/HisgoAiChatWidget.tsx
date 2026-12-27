@@ -92,7 +92,6 @@ export function HisgoAiChatWidget() {
           >
             <AssistantChatMessages
               messages={messages}
-              onNavigate={() => setOpen(false)}
               onRetryWithGoogle={(prompt) => void handleSend(prompt, true)}
             />
 

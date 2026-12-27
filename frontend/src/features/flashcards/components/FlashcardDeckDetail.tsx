@@ -4,6 +4,8 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Check, Edit2, Loader2, Play, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { FlashcardApiService, type FlashcardDeck, type FlashcardItem } from '../services/flashcard.service';
+import { FlashcardCardFieldEditor } from './FlashcardCardFieldEditor';
+import { FlashcardRichTextDisplay } from './FlashcardRichTextDisplay';
 
 enum CardStatusFilter {
   ALL = 'ALL',
@@ -209,32 +211,26 @@ export function FlashcardDeckDetail({
 
       {/* Form thêm thẻ */}
       <form onSubmit={(e) => void handleAddCard(e)} className="grid gap-3 rounded-xl border border-[var(--border,#E2D5B8)] bg-white p-4 sm:grid-cols-2">
-        <label className="space-y-1 text-xs">
-          <span className="font-bold text-[var(--text-body,#2D1A10)]">Mặt trước (Câu hỏi / Thuật ngữ)</span>
-          <textarea
-            rows={2}
-            required
-            value={front}
-            onChange={(e) => setFront(e.target.value)}
-            placeholder="VD: Chiến thắng Bạch Đằng năm 938 do ai lãnh đạo?"
-            className="w-full rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 p-2 text-xs outline-none focus:border-[var(--gold,#B8893F)]"
-          />
-        </label>
-        <label className="space-y-1 text-xs">
-          <span className="font-bold text-[var(--text-body,#2D1A10)]">Mặt sau (Đáp án / Giải thích)</span>
-          <textarea
-            rows={2}
-            required
-            value={back}
-            onChange={(e) => setBack(e.target.value)}
-            placeholder="VD: Ngô Quyền — đánh tan quân Nam Hán, mở ra kỷ nguyên độc lập."
-            className="w-full rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 p-2 text-xs outline-none focus:border-[var(--gold,#B8893F)]"
-          />
-        </label>
+        <FlashcardCardFieldEditor
+          label="Mặt trước (Câu hỏi / Thuật ngữ)"
+          value={front}
+          onChange={setFront}
+          rows={3}
+          required
+          placeholder="VD: Chiến thắng Bạch Đằng năm 938 do ai lãnh đạo?"
+        />
+        <FlashcardCardFieldEditor
+          label="Mặt sau (Đáp án / Giải thích)"
+          value={back}
+          onChange={setBack}
+          rows={3}
+          required
+          placeholder="VD: Ngô Quyền — đánh tan quân Nam Hán, mở ra kỷ nguyên độc lập."
+        />
         <div className="flex justify-end sm:col-span-2">
           <button
             type="submit"
-            disabled={adding}
+            disabled={adding || !front.trim() || !back.trim()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary,#7A1F24)] px-4 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50 cursor-pointer"
           >
             {adding ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
@@ -294,18 +290,18 @@ export function FlashcardDeckDetail({
             <li key={card.id} className="rounded-xl border border-[var(--border,#E2D5B8)] bg-white p-3.5">
               {editingId === card.id ? (
                 <div className="space-y-2">
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <textarea
-                      rows={3}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FlashcardCardFieldEditor
+                      label="Mặt trước"
                       value={editFront}
-                      onChange={(e) => setEditFront(e.target.value)}
-                      className="rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 p-2 text-xs leading-relaxed outline-none"
+                      onChange={setEditFront}
+                      rows={3}
                     />
-                    <textarea
-                      rows={4}
+                    <FlashcardCardFieldEditor
+                      label="Mặt sau"
                       value={editBack}
-                      onChange={(e) => setEditBack(e.target.value)}
-                      className="rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 p-2 text-xs leading-relaxed outline-none"
+                      onChange={setEditBack}
+                      rows={4}
                     />
                   </div>
                   <div className="flex justify-end gap-1.5">
@@ -329,8 +325,16 @@ export function FlashcardDeckDetail({
               ) : (
                 <div className="flex items-start justify-between gap-3">
                   <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
-                    <div className="whitespace-pre-line text-xs font-bold leading-relaxed text-[var(--text-body,#2D1A10)]">{card.front}</div>
-                    <div className="whitespace-pre-line text-xs leading-relaxed text-[var(--text-muted,#7A6B57)]">{card.back}</div>
+                    <FlashcardRichTextDisplay
+                      content={card.front}
+                      compact
+                      className="text-xs font-bold leading-relaxed text-[var(--text-body,#2D1A10)]"
+                    />
+                    <FlashcardRichTextDisplay
+                      content={card.back}
+                      compact
+                      className="text-xs leading-relaxed text-[var(--text-muted,#7A6B57)]"
+                    />
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <span className="rounded border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)] px-2 py-0.5 text-[10px] font-semibold text-[var(--primary,#7A1F24)]">

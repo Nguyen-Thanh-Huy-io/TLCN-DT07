@@ -14,6 +14,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { IsSafeUrl } from '../../common/validators/is-safe-url.validator';
 
 export type BlogPostStatus = ContentStatus;
 export type PostTypeValue = PostType;
@@ -113,6 +114,7 @@ export class CreateBlogPostDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   coverImageUrl?: string;
 
   @ApiPropertyOptional({
@@ -178,6 +180,7 @@ export class UpdateBlogPostDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @IsSafeUrl({ allowEmpty: true })
   coverImageUrl?: string;
 
   @ApiPropertyOptional({ type: 'array' })

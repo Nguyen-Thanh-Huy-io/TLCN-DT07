@@ -13,19 +13,27 @@ interface EmailOtpVerifyPanelProps {
   onVerified: () => void | Promise<void>;
   onSkip?: () => void | Promise<void>;
   busy?: boolean;
+  initialCooldown?: number;
+  submitLabel?: string;
+  skipLabel?: string;
+  verifiedDescription?: string;
 }
 
-/** Bước nhập mã OTP 6 ký tự xác minh email ngay sau khi đăng ký tài khoản. */
+/** Bước nhập mã OTP 6 ký tự xác minh email ngay sau khi đăng ký hoặc từ màn hình đăng nhập. */
 export function EmailOtpVerifyPanel({
   email,
   onVerified,
   onSkip,
   busy = false,
+  initialCooldown = RESEND_COOLDOWN_SECONDS,
+  submitLabel = 'Xác minh & Bắt đầu học',
+  skipLabel = 'Xác minh sau, vào học ngay',
+  verifiedDescription = 'Đang đăng nhập và chuyển bạn vào trang học...',
 }: EmailOtpVerifyPanelProps) {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  const [cooldown, setCooldown] = useState(initialCooldown);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [verified, setVerified] = useState(false);
@@ -87,7 +95,7 @@ export function EmailOtpVerifyPanel({
         <h2 className="font-[family-name:var(--font-heading)] text-xl font-bold text-[#172b46]">
           Xác minh email thành công!
         </h2>
-        <p className="text-sm text-[#504640]">Đang đăng nhập và chuyển bạn vào trang học...</p>
+        <p className="text-sm text-[#504640]">{verifiedDescription}</p>
       </div>
     );
   }
@@ -127,7 +135,7 @@ export function EmailOtpVerifyPanel({
         disabled={loading || busy || otp.trim().length < OTP_REQUIRED_LENGTH}
         className="flex h-11 w-full cursor-pointer items-center justify-center rounded-lg bg-[#6e181b] text-sm font-semibold text-white transition hover:bg-[#501013] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {loading || busy ? 'Đang xác minh...' : 'Xác minh & Bắt đầu học'}
+        {loading || busy ? 'Đang xác minh...' : submitLabel}
       </button>
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
@@ -148,7 +156,7 @@ export function EmailOtpVerifyPanel({
             onClick={() => void onSkip()}
             className="inline-flex items-center gap-1 font-semibold text-[#5A4A3E] hover:text-[#2D1A10] hover:underline disabled:opacity-50 cursor-pointer"
           >
-            <span>Xác minh sau, vào học ngay</span>
+            <span>{skipLabel}</span>
             <ArrowRight size={13} />
           </button>
         )}

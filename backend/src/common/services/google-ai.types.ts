@@ -18,15 +18,28 @@ export interface GenerateAiJsonOptions {
   contextLabel?: string;
 }
 
+export type RagThinkingLevel = 'LOW' | 'MEDIUM';
+
 export interface GenerateGroundedJsonOptions extends GenerateAiJsonOptions {
   ragCorpus?: string;
   topK?: number;
   vectorDistanceThreshold?: number;
   enableGoogleSearch?: boolean;
+  /** Mức suy luận tường minh khi gọi Vertex RAG trên Gemini 3 Flash. */
+  ragThinkingLevel?: RagThinkingLevel;
   /** Đặt false để dùng suy luận mặc định của model khi gọi Vertex RAG trên Gemini 3 Flash. */
   useLowRagThinking?: boolean;
   /** Chặn tuyệt đối việc tự fallback về gọi LLM không gắn công cụ Grounding khi RAG/Google Search đang bật. */
   disableUngroundedFallback?: boolean;
+}
+
+export interface RetrieveRagContextsOptions {
+  ragCorpus: string;
+  query: string;
+  topK?: number;
+  vectorDistanceThreshold?: number;
+  timeoutMs?: number;
+  contextLabel?: string;
 }
 
 export interface RagGroundingChunk {
@@ -51,6 +64,13 @@ export interface GroundedJsonResult<T> {
   webSearchQueries?: string[];
   usedRag: boolean;
   usedGoogleSearch?: boolean;
+  providerMode: GoogleAiProviderMode;
+}
+
+export interface GroundedTextResult {
+  text: string;
+  groundingChunks: RagGroundingChunk[];
+  webSearchQueries: string[];
   providerMode: GoogleAiProviderMode;
 }
 

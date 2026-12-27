@@ -113,14 +113,11 @@ export function TimelineRouteFormCard({
   };
 
   return (
-    <fieldset
-      disabled={lockedForEditor || saving}
-      className="max-h-[576px] w-full min-w-0 max-w-full space-y-3 overflow-x-hidden overflow-y-auto rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xl backdrop-blur-sm"
-    >
+    <div className="max-h-[576px] w-full min-w-0 max-w-full space-y-3 overflow-x-hidden overflow-y-auto rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xl backdrop-blur-sm">
       <div className="flex items-center justify-between gap-2">
         <h3 className="m-0 flex items-center gap-1.5 text-sm font-bold text-slate-800">
           <Route size={15} className="text-[#7A1F24]" />
-          Mũi tên quan hệ (A → B)
+          {lockedForEditor ? 'Chi tiết mũi tên (Chỉ xem)' : 'Mũi tên quan hệ (A → B)'}
         </h3>
         <button
           type="button"
@@ -131,6 +128,17 @@ export function TimelineRouteFormCard({
           <X size={15} />
         </button>
       </div>
+
+      {lockedForEditor && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Dòng thời gian &amp; Bản đồ do Người duyệt (Admin) quản lý. Bạn đang ở chế độ chỉ xem.
+        </div>
+      )}
+
+      <fieldset
+        disabled={lockedForEditor || saving}
+        className={`min-w-0 space-y-3 border-0 p-0 ${lockedForEditor ? 'opacity-75' : ''}`}
+      >
 
       <div className="space-y-2 rounded-xl border border-[#B8893F]/40 bg-[#FFFBF2] p-3">
         <div className="flex items-center gap-2 text-[13px] font-semibold text-[#5C191C]">
@@ -294,6 +302,7 @@ export function TimelineRouteFormCard({
           <Save size={14} /> Lưu mũi tên
         </button>
       </div>
-    </fieldset>
+      </fieldset>
+    </div>
   );
 }

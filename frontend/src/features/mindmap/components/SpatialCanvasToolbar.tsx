@@ -212,7 +212,7 @@ export function SpatialCanvasToolbar({
   return (
     <>
       <div
-        aria-label="Thanh công cụ Bản đồ Khái niệm"
+        aria-label="Thanh công cụ Sơ đồ Khái niệm"
         onPointerDown={(e) => e.stopPropagation()}
         className="pointer-events-none absolute top-3 right-3.5 left-3.5 z-30 flex flex-wrap items-start justify-between gap-2.5"
       >

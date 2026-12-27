@@ -59,7 +59,7 @@ describe('HeaderDesktopNav Component', () => {
     const exploreBtn = screen.getByRole('button', { name: /khám phá/i });
     fireEvent.click(exploreBtn);
 
-    expect(screen.getByText('Bản đồ Khái niệm AI')).toBeInTheDocument();
+    expect(screen.getByText('Sơ đồ Khái niệm AI')).toBeInTheDocument();
     expect(screen.getByText('Sự kiện')).toBeInTheDocument();
   });
 });

@@ -7,6 +7,7 @@ import { NotificationGateway } from './notification.gateway';
 import { NotificationService } from './notification.service';
 import { AuthorPublishListener } from './author-publish.listener';
 import { ContentReviewListener } from './content-review.listener';
+import { UserRoleChangeListener } from './user-role-change.listener';
 
 @Module({
   imports: [QueueModule],
@@ -16,6 +17,7 @@ import { ContentReviewListener } from './content-review.listener';
     NotificationGateway,
     AuthorPublishListener,
     ContentReviewListener,
+    UserRoleChangeListener,
     PrismaService,
     RedisService,
   ],

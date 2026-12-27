@@ -355,6 +355,27 @@ export interface MapPinItem {
   yPercent?: number;
   yearText?: string;
   kind?: MapPinKind;
+  emoji?: string | null;
+}
+
+export enum MapTerritoryScope {
+  VIETNAM = 'VIETNAM',
+  WORLD = 'WORLD',
+}
+
+export interface MapTerritoryItem {
+  readonly id: string;
+  readonly name: string;
+  readonly subtitle?: string;
+  readonly strokeColor: string;
+  readonly fillColor: string;
+  readonly fillOpacity?: number;
+  readonly dashed?: boolean;
+  readonly scope?: MapTerritoryScope;
+  readonly boundaryIds?: readonly string[];
+  readonly polygon?: readonly (readonly [number, number])[];
+  readonly labelLat?: number | null;
+  readonly labelLng?: number | null;
 }
 
 export interface MapBlockData extends BaseBlockData {
@@ -372,6 +393,8 @@ export interface MapBlockData extends BaseBlockData {
   mapImageUrl?: string;
   mapImageCaption?: string;
   pins?: MapPinItem[];
+  routeEdges?: MapRouteEdge[];
+  territories?: MapTerritoryItem[];
 }
 
 export enum CalloutVariant {

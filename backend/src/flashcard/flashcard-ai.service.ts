@@ -6,8 +6,13 @@ import { GoogleAiService } from '../common/services/google-ai.service';
 import { PrismaService } from '../common/services/prisma.service';
 import { GenerateFlashcardsDto } from './dto/flashcard.dto';
 import {
+  buildFlashcardPipelineSteps,
   buildHeuristicFlashcardPreview,
   buildPromptContext,
+  ensureCardsSourceHint,
+  extractFlashcardWebQueries,
+  extractFlashcardWebSources,
+  type FlashcardWebSource,
   type GeneratedCardDraft,
   parseGeminiCardsResponse,
   pushUniqueCard,
@@ -24,7 +29,10 @@ import {
   FLASHCARD_STRICT_SOURCE_DIRECTIVE,
 } from './flashcard.constant';
 
-export type { GeneratedCardDraft } from './flashcard-ai.helper';
+export type {
+  FlashcardWebSource,
+  GeneratedCardDraft,
+} from './flashcard-ai.helper';
 
 export interface GeneratedFlashcardPreview {
   deckTitle: string;
@@ -34,6 +42,10 @@ export interface GeneratedFlashcardPreview {
   articleCount: number;
   lessonCount: number;
   wrongQuizCount: number;
+  usedGoogleSearch: boolean;
+  webSources: FlashcardWebSource[];
+  webSearchQueries: string[];
+  pipelineSteps: string[];
   provenance: AiProvenanceSummary;
 }
 
@@ -48,13 +60,14 @@ function resolveFlashcardFlags(
     dto.wrongQuestionIds?.length,
   );
   const autoLegacy = !hasExplicitIds && !topicHint;
+  const useGoogleSearch = Boolean(dto.useGoogleSearch);
   return {
     includeNotes: dto.includeNotes ?? (dto.noteIds === undefined && autoLegacy),
     includeWrongQuizzes:
       dto.includeWrongQuizzes ??
       (dto.wrongQuestionIds === undefined && autoLegacy),
-    effectiveUseRag:
-      dto.useRagExpansion ?? (!hasExplicitIds || Boolean(topicHint)),
+    useGoogleSearch,
+    effectiveUseRag: useGoogleSearch ? false : (dto.useRagExpansion ?? true),
   };
 }
 
@@ -88,8 +101,12 @@ export class FlashcardAiService {
   ): Promise<GeneratedFlashcardPreview> {
     const maxCards = dto.maxCards ?? FLASHCARD_LIMITS.DEFAULT_AI_CARDS;
     const topicHint = dto.topicHint?.trim();
-    const { includeNotes, includeWrongQuizzes, effectiveUseRag } =
-      resolveFlashcardFlags(dto, topicHint);
+    const {
+      includeNotes,
+      includeWrongQuizzes,
+      useGoogleSearch,
+      effectiveUseRag,
+    } = resolveFlashcardFlags(dto, topicHint);
 
     const resolved = await this.sourceResolver.resolveForUser(userId, {
       articleIds: dto.articleIds,
@@ -114,7 +131,8 @@ export class FlashcardAiService {
       throw new BadRequestException(FLASHCARD_MESSAGES.NO_AI_SOURCES);
     }
 
-    const strictSourceMode = resolved.hasExplicitSources && !effectiveUseRag;
+    const strictSourceMode =
+      resolved.hasExplicitSources && !effectiveUseRag && !useGoogleSearch;
     const fallbackSourceTitle = resolveSingleSourceTitle(articles, lessons);
 
     if (this.googleAi.isConfigured()) {
@@ -126,6 +144,7 @@ export class FlashcardAiService {
         wrongQuestions,
         maxCards,
         effectiveUseRag,
+        useGoogleSearch,
         strictSourceMode,
         fallbackSourceTitle,
       );
@@ -143,17 +162,45 @@ export class FlashcardAiService {
             pushUniqueCard(aiOutcome.result.cards, card, maxCards);
           }
         }
+        const cards = ensureCardsSourceHint(aiOutcome.result.cards, {
+          articles,
+          lessons,
+          notes,
+          webSources: aiOutcome.webSources,
+          usedGoogleSearch: aiOutcome.usedGoogleSearch,
+        });
+        const pipelineSteps = buildFlashcardPipelineSteps({
+          topicHint,
+          articleCount: articles.length,
+          lessonCount: lessons.length,
+          noteCount: notes.length,
+          wrongQuizCount: wrongQuestions.length,
+          useGoogleSearch,
+          usedGoogleSearch: aiOutcome.usedGoogleSearch,
+          usedRag: aiOutcome.usedRag,
+          strictSourceMode,
+          ragChunkCount: aiOutcome.ragChunkCount,
+          webSourceCount: aiOutcome.webSources.length,
+          webSearchQueryCount: aiOutcome.webSearchQueries.length,
+          cardCount: cards.length,
+          engine: AiGeneratorEngine.GEMINI_FLASH,
+        });
         return {
-          ...aiOutcome.result,
+          deckTitle: aiOutcome.result.deckTitle,
+          cards,
           engine: AiGeneratorEngine.GEMINI_FLASH,
           noteCount: notes.length,
           articleCount: articles.length,
           lessonCount: lessons.length,
           wrongQuizCount: wrongQuestions.length,
+          usedGoogleSearch: aiOutcome.usedGoogleSearch,
+          webSources: aiOutcome.webSources,
+          webSearchQueries: aiOutcome.webSearchQueries,
+          pipelineSteps,
           provenance: {
             sources: resolved.citations,
             usedRag: aiOutcome.usedRag,
-            usedGoogleSearch: false,
+            usedGoogleSearch: aiOutcome.usedGoogleSearch,
             strictSourceMode,
           },
         };
@@ -168,13 +215,41 @@ export class FlashcardAiService {
       maxCards,
       lessons,
     );
+    const cards = ensureCardsSourceHint(fallback.cards, {
+      articles,
+      lessons,
+      notes,
+      webSources: [],
+      usedGoogleSearch: false,
+    });
+    const pipelineSteps = buildFlashcardPipelineSteps({
+      topicHint,
+      articleCount: articles.length,
+      lessonCount: lessons.length,
+      noteCount: notes.length,
+      wrongQuizCount: wrongQuestions.length,
+      useGoogleSearch,
+      usedGoogleSearch: false,
+      usedRag: false,
+      strictSourceMode,
+      ragChunkCount: 0,
+      webSourceCount: 0,
+      webSearchQueryCount: 0,
+      cardCount: cards.length,
+      engine: AiGeneratorEngine.HEURISTIC,
+    });
     return {
-      ...fallback,
+      deckTitle: fallback.deckTitle,
+      cards,
       engine: AiGeneratorEngine.HEURISTIC,
       noteCount: notes.length,
       articleCount: articles.length,
       lessonCount: lessons.length,
       wrongQuizCount: wrongQuestions.length,
+      usedGoogleSearch: false,
+      webSources: [],
+      webSearchQueries: [],
+      pipelineSteps,
       provenance: {
         sources: resolved.citations,
         usedRag: false,
@@ -192,13 +267,19 @@ export class FlashcardAiService {
     wrongQuestions: SourceWrongQuestion[],
     maxCards: number,
     effectiveUseRag: boolean,
+    useGoogleSearch: boolean,
     strictSourceMode: boolean,
     fallbackSourceTitle?: string,
   ): Promise<{
     result: { deckTitle: string; cards: GeneratedCardDraft[] };
     usedRag: boolean;
+    usedGoogleSearch: boolean;
+    ragChunkCount: number;
+    webSources: FlashcardWebSource[];
+    webSearchQueries: string[];
   } | null> {
     const ragCorpus =
+      !useGoogleSearch &&
       effectiveUseRag &&
       (topicHint || articles.length > 0 || lessons.length > 0)
         ? config.google_cloud_rag_corpus
@@ -209,7 +290,7 @@ export class FlashcardAiService {
 
     const grounded = await this.googleAi.generateGroundedJson<{
       deckTitle?: unknown;
-      cards?: Array<{ front?: unknown; back?: unknown }>;
+      cards?: Array<{ front?: unknown; back?: unknown; sourceHint?: unknown }>;
     }>({
       systemPrompt,
       userPrompt: buildPromptContext(
@@ -224,10 +305,13 @@ export class FlashcardAiService {
       temperature: FLASHCARD_LIMITS.AI_TEMPERATURE,
       maxOutputTokens: FLASHCARD_LIMITS.AI_MAX_OUTPUT_TOKENS,
       timeoutMs: FLASHCARD_LIMITS.AI_TIMEOUT_MS,
-      contextLabel: 'flashcard',
-      ...(ragCorpus
+      contextLabel: useGoogleSearch
+        ? 'flashcard-google-search'
+        : 'flashcard-rag',
+      enableGoogleSearch: useGoogleSearch,
+      ragCorpus: useGoogleSearch ? undefined : ragCorpus || undefined,
+      ...(!useGoogleSearch && ragCorpus
         ? {
-            ragCorpus,
             topK: config.google_cloud_rag_top_k,
             vectorDistanceThreshold: config.google_cloud_rag_distance_threshold,
           }
@@ -242,9 +326,30 @@ export class FlashcardAiService {
       fallbackSourceTitle,
     );
     if (!parsed) return null;
+
+    const chunks = grounded.groundingChunks ?? [];
+    const webSources = useGoogleSearch
+      ? extractFlashcardWebSources(chunks)
+      : [];
+    const webSearchQueries = useGoogleSearch
+      ? extractFlashcardWebQueries(grounded.webSearchQueries)
+      : [];
+    const ragChunkCount = chunks.filter((chunk) => !chunk.isWeb).length;
+    const usedGoogleSearch =
+      useGoogleSearch &&
+      Boolean(
+        grounded.usedGoogleSearch ||
+        webSources.length > 0 ||
+        webSearchQueries.length > 0,
+      );
+
     return {
       result: parsed,
-      usedRag: Boolean(grounded.usedRag),
+      usedRag: !useGoogleSearch && Boolean(grounded.usedRag),
+      usedGoogleSearch,
+      ragChunkCount,
+      webSources,
+      webSearchQueries,
     };
   }
 }

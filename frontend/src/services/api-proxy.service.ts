@@ -14,6 +14,9 @@ const STRIPPED_REQUEST_HEADERS = new Set([
   'transfer-encoding',
   'accept-encoding',
   'keep-alive',
+  'x-forwarded-for',
+  'x-real-ip',
+  'forwarded',
 ]);
 
 const STRIPPED_RESPONSE_HEADERS = new Set([
@@ -24,8 +27,35 @@ const STRIPPED_RESPONSE_HEADERS = new Set([
   'keep-alive',
 ]);
 
+const BLOCKED_INTERNAL_FIRST_SEGMENTS = new Set(['metrics', 'docs', 'docs-json']);
+const BLOCKED_PATH_STATUS = 404;
+const BLOCKED_PATH_MESSAGE = 'Đường dẫn không tồn tại.';
+
 const UPSTREAM_UNAVAILABLE_STATUS = 502;
 const UPSTREAM_UNAVAILABLE_MESSAGE = 'Không thể kết nối máy chủ Backend lúc này.';
+
+function isBlockedInternalPath(pathSegments: readonly string[]): boolean {
+  const normalized: string[] = [];
+  for (const rawSegment of pathSegments) {
+    let decoded = rawSegment;
+    try {
+      decoded = decodeURIComponent(rawSegment);
+    } catch {
+      return true;
+    }
+    for (const part of decoded.split(/[\\/]+/)) {
+      const lower = part.trim().toLowerCase();
+      if (!lower || lower === '.') continue;
+      if (lower === '..') {
+        normalized.pop();
+        continue;
+      }
+      normalized.push(lower);
+    }
+  }
+  const firstSegment = normalized[0];
+  return firstSegment !== undefined && BLOCKED_INTERNAL_FIRST_SEGMENTS.has(firstSegment);
+}
 
 function buildForwardHeaders(source: Headers): Headers {
   const forwarded = new Headers();
@@ -69,6 +99,17 @@ export async function forwardApiProxyRequest(
   request: NextRequest,
   pathSegments: readonly string[],
 ): Promise<Response> {
+  if (isBlockedInternalPath(pathSegments)) {
+    return NextResponse.json(
+      {
+        success: false,
+        statusCode: BLOCKED_PATH_STATUS,
+        message: BLOCKED_PATH_MESSAGE,
+      },
+      { status: BLOCKED_PATH_STATUS },
+    );
+  }
+
   const backendBase = resolveRuntimeBackendUrl();
   const joinedPath = pathSegments.map((segment) => encodeURIComponent(segment)).join('/');
   const targetUrl = `${backendBase}/${joinedPath}${request.nextUrl.search}`;

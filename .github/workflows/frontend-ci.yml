@@ -211,13 +211,13 @@ jobs:
           trap cleanup EXIT
 
           for i in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}/metrics >/dev/null && curl -fsS http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}/login >/dev/null; then
+            if curl -fsS http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}/ >/dev/null && curl -fsS http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}/login >/dev/null; then
               break
             fi
             sleep 1
           done
 
-          if ! curl -fsS http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}/metrics >/dev/null || ! curl -fsS http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}/login >/dev/null; then
+          if ! curl -fsS http://127.0.0.1:${{ env.BACKEND_E2E_PORT }}/ >/dev/null || ! curl -fsS http://127.0.0.1:${{ env.FRONTEND_E2E_PORT }}/login >/dev/null; then
             cat backend/coverage/be-ui-e2e.log || true
             cat frontend/coverage/fe-ui-e2e.log || true
             exit 1

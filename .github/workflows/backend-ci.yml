@@ -185,13 +185,13 @@ jobs:
           trap 'kill $BE_PID 2>/dev/null || true' EXIT
 
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }}/metrics >/dev/null; then
+            if curl -fsS http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }}/ >/dev/null; then
               break
             fi
             sleep 1
           done
 
-          if ! curl -fsS http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }}/metrics >/dev/null; then
+          if ! curl -fsS http://127.0.0.1:${{ env.BACKEND_SMOKE_PORT }}/ >/dev/null; then
             cat coverage/be-perf.log || true
             exit 1
           fi
@@ -298,4 +298,4 @@ jobs:
           echo "Approved Backend image for release:"
           echo " - ${DOCKER_IMAGE}:${GITHUB_SHA}"
           echo " - ${DOCKER_IMAGE}:latest"
-          echo "Health endpoint verification target: GET /metrics (HTTP 200)"
+          echo "Health endpoint verification target: GET / (HTTP 200)"

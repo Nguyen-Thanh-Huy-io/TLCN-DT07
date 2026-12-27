@@ -194,11 +194,12 @@ export function buildFlashcardsFromMindmapNodes(
 
   for (const node of graph.nodes) {
     if (!targetNodeIds.has(node.id)) continue;
+    const cleanTitle = node.title.trim() || 'Ý kiến thức';
     const breadcrumb = buildAncestorBreadcrumb(node.id, tree) || cleanMapTitle;
     const hasTimeChip = Boolean(node.dateLabel?.trim() || node.badge?.trim());
     const front = hasTimeChip
-      ? `[${breadcrumb}] Sự kiện "${node.title.trim()}" gắn với mốc thời gian & nội dung trọng tâm nào?`
-      : `[${breadcrumb}] Trình bày ý kiến thức thuộc nhánh này?`;
+      ? `[${breadcrumb}] Sự kiện "${cleanTitle}" gắn với mốc thời gian & nội dung trọng tâm nào?`
+      : `[${breadcrumb}] "${cleanTitle}" có nội dung trọng tâm là gì?`;
 
     cards.push({
       front: front.slice(0, 480),

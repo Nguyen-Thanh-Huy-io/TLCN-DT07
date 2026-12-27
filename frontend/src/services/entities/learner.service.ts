@@ -377,6 +377,7 @@ export interface CurriculumTrackItem {
   coverImageUrl?: string | null;
   displayOrder: number;
   status: ContentStatus;
+  createdBy?: string | null;
   paths?: Array<{
     id: string;
     title: string;
@@ -386,6 +387,7 @@ export interface CurriculumTrackItem {
     prerequisitePathId?: string | null;
     stageExamQuizId?: string | null;
     stageExamPassScore?: number | null;
+    createdBy?: string | null;
   }>;
 }
 
@@ -417,6 +419,7 @@ export interface LearningPathItem {
   topicId?: string | null;
   trackId?: string | null;
   stageOrder?: number;
+  createdBy?: string | null;
   track?: {
     id: string;
     title: string;
@@ -424,6 +427,7 @@ export interface LearningPathItem {
     description?: string | null;
     displayOrder: number;
     status: ContentStatus;
+    createdBy?: string | null;
   } | null;
   prerequisitePathId?: string | null;
   prerequisitePath?: {
@@ -467,6 +471,11 @@ export interface CreateChapterDto {
   quizItems?: ChapterQuizInputDto[];
 }
 
+export enum LearningPathReviewDecision {
+  APPROVE = 'APPROVE',
+  REJECT = 'REJECT',
+}
+
 export class LearningPathApiService {
   static async getTracks(): Promise<CurriculumTrackItem[]> {
     const res = await api.get('/learning-paths/tracks');
@@ -507,6 +516,14 @@ export class LearningPathApiService {
 
   static async updateLearningPath(id: string, dto: Partial<CreateLearningPathDto>): Promise<LearningPathItem> {
     const res = await api.put(`/learning-paths/${id}`, dto);
+    return res.data?.data || res.data;
+  }
+
+  static async reviewLearningPath(
+    id: string,
+    dto: { decision: LearningPathReviewDecision; reason?: string },
+  ): Promise<LearningPathItem> {
+    const res = await api.patch(`/learning-paths/${id}/review`, dto);
     return res.data?.data || res.data;
   }
 

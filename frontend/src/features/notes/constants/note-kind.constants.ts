@@ -31,6 +31,8 @@ export interface NoteKindMeta {
   decoration: string | null;
 }
 
+const IMPORTANT_LABEL = 'Quan trọng';
+
 /** Thứ tự = thứ tự hiện trong popup chọn loại và bộ lọc sổ ghi chú. */
 export const NOTE_KIND_META: Record<NoteKindValue, NoteKindMeta> = {
   [NOTE_KIND.HIGHLIGHT]: { label: 'Tô sáng', icon: Highlighter, placeholder: null, decoration: null },
@@ -48,7 +50,7 @@ export const NOTE_KIND_META: Record<NoteKindValue, NoteKindMeta> = {
     decoration: 'hisgo-note-kind-question',
   },
   [NOTE_KIND.IMPORTANT]: {
-    label: 'Quan trọng',
+    label: IMPORTANT_LABEL,
     icon: Star,
     placeholder: null,
     decoration: 'hisgo-note-kind-important',
@@ -118,6 +120,118 @@ export function cssHighlightNamesFor(note: {
 /** Khớp NOTE_LABEL_MAX_LENGTH / NOTE_LABELS_MAX ở backend/src/note/dto/note.dto.ts. */
 export const NOTE_LABEL_MAX_LENGTH = 40;
 export const NOTE_LABELS_MAX = 10;
+
+export interface NoteEmojiChoice {
+  emoji: string;
+  label: string;
+}
+
+/** Bảng chọn Emoji nhanh (học tập & lịch sử) cho nút chọn Emoji tự do trong nhãn ghi chú. */
+export const NOTE_EMOJI_CHOICES: ReadonlyArray<NoteEmojiChoice> = [
+  { emoji: '💡', label: 'Ý chính' },
+  { emoji: '⭐', label: IMPORTANT_LABEL },
+  { emoji: '❓', label: 'Câu hỏi' },
+  { emoji: '📖', label: 'Khái niệm' },
+  { emoji: '🔥', label: 'Thi hay ra' },
+  { emoji: '📌', label: 'Ghi nhớ' },
+  { emoji: '🔗', label: 'Liên hệ' },
+  { emoji: '🧠', label: 'Tư duy' },
+  { emoji: '⚔️', label: 'Chiến trận' },
+  { emoji: '🏛️', label: 'Thiết chế' },
+  { emoji: '📜', label: 'Tư liệu' },
+  { emoji: '🌍', label: 'Thế giới' },
+  { emoji: '👑', label: 'Nhân vật' },
+  { emoji: '⏳', label: 'Diễn biến' },
+  { emoji: '🎯', label: 'Trọng tâm' },
+  { emoji: '✅', label: 'Đã nắm' },
+  { emoji: '⚠️', label: 'Lưu ý' },
+  { emoji: '📝', label: 'Tóm tắt' },
+  { emoji: '💬', label: 'Bình luận' },
+  { emoji: '🔍', label: 'Phân tích' },
+  { emoji: '🏆', label: 'Thành tựu' },
+  { emoji: '📅', label: 'Mốc thời gian' },
+  { emoji: '🗺️', label: 'Địa lý' },
+  { emoji: '🎓', label: 'Bài học' },
+];
+
+export interface EmojiTagPreset {
+  emoji: string;
+  label: string;
+  value: string;
+  suggestedKind: NoteKindValue;
+}
+
+/** Bộ nhãn Emoji + Tag linh hoạt lưu trực tiếp vào `labels: string[]` (0 DB migration). */
+export const EMOJI_TAG_PRESETS: ReadonlyArray<EmojiTagPreset> = [
+  { emoji: '💡', label: 'Ý chính', value: '💡 Ý chính', suggestedKind: NOTE_KIND.NOTE },
+  { emoji: '⭐', label: IMPORTANT_LABEL, value: '⭐ Quan trọng', suggestedKind: NOTE_KIND.IMPORTANT },
+  { emoji: '❓', label: 'Cần xem lại', value: '❓ Cần xem lại', suggestedKind: NOTE_KIND.QUESTION },
+  { emoji: '📖', label: 'Khái niệm', value: '📖 Khái niệm', suggestedKind: NOTE_KIND.DEFINITION },
+  { emoji: '🔥', label: 'Thi hay ra', value: '🔥 Thi hay ra', suggestedKind: NOTE_KIND.IMPORTANT },
+  { emoji: '📌', label: 'Ghi nhớ', value: '📌 Ghi nhớ', suggestedKind: NOTE_KIND.NOTE },
+  { emoji: '🔗', label: 'Liên hệ', value: '🔗 Liên hệ', suggestedKind: NOTE_KIND.NOTE },
+];
+
+const EMOJI_TAG_PRESET_BY_VALUE = new Map<string, EmojiTagPreset>(
+  EMOJI_TAG_PRESETS.map((preset) => [preset.value, preset]),
+);
+
+const isEmojiCodePoint = (cp: number): boolean =>
+  (cp >= 0x1f000 && cp <= 0x1faff) ||
+  (cp >= 0x2600 && cp <= 0x27bf) ||
+  (cp >= 0x2300 && cp <= 0x23ff) ||
+  (cp >= 0x2b00 && cp <= 0x2bff) ||
+  cp === 0x203c ||
+  cp === 0x2049 ||
+  cp === 0x2139 ||
+  cp === 0x2194 ||
+  cp === 0x2195 ||
+  cp === 0x21a9 ||
+  cp === 0x21aa;
+
+/** Lấy emoji đầu tiên của nhãn (hỗ trợ cả preset lẫn emoji user tự gõ, tương thích ES2017). */
+export function extractLeadingEmoji(label: string): string | null {
+  const trimmed = label.trim();
+  if (!trimmed) return null;
+  const preset = EMOJI_TAG_PRESET_BY_VALUE.get(trimmed);
+  if (preset) return preset.emoji;
+  const firstCp = trimmed.codePointAt(0);
+  if (firstCp === undefined || !isEmojiCodePoint(firstCp)) return null;
+  const firstToken = trimmed.split(/\s+/)[0];
+  return firstToken && Array.from(firstToken).length <= 3 ? firstToken : String.fromCodePoint(firstCp);
+}
+
+/** Hiển thị nhãn gọn: giữ nguyên nếu đã bắt đầu bằng emoji, thêm `#` cho tag chữ thuần. */
+export function formatNoteLabel(label: string): string {
+  const trimmed = label.trim();
+  if (!trimmed) return '';
+  return extractLeadingEmoji(trimmed) ? trimmed : `#${trimmed}`;
+}
+
+/** Đồng bộ `kind` khi user chọn/bỏ các chip Emoji + Tag để bộ lọc cũ vẫn hoạt động. */
+export function inferNoteKindFromLabels(
+  labels: readonly string[],
+  fallbackKind: NoteKindValue = NOTE_KIND.NOTE,
+): NoteKindValue {
+  for (let i = labels.length - 1; i >= 0; i -= 1) {
+    const preset = EMOJI_TAG_PRESET_BY_VALUE.get(labels[i]);
+    if (preset && preset.suggestedKind !== NOTE_KIND.NOTE) {
+      return preset.suggestedKind;
+    }
+  }
+  return fallbackKind;
+}
+
+/** Loại gốc để fallback khi user gỡ bỏ chip emoji đang gợi ý `kind` hiện tại. */
+export function resolveBaseNoteKind(
+  kind: NoteKindValue,
+  labels: readonly string[],
+): NoteKindValue {
+  const matchesPreset = EMOJI_TAG_PRESETS.some(
+    (preset) => preset.suggestedKind === kind && labels.includes(preset.value),
+  );
+  return matchesPreset ? NOTE_KIND.NOTE : kind;
+}
 
 export const NOTE_ACTIVE_COLOR_STORAGE_KEY = 'hisgo:note-active-color';
 

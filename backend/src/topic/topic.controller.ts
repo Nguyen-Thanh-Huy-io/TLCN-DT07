@@ -7,9 +7,12 @@ import {
   Param,
   Delete,
   Query,
+  Req,
+  UseGuards,
   HttpStatus,
   HttpCode,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import {
   ApiTags,
   ApiOperation,
@@ -25,7 +28,15 @@ import { TopicResponseDto } from './dto/topic-response.dto';
 import { AssignChildrenDto } from './dto/assign-children.dto';
 import { ReorderTopicsDto } from './dto/reorder-topics.dto';
 import { ROLE_GROUPS } from '../common/access/access.constant';
-import { ContentWrite, RequireRoles } from '../common/access/access.decorator';
+import {
+  ContentWrite,
+  RequirePolicy,
+  RequireRoles,
+} from '../common/access/access.decorator';
+import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
+import { isStaffActor } from '../common/access/content-ownership.policy';
+import { currentUser } from '../common/access/roles.guard';
+import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 
 @ApiTags('Topics - Chủ đề Lịch sử')
 @Controller('topics')
@@ -59,6 +70,7 @@ export class TopicController {
   }
 
   @Get()
+  @RequirePolicy(CmsResource.TOPIC, CmsAction.READ)
   @ApiOperation({
     summary: 'Lấy danh sách các chủ đề lịch sử',
     description: 'Hỗ trợ phân trang, lọc theo status và tìm kiếm từ khóa.',
@@ -72,20 +84,25 @@ export class TopicController {
   }
 
   @Get('tree')
+  @UseGuards(OptionalAuthGuard)
   @ApiOperation({
     summary:
       'Lấy cấu trúc Cây Tri thức phân cấp (Composite Tree) của các chủ đề',
-    description: 'Trả về cây đa cấp (Root topics kèm children và lessons)',
+    description:
+      'Trả về cây đa cấp (Root topics kèm children và lessons). Khách chỉ nhận nội dung PUBLISHED.',
   })
   @ApiResponse({
     status: HttpStatus.OK,
     description: 'Lấy cây chủ đề thành công',
   })
-  async getTopicTree() {
-    return this.topicService.getTopicTree();
+  async getTopicTree(@Req() req: Request) {
+    return this.topicService.getTopicTree({
+      publishedOnly: !isStaffActor(currentUser(req)),
+    });
   }
 
   @Get(':id')
+  @RequirePolicy(CmsResource.TOPIC, CmsAction.READ)
   @ApiOperation({
     summary: 'Lấy chi tiết một chủ đề lịch sử theo ID',
     description:

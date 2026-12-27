@@ -1,5 +1,6 @@
 import * as http from 'node:http';
 import * as https from 'node:https';
+import * as path from 'node:path';
 import {
   ExtractedGroundingMetadata,
   GenerateGroundedJsonOptions,
@@ -134,16 +135,78 @@ export function buildGeminiApiGenerateEndpoint(
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 }
 
-export function shouldUseLowRagThinking(
+export function buildVertexRetrieveContextsEndpoint(
+  projectId: string,
+  ragLocation: string,
+): string {
+  const host =
+    ragLocation === VERTEX_GLOBAL_LOCATION
+      ? VERTEX_API_DOMAIN
+      : `${ragLocation}-${VERTEX_API_DOMAIN}`;
+  return `https://${host}/v1beta1/projects/${encodeURIComponent(
+    projectId,
+  )}/locations/${encodeURIComponent(ragLocation)}:retrieveContexts`;
+}
+
+function toRetrievedRagContextChunk(item: unknown): RagGroundingChunk | null {
+  if (!item || typeof item !== 'object') return null;
+  const rec = item as Record<string, unknown>;
+  const uri = typeof rec.sourceUri === 'string' ? rec.sourceUri.trim() : '';
+  const displayName =
+    typeof rec.sourceDisplayName === 'string'
+      ? rec.sourceDisplayName.trim()
+      : '';
+  const text = typeof rec.text === 'string' ? rec.text.trim() : '';
+  if (!uri && !text) return null;
+  return {
+    uri,
+    title: displayName || (uri ? path.posix.basename(uri) : ''),
+    text,
+  };
+}
+
+export function extractRetrievedRagChunks(
+  payload: unknown,
+): RagGroundingChunk[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const rawList = (payload as { contexts?: { contexts?: unknown } }).contexts
+    ?.contexts;
+  if (!Array.isArray(rawList)) return [];
+
+  return rawList
+    .map(toRetrievedRagContextChunk)
+    .filter((chunk): chunk is RagGroundingChunk => chunk !== null);
+}
+
+function supportsRagThinkingConfig(
   options: GenerateGroundedJsonOptions,
   model: string,
 ): boolean {
   return (
-    options.useLowRagThinking !== false &&
-    Boolean(options.ragCorpus?.trim()) &&
+    (Boolean(options.ragCorpus?.trim()) || Boolean(options.ragThinkingLevel)) &&
     !options.enableGoogleSearch &&
     /^gemini-3(?:\.\d+)?-flash(?:-|$)/i.test(model)
   );
+}
+
+export function shouldUseLowRagThinking(
+  options: GenerateGroundedJsonOptions,
+  model: string,
+): boolean {
+  if (!supportsRagThinkingConfig(options, model)) return false;
+  if (options.ragThinkingLevel) return options.ragThinkingLevel === 'LOW';
+  return options.useLowRagThinking !== false;
+}
+
+export function resolveRagThinkingConfig(
+  options: GenerateGroundedJsonOptions,
+  model: string,
+): { thinkingLevel: 'LOW' | 'MEDIUM' } | null {
+  if (!supportsRagThinkingConfig(options, model)) return null;
+  if (options.ragThinkingLevel) {
+    return { thinkingLevel: options.ragThinkingLevel };
+  }
+  return options.useLowRagThinking !== false ? { thinkingLevel: 'LOW' } : null;
 }
 
 export function extractCandidateText(payload: unknown): string | null {
@@ -203,9 +266,12 @@ function toGroundingChunk(item: unknown): RagGroundingChunk | null {
   return null;
 }
 
+const MIN_GROUNDING_SUPPORT_CONFIDENCE = 0.65;
+
 interface RawGroundingSupport {
   segment?: { text?: unknown };
   groundingChunkIndices?: unknown;
+  confidenceScores?: unknown;
 }
 
 function stripGroundedJsonEnvelope(rawSegment: string): string {
@@ -277,8 +343,15 @@ function attachSupportMetadata(
     const indices = Array.isArray(sup?.groundingChunkIndices)
       ? sup.groundingChunkIndices
       : [];
-    indices.forEach((idx: unknown) => {
+    const scores = Array.isArray(sup?.confidenceScores)
+      ? sup.confidenceScores
+      : [];
+    indices.forEach((idx: unknown, pos: number) => {
       if (typeof idx !== 'number') return;
+      const score = typeof scores[pos] === 'number' ? scores[pos] : undefined;
+      if (score !== undefined && score < MIN_GROUNDING_SUPPORT_CONFIDENCE) {
+        return;
+      }
       const target = chunks[idx];
       if (!target) return;
       target.cited = true;

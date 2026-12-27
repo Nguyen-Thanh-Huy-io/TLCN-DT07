@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Check,
@@ -15,9 +15,17 @@ import {
 } from '@/components/hisgo/LearningSplitWorkspace';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
-import { LEARNING_ROUTES } from '@/constants/routes';
+import {
+  FLASHCARD_DECK_ID_PARAM,
+  LEARNING_ROUTES,
+  flashcardDeckRoute,
+} from '@/constants/routes';
 import { BridgeQueryParam } from '@/services/navigation/ecosystem-bridge.facade';
-import { DEFAULT_NOTE_DECK_TITLE } from '../constants/flashcard.constants';
+import {
+  DEFAULT_NOTE_DECK_TITLE,
+  MIXED_STUDY_DECK_ID,
+  MIXED_STUDY_DECK_TITLE,
+} from '../constants/flashcard.constants';
 import {
   FlashcardApiService,
   type FlashcardDeck,
@@ -204,6 +212,7 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
   const searchParams = useSearchParams();
   const urlAiTopic = searchParams.get(BridgeQueryParam.AI_TOPIC)?.trim() ?? '';
   const urlFromWrongQuiz = searchParams.get(BridgeQueryParam.FROM_WRONG_QUIZ) === '1';
+  const urlDeckId = searchParams.get(FLASHCARD_DECK_ID_PARAM)?.trim() ?? '';
 
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [loading, setLoading] = useState(true);
@@ -214,11 +223,18 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
   const [selectedDeck, setSelectedDeck] = useState<FlashcardDeck | null>(null);
   const [deckCards, setDeckCards] = useState<FlashcardItem[]>([]);
   const [loadingCards, setLoadingCards] = useState(false);
+  const loadedDeckIdRef = useRef<string | null>(null);
 
+  const [startingMixedStudy, setStartingMixedStudy] = useState(false);
   const [studying, setStudying] = useState<{
     deck: FlashcardDeck;
+    deckTitle?: string;
+    cards?: FlashcardItem[];
     studyDecks?: FlashcardDeck[];
     maxNewCards?: number;
+    hasMoreMixedDue?: boolean;
+    remainingMixedCount?: number;
+    sessionKey?: number;
     all: boolean;
   } | null>(null);
   const [showAiGenerator, setShowAiGenerator] = useState(
@@ -232,7 +248,7 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
   const closeAiGenerator = () => {
     setShowAiGenerator(false);
     if (urlAiTopic || urlFromWrongQuiz) {
-      router.replace(LEARNING_ROUTES.FLASHCARDS, { scroll: false });
+      router.replace(flashcardDeckRoute(selectedDeck?.id), { scroll: false });
     }
   };
 
@@ -265,7 +281,8 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
     };
   }, [onDueCountChange]);
 
-  const openDeck = async (deck: FlashcardDeck) => {
+  const loadDeckCards = useCallback(async (deck: FlashcardDeck) => {
+    loadedDeckIdRef.current = deck.id;
     setSelectedDeck(deck);
     setLoadingCards(true);
     setError(null);
@@ -276,7 +293,46 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
     } finally {
       setLoadingCards(false);
     }
-  };
+  }, []);
+
+  const openDeck = useCallback(
+    (deck: FlashcardDeck) => {
+      void loadDeckCards(deck);
+      if (urlDeckId !== deck.id) {
+        router.replace(flashcardDeckRoute(deck.id), { scroll: false });
+      }
+    },
+    [loadDeckCards, router, urlDeckId],
+  );
+
+  const closeDeck = useCallback(() => {
+    loadedDeckIdRef.current = null;
+    setSelectedDeck(null);
+    if (urlDeckId) {
+      router.replace(LEARNING_ROUTES.FLASHCARDS, { scroll: false });
+    }
+  }, [router, urlDeckId]);
+
+  useEffect(() => {
+    if (!urlDeckId) {
+      if (loadedDeckIdRef.current !== null) {
+        loadedDeckIdRef.current = null;
+        queueMicrotask(() => setSelectedDeck(null));
+      }
+      return;
+    }
+    if (loading) return;
+    const matched = decks.find((d) => d.id === urlDeckId);
+    if (!matched) {
+      loadedDeckIdRef.current = null;
+      queueMicrotask(() => setSelectedDeck(null));
+      router.replace(LEARNING_ROUTES.FLASHCARDS, { scroll: false });
+      return;
+    }
+    if (loadedDeckIdRef.current !== matched.id) {
+      queueMicrotask(() => void loadDeckCards(matched));
+    }
+  }, [decks, loadDeckCards, loading, router, urlDeckId]);
 
   const handleCreateDeck = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -299,12 +355,49 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
   const handleDeleteDeck = async (deckId: string) => {
     try {
       await FlashcardApiService.deleteDeck(deckId);
-      if (selectedDeck?.id === deckId) setSelectedDeck(null);
+      if (selectedDeck?.id === deckId) closeDeck();
       await reloadDecks();
     } catch (err) {
       setError(extractErrorMessage(err, 'Không xoá được bộ thẻ.'));
     }
   };
+
+  const handleStartMixedStudy = useCallback(async () => {
+    if (startingMixedStudy) return;
+    setStartingMixedStudy(true);
+    setError(null);
+    try {
+      const res = await FlashcardApiService.getAllDueCards();
+      if (res.cards.length === 0) {
+        appToast.info('Không có thẻ đến hạn', 'Hôm nay bạn không có thẻ nào cần ôn tổng hợp.');
+        setStudying(null);
+        await reloadDecks();
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      setStudying((prev) => ({
+        deck: {
+          id: MIXED_STUDY_DECK_ID,
+          title: MIXED_STUDY_DECK_TITLE,
+          description: null,
+          totalCards: res.totalDueCount,
+          dueCards: res.totalDueCount,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        deckTitle: MIXED_STUDY_DECK_TITLE,
+        cards: res.cards,
+        hasMoreMixedDue: res.hasMore,
+        remainingMixedCount: Math.max(0, res.totalDueCount - res.cards.length),
+        sessionKey: (prev?.sessionKey ?? 0) + 1,
+        all: false,
+      }));
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Không tải được danh sách thẻ ôn tổng hợp.'));
+    } finally {
+      setStartingMixedStudy(false);
+    }
+  }, [reloadDecks, startingMixedStudy]);
 
   const handleStudyAllDue = (maxNewCards: number) => {
     const dueDecks = decks.filter((d) => d.dueCards > 0);
@@ -361,10 +454,22 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
       {studying ? (
         <div className="rounded-2xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-surface,#FAF6EA)] p-5 sm:p-6 shadow-xs">
           <FlashcardStudySession
+            key={studying.sessionKey ?? `${studying.deck.id}-${studying.all ? 'all' : 'due'}`}
             deck={studying.deck}
+            deckTitle={studying.deckTitle}
+            cards={studying.cards}
             studyDecks={studying.studyDecks}
             maxNewCards={studying.maxNewCards}
             studyAll={studying.all}
+            hasMoreMixedDue={studying.hasMoreMixedDue}
+            remainingMixedCount={studying.remainingMixedCount}
+            continuingMixedStudy={startingMixedStudy}
+            onContinueMixedStudy={
+              studying.cards ? () => void handleStartMixedStudy() : undefined
+            }
+            onSessionComplete={() => {
+              void reloadDecks();
+            }}
             onExit={() => {
               const current = studying.deck;
               setStudying(null);
@@ -379,7 +484,7 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
             deck={selectedDeck}
             cards={deckCards}
             loading={loadingCards}
-            onBack={() => setSelectedDeck(null)}
+            onBack={closeDeck}
             onStudyDue={() => setStudying({ deck: selectedDeck, all: false })}
             onStudyAll={() => setStudying({ deck: selectedDeck, all: true })}
             onCardsChange={async (next) => {
@@ -427,6 +532,8 @@ export function FlashcardsSection({ onDueCountChange }: { onDueCountChange?: (du
             onOpenAiGenerator={() => setShowAiGenerator(true)}
             onDeleteDeck={(id) => void handleDeleteDeck(id)}
             onStudyAllDue={handleStudyAllDue}
+            onStartMixedStudy={() => void handleStartMixedStudy()}
+            startingMixedStudy={startingMixedStudy}
             onStudyDue={(deck) => setStudying({ deck, all: false })}
             onStudyAll={(deck) => setStudying({ deck, all: true })}
             onOpenDeck={(deck) => void openDeck(deck)}

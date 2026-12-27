@@ -5,7 +5,6 @@ import dynamic from 'next/dynamic';
 import {
   AlertTriangle,
   ArrowDown,
-  ArrowRight,
   ArrowUp,
   BookOpen,
   Check,
@@ -63,9 +62,9 @@ import { extractErrorMessage } from '@/services/api';
 import { TimelineTerritoryFloatingCard } from './TimelineTerritoriesPanel';
 import {
   MAX_LINKED_ARTICLES,
-  PIN_KIND_EMOJI,
   PIN_PRECISION_LABELS,
   TimelinePinFormCard,
+  resolvePinDisplayEmoji,
   type PinFormState,
   type PinLinkedArticle,
   type TimelineNodeOption,
@@ -199,6 +198,7 @@ function createEmptyForm(timelineStatus?: ContentStatusValue): PinFormState {
     latitude: '21.0285',
     longitude: '105.8542',
     pinKind: TimelineMapPinKind.LANDMARK,
+    emoji: '',
     roleLabel: '',
     timeLabel: '',
     timelineNodeId: null,
@@ -208,8 +208,6 @@ function createEmptyForm(timelineStatus?: ContentStatusValue): PinFormState {
     sourceText: '',
     sourceUrl: '',
     precision: TIMELINE_MAP_PIN_PRECISION.EXACT,
-    historicalName: '',
-    modernName: '',
   };
 }
 
@@ -254,10 +252,9 @@ function buildPinMetadata(form: PinFormState): TimelineMapPinMetadata {
     sourceText: form.sourceText.trim() || null,
     sourceUrl: form.sourceUrl.trim() || null,
     precision: form.precision,
-    historicalName: form.historicalName.trim() || null,
-    modernName: form.modernName.trim() || null,
     roleLabel: form.roleLabel.trim() || null,
     timeLabel: form.timeLabel.trim() || null,
+    emoji: form.emoji.trim() || null,
     articleIds,
   };
 }
@@ -336,6 +333,7 @@ function pinToForm(pin: TimelineMapPinItem): PinFormState {
     latitude: String(pin.latitude),
     longitude: String(pin.longitude),
     pinKind: pin.pinKind,
+    emoji: meta?.emoji?.trim() ?? '',
     roleLabel: meta?.roleLabel ?? '',
     timeLabel: meta?.timeLabel ?? '',
     timelineNodeId: resolvePinNodeId(pin),
@@ -348,8 +346,6 @@ function pinToForm(pin: TimelineMapPinItem): PinFormState {
       meta?.precision === TIMELINE_MAP_PIN_PRECISION.APPROXIMATE
         ? TIMELINE_MAP_PIN_PRECISION.APPROXIMATE
         : TIMELINE_MAP_PIN_PRECISION.EXACT,
-    historicalName: meta?.historicalName ?? '',
-    modernName: meta?.modernName ?? '',
   };
 }
 
@@ -506,6 +502,7 @@ function buildCanvasPins(params: {
     label: p.title,
     yearText: resolvePinDisplayTime(p) ?? undefined,
     kind: toCanvasPinKind(p.pinKind),
+    emoji: p.metadata?.emoji?.trim() || null,
     lat: p.id === params.editingPinId && params.hasValidDraftCoords ? params.parsedLat : p.latitude,
     lng: p.id === params.editingPinId && params.hasValidDraftCoords ? params.parsedLng : p.longitude,
     description: p.summary ?? undefined,
@@ -521,6 +518,7 @@ function buildCanvasPins(params: {
       label: params.form.title.trim() || 'Điểm mới',
       yearText: params.form.timeLabel.trim() || undefined,
       kind: toCanvasPinKind(params.form.pinKind),
+      emoji: params.form.emoji.trim() || null,
       lat: params.parsedLat,
       lng: params.parsedLng,
     });
@@ -768,26 +766,6 @@ function toPreviewPinData(pin: TimelineMapPinItem): PreviewPinData {
   };
 }
 
-function PinPreviewHistoricalNames({
-  historicalName,
-  modernName,
-}: {
-  historicalName?: string | null;
-  modernName?: string | null;
-}) {
-  const hist = historicalName?.trim();
-  const mod = modernName?.trim();
-  if (!hist && !mod) return null;
-
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#B8893F]/35 bg-[#FFFBF2] px-3 py-2 text-xs text-[#5C191C]">
-      {hist && <span className="font-bold">{hist}</span>}
-      {hist && mod && <ArrowRight size={13} className="shrink-0 text-[#B8893F]" />}
-      {mod && <span className="font-medium text-slate-700">{hist ? `nay là ${mod}` : mod}</span>}
-    </div>
-  );
-}
-
 function PinPreviewSourceBlock({
   sourceText,
   sourceUrl,
@@ -848,7 +826,7 @@ function PinPreviewCard({
             aria-hidden="true"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#B8893F]/40 bg-[#FFFBF2] text-xl"
           >
-            {PIN_KIND_EMOJI[pin.pinKind]}
+            {resolvePinDisplayEmoji(pin.metadata.emoji, pin.pinKind)}
           </span>
           <div>
             <h4 className="m-0 text-base font-bold leading-snug text-slate-900">{pin.title}</h4>
@@ -886,11 +864,6 @@ function PinPreviewCard({
           )}
         </div>
       </div>
-
-      <PinPreviewHistoricalNames
-        historicalName={pin.metadata.historicalName}
-        modernName={pin.metadata.modernName}
-      />
 
       {pin.summary ? (
         <p className="m-0 text-sm leading-relaxed text-slate-700">{pin.summary}</p>
@@ -1078,7 +1051,7 @@ function PinLayerRow({
           </div>
           <div className="mt-0.5 text-[11px] text-slate-500">
             <span aria-hidden="true" className="mr-1">
-              {PIN_KIND_EMOJI[pin.pinKind]}
+              {resolvePinDisplayEmoji(pin.metadata?.emoji, pin.pinKind)}
             </span>
             {displayTime ?? ''}
           </div>
@@ -2368,10 +2341,9 @@ export function TimelineMapPinsTab({
           ...prev,
           title: '',
           summary: '',
+          emoji: '',
           roleLabel: '',
           timeLabel: '',
-          historicalName: '',
-          modernName: '',
           sourceUrl: '',
           coordsConfirmed: false,
         }));

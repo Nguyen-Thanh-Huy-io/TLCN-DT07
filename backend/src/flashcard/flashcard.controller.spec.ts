@@ -14,6 +14,7 @@ import { FlashcardService } from './flashcard.service';
 describe('FlashcardController (HTTP Integration)', () => {
   let app: INestApplication;
   const flashcardMock = {
+    listAllDueCards: jest.fn(),
     listDecks: jest.fn(),
     createDeck: jest.fn(),
     createDeckBatch: jest.fn(),
@@ -65,6 +66,25 @@ describe('FlashcardController (HTTP Integration)', () => {
 
   const deckId = '11111111-1111-4111-8111-111111111111';
   const cardId = '22222222-2222-4222-8222-222222222222';
+
+  it('GET /flashcards/due trả danh sách thẻ đến hạn tổng hợp từ mọi bộ thẻ', async () => {
+    flashcardMock.listAllDueCards.mockResolvedValue({
+      cards: [{ id: cardId, front: 'Q', back: 'A', deckTitle: 'Triều Lý' }],
+      totalDueCount: 35,
+      hasMore: true,
+    });
+
+    const res = await request(app.getHttpServer())
+      .get('/flashcards/due')
+      .expect(200);
+
+    expect(flashcardMock.listAllDueCards).toHaveBeenCalledWith('user-test-1');
+    expect(res.body).toEqual({
+      cards: [{ id: cardId, front: 'Q', back: 'A', deckTitle: 'Triều Lý' }],
+      totalDueCount: 35,
+      hasMore: true,
+    });
+  });
 
   it('GET /flashcards/decks trả danh sách bộ thẻ của người dùng', async () => {
     flashcardMock.listDecks.mockResolvedValue([

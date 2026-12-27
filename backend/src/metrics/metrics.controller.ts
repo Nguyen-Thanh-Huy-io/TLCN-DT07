@@ -1,10 +1,13 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiExcludeEndpoint } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
+import { ROLE_GROUPS } from '../common/access/access.constant';
+import { RequireRoles } from '../common/access/access.decorator';
 import { MetricsService } from './metrics.service';
 
 @ApiTags('metrics')
 @SkipThrottle() // Skip rate limiting for metrics endpoints
+@RequireRoles(...ROLE_GROUPS.SUPERADMIN)
 @Controller()
 export class MetricsController {
   constructor(private readonly metricsService: MetricsService) {}

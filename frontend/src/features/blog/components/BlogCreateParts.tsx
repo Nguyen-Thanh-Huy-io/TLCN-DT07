@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { X } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
-import { sanitizeRichHtml } from '@/utils/common';
+import { getSafeExternalHref, sanitizeRichHtml } from '@/utils/common';
 import type { ReferenceItem } from '../utils/blog-metadata.util';
 import type { BlogHistoricalMetaFields } from '../utils/blog-create.util';
 
@@ -174,27 +174,30 @@ export function BlogPreviewModal({
                   Tài liệu tham khảo
                 </p>
                 <ul className="space-y-2 text-sm leading-7 text-[#3A4542]">
-                  {validReferences.map((reference, index) => (
-                    <li key={`${reference.id || index}`} className="list-disc pl-1 ml-5">
-                      {reference.url ? (
-                        <a
-                          href={reference.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-medium text-[#7A1F24] underline-offset-2 hover:underline"
-                        >
-                          {reference.title || 'Nguồn tham khảo'}
-                        </a>
-                      ) : (
-                        <span className="font-medium text-[#1F2A2B]">
-                          {reference.title || 'Nguồn tham khảo'}
-                        </span>
-                      )}
-                      {reference.source ? (
-                        <span className="text-[#6F6454]"> — {reference.source}</span>
-                      ) : null}
-                    </li>
-                  ))}
+                  {validReferences.map((reference, index) => {
+                    const safeHref = getSafeExternalHref(reference.url);
+                    return (
+                      <li key={`${reference.id || index}`} className="list-disc pl-1 ml-5">
+                        {safeHref ? (
+                          <a
+                            href={safeHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-[#7A1F24] underline-offset-2 hover:underline"
+                          >
+                            {reference.title || 'Nguồn tham khảo'}
+                          </a>
+                        ) : (
+                          <span className="font-medium text-[#1F2A2B]">
+                            {reference.title || 'Nguồn tham khảo'}
+                          </span>
+                        )}
+                        {reference.source ? (
+                          <span className="text-[#6F6454]"> — {reference.source}</span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : null}

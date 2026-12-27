@@ -8,6 +8,7 @@ import {
   type MapBlockData,
   type MapPinItem,
   type MapRouteEdge,
+  type MapTerritoryItem,
 } from '../types/block-builder.types';
 
 export const INTERACTIVE_MAP_PLACEHOLDER_ATTR = 'data-interactive-map';
@@ -16,6 +17,7 @@ export interface MapTileConfig {
   readonly id: MapTilePreset;
   readonly label: string;
   readonly url: string;
+  readonly vectorStyleUrl?: string;
   readonly attribution: string;
   readonly maxZoom: number;
   readonly filterClass: string;
@@ -26,8 +28,9 @@ export const MAP_TILE_CONFIGS: Readonly<Record<MapTilePreset, MapTileConfig>> = 
     id: MapTilePreset.ANTIQUE_TERRAIN,
     label: 'Bản đồ nền đơn giản',
     url: MAP_EXTERNAL_URLS.ARCGIS_LIGHT_GRAY_TILES,
-    attribution: 'Tiles &copy; Esri',
-    maxZoom: 16,
+    vectorStyleUrl: MAP_EXTERNAL_URLS.OPENFREEMAP_POSITRON_STYLE,
+    attribution: '&copy; OpenStreetMap &copy; OpenFreeMap',
+    maxZoom: 18,
     filterClass: 'hisgo-leaflet-antique',
   },
   [MapTilePreset.ANTIQUE_LABELS]: {
@@ -634,6 +637,8 @@ export interface NormalizedMapBlock {
   readonly mapImageUrl: string;
   readonly mapImageCaption: string;
   readonly pins: readonly MapPinItem[];
+  readonly routeEdges: readonly MapRouteEdge[];
+  readonly territories: readonly MapTerritoryItem[];
 }
 
 export function formatCoordinatesLabel(lat: number, lng: number): string {
@@ -666,7 +671,16 @@ export function normalizeMapBlock(block: MapBlockData): NormalizedMapBlock {
     block.tilePreset && VALID_MAP_TILE_PRESETS.has(block.tilePreset)
       ? block.tilePreset
       : MapTilePreset.ANTIQUE_TERRAIN;
-  const pins = Array.isArray(block.pins) ? block.pins : [];
+  const rawPins = Array.isArray(block.pins) ? block.pins : [];
+  const pins: MapPinItem[] = rawPins.map((pin) => {
+    const trimmedLabel = typeof pin.label === 'string' ? pin.label.trim() : '';
+    if (trimmedLabel) return pin;
+    const legacyTitle = (pin as { title?: unknown }).title;
+    if (typeof legacyTitle === 'string' && legacyTitle.trim()) {
+      return { ...pin, label: legacyTitle.trim() };
+    }
+    return pin;
+  });
   const hasCenter = isValidGeoCoord(block.centerLat, block.centerLng);
   const firstGeoPin = pins.find((p) => isValidGeoCoord(p.lat, p.lng));
   const centerLat = hasCenter
@@ -682,6 +696,9 @@ export function normalizeMapBlock(block: MapBlockData): NormalizedMapBlock {
   const rawZoom = typeof block.zoom === 'number' && Number.isFinite(block.zoom) ? block.zoom : 11;
   const zoom = Math.min(18, Math.max(2, Math.round(rawZoom)));
 
+  const routeEdges = Array.isArray(block.routeEdges) ? block.routeEdges : [];
+  const territories = Array.isArray(block.territories) ? block.territories : [];
+
   return {
     mode,
     tilePreset,
@@ -694,6 +711,8 @@ export function normalizeMapBlock(block: MapBlockData): NormalizedMapBlock {
     mapImageUrl: (block.mapImageUrl || '').trim(),
     mapImageCaption: (block.mapImageCaption || '').trim(),
     pins,
+    routeEdges,
+    territories,
   };
 }
 

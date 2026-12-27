@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Database, Loader2, Lock, Sparkles, X } from 'lucide-react';
+import { Check, Globe, Loader2, Sparkles, X } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
 import { AiGenerationLoadingOverlay } from '@/components/common/AiGenerationLoadingOverlay';
@@ -11,10 +11,12 @@ import {
   FlashcardSaveTargetMode,
 } from '@/features/ai-sources/constants/ai-source.constants';
 import { useAiSourcePicker } from '@/features/ai-sources/hooks/useAiSourcePicker';
-import type { AiProvenanceSummary } from '@/features/ai-sources/services/ai-source.service';
+import type {
+  AiProvenanceSummary,
+  AiWebSource,
+} from '@/features/ai-sources/services/ai-source.service';
 import {
   AI_CARD_COUNT_OPTIONS,
-  AI_SUGGESTED_TOPICS,
   AiGeneratorEngine,
 } from '../constants/flashcard.constants';
 import {
@@ -44,12 +46,16 @@ function AiFlashcardSourceStepPanel({
   topicHint,
   onTopicHintChange,
   sourcePicker,
+  useGoogleSearch,
+  onToggleGoogleSearch,
   maxCards,
   onMaxCardsChange,
 }: {
   topicHint: string;
   onTopicHintChange: (val: string) => void;
   sourcePicker: ReturnType<typeof useAiSourcePicker>;
+  useGoogleSearch: boolean;
+  onToggleGoogleSearch: () => void;
   maxCards: number;
   onMaxCardsChange: (count: number) => void;
 }) {
@@ -69,18 +75,6 @@ function AiFlashcardSourceStepPanel({
             className="w-full rounded-xl border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/40 px-3 py-2 text-xs font-semibold outline-none focus:border-[var(--gold,#B8893F)]"
           />
         </label>
-        <div className="flex flex-wrap gap-1.5 pt-0.5">
-          {AI_SUGGESTED_TOPICS.map((topic) => (
-            <button
-              key={topic}
-              type="button"
-              onClick={() => onTopicHintChange(topic)}
-              className="rounded-lg border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)]/50 px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:border-[var(--gold,#B8893F)] hover:text-[#7A1F24] cursor-pointer"
-            >
-              + {topic}
-            </button>
-          ))}
-        </div>
       </div>
 
       <AiSourcePickerPanel
@@ -104,37 +98,36 @@ function AiFlashcardSourceStepPanel({
         <button
           type="button"
           role="switch"
-          aria-checked={sourcePicker.useRagExpansion}
-          onClick={() =>
-            sourcePicker.setUseRagExpansion(!sourcePicker.useRagExpansion)
-          }
+          aria-checked={useGoogleSearch}
+          onClick={onToggleGoogleSearch}
           className="flex flex-1 items-center justify-between gap-3 text-left cursor-pointer"
         >
           <span className="flex items-center gap-2">
-            {sourcePicker.useRagExpansion ? (
-              <Database size={14} className="shrink-0 text-[#B8893F]" />
-            ) : (
-              <Lock size={14} className="shrink-0 text-emerald-700" />
-            )}
+            <Globe
+              size={15}
+              className={`shrink-0 ${
+                useGoogleSearch ? 'text-sky-600' : 'text-stone-400'
+              }`}
+            />
             <span>
               <span className="block font-bold text-stone-800">
-                Mở rộng thêm từ kho HISGO RAG
+                Tra cứu thêm từ Google Search (Google ON)
               </span>
               <span className="block text-[11px] text-stone-500">
-                {sourcePicker.useRagExpansion
-                  ? 'AI kết hợp kho tri thức chuẩn HISGO cùng tài liệu đã chọn.'
-                  : 'Bám sát 100% đúng các tài liệu bạn đã tick chọn.'}
+                {useGoogleSearch
+                  ? 'Đang bật Google Search để tìm thêm nguồn web ngoài kho HISGO và trích dẫn link.'
+                  : 'Mặc định sử dụng kho tri thức HISGO RAG và tài liệu đã chọn.'}
               </span>
             </span>
           </span>
           <span
             className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              sourcePicker.useRagExpansion ? 'bg-[#7A1F24]' : 'bg-stone-300'
+              useGoogleSearch ? 'bg-[#7A1F24]' : 'bg-stone-300'
             }`}
           >
             <span
               className={`inline-block size-3.5 transform rounded-full bg-white transition-transform ${
-                sourcePicker.useRagExpansion ? 'translate-x-4.5' : 'translate-x-0.5'
+                useGoogleSearch ? 'translate-x-4.5' : 'translate-x-0.5'
               }`}
             />
           </span>
@@ -178,6 +171,7 @@ export function AiFlashcardGeneratorModal({
 }) {
   const [topicHint, setTopicHint] = useState(initialTopicHint ?? '');
   const [maxCards, setMaxCards] = useState<number>(10);
+  const [useGoogleSearch, setUseGoogleSearch] = useState(false);
 
   const sourcePicker = useAiSourcePicker({
     allowedKinds: FLASHCARD_ALLOWED_SOURCES,
@@ -199,6 +193,10 @@ export function AiFlashcardGeneratorModal({
   const [provenance, setProvenance] = useState<AiProvenanceSummary | null>(
     null,
   );
+  const [usedGoogleResult, setUsedGoogleResult] = useState(false);
+  const [pipelineSteps, setPipelineSteps] = useState<string[]>([]);
+  const [webSources, setWebSources] = useState<AiWebSource[]>([]);
+  const [webSearchQueries, setWebSearchQueries] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<EditableFlashcardDraft[] | null>(null);
 
   const [saveTargetMode, setSaveTargetMode] = useState<FlashcardSaveTargetMode>(
@@ -227,7 +225,7 @@ export function AiFlashcardGeneratorModal({
             lessonIds,
             noteIds,
             wrongQuestionIds,
-            useRagExpansion: sourcePicker.useRagExpansion,
+            useGoogleSearch,
             maxCards,
           }),
           {
@@ -254,6 +252,12 @@ export function AiFlashcardGeneratorModal({
       setDeckTitle(res.deckTitle);
       setEngine(res.engine);
       setProvenance(res.provenance ?? null);
+      setUsedGoogleResult(
+        Boolean(res.usedGoogleSearch ?? res.provenance?.usedGoogleSearch),
+      );
+      setPipelineSteps(res.pipelineSteps ?? []);
+      setWebSources(res.webSources ?? []);
+      setWebSearchQueries(res.webSearchQueries ?? []);
       setDrafts(res.cards.map((c) => ({ ...c, selected: true })));
       setExistingDecks(decks);
       if (decks[0]) {
@@ -382,6 +386,8 @@ export function AiFlashcardGeneratorModal({
               topicHint={topicHint}
               onTopicHintChange={setTopicHint}
               sourcePicker={sourcePicker}
+              useGoogleSearch={useGoogleSearch}
+              onToggleGoogleSearch={() => setUseGoogleSearch((v) => !v)}
               maxCards={maxCards}
               onMaxCardsChange={setMaxCards}
             />
@@ -389,6 +395,10 @@ export function AiFlashcardGeneratorModal({
             <AiFlashcardDraftReviewPanel
               engine={engine}
               provenance={provenance}
+              usedGoogleSearch={usedGoogleResult}
+              pipelineSteps={pipelineSteps}
+              webSources={webSources}
+              webSearchQueries={webSearchQueries}
               saveTargetMode={saveTargetMode}
               onSaveTargetModeChange={setSaveTargetMode}
               deckTitle={deckTitle}

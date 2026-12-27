@@ -1,8 +1,18 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Globe, Landmark, MapPin } from 'lucide-react';
+import { Loader2, Globe, Landmark, MapPin } from 'lucide-react';
 import type { Era, SubEra } from './sk-adapter';
+
+export interface TimelineRealmSummary {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly periodLabel: string;
+  readonly subEraCount: number;
+}
+
+export type TimelineRealmLike = Era | TimelineRealmSummary;
 
 const TOC_ERA_PREFIX = 'era:';
 const TOC_SUB_PREFIX = 'sub:';
@@ -89,7 +99,7 @@ export function promoteRootEraToChildEras(rootEra: Era): Era[] {
   return promoted.length > 0 ? promoted : [rootEra];
 }
 
-export function isWorldHistoryRealm(era: Era): boolean {
+export function isWorldHistoryRealm(era: Pick<TimelineRealmSummary, 'slug' | 'title'>): boolean {
   const haystack = `${era.slug} ${era.title}`.toLocaleLowerCase('vi');
   return (
     haystack.includes('the-gioi') ||
@@ -98,7 +108,7 @@ export function isWorldHistoryRealm(era: Era): boolean {
   );
 }
 
-export function isLocalHistoryRealm(era: Era): boolean {
+export function isLocalHistoryRealm(era: Pick<TimelineRealmSummary, 'slug' | 'title'>): boolean {
   const haystack = `${era.slug} ${era.title}`.toLocaleLowerCase('vi');
   return (
     haystack.includes('dia-phuong') ||
@@ -107,28 +117,34 @@ export function isLocalHistoryRealm(era: Era): boolean {
   );
 }
 
-export function formatRealmSwitchLabel(era: Era): string {
+export function formatRealmSwitchLabel(era: Pick<TimelineRealmSummary, 'slug' | 'title'>): string {
   if (isLocalHistoryRealm(era)) return REALM_LABELS.LOCAL;
   if (isWorldHistoryRealm(era)) return REALM_LABELS.WORLD;
   return era.title;
 }
 
-function eraOwnsTocId(era: Era, tocId: string): boolean {
+function hasEraSubEras(realm: TimelineRealmLike): realm is Era {
+  return 'subEras' in realm;
+}
+
+function eraOwnsTocId(realm: TimelineRealmLike, tocId: string): boolean {
   if (tocId.startsWith(TOC_ERA_PREFIX)) {
     const targetId = tocId.slice(TOC_ERA_PREFIX.length);
-    if (era.id === targetId) return true;
-    const allSubs = era.tocSubEras ?? era.subEras;
+    if (realm.id === targetId) return true;
+    if (!hasEraSubEras(realm)) return false;
+    const allSubs = realm.tocSubEras ?? realm.subEras;
     return allSubs.some((s) => s.id === targetId);
   }
   if (tocId.startsWith(TOC_SUB_PREFIX)) {
+    if (!hasEraSubEras(realm)) return false;
     const targetId = tocId.slice(TOC_SUB_PREFIX.length);
-    const allSubs = era.tocSubEras ?? era.subEras;
+    const allSubs = realm.tocSubEras ?? realm.subEras;
     return allSubs.some((s) => s.id === targetId);
   }
   return false;
 }
 
-function matchesScopeSlug(era: Era, scopeSlug: string): boolean {
+function matchesScopeSlug(era: Pick<TimelineRealmSummary, 'slug' | 'title'>, scopeSlug: string): boolean {
   const normalized = scopeSlug.trim().toLocaleLowerCase('vi');
   if (!normalized) return false;
   if (era.slug.toLocaleLowerCase('vi') === normalized) return true;
@@ -141,7 +157,7 @@ function matchesScopeSlug(era: Era, scopeSlug: string): boolean {
 }
 
 export function resolveInitialRealmId(
-  rootEras: Era[],
+  rootEras: readonly TimelineRealmLike[],
   initialScopeSlug: string | null,
   initialFocusTocId: string | null,
 ): string | null {
@@ -184,8 +200,9 @@ export function normalizeFocusTocIdForScopedEras(
 }
 
 interface TimelineRealmSwitchProps {
-  readonly realms: readonly Era[];
+  readonly realms: readonly TimelineRealmLike[];
   readonly activeRealmId: string;
+  readonly loadingRealmId?: string | null;
   readonly hidden?: boolean;
   readonly onSelectRealm: (realmId: string) => void;
 }
@@ -193,6 +210,7 @@ interface TimelineRealmSwitchProps {
 export function TimelineRealmSwitch({
   realms,
   activeRealmId,
+  loadingRealmId = null,
   hidden = false,
   onSelectRealm,
 }: TimelineRealmSwitchProps) {
@@ -211,6 +229,7 @@ export function TimelineRealmSwitch({
       >
         {realms.map((realm) => {
           const isActive = realm.id === activeRealmId;
+          const isLoading = loadingRealmId === realm.id;
           const isWorld = isWorldHistoryRealm(realm);
           const isLocal = isLocalHistoryRealm(realm);
           const label = formatRealmSwitchLabel(realm);
@@ -220,6 +239,7 @@ export function TimelineRealmSwitch({
               type="button"
               role="tab"
               aria-selected={isActive}
+              aria-busy={isLoading}
               onClick={() => onSelectRealm(realm.id)}
               className={`relative inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-[color,transform] active:scale-[0.98] sm:px-4 sm:text-[13px] ${
                 isActive
@@ -235,7 +255,9 @@ export function TimelineRealmSwitch({
                 />
               )}
               <span className="relative z-10 inline-flex items-center gap-1.5">
-                {isLocal ? (
+                {isLoading ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : isLocal ? (
                   <MapPin size={15} />
                 ) : isWorld ? (
                   <Globe size={15} />

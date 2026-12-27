@@ -24,6 +24,7 @@ import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from '@/constants/api-url';
 import api from '@/services/api';
 import { PublicAuthService } from '@/services/auth/public-auth.service';
+import { getSafeExternalHref } from '@/utils/common';
 import { LEARNING_ROUTES } from '@/constants/routes';
 import { appToast } from '@/components/common/AppToastHost';
 import {
@@ -31,6 +32,13 @@ import {
   NotificationFilterTab,
   NotificationBellVariant,
 } from '@/constants/enums';
+import { REMINDER_PREF_STORAGE_KEY } from '@/features/flashcards/constants/flashcard.constants';
+import {
+  FLASHCARD_REMINDER_PREF_EVENT,
+  readFlashcardReminderPref,
+  shouldShowFlashcardReminder,
+  type ReminderPreference,
+} from '@/features/flashcards/utils/flashcard-reminder-pref.util';
 
 export interface NotificationItem {
   id: string;
@@ -191,8 +199,165 @@ function FlashcardReminderBanner({
   );
 }
 
-function hasDueFlashcardReminder(reminder: FlashcardDueReminder | null): boolean {
-  return Boolean(reminder && reminder.dueCount > 0);
+const ESCAPE_KEY = 'Escape';
+
+function NotificationDropdownHeader({
+  unreadCount,
+  filterTab,
+  onFilterChange,
+  onMarkAllRead,
+}: {
+  unreadCount: number;
+  filterTab: NotificationFilterTab;
+  onFilterChange: (tab: NotificationFilterTab) => void;
+  onMarkAllRead: () => void;
+}) {
+  const unreadLabel = unreadCount > 99 ? '99+' : unreadCount;
+  const isAll = filterTab === NotificationFilterTab.ALL;
+  const isUnread = filterTab === NotificationFilterTab.UNREAD;
+
+  return (
+    <div className="border-b border-stone-100 bg-stone-50/90 px-4 pt-3.5 pb-2.5">
+      <div className="flex items-center justify-between mb-2.5">
+        <div className="flex items-center gap-2">
+          <span className="text-base font-bold text-stone-900">Thông báo</span>
+          {unreadCount > 0 && (
+            <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">
+              {unreadLabel} mới
+            </span>
+          )}
+        </div>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={onMarkAllRead}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-900 transition-colors"
+          >
+            <Check size={13} /> Đã đọc hết
+          </button>
+        )}
+      </div>
+
+      {/* Bộ lọc Tab phong cách mạng xã hội (Tất cả / Chưa đọc) */}
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onFilterChange(NotificationFilterTab.ALL)}
+          className={`rounded-full px-3 py-1 text-xs font-semibold transition-all ${
+            isAll
+              ? 'bg-stone-900 text-white shadow-sm'
+              : 'bg-stone-200/70 text-stone-600 hover:bg-stone-200'
+          }`}
+        >
+          Tất cả
+        </button>
+        <button
+          type="button"
+          onClick={() => onFilterChange(NotificationFilterTab.UNREAD)}
+          className={`rounded-full px-3 py-1 text-xs font-semibold transition-all flex items-center gap-1.5 ${
+            isUnread
+              ? 'bg-red-600 text-white shadow-sm'
+              : 'bg-stone-200/70 text-stone-600 hover:bg-stone-200'
+          }`}
+        >
+          Chưa đọc
+          {unreadCount > 0 && (
+            <span
+              className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                isUnread ? 'bg-white/25 text-white' : 'bg-red-600 text-white'
+              }`}
+            >
+              {unreadLabel}
+            </span>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function useDropdownDismiss(
+  ref: React.RefObject<HTMLDivElement | null>,
+  open: boolean,
+  onClose: () => void,
+) {
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        onCloseRef.current();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === ESCAPE_KEY) {
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    if (open) {
+      document.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [ref, open]);
+}
+
+function readPrefFromCustomEvent(event: Event): ReminderPreference {
+  const detail = (event as CustomEvent<ReminderPreference>).detail;
+  if (detail && typeof detail.enabled === 'boolean' && typeof detail.time === 'string') {
+    return detail;
+  }
+  return readFlashcardReminderPref();
+}
+
+function useFlashcardReminderPrefSync(onPrefChanged: () => void) {
+  const [reminderPref, setReminderPref] = useState<ReminderPreference>(() =>
+    readFlashcardReminderPref(),
+  );
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const onPrefChangedRef = useRef(onPrefChanged);
+
+  useEffect(() => {
+    onPrefChangedRef.current = onPrefChanged;
+  }, [onPrefChanged]);
+
+  useEffect(() => {
+    const applyNextPref = (next: ReminderPreference) => {
+      setReminderPref(next);
+      setNowTick(Date.now());
+      onPrefChangedRef.current();
+    };
+
+    const handleCustomEvent = (event: Event) => {
+      applyNextPref(readPrefFromCustomEvent(event));
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === REMINDER_PREF_STORAGE_KEY) {
+        applyNextPref(readFlashcardReminderPref());
+      }
+    };
+
+    window.addEventListener(FLASHCARD_REMINDER_PREF_EVENT, handleCustomEvent);
+    window.addEventListener('storage', handleStorage);
+    const tickTimer = window.setInterval(() => setNowTick(Date.now()), 60_000);
+
+    return () => {
+      window.removeEventListener(FLASHCARD_REMINDER_PREF_EVENT, handleCustomEvent);
+      window.removeEventListener('storage', handleStorage);
+      window.clearInterval(tickTimer);
+    };
+  }, []);
+
+  const refreshNow = () => setNowTick(Date.now());
+
+  return { reminderPref, nowTick, refreshNow };
 }
 
 export function NotificationBell({ variant = NotificationBellVariant.HEADER }: NotificationBellProps) {
@@ -201,6 +366,9 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
   const [unreadCount, setUnreadCount] = useState(0);
   const [flashcardReminder, setFlashcardReminder] = useState<FlashcardDueReminder | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
+  const { reminderPref, nowTick, refreshNow } = useFlashcardReminderPrefSync(() =>
+    setReminderDismissed(false),
+  );
   const [loading, setLoading] = useState(false);
   const [currentUser, setCurrentUser] = useState(() => PublicAuthService.getCurrentUser());
   const [isBumping, setIsBumping] = useState(false);
@@ -258,7 +426,8 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
 
   // Thiết lập kết nối Socket.io thời gian thực
   useEffect(() => {
-    if (!currentUser?.id) {
+    const accessToken = PublicAuthService.getAccessToken();
+    if (!currentUser?.id || !accessToken) {
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
@@ -269,6 +438,7 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
     void Promise.resolve().then(() => void fetchNotifications());
 
     const socket = io(API_BASE_URL, {
+      auth: (cb) => cb({ token: PublicAuthService.getAccessToken() ?? '' }),
       transports: ['websocket', 'polling'],
       reconnection: true,
     });
@@ -316,15 +486,7 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
     return () => clearInterval(interval);
   }, [currentUser?.id]);
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  useDropdownDismiss(dropdownRef, open, () => setOpen(false));
 
   const handleMarkAllRead = async () => {
     try {
@@ -342,8 +504,17 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
     return true;
   });
 
-  const hasFlashcardReminder = !reminderDismissed && hasDueFlashcardReminder(flashcardReminder);
+  const hasFlashcardReminder =
+    !reminderDismissed &&
+    shouldShowFlashcardReminder(flashcardReminder, reminderPref, new Date(nowTick));
   const badgeCount = unreadCount + Number(hasFlashcardReminder);
+
+  const toggleOpen = () => {
+    const nextOpen = !open;
+    setOpen(nextOpen);
+    refreshNow();
+    if (nextOpen) fetchNotifications();
+  };
 
   return (
     <>
@@ -351,10 +522,7 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
         {variant === NotificationBellVariant.TOPBAR ? (
           <button
             type="button"
-            onClick={() => {
-              setOpen((v) => !v);
-              if (!open) fetchNotifications();
-            }}
+            onClick={toggleOpen}
             className="relative icon-btn focus:outline-none"
             title="Thông báo"
             aria-label="Xem thông báo"
@@ -365,10 +533,7 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
         ) : (
           <button
             type="button"
-            onClick={() => {
-              setOpen((v) => !v);
-              if (!open) fetchNotifications();
-            }}
+            onClick={toggleOpen}
             className="relative flex h-9 w-9 items-center justify-center rounded-full text-[#F5EEDC] transition-colors hover:bg-white/10 hover:text-[#FFF6E3] focus:outline-none"
             title="Thông báo"
             aria-label="Xem thông báo"
@@ -381,67 +546,17 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
         {open && (
           <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 rounded-2xl border border-stone-200/90 bg-white shadow-2xl z-50 overflow-hidden text-sm animate-in fade-in zoom-in-95 duration-150">
             {/* Header thông báo */}
-            <div className="border-b border-stone-100 bg-stone-50/90 px-4 pt-3.5 pb-2.5">
-              <div className="flex items-center justify-between mb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-base font-bold text-stone-900">Thông báo</span>
-                  {unreadCount > 0 && (
-                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">
-                      {unreadCount > 99 ? '99+' : unreadCount} mới
-                    </span>
-                  )}
-                </div>
-                {unreadCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleMarkAllRead}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-900 transition-colors"
-                  >
-                    <Check size={13} /> Đã đọc hết
-                  </button>
-                )}
-              </div>
-
-              {/* Bộ lọc Tab phong cách mạng xã hội (Tất cả / Chưa đọc) */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setFilterTab(NotificationFilterTab.ALL)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                    filterTab === NotificationFilterTab.ALL
-                      ? 'bg-stone-900 text-white shadow-sm'
-                      : 'bg-stone-200/70 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >
-                  Tất cả
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterTab(NotificationFilterTab.UNREAD)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                    filterTab === NotificationFilterTab.UNREAD
-                      ? 'bg-red-600 text-white shadow-sm'
-                      : 'bg-stone-200/70 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >
-                  Chưa đọc
-                  {unreadCount > 0 && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                        filterTab === NotificationFilterTab.UNREAD ? 'bg-white/25 text-white' : 'bg-red-600 text-white'
-                      }`}
-                    >
-                      {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
+            <NotificationDropdownHeader
+              unreadCount={unreadCount}
+              filterTab={filterTab}
+              onFilterChange={setFilterTab}
+              onMarkAllRead={handleMarkAllRead}
+            />
 
             {/* Nhắc lịch ôn tập Thẻ ghi nhớ SM-2 ghim đầu hộp thông báo */}
             <FlashcardReminderBanner
-              reminder={flashcardReminder}
-              dismissed={reminderDismissed}
+              reminder={hasFlashcardReminder ? flashcardReminder : null}
+              dismissed={reminderDismissed || !hasFlashcardReminder}
               onNavigate={() => setOpen(false)}
               onDismiss={() => setReminderDismissed(true)}
             />
@@ -478,22 +593,26 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
                       </p>
                       <div className="mt-1.5 flex items-center gap-2 text-[11px] text-stone-400">
                         <span className="font-medium text-stone-500">{formatRelativeTime(n.createdAt)}</span>
-                        {n.linkUrl && (
-                          <>
-                            <span>•</span>
-                            <Link
-                              href={n.linkUrl}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMarkOne(n.id);
-                                setOpen(false);
-                              }}
-                              className="inline-flex items-center gap-0.5 text-amber-700 font-semibold hover:underline"
-                            >
-                              Xem chi tiết <ExternalLink size={10} />
-                            </Link>
-                          </>
-                        )}
+                        {(() => {
+                          const safeLink = getSafeExternalHref(n.linkUrl);
+                          if (!safeLink) return null;
+                          return (
+                            <>
+                              <span>•</span>
+                              <Link
+                                href={safeLink}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMarkOne(n.id);
+                                  setOpen(false);
+                                }}
+                                className="inline-flex items-center gap-0.5 text-amber-700 font-semibold hover:underline"
+                              >
+                                Xem chi tiết <ExternalLink size={10} />
+                              </Link>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
 

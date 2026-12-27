@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, MessageCircle, RotateCcw, RotateCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Loader2, MessageCircle, RotateCcw, RotateCw, Sparkles } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
 import { emitGamificationRefresh } from '@/features/gamification/services/gamification.service';
 import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
@@ -15,6 +15,7 @@ import {
   previewNextIntervalDays,
 } from '../constants/flashcard.constants';
 import { FlashcardApiService, type FlashcardDeck, type FlashcardItem } from '../services/flashcard.service';
+import { FlashcardRichTextDisplay } from './FlashcardRichTextDisplay';
 
 const LONG_ANSWER_THRESHOLD_CHARS = 110;
 
@@ -30,14 +31,23 @@ function resolveCardBodyClass(flipped: boolean, backText: string): string {
 function StudyCompletedPanel({
   reviewedCount,
   struggledCount,
+  hasMoreMixedDue,
+  remainingMixedCount,
+  continuingMixedStudy,
+  onContinueMixedStudy,
   onReviewStruggled,
   onExit,
 }: {
   reviewedCount: number;
   struggledCount: number;
+  hasMoreMixedDue?: boolean;
+  remainingMixedCount?: number;
+  continuingMixedStudy?: boolean;
+  onContinueMixedStudy?: () => void;
   onReviewStruggled: () => void;
   onExit: () => void;
 }) {
+  const showContinueMixed = Boolean(hasMoreMixedDue && onContinueMixedStudy);
   return (
     <div className="rounded-2xl border border-[var(--border,#E2D5B8)] bg-white p-8 sm:p-10 text-center">
       <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">
@@ -52,6 +62,12 @@ function StudyCompletedPanel({
           : 'Mọi thẻ trong bộ này đều đã được ôn đúng lịch. Hãy quay lại khi có thẻ đến hạn hoặc thêm thẻ mới.'}
       </p>
 
+      {showContinueMixed && (remainingMixedCount ?? 0) > 0 && (
+        <p className="mx-auto mt-3 max-w-md rounded-xl border border-[#E6D3AB] bg-[#FFF9EC] px-4 py-2 text-xs font-medium text-[#5A3F1A]">
+          Còn <strong>{remainingMixedCount} thẻ</strong> đến hạn trong kho sẵn sàng cho phiên tiếp theo.
+        </p>
+      )}
+
       {struggledCount > 0 && (
         <div className="mx-auto mt-4 max-w-md rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900">
           Trong phiên vừa rồi có <strong>{struggledCount} thẻ</strong> bạn từng bấm{' '}
@@ -60,6 +76,21 @@ function StudyCompletedPanel({
       )}
 
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+        {showContinueMixed && (
+          <button
+            type="button"
+            disabled={continuingMixedStudy}
+            onClick={onContinueMixedStudy}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary,#7A1F24)] px-5 py-2.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-70 cursor-pointer"
+          >
+            {continuingMixedStudy ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Sparkles size={13} />
+            )}
+            <span>Ôn tiếp phiên mới</span>
+          </button>
+        )}
         {struggledCount > 0 && (
           <button
             type="button"
@@ -73,7 +104,11 @@ function StudyCompletedPanel({
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary,#7A1F24)] px-5 py-2.5 text-xs font-bold text-white hover:brightness-110 cursor-pointer"
+          className={
+            showContinueMixed
+              ? 'inline-flex items-center gap-1.5 rounded-xl border border-[var(--border,#E2D5B8)] bg-white px-5 py-2.5 text-xs font-bold text-[var(--text-body,#2D1A10)] hover:border-[var(--gold,#B8893F)] cursor-pointer'
+              : 'inline-flex items-center gap-1.5 rounded-xl bg-[var(--primary,#7A1F24)] px-5 py-2.5 text-xs font-bold text-white hover:brightness-110 cursor-pointer'
+          }
         >
           Về danh sách bộ thẻ
         </button>
@@ -120,6 +155,15 @@ function FlashcardFlipCard({
             <span className="rounded-full border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)] px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--gold,#B8893F)]">
               Câu hỏi
             </span>
+            {card?.deckTitle && (
+              <span
+                title={`Thuộc bộ thẻ: ${card.deckTitle}`}
+                className="inline-flex max-w-[210px] items-center gap-1 rounded-full border border-[#DFD1B8] bg-[#FAF6EA] px-2.5 py-0.5 text-[10px] font-semibold text-[#5A4632]"
+              >
+                <BookOpen size={10} className="shrink-0 text-[#7A1F24]" />
+                <span className="truncate">{card.deckTitle}</span>
+              </span>
+            )}
             {isRequeued && (
               <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700">
                 <RotateCcw size={10} /> Ôn lại trong phiên
@@ -131,9 +175,9 @@ function FlashcardFlipCard({
               </span>
             )}
           </div>
-          <p className="my-6 whitespace-pre-line font-serif text-lg font-bold leading-relaxed text-[var(--text-body,#2D1A10)] sm:text-xl">
-            {card?.front}
-          </p>
+          <div className="my-6 w-full font-serif text-lg font-bold leading-relaxed text-[var(--text-body,#2D1A10)] sm:text-xl">
+            <FlashcardRichTextDisplay content={card?.front ?? ''} />
+          </div>
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted,#7A6B57)]">
             <RotateCw size={12} /> Bấm vào thẻ hoặc nhấn{' '}
             <kbd className="hidden sm:inline-flex rounded border border-[var(--border,#E2D5B8)] bg-[var(--bg-page,#F5EEDC)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--text-body,#2D1A10)]">
@@ -149,6 +193,15 @@ function FlashcardFlipCard({
             <span className="rounded-full border border-[#7A1F24]/20 bg-[#7A1F24]/8 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#7A1F24]">
               Đáp án
             </span>
+            {card?.deckTitle && (
+              <span
+                title={`Thuộc bộ thẻ: ${card.deckTitle}`}
+                className="inline-flex max-w-[210px] items-center gap-1 rounded-full border border-[#DFD1B8] bg-[#FAF6EA] px-2.5 py-0.5 text-[10px] font-semibold text-[#5A4632]"
+              >
+                <BookOpen size={10} className="shrink-0 text-[#7A1F24]" />
+                <span className="truncate">{card.deckTitle}</span>
+              </span>
+            )}
             {leech && (
               <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
                 <AlertTriangle size={10} /> Thẻ hay quên · Nên viết ngắn lại hoặc thêm mẹo nhớ
@@ -156,7 +209,10 @@ function FlashcardFlipCard({
             )}
           </div>
           <div className="my-5 w-full">
-            <p className={resolveCardBodyClass(true, backText)}>{backText}</p>
+            <FlashcardRichTextDisplay
+              content={backText}
+              className={resolveCardBodyClass(true, backText)}
+            />
           </div>
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted,#7A6B57)]">
             <RotateCw size={12} /> Bấm vào thẻ để xem lại câu hỏi
@@ -252,21 +308,36 @@ function applyDailyNewCap(items: FlashcardItem[], maxNewCards?: number): Flashca
 /** Phiên ôn tập thẻ đến hạn theo thuật toán SM-2 (lật thẻ + chấm 4 mức nhớ). */
 export function FlashcardStudySession({
   deck,
+  deckTitle,
+  cards: preloadedCards,
   studyDecks,
   maxNewCards,
   studyAll = false,
+  hasMoreMixedDue = false,
+  remainingMixedCount = 0,
+  continuingMixedStudy = false,
+  onContinueMixedStudy,
+  onSessionComplete,
   onExit,
 }: {
   deck: FlashcardDeck;
+  deckTitle?: string;
+  cards?: FlashcardItem[];
   studyDecks?: FlashcardDeck[];
   maxNewCards?: number;
   studyAll?: boolean;
+  hasMoreMixedDue?: boolean;
+  remainingMixedCount?: number;
+  continuingMixedStudy?: boolean;
+  onContinueMixedStudy?: () => void;
+  onSessionComplete?: () => void;
   onExit: () => void;
 }) {
-  const [cards, setCards] = useState<FlashcardItem[]>([]);
+  const hasPreloadedCards = preloadedCards !== undefined;
+  const [cards, setCards] = useState<FlashcardItem[]>(() => preloadedCards ?? []);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !hasPreloadedCards);
   const [submitting, setSubmitting] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
   const [requeuedIds, setRequeuedIds] = useState<string[]>([]);
@@ -274,8 +345,10 @@ export function FlashcardStudySession({
   const [error, setError] = useState<string | null>(null);
 
   const studyDeckIdsKey = studyDecks?.map((d) => d.id).join(',') ?? '';
+  const displayDeckTitle = deckTitle ?? deck.title;
 
   useEffect(() => {
+    if (hasPreloadedCards) return;
     let alive = true;
     const loader =
       studyDecks && studyDecks.length > 0
@@ -301,7 +374,7 @@ export function FlashcardStudySession({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deck.id, studyAll, studyDeckIdsKey, maxNewCards]);
+  }, [deck.id, hasPreloadedCards, studyAll, studyDeckIdsKey, maxNewCards]);
 
   const currentCard = cards[index] ?? null;
   const isFinished = !loading && (cards.length === 0 || index >= cards.length);
@@ -312,7 +385,11 @@ export function FlashcardStudySession({
       setSubmitting(true);
       setError(null);
       try {
-        const updated = await FlashcardApiService.reviewCard(currentCard.id, rating);
+        const rawUpdated = await FlashcardApiService.reviewCard(currentCard.id, rating);
+        const updated: FlashcardItem =
+          rawUpdated.deckTitle || !currentCard.deckTitle
+            ? rawUpdated
+            : { ...rawUpdated, deckTitle: currentCard.deckTitle };
         emitGamificationRefresh();
         setReviewedCount((c) => c + 1);
         setFlipped(false);
@@ -325,6 +402,9 @@ export function FlashcardStudySession({
           setCards((prev) => [...prev.slice(0, index), ...prev.slice(index + 1), updated]);
         } else {
           setIndex((i) => i + 1);
+          if (index + 1 >= cards.length) {
+            onSessionComplete?.();
+          }
         }
       } catch (err) {
         setError(extractErrorMessage(err, 'Không lưu được kết quả ôn tập.'));
@@ -332,7 +412,7 @@ export function FlashcardStudySession({
         setSubmitting(false);
       }
     },
-    [currentCard, index, submitting],
+    [cards.length, currentCard, index, onSessionComplete, submitting],
   );
 
   const handlePrevCard = useCallback(() => {
@@ -345,7 +425,10 @@ export function FlashcardStudySession({
     if (submitting || cards.length === 0) return;
     setFlipped(false);
     setIndex((i) => i + 1);
-  }, [cards.length, submitting]);
+    if (index + 1 >= cards.length && reviewedCount > 0) {
+      onSessionComplete?.();
+    }
+  }, [cards.length, index, onSessionComplete, reviewedCount, submitting]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -396,7 +479,7 @@ export function FlashcardStudySession({
         </button>
 
         <div className="text-xs font-semibold text-[var(--text-muted,#7A6B57)]">
-          <span className="font-bold text-[var(--text-body,#2D1A10)]">{deck.title}</span>
+          <span className="font-bold text-[var(--text-body,#2D1A10)]">{displayDeckTitle}</span>
           {!isFinished && (
             <>
               {' · '}
@@ -418,6 +501,10 @@ export function FlashcardStudySession({
         <StudyCompletedPanel
           reviewedCount={reviewedCount}
           struggledCount={Object.keys(struggledMap).length}
+          hasMoreMixedDue={hasMoreMixedDue}
+          remainingMixedCount={remainingMixedCount}
+          continuingMixedStudy={continuingMixedStudy}
+          onContinueMixedStudy={onContinueMixedStudy}
           onReviewStruggled={() => {
             const list = Object.values(struggledMap);
             if (list.length === 0) return;

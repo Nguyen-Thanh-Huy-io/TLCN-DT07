@@ -39,33 +39,34 @@ describe('EmailProcessor — content_review URL & HTML rendering', () => {
     process.env = savedEnv;
   });
 
-  it('ghép đường dẫn tương đối với FRONTEND_URL, bỏ qua APP_URL local :5000, fallback https://hisgo.io.vn', () => {
+  it('ghép đường dẫn tương đối với FRONTEND_URL, bỏ qua APP_URL local :5000, fallback http://localhost:3000', () => {
     expect(resolveFullFrontendUrl('/articles/abc-123')).toBe(
-      'https://hisgo.io.vn/articles/abc-123',
+      'http://localhost:3000/articles/abc-123',
     );
     expect(resolveFullFrontendUrl('articles/abc-123')).toBe(
-      'https://hisgo.io.vn/articles/abc-123',
+      'http://localhost:3000/articles/abc-123',
     );
-    expect(resolveFullFrontendUrl('https://custom.hisgo.vn/lessons/1')).toBe(
-      'https://custom.hisgo.vn/lessons/1',
+    expect(resolveFullFrontendUrl('http://localhost:3002/lessons/1')).toBe(
+      'http://localhost:3002/lessons/1',
     );
     expect(resolveFullFrontendUrl('   ')).toBeNull();
 
     process.env.APP_URL = 'http://localhost:5000';
     expect(resolveFullFrontendUrl('/articles/local-skip')).toBe(
-      'https://hisgo.io.vn/articles/local-skip',
+      'http://localhost:3000/articles/local-skip',
     );
 
-    process.env.APP_URL = 'https://hisgo.io.vn/';
-    expect(resolveFullFrontendUrl('/cms')).toBe('https://hisgo.io.vn/cms');
+    process.env.APP_URL = 'http://127.0.0.1:3000/';
+    expect(resolveFullFrontendUrl('/cms')).toBe('http://127.0.0.1:3000/cms');
 
-    process.env.FRONTEND_URL = 'https://staging.hisgo.io.vn/';
+    process.env.FRONTEND_URL = 'http://localhost:3001/';
     expect(resolveFullFrontendUrl('/articles/006ae8e5')).toBe(
-      'https://staging.hisgo.io.vn/articles/006ae8e5',
+      'http://localhost:3001/articles/006ae8e5',
     );
   });
 
   it('gửi email duyệt/từ chối nội dung kèm URL đầy đủ trong cả text và HTML, có escape XSS', async () => {
+    process.env.FRONTEND_URL = 'http://localhost:3000';
     const job = {
       id: 'job-1',
       name: 'content_review',
@@ -84,10 +85,10 @@ describe('EmailProcessor — content_review URL & HTML rendering', () => {
     expect(mockEmailService.sendEmail).toHaveBeenCalledTimes(1);
     const callArg = (mockEmailService.sendEmail as jest.Mock).mock.calls[0][0];
     expect(callArg.text).toContain(
-      'Xem chi tiết: https://hisgo.io.vn/articles/006ae8e5-4f8a-47d9-b79d-fa8ca3c615f9',
+      'Xem chi tiết: http://localhost:3000/articles/006ae8e5-4f8a-47d9-b79d-fa8ca3c615f9',
     );
     expect(callArg.html).toContain(
-      'href="https://hisgo.io.vn/articles/006ae8e5-4f8a-47d9-b79d-fa8ca3c615f9"',
+      'href="http://localhost:3000/articles/006ae8e5-4f8a-47d9-b79d-fa8ca3c615f9"',
     );
     expect(callArg.html).toContain('Xem chi tiết nội dung');
     expect(callArg.html).not.toContain('<script>');
@@ -96,6 +97,7 @@ describe('EmailProcessor — content_review URL & HTML rendering', () => {
   });
 
   it('gửi email thông báo tài khoản (account_notice) kèm CTA tùy biến và escape XSS', async () => {
+    process.env.APP_URL = 'http://127.0.0.1:3000';
     const job = {
       id: 'job-2',
       name: 'send-account-notice',
@@ -113,8 +115,8 @@ describe('EmailProcessor — content_review URL & HTML rendering', () => {
 
     expect(mockEmailService.sendEmail).toHaveBeenCalledTimes(1);
     const callArg = (mockEmailService.sendEmail as jest.Mock).mock.calls[0][0];
-    expect(callArg.text).toContain('Truy cập: https://hisgo.io.vn/cms');
-    expect(callArg.html).toContain('href="https://hisgo.io.vn/cms"');
+    expect(callArg.text).toContain('Truy cập: http://127.0.0.1:3000/cms');
+    expect(callArg.html).toContain('href="http://127.0.0.1:3000/cms"');
     expect(callArg.html).toContain('Mở không gian quản trị CMS');
     expect(callArg.html).not.toContain('<img>');
     expect(callArg.html).not.toContain('<b>Biên tập viên</b>');

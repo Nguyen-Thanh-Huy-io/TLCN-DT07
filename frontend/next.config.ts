@@ -18,6 +18,8 @@ function collectConfiguredApiOrigins(): {
   const originSet = new Set<string>();
   const patternMap = new Map<string, { protocol: "http" | "https"; hostname: string; port?: string }>();
 
+  const LOOPBACK_IPV4_HOST = "127.0.0.1";
+  const LOCALHOST_HOST = "localhost";
   const registerUrl = (raw?: string) => {
     if (!raw) return;
     try {
@@ -25,8 +27,8 @@ function collectConfiguredApiOrigins(): {
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
       const protocol = parsed.protocol === "https:" ? "https" : "http";
       const hosts = [parsed.hostname];
-      if (parsed.hostname === "127.0.0.1") hosts.push("localhost");
-      else if (parsed.hostname === "localhost") hosts.push("127.0.0.1");
+      if (parsed.hostname === LOOPBACK_IPV4_HOST) hosts.push(LOCALHOST_HOST);
+      else if (parsed.hostname === LOCALHOST_HOST) hosts.push(LOOPBACK_IPV4_HOST);
 
       for (const hostname of hosts) {
         const portSuffix = parsed.port ? `:${parsed.port}` : "";

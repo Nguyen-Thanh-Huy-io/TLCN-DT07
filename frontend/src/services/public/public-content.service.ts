@@ -5,14 +5,12 @@
  * Mọi nhãn niên đại (`dateLabel`) do backend tính sẵn (năm âm → "TCN"), frontend chỉ hiển thị.
  */
 
-import { INTERNAL_API_BASE_URL } from '@/constants/api-url';
+import { resolvePublicFetchBaseUrl } from '@/constants/api-url';
 import { SearchResultFilter } from '@/constants/enums';
 import type {
   RevisionChange,
   RevisionLabels,
 } from '@/services/entities/content-revision.service';
-
-const API_URL = INTERNAL_API_BASE_URL;
 
 export interface CategoryHierarchyNode {
   id: string;
@@ -490,9 +488,12 @@ const PUBLIC_REVALIDATE_SECONDS = 60;
 
 async function getJson<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(`${API_URL}${path}`, {
-      next: { revalidate: PUBLIC_REVALIDATE_SECONDS },
-    });
+    const isClient = typeof window !== 'undefined';
+    const baseUrl = resolvePublicFetchBaseUrl();
+    const requestInit: RequestInit = isClient
+      ? { cache: 'no-store' }
+      : { next: { revalidate: PUBLIC_REVALIDATE_SECONDS } };
+    const res = await fetch(`${baseUrl}${path}`, requestInit);
     if (!res.ok) return null;
     const body = await res.json();
     return (body?.data ?? body) as T;

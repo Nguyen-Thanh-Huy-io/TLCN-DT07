@@ -10,9 +10,29 @@ export const dynamic = 'force-dynamic';
 
 const INITIAL_SSR_NODE_LIMIT = 5;
 
-export default async function DongThoiGianPage() {
+interface DongThoiGianPageProps {
+  readonly searchParams?: Promise<{
+    scope?: string | string[];
+    focus?: string | string[];
+  }>;
+}
+
+function pickFirstQueryParam(value?: string | string[]): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const trimmed = raw?.trim();
+  return trimmed ? trimmed : null;
+}
+
+export default async function DongThoiGianPage({ searchParams }: DongThoiGianPageProps) {
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const scopeParam = pickFirstQueryParam(resolvedSearchParams?.scope);
+  const focusParam = pickFirstQueryParam(resolvedSearchParams?.focus);
+
   const { periods, events, availableRealms, categories, resolvedRealmId } =
-    await fetchTimelineRealmBundle(undefined, { nodeLimit: INITIAL_SSR_NODE_LIMIT });
+    await fetchTimelineRealmBundle(scopeParam ?? undefined, {
+      nodeLimit: INITIAL_SSR_NODE_LIMIT,
+      fallbackToDefault: true,
+    });
 
   const eras = buildEraDataset(periods, events, extractEventCategories(categories));
   const initialEra = resolvedRealmId
@@ -27,6 +47,8 @@ export default async function DongThoiGianPage() {
         eras={initialEras}
         availableRealms={availableRealms}
         categories={categories}
+        initialScopeSlug={scopeParam}
+        initialFocusTocId={focusParam}
         initialRealmPartial
       />
       <Footer />

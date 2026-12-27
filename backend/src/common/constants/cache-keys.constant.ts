@@ -6,7 +6,6 @@ import config from '../config/app.config';
  * mà không phụ thuộc ngược vào module public-content.
  */
 export const PUBLIC_LANDING_CACHE_KEY = 'public:landing:v1';
-export const PUBLIC_LANDING_CACHE_TTL_SECONDS = 300;
 
 /**
  * `tokenVersion` mà AuthGuard cache trong Redis. Mọi chỗ tăng `tokenVersion` (khoá, đổi quyền, xoá tài khoản…)

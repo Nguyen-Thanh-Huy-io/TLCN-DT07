@@ -21,7 +21,6 @@ import {
 } from '@/services/entities/topic.service';
 import {
   MapPinEmojiPicker,
-  MAX_PIN_EMOJI_LENGTH,
 } from '@/components/common/MapPinEmojiPicker';
 import { formatCoordinatesLabel } from '@/features/lessons/utils/antique-map.strategy';
 import {
@@ -36,8 +35,6 @@ export const PIN_KIND_EMOJI: Readonly<Record<TimelineMapPinKind, string>> = {
   [TimelineMapPinKind.HERITAGE]: '🏛️',
   [TimelineMapPinKind.PROVINCE]: '📍',
 };
-
-export { MAX_PIN_EMOJI_LENGTH };
 
 export function resolvePinDisplayEmoji(
   emoji: string | null | undefined,

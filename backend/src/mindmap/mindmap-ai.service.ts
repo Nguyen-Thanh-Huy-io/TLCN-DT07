@@ -595,33 +595,6 @@ function normalizeForMatching(text: string): string {
     .trim();
 }
 
-export function extractSearchKeywords(prompt?: string): string[] {
-  if (!prompt) return [];
-  const firstSentence = prompt.split(/[:\n.?!]/)[0]?.trim() ?? '';
-  const cleanPrompt = firstSentence
-    .replace(
-      /^(?:hãy\s+)?(?:phân tích|xây dựng|hệ thống hóa|tóm tắt|vẽ|tạo|lập|mở rộng|tìm hiểu|trình bày|giới thiệu)\s+(?:sơ đồ tư duy\s+(?:về\s+)?|nhánh\s+|chi tiết\s+|về\s+)?/i,
-      '',
-    )
-    .replace(
-      /(?:nguyên nhân|hậu quả|kết quả|ý nghĩa|bài học|diễn biến|tiến trình|thời kỳ|giai đoạn|lịch sử|của|trong|cho tôi|giúp tôi)/gi,
-      ' ',
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  const keywords: string[] = [];
-  if (cleanPrompt.length >= 3) {
-    keywords.push(cleanPrompt);
-  }
-
-  const words = cleanPrompt.split(' ').filter((w) => w.length >= 2);
-  if (words.length >= 2) {
-    keywords.push(words.slice(0, 4).join(' '));
-  }
-  return Array.from(new Set(keywords.filter((k) => k.length >= 3)));
-}
-
 function toMindmapArticleRef(art: SourceArticleItem): MindmapArticleRef {
   return {
     id: art.id,

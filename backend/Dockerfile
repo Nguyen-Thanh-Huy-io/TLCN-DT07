@@ -10,12 +10,18 @@ RUN npm ci --ignore-scripts
 
 COPY . .
 
-RUN npx prisma generate
-RUN npm run build
+RUN npx prisma generate \
+    && npm run build \
+    && cp -r /app/node_modules/.prisma /tmp/.prisma \
+    && npm prune --omit=dev \
+    && rm -rf /app/node_modules/.prisma \
+    && mv /tmp/.prisma /app/node_modules/.prisma
 
 
 # ---------- Runtime Stage ----------
 FROM node:22-alpine
+
+RUN apk upgrade --no-cache
 
 WORKDIR /app
 

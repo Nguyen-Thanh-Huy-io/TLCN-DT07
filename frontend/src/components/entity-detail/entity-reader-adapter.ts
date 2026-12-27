@@ -147,16 +147,6 @@ export interface EntityReaderModel {
   nextLabel: string;
 }
 
-export interface GenericContentBlock {
-  type?: string;
-  title?: string;
-  data?: {
-    rows?: unknown[];
-    [key: string]: unknown;
-  };
-  [key: string]: unknown;
-}
-
 const UNKNOWN_DATE_LABEL = 'Chưa rõ niên đại';
 
 function formatYear(year: number): string {

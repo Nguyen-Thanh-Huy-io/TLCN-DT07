@@ -99,6 +99,47 @@ function TemplateMiniDiagram({ type }: { type: MindmapTemplateType }) {
   );
 }
 
+/** Khung skeleton tức thì cho Studio khi mở thẳng `?mindmapId=...` hoặc tạo nhanh bằng AI, tránh chớp màn Thư viện. */
+function MindmapStudioLoadingSkeleton({ isAiCreating = false }: { isAiCreating?: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="overflow-hidden rounded-2xl border border-[var(--border,#E2D5B8)] bg-[#FFFDF8] shadow-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border,#E2D5B8)]/80 bg-white px-4 py-3">
+        <div className="flex items-center gap-3">
+          <div className="h-8 w-20 animate-pulse rounded-lg bg-[#EFE3C7]" />
+          <div className="h-5 w-48 animate-pulse rounded-md bg-[#E8DCC2]" />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="h-8 w-24 animate-pulse rounded-lg bg-[#F5EEDC]" />
+          <div className="h-8 w-24 animate-pulse rounded-lg bg-[#EFE3C7]" />
+        </div>
+      </div>
+
+      <div
+        style={DOT_GRID_STYLE}
+        className="relative flex min-h-[540px] flex-col items-center justify-center gap-6 bg-[#FAF6EA] p-6"
+      >
+        <div className="flex flex-wrap items-center justify-center gap-5 opacity-70" aria-hidden="true">
+          <div className="h-14 w-36 animate-pulse rounded-xl border border-[#DFD1B8] bg-white shadow-2xs" />
+          <div className="hidden h-0.5 w-10 bg-[#D4AE67]/70 sm:block" />
+          <div className="h-16 w-44 animate-pulse rounded-xl border-2 border-[#7A1F24]/25 bg-white shadow-xs" />
+          <div className="hidden h-0.5 w-10 bg-[#D4AE67]/70 sm:block" />
+          <div className="h-14 w-36 animate-pulse rounded-xl border border-[#DFD1B8] bg-white shadow-2xs" />
+        </div>
+
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#D4AE67]/60 bg-white/95 px-4 py-2 text-xs font-bold text-[#7A1F24] shadow-sm">
+          <Loader2 size={14} className="animate-spin text-[#B8893F]" />
+          <span>{isAiCreating ? 'Đang khởi tạo Sơ đồ tư duy AI...' : 'Đang mở Sơ đồ tư duy...'}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Tab "Sơ đồ tư duy" trên trang /tai-khoan: danh sách, tạo theo mẫu và mở Studio (có hộp thoại AI nổi song song ngay trên Canvas). */
 export function MindmapsSection({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const router = useRouter();
@@ -265,6 +306,17 @@ export function MindmapsSection({ onCountChange }: { onCountChange?: (count: num
           void reloadList();
         }}
       />
+    );
+  }
+
+  const requestedId = searchParams.get(MINDMAP_OPEN_ID_PARAM)?.trim() || null;
+  const requestedAiPrompt = searchParams.get(BridgeQueryParam.AI_PROMPT)?.trim() || null;
+  const isOpeningStudio =
+    !activeMindmap && !error && Boolean(openingId || requestedId || requestedAiPrompt);
+
+  if (isOpeningStudio) {
+    return (
+      <MindmapStudioLoadingSkeleton isAiCreating={Boolean(requestedAiPrompt && !requestedId)} />
     );
   }
 

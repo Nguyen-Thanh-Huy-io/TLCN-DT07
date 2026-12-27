@@ -43,13 +43,12 @@ import { useSavedMaterialsSnapshot } from '@/features/saved-materials/services/s
 
 import {
   AccountTabKey,
-  ACCOUNT_BASE_ROUTE,
   ACCOUNT_TAB_PARAM,
   LEGACY_ACCOUNT_TAB_REDIRECTS,
   accountTabRoute,
 } from '@/constants/routes';
 
-export { AccountTabKey, ACCOUNT_BASE_ROUTE, ACCOUNT_TAB_PARAM, accountTabRoute };
+export { AccountTabKey, ACCOUNT_TAB_PARAM, accountTabRoute };
 
 function resolveAccountTab(raw: string | null): AccountTabKey {
   if (raw && Object.values<string>(AccountTabKey).includes(raw)) {

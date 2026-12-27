@@ -166,32 +166,6 @@ export interface PublicEventLinkDto {
   direction: 'OUTGOING' | 'INCOMING';
 }
 
-export interface PublicFigureEventDto {
-  id: string;
-  slug: string | null;
-  title: string;
-  startYear: number;
-  eventDateNote: string | null;
-  description: string | null;
-  category: string;
-  /** Id loại trong danh mục EVENT_CATEGORY (phần tử đầu là loại chính). */
-  categoryIds?: string[];
-  periodSlug: string | null;
-  role: string;
-  roleLabel: string | null;
-}
-
-export interface PublicFigureRelationDto {
-  figureId: string;
-  slug: string;
-  name: string;
-  relationType: string;
-  direction: 'OUTGOING' | 'INCOMING';
-  note: string | null;
-  startYear: number | null;
-  endYear: number | null;
-}
-
 export interface PublicEntityMediaDto {
   id: string;
   type: string;

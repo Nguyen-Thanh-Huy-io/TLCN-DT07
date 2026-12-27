@@ -6,16 +6,12 @@ import { UserAvatar } from '@/components/common/UserAvatar';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Eye,
   Pause,
   Play,
-  RotateCcw,
   Sparkles,
-  Tag as TagIcon,
 } from 'lucide-react';
 
 // === BlogComposerBar.tsx ===
@@ -327,111 +323,6 @@ export function BlogFeaturedSlider({
 }
 
 // === BlogBrowser Sub-components (Toolbar Filter & 1-Post-Per-Row List) ===
-export const BLOG_INITIAL_TAG_LIMIT = 8;
-
-export interface BlogTagFilterBarProps {
-  availableTags: { name: string; count: number }[];
-  visibleTags: { name: string; count: number }[];
-  selectedTag: string | null;
-  onSelectTag: (tag: string | null) => void;
-  isTagsExpanded: boolean;
-  onToggleExpand: () => void;
-  isFiltering: boolean;
-  onResetFilters: () => void;
-}
-
-export function BlogTagFilterBar({
-  availableTags,
-  visibleTags,
-  selectedTag,
-  onSelectTag,
-  isTagsExpanded,
-  onToggleExpand,
-  isFiltering,
-  onResetFilters,
-}: BlogTagFilterBarProps) {
-  if (availableTags.length === 0) return null;
-
-  return (
-    <div className="flex flex-wrap items-center gap-2 pt-1">
-      <div className="mr-1 flex items-center gap-1.5 text-xs font-semibold text-[#7d5d3d]">
-        <TagIcon size={14} />
-        <span>Chủ đề:</span>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onSelectTag(null)}
-        className={`rounded-full px-3.5 py-1 text-xs font-semibold tracking-wide transition ${
-          selectedTag === null
-            ? 'bg-[#1f2a2b] text-[#f7f1e7] shadow-sm'
-            : 'border border-[#d7c7b2] bg-[#fffdf9] text-[#536560] hover:border-[#8a4d2d] hover:text-[#1f2a2b]'
-        }`}
-      >
-        Tất cả
-      </button>
-
-      {visibleTags.map((tag) => {
-        const isSelected = selectedTag?.toLowerCase() === tag.name.toLowerCase();
-        return (
-          <button
-            key={tag.name}
-            type="button"
-            onClick={() => onSelectTag(isSelected ? null : tag.name)}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold tracking-wide transition ${
-              isSelected
-                ? 'bg-[#8a4d2d] text-white shadow-sm'
-                : 'border border-[#d7c7b2] bg-[#fffdf9] text-[#536560] hover:border-[#8a4d2d] hover:text-[#1f2a2b]'
-            }`}
-          >
-            <span>#{tag.name}</span>
-            <span
-              className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                isSelected
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[#efe3d8] text-[#7d5d3d]'
-              }`}
-            >
-              {tag.count}
-            </span>
-          </button>
-        );
-      })}
-
-      {availableTags.length > BLOG_INITIAL_TAG_LIMIT ? (
-        <button
-          type="button"
-          onClick={onToggleExpand}
-          className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#d7c7b2] bg-[#fffdf9] px-3 py-1 text-xs font-semibold text-[#8a4d2d] transition hover:border-[#8a4d2d] hover:bg-[#efe3d8]/40"
-        >
-          {isTagsExpanded ? (
-            <>
-              <ChevronUp size={13} />
-              <span>Thu gọn</span>
-            </>
-          ) : (
-            <>
-              <ChevronDown size={13} />
-              <span>+{availableTags.length - BLOG_INITIAL_TAG_LIMIT} chủ đề khác</span>
-            </>
-          )}
-        </button>
-      ) : null}
-
-      {isFiltering ? (
-        <button
-          type="button"
-          onClick={onResetFilters}
-          className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-[#8a4d2d] hover:underline"
-        >
-          <RotateCcw size={12} />
-          <span>Đặt lại bộ lọc</span>
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 export function BlogPostRow({
   post,
   priorityImage,

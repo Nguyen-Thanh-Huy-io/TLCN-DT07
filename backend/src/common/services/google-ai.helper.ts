@@ -189,15 +189,6 @@ function supportsRagThinkingConfig(
   );
 }
 
-export function shouldUseLowRagThinking(
-  options: GenerateGroundedJsonOptions,
-  model: string,
-): boolean {
-  if (!supportsRagThinkingConfig(options, model)) return false;
-  if (options.ragThinkingLevel) return options.ragThinkingLevel === 'LOW';
-  return options.useLowRagThinking !== false;
-}
-
 export function resolveRagThinkingConfig(
   options: GenerateGroundedJsonOptions,
   model: string,
@@ -406,10 +397,6 @@ export function extractGroundingMetadata(
     : [];
 
   return { groundingChunks, webSearchQueries };
-}
-
-export function extractGroundingChunks(payload: unknown): RagGroundingChunk[] {
-  return extractGroundingMetadata(payload).groundingChunks;
 }
 
 export interface GoogleEndpointResponse {

@@ -112,42 +112,6 @@ export const ApiSuccessResponseDecorator = <TModel extends Type<any>>(
 };
 
 /**
- * Decorator for array/list responses
- * @example
- * @ApiSuccessArrayResponseDecorator(200, 'Users retrieved successfully', UserEntity)
- * @Get()
- * findAll() {
- *   return this.userService.findAll();
- * }
- */
-export const ApiSuccessArrayResponseDecorator = <TModel extends Type<any>>(
-  status: number = 200,
-  description: string = DEFAULT_SUCCESS_RESPONSE_DESCRIPTION,
-  dataType: TModel,
-) => {
-  return applyDecorators(
-    ApiExtraModels(ApiSuccessResponse, dataType),
-    ApiResponse({
-      status,
-      description,
-      schema: {
-        allOf: [
-          { $ref: getSchemaPath(ApiSuccessResponse) },
-          {
-            properties: {
-              data: {
-                type: 'array',
-                items: { $ref: getSchemaPath(dataType) },
-              },
-            },
-          },
-        ],
-      },
-    }),
-  );
-};
-
-/**
  * Decorator for common error responses
  * Automatically adds standard error response documentation
  */
@@ -200,20 +164,6 @@ export const ApiResponseDecorator = <TModel extends Type<any>>(
 ) => {
   return applyDecorators(
     ApiSuccessResponseDecorator(status, description, dataType),
-    ApiCommonErrorResponses(),
-  );
-};
-
-/**
- * Comprehensive decorator for array responses
- */
-export const ApiArrayResponseDecorator = <TModel extends Type<any>>(
-  status: number = 200,
-  description: string = DEFAULT_SUCCESS_RESPONSE_DESCRIPTION,
-  dataType: TModel,
-) => {
-  return applyDecorators(
-    ApiSuccessArrayResponseDecorator(status, description, dataType),
     ApiCommonErrorResponses(),
   );
 };

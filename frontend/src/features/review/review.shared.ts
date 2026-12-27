@@ -63,7 +63,6 @@ export const REVIEW_TABS = [
   ReviewTabState.REJECTED,
 ] as const;
 
-export const BLOCK_TYPE_IMAGE = 'image';
 export const BORDER_COLOR_LIGHT = '#e5e7eb';
 export const BORDER_LIGHT = `1px solid ${BORDER_COLOR_LIGHT}`;
 

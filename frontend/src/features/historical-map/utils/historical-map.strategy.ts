@@ -422,8 +422,6 @@ export function extractTimelinesWithMapData(
   );
 }
 
-const CHRONO_YEAR_WEIGHT = 512;
-const CHRONO_MONTH_WEIGHT = 32;
 const DMY_DATE_REGEX = /(\d{1,2})\s*(?:[–-]\s*\d{1,2})?\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,4})/;
 const MY_DATE_REGEX = /(\d{1,2})\s*[/.-]\s*(\d{3,4})/;
 const YEAR_DATE_REGEX = /(-?\d{1,4})/;
@@ -434,9 +432,6 @@ const toSignedYear = (raw: string, isBce: boolean): number =>
 
 const isValidDayMonth = (day: number, month: number): boolean =>
   month >= 1 && month <= 12 && day >= 1 && day <= 31;
-
-const finiteOr = (value: number | null | undefined, fallback: number): number =>
-  typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
 function parseDateTextParts(
   dateText: string,
@@ -459,22 +454,6 @@ function parseDateTextParts(
   }
   const yearMatch = YEAR_DATE_REGEX.exec(trimmed);
   return yearMatch ? { year: toSignedYear(yearMatch[1], isBce), month: 0, day: 0 } : null;
-}
-
-export function extractChronologicalKey(node: {
-  year?: number | null;
-  month?: number | null;
-  day?: number | null;
-  dateText?: string | null;
-}): number {
-  const parsed = node.dateText ? parseDateTextParts(node.dateText) : null;
-  if (typeof node.year === 'number' && Number.isFinite(node.year)) {
-    const month = finiteOr(node.month, parsed?.month ?? 0);
-    const day = finiteOr(node.day, parsed?.day ?? 0);
-    return node.year * CHRONO_YEAR_WEIGHT + month * CHRONO_MONTH_WEIGHT + day;
-  }
-  if (!parsed) return Number.POSITIVE_INFINITY;
-  return parsed.year * CHRONO_YEAR_WEIGHT + parsed.month * CHRONO_MONTH_WEIGHT + parsed.day;
 }
 
 function extractTimelineNodeArticles(node: {

@@ -1,5 +1,3 @@
-export type { BlogKeyPointItem, StoryBlock } from './blog-block.strategy';
-
 export interface ReferenceItem {
   id: string;
   title: string;

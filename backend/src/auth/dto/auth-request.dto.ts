@@ -121,10 +121,3 @@ export class LogoutDto {
   @IsNotEmpty()
   userId: string;
 }
-
-export class LogoutAllDto {
-  @ApiProperty({ example: 'uuid-user-id', description: 'ID of the user' })
-  @IsString()
-  @IsNotEmpty()
-  userId: string;
-}

@@ -127,7 +127,7 @@ const scrollToTop = () => window.scrollTo({ top: 0 });
 
 export default function LuyenTapPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<div className="min-h-screen bg-[#FAF7F2]" aria-busy="true" />}>
       <LuyenTapContent />
     </Suspense>
   );
@@ -155,11 +155,15 @@ function LuyenTapContent() {
   const [activeQuizId, setActiveQuizId] = useState<string | null>(initialQuizId);
   const [showStatsModal, setShowStatsModal] = useState(false);
 
+  const quizListLoadedRef = useRef(false);
+
   // Đã đăng nhập thì lượt làm gắn tài khoản (server lấy từ token); khách mới cần tự nhập tên.
   const accountName = sessionUser ? sessionUser.displayName || sessionUser.username : null;
   const [guestName, setGuestName] = useState('');
 
   useEffect(() => {
+    if (activeWorkspaceTab !== PracticeWorkspaceTab.QUIZZES || quizListLoadedRef.current) return;
+    quizListLoadedRef.current = true;
     Promise.all([
       QuizApiService.getPracticeQuizzes(),
       // Cây chủ đề chỉ để lọc; lỗi thì ô lọc rơi về danh sách phẳng các chủ đề gắn ở đề.
@@ -171,7 +175,7 @@ function LuyenTapContent() {
       })
       .catch((err) => setLoadError(extractErrorMessage(err, 'Không tải được danh sách đề luyện tập.')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [activeWorkspaceTab]);
 
   const listedActiveQuiz = quizzes.find((q) => q.id === activeQuizId);
 

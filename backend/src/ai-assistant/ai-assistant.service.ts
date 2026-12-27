@@ -56,7 +56,6 @@ import { AskAiAssistantDto, ChatHistoryItemDto } from './dto/ai-assistant.dto';
 export type {
   AiAssistantChatResponse,
   AssistantQuickAction,
-  AssistantSourceCitation,
   AssistantSuggestedLink,
   AssistantWebSource,
 } from './ai-assistant.types';

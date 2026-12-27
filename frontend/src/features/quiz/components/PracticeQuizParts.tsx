@@ -3,8 +3,6 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  Search,
-  X,
   ArrowRight,
   HelpCircle,
   Clock,
@@ -24,8 +22,7 @@ import {
   BarChart3,
   RotateCcw,
 } from 'lucide-react';
-import { ALL_TOPICS_ID, QuizTopicOption, formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
-import { TopicFilterDropdown } from './TopicFilterDropdown';
+import { formatExamTime, topicLabelOf } from '../utils/practice-quiz.helper';
 import type { PracticeQuizItem } from '@/services/entities/quiz.service';
 import { QUIZ_QUESTION_TYPE_META, type QuizQuestion } from '@/features/lessons/types/editor.types';
 import { QuestionBody } from '@/features/public-curriculum/components/hub/HubLessonQuiz';
@@ -33,111 +30,6 @@ import type { UserQuizAnswer } from '@/features/public-curriculum/strategies/pub
 import type { ExamDialog } from '../facades/usePracticeExam';
 import { KeyboardKey } from '@/constants/enums';
 import { sanitizeRichHtml } from '@/utils/common';
-
-// --- QuizFilterBar ---
-interface QuizFilterBarProps {
-  query: string;
-  onQueryChange: (query: string) => void;
-  selectedTopicId: string;
-  onSelectTopic: (topicId: string) => void;
-  topics: QuizTopicOption[];
-  totalCount: number;
-  filteredCount: number;
-  disabled: boolean;
-}
-
-export function QuizFilterBar({
-  query,
-  onQueryChange,
-  selectedTopicId,
-  onSelectTopic,
-  topics,
-  totalCount,
-  filteredCount,
-  disabled,
-}: QuizFilterBarProps) {
-  const quickTopics = topics.filter((t) => t.depth === 0).slice(0, 8);
-
-  return (
-    <div className="space-y-3 mb-6">
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-          <input
-            type="search"
-            value={query}
-            disabled={disabled}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="Tìm đề theo tên hoặc chủ đề..."
-            aria-label="Tìm kiếm đề luyện tập"
-            className="w-full pl-10 pr-9 py-2.5 bg-white text-stone-900 placeholder-stone-400 text-sm rounded-xl border border-[var(--border,#E2D5B8)] focus:border-[#8B261E] focus:ring-2 focus:ring-[#8B261E]/20 outline-none disabled:opacity-60 shadow-2xs"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => onQueryChange('')}
-              aria-label="Xóa từ khóa tìm kiếm"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1 cursor-pointer"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-
-        <TopicFilterDropdown
-          selectedTopicId={selectedTopicId}
-          onSelectTopic={onSelectTopic}
-          topics={topics}
-          totalCount={totalCount}
-          disabled={disabled}
-        />
-      </div>
-
-      {!disabled && filteredCount !== totalCount && (
-        <p className="sm:hidden text-xs text-stone-500">
-          Đang hiện {filteredCount}/{totalCount} đề
-        </p>
-      )}
-
-      {/* Chip lọc nhanh theo chủ đề gốc */}
-      {!disabled && quickTopics.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onSelectTopic(ALL_TOPICS_ID)}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
-              selectedTopicId === ALL_TOPICS_ID
-                ? 'bg-[#7A1F24] text-white shadow-2xs'
-                : 'border border-[var(--border,#E2D5B8)] bg-white text-stone-700 hover:border-[#B8893F]'
-            }`}
-          >
-            Tất cả ({totalCount})
-          </button>
-          {quickTopics.map((topic) => {
-            const active = selectedTopicId === topic.id;
-            return (
-              <button
-                key={topic.id}
-                type="button"
-                onClick={() => onSelectTopic(topic.id)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer ${
-                  active
-                    ? 'bg-[#7A1F24] text-white shadow-2xs'
-                    : 'border border-[var(--border,#E2D5B8)] bg-white text-stone-700 hover:border-[#B8893F]'
-                }`}
-              >
-                {topic.name}{' '}
-                <span className={active ? 'text-[#F3DEAB]' : 'text-stone-400'}>
-                  ({topic.count})
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // --- QuizSelectorGrid ---
 const SKELETON_CARD_COUNT = 6;

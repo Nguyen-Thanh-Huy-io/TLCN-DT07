@@ -437,18 +437,6 @@ export function LessonInteractiveIslands({
   );
 }
 
-/**
- * Tương thích ngược cho các điểm gọi cũ chỉ truyền `Map<string, QuizBlockData>`.
- */
-export function useLessonQuizIslands(
-  containerRef: React.RefObject<HTMLElement | null>,
-  html: string,
-  quizBlocks: Map<string, QuizBlockData>,
-): React.ReactNode {
-  const items = useMemo(() => [...quizBlocks.values()], [quizBlocks]);
-  return useInteractiveBlockIslands(containerRef, html, items, 'lesson-quiz');
-}
-
 export { useLessonMedia } from '@/hooks/useLessonMedia';
 
 interface ProgressState {

@@ -201,13 +201,14 @@ function MindmapCanvasInner({
   const tree = useMemo(() => buildMindmapTree(activeGraph), [activeGraph]);
   const nodeSignature = useMemo(
     () =>
+      `${structure}|` +
       activeGraph.nodes
         .map(
           (n) =>
-            `${n.id}:${n.title.length}:${n.style?.fontSize ?? 13}:${Boolean(n.style?.bold)}:${(n.tags ?? []).length}:${Boolean(n.imageUrl)}:${Boolean(n.collapsed)}`,
+            `${n.id}:${n.title.length}:${n.shape ?? ''}:${n.style?.fontSize ?? 13}:${Boolean(n.style?.bold)}:${(n.tags ?? []).length}:${(n.articleRefs ?? []).length}:${Boolean(n.imageUrl)}:${Boolean(n.collapsed)}`,
         )
         .join('|'),
-    [activeGraph.nodes],
+    [activeGraph.nodes, structure],
   );
   const { sizes, registerNodeRef } = useMeasuredNodeSizes(nodeSignature);
 

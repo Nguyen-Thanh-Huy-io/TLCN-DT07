@@ -8,7 +8,10 @@ export const MINDMAP_API = {
   GENERATE_PREVIEW: '/mindmaps/generate-preview',
   BY_ID: (id: string) => `/mindmaps/${id}`,
   PUBLIC_ARTICLES: '/public/articles',
+  PUBLIC_ARTICLE_CATALOG: '/public/articles/catalog',
   PUBLIC_ARTICLE_BY_SLUG: (slug: string) => `/public/articles/${encodeURIComponent(slug)}`,
+  PUBLIC_CATEGORIES: '/public/categories',
+  PUBLIC_TOPICS: '/public/topics',
   PUBLIC_TIMELINES: '/public/timelines',
 } as const;
 

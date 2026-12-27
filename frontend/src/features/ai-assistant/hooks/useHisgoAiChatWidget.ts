@@ -18,7 +18,7 @@ import type { ChatMessageItem } from '../components/HisgoAiChatWidgetParts';
 import {
   buildAiChatCacheKey,
   clearAiChatCache,
-  loadAiChatCache,
+  loadOrMigrateAiChatCache,
   saveAiChatCache,
 } from '../utils/ai-chat-cache.util';
 
@@ -93,16 +93,63 @@ const BLOCKING_OVERLAY_SELECTOR = [
 ].join(', ');
 
 const MOBILE_BOTTOM_BAR_SELECTOR = '[data-exam-mobile-bar="true"]';
+const MAP_AI_DOCK_SELECTOR = '[data-map-ai-dock="true"]';
+
+const MAP_DOCK_ATTR_OPEN = 'data-map-drawer-open';
+const MAP_DOCK_ATTR_EXPANDED = 'data-map-drawer-expanded';
+const MAP_DOCK_ATTR_WIDE = 'data-map-drawer-wide';
+const MAP_DOCK_ATTR_TIMELINE = 'data-map-has-timeline';
+const ATTR_TRUE_VALUE = 'true';
+
+export interface MapAiDockState {
+  readonly active: boolean;
+  readonly drawerOpen: boolean;
+  readonly drawerExpanded: boolean;
+  readonly drawerWide: boolean;
+  readonly hasTimeline: boolean;
+}
+
+const INACTIVE_MAP_DOCK_STATE: MapAiDockState = {
+  active: false,
+  drawerOpen: false,
+  drawerExpanded: false,
+  drawerWide: false,
+  hasTimeline: false,
+};
+
+function readMapDockState(): MapAiDockState {
+  const dockEl = document.querySelector(MAP_AI_DOCK_SELECTOR);
+  if (!dockEl) return INACTIVE_MAP_DOCK_STATE;
+  return {
+    active: true,
+    drawerOpen: dockEl.getAttribute(MAP_DOCK_ATTR_OPEN) === ATTR_TRUE_VALUE,
+    drawerExpanded: dockEl.getAttribute(MAP_DOCK_ATTR_EXPANDED) === ATTR_TRUE_VALUE,
+    drawerWide: dockEl.getAttribute(MAP_DOCK_ATTR_WIDE) === ATTR_TRUE_VALUE,
+    hasTimeline: dockEl.getAttribute(MAP_DOCK_ATTR_TIMELINE) === ATTR_TRUE_VALUE,
+  };
+}
+
+function isSameMapDockState(a: MapAiDockState, b: MapAiDockState): boolean {
+  return (
+    a.active === b.active &&
+    a.drawerOpen === b.drawerOpen &&
+    a.drawerExpanded === b.drawerExpanded &&
+    a.drawerWide === b.drawerWide &&
+    a.hasTimeline === b.hasTimeline
+  );
+}
 
 function useOverlayLayoutState(pathname: string | null): {
   hasBlockingOverlay: boolean;
   hasMobileBottomBar: boolean;
   isExamActive: boolean;
+  mapDockState: MapAiDockState;
 } {
   const [state, setState] = useState({
     hasBlockingOverlay: false,
     hasMobileBottomBar: false,
     isExamActive: false,
+    mapDockState: INACTIVE_MAP_DOCK_STATE,
   });
 
   useEffect(() => {
@@ -117,12 +164,14 @@ function useOverlayLayoutState(pathname: string | null): {
       const isExamActive = Boolean(
         document.querySelector(EXAM_ACTIVE_SELECTOR),
       );
+      const mapDockState = readMapDockState();
       setState((prev) =>
         prev.hasBlockingOverlay === hasBlockingOverlay &&
         prev.hasMobileBottomBar === hasMobileBottomBar &&
-        prev.isExamActive === isExamActive
+        prev.isExamActive === isExamActive &&
+        isSameMapDockState(prev.mapDockState, mapDockState)
           ? prev
-          : { hasBlockingOverlay, hasMobileBottomBar, isExamActive },
+          : { hasBlockingOverlay, hasMobileBottomBar, isExamActive, mapDockState },
       );
     };
     check();
@@ -131,7 +180,15 @@ function useOverlayLayoutState(pathname: string | null): {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-exam-active', 'data-exam-mobile-bar'],
+      attributeFilter: [
+        'data-exam-active',
+        'data-exam-mobile-bar',
+        'data-map-ai-dock',
+        MAP_DOCK_ATTR_OPEN,
+        MAP_DOCK_ATTR_EXPANDED,
+        MAP_DOCK_ATTR_WIDE,
+        MAP_DOCK_ATTR_TIMELINE,
+      ],
     });
     return () => observer.disconnect();
   }, [pathname]);
@@ -155,7 +212,7 @@ export function useHisgoAiChatWidget() {
   const cacheUserId = user?.id ?? null;
   const cacheKey = buildAiChatCacheKey(cacheUserId);
   const hydratedKeyRef = useRef<string | null>(null);
-  const { hasBlockingOverlay, hasMobileBottomBar, isExamActive } =
+  const { hasBlockingOverlay, hasMobileBottomBar, isExamActive, mapDockState } =
     useOverlayLayoutState(pathname);
   const isEditorRoute = EDITOR_FULLSCREEN_PREFIXES.some((prefix) =>
     pathname?.startsWith(prefix),
@@ -166,7 +223,7 @@ export function useHisgoAiChatWidget() {
     if (hydratedKeyRef.current === cacheKey) return;
     hydratedKeyRef.current = cacheKey;
 
-    const cached = loadAiChatCache(cacheUserId);
+    const cached = loadOrMigrateAiChatCache(cacheUserId);
     void Promise.resolve().then(() => {
       if (cached && cached.messages.length > 0) {
         setMessages(cached.messages);
@@ -303,6 +360,7 @@ export function useHisgoAiChatWidget() {
     handleReset,
     handleSend,
     hasMobileBottomBar,
+    mapDockState,
     hidden: isExamActive || (!open && (isEditorRoute || hasBlockingOverlay)),
     input,
     messages,

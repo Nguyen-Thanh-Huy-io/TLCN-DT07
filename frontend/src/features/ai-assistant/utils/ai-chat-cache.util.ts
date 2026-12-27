@@ -112,3 +112,31 @@ export function clearAiChatCache(userId?: string | null): void {
     // Ignore storage access errors
   }
 }
+
+/**
+ * Đọc lịch sử chat theo userId; nếu người dùng vừa đăng nhập và có lịch sử guest mới hơn
+ * (hoặc tài khoản chưa có lịch sử riêng), tự động di trú sang khóa userId và xóa khóa guest.
+ */
+export function loadOrMigrateAiChatCache(
+  userId?: string | null,
+): AiChatCacheSnapshot | null {
+  const cleanUserId = userId?.trim() || null;
+  if (!cleanUserId) return loadAiChatCache(null);
+
+  const userSnap = loadAiChatCache(cleanUserId);
+  const guestSnap = loadAiChatCache(null);
+
+  if (guestSnap && (!userSnap || guestSnap.updatedAt > userSnap.updatedAt)) {
+    saveAiChatCache(
+      {
+        messages: guestSnap.messages,
+        useGoogleSearch: guestSnap.useGoogleSearch,
+      },
+      cleanUserId,
+    );
+    clearAiChatCache(null);
+    return guestSnap;
+  }
+
+  return userSnap;
+}

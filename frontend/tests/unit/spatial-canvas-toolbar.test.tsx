@@ -85,19 +85,31 @@ describe('SpatialCanvasToolbar', () => {
     expect(screen.getByText(SPATIAL_TOOLBAR_CONSTANTS.SAVE_STUDIO_LOGGED_IN)).toBeInTheDocument();
   });
 
-  it('hiển thị trạng thái xác nhận xoá khi confirmReset là true', () => {
+  it('hiển thị trạng thái xác nhận xoá trong menu ⋯ khi confirmReset là true', () => {
     const props = createDefaultProps({ confirmReset: true });
     render(<SpatialCanvasToolbar {...props} />);
 
+    fireEvent.click(screen.getByTestId('spatial-more-menu-toggle'));
     expect(screen.getByText(SPATIAL_TOOLBAR_CONSTANTS.RESET_CONFIRM_TEXT)).toBeInTheDocument();
   });
 
-  it('vô hiệu hoá nút Xuất PNG và Mở Studio khi hasReadyNodes = false', () => {
+  it('vô hiệu hoá nút Xuất PNG trong menu ⋯ khi hasReadyNodes = false', () => {
     const props = createDefaultProps({ hasReadyNodes: false });
     render(<SpatialCanvasToolbar {...props} />);
 
+    fireEvent.click(screen.getByTestId('spatial-more-menu-toggle'));
     const exportBtn = screen.getByTitle(SPATIAL_TOOLBAR_CONSTANTS.EXPORT_PNG_TEXT);
     expect(exportBtn).toBeDisabled();
+  });
+
+  it('mở menu ⋯ và gọi onToggleFocusMode khi nhấn Chế độ tập trung', () => {
+    const onToggleFocusMode = vi.fn();
+    const props = createDefaultProps({ onToggleFocusMode });
+    render(<SpatialCanvasToolbar {...props} />);
+
+    fireEvent.click(screen.getByTestId('spatial-more-menu-toggle'));
+    fireEvent.click(screen.getByTestId('focus-mode-toggle'));
+    expect(onToggleFocusMode).toHaveBeenCalledTimes(1);
   });
 
   it('gọi onToggleSemLayer, onToggleCollapseAll và onAutoLayout khi nhấn các nút tương ứng', () => {

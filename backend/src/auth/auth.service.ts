@@ -293,9 +293,9 @@ export class AuthService {
       throw invalidCredentialsError;
     }
 
-    if (user.provider !== LOCAL_PROVIDER) {
+    if (user.provider !== LOCAL_PROVIDER && !user.password) {
       throw AppError.badRequest(
-        `Please login using ${user.provider} authentication`,
+        'Tài khoản này đăng nhập bằng Google. Vui lòng dùng nút Tiếp tục với Google hoặc chọn Quên mật khẩu để tạo mật khẩu.',
       );
     }
 

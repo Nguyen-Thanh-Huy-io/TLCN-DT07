@@ -571,6 +571,7 @@ describe('AuthService', () => {
         where: { id: userId },
         data: {
           password: expect.any(String),
+          verified: true,
           tokenVersion: { increment: 1 },
         },
       });

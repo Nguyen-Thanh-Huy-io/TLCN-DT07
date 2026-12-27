@@ -440,6 +440,7 @@ export class AuthVerificationService {
         where: { id: record.userId },
         data: {
           password: hashedPassword,
+          verified: true,
           tokenVersion: { increment: 1 },
         },
       });

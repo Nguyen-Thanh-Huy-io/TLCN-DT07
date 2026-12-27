@@ -11,7 +11,9 @@ import {
   ATLAS_VIEWPORTS,
   buildCampaignNodeStops,
   buildConciseSearchQuery,
+  buildTimelineTickLabels,
   computePointsBounds,
+  extractShortYearLabel,
   extractTimelinesWithMapData,
   filterAtlasPins,
   formatHistoricalYear,
@@ -23,6 +25,7 @@ import {
   resolvePinArticles,
   resolvePinRoleLabel,
   resolvePinTimeLabel,
+  shouldShowTimelineTickLabel,
 } from '@/features/historical-map/utils/historical-map.strategy';
 import type {
   PublicHistoricalMapPin,
@@ -1037,11 +1040,60 @@ describe('historical-map.strategy', () => {
 
     expect(merged.mode).toBe(PinArticleListMode.PIN_LINKED);
     expect(merged.hasNodeArticles).toBe(true);
+    expect(merged.pinDirectItems.map((a) => [a.slug, a.coverImageUrl])).toEqual([
+      ['pin-missing-cover', 'https://cdn.example.com/node-cover.jpg'],
+      ['pin-has-cover', 'https://cdn.example.com/pin-cover.jpg'],
+      ['pin-only-cover', 'https://cdn.example.com/pin-only.jpg'],
+    ]);
+    expect(merged.nodeOnlyItems.map((a) => [a.slug, a.coverImageUrl])).toEqual([
+      ['node-only-cover', 'https://cdn.example.com/node-only.jpg'],
+    ]);
     expect(merged.items.map((a) => [a.slug, a.coverImageUrl])).toEqual([
       ['pin-missing-cover', 'https://cdn.example.com/node-cover.jpg'],
       ['pin-has-cover', 'https://cdn.example.com/pin-cover.jpg'],
       ['pin-only-cover', 'https://cdn.example.com/pin-only.jpg'],
       ['node-only-cover', 'https://cdn.example.com/node-only.jpg'],
     ]);
+  });
+
+  it('extractShortYearLabel và shouldShowTimelineTickLabel rút gọn nhãn năm chống dính chữ trên thanh timeline', () => {
+    expect(extractShortYearLabel('')).toBe('');
+    expect(extractShortYearLabel('Tháng 9/1939')).toBe('1939');
+    expect(extractShortYearLabel('Cuối năm 1941')).toBe('1941');
+    expect(extractShortYearLabel('11/1942 – 2/1943')).toBe('1942–1943');
+    expect(extractShortYearLabel('6/6/1944 (D-Day)')).toBe('1944');
+    expect(extractShortYearLabel('257 TCN')).toBe('257 TCN');
+    expect(extractShortYearLabel('Thế kỷ II TCN')).toBe('TK II TCN');
+    expect(extractShortYearLabel('Thế kỷ VII – XV')).toBe('TK VII–XV');
+
+    // Khi <= maxLabels thì hiện tất cả
+    expect([0, 1, 2, 3, 4].every((i) => shouldShowTimelineTickLabel(i, 5, false, 6))).toBe(true);
+    // Khi nhiều mốc thì luôn hiện đầu, cuối và đang chọn
+    expect(shouldShowTimelineTickLabel(0, 12, false, 6)).toBe(true);
+    expect(shouldShowTimelineTickLabel(11, 12, false, 6)).toBe(true);
+    expect(shouldShowTimelineTickLabel(5, 12, true, 6)).toBe(true);
+    expect(shouldShowTimelineTickLabel(1, 12, false, 6)).toBe(false);
+    expect(shouldShowTimelineTickLabel(10, 12, false, 6)).toBe(false);
+  });
+
+  it('buildTimelineTickLabels tự đổi sang ngày/tháng khi cả chiến dịch diễn ra trong cùng 1 năm', () => {
+    expect(
+      buildTimelineTickLabels([
+        { dateLabel: '10/3/1945' },
+        { dateLabel: 'Tháng 8/1945' },
+        { dateLabel: '19/8/1945' },
+        { dateLabel: '2/9/1945' },
+      ]),
+    ).toEqual(['10/3', 'T8', '19/8', '2/9']);
+
+    expect(
+      buildTimelineTickLabels([
+        { dateLabel: 'Tháng 9/1939' },
+        { dateLabel: 'Cuối năm 1941' },
+        { dateLabel: '11/1942 – 2/1943' },
+        { dateLabel: '6/6/1944 (D-Day)' },
+        { dateLabel: 'Tháng 5/1945' },
+      ]),
+    ).toEqual(['1939', '1941', '1942–1943', '1944', '1945']);
   });
 });

@@ -78,6 +78,7 @@ function MapPinDropdownList({
         const pinLabel = resolvePinDisplayLabel(pin, idx);
         const kindMeta =
           pin.kind && MAP_PIN_KIND_META[pin.kind] ? MAP_PIN_KIND_META[pin.kind] : null;
+        const badgeLabel = pin.roleLabel?.trim() || kindMeta?.label || null;
         return (
           <button
             key={pin.id}
@@ -105,12 +106,15 @@ function MapPinDropdownList({
                 {pin.yearText}
               </span>
             )}
-            {kindMeta && (
+            {badgeLabel && (
               <span
                 className="shrink-0 rounded-full px-2 py-0.5 !text-[10.5px] font-semibold"
-                style={{ color: kindMeta.color, background: kindMeta.bg }}
+                style={{
+                  color: kindMeta?.color ?? '#7A1F24',
+                  background: kindMeta?.bg ?? '#FBECEB',
+                }}
               >
-                {kindMeta.label}
+                {badgeLabel}
               </span>
             )}
           </button>
@@ -171,6 +175,7 @@ function MapPinDetailBar({
 
   const kindMeta =
     activePin.kind && MAP_PIN_KIND_META[activePin.kind] ? MAP_PIN_KIND_META[activePin.kind] : null;
+  const badgeLabel = activePin.roleLabel?.trim() || kindMeta?.label || null;
 
   return (
     <div className="hisgo-map-detail bg-[#FFFCF5] px-4 py-3">
@@ -186,12 +191,15 @@ function MapPinDetailBar({
                 {activePin.yearText}
               </span>
             )}
-            {kindMeta && (
+            {badgeLabel && (
               <span
                 className="rounded-full px-2 py-0.5 !text-[11px] !leading-snug font-semibold"
-                style={{ color: kindMeta.color, background: kindMeta.bg }}
+                style={{
+                  color: kindMeta?.color ?? '#7A1F24',
+                  background: kindMeta?.bg ?? '#FBECEB',
+                }}
               >
-                {kindMeta.label}
+                {badgeLabel}
               </span>
             )}
           </div>

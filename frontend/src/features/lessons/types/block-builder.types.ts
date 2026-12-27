@@ -343,6 +343,7 @@ export interface MapRouteEdge {
   readonly animated?: boolean;
   readonly label?: string | null;
   readonly curved?: boolean;
+  readonly dimmed?: boolean;
 }
 
 export interface MapPinItem {
@@ -356,6 +357,7 @@ export interface MapPinItem {
   yearText?: string;
   kind?: MapPinKind;
   emoji?: string | null;
+  roleLabel?: string | null;
 }
 
 export enum MapTerritoryScope {

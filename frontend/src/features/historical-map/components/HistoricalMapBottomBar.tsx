@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import {
   Calendar,
-  HelpCircle,
+  ChevronDown,
   Pause,
   Play,
   RotateCcw,
@@ -11,7 +11,11 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
-import type { CampaignNodeStop } from '../utils/historical-map.strategy';
+import {
+  buildTimelineTickLabels,
+  shouldShowTimelineTickLabel,
+  type CampaignNodeStop,
+} from '../utils/historical-map.strategy';
 
 export type PlaybackSpeed = 1 | 2 | 3;
 
@@ -53,11 +57,10 @@ function getProgressPct(activeIdx: number, total: number): number {
 function resolveTooltipIdx(
   hoveredIdx: number | null,
   focusedIdx: number | null,
-  activeIdx: number,
 ): number | null {
   if (hoveredIdx !== null) return hoveredIdx;
   if (focusedIdx !== null) return focusedIdx;
-  return activeIdx >= 0 ? activeIdx : null;
+  return null;
 }
 
 function resolveDiamondClass(hasMapData: boolean, isPassed: boolean): string {
@@ -88,12 +91,6 @@ function resolveMarkerAriaLabel(stop: CampaignNodeStop): string {
   const datePrefix = stop.dateLabel ? `${stop.dateLabel} · ` : '';
   const pinSuffix = stop.pinCount > 0 ? ` (${stop.pinCount} điểm)` : '';
   return `${datePrefix}${stop.title}${pinSuffix}`;
-}
-
-function resolveOverviewButtonClass(isActive: boolean): string {
-  return isActive
-    ? 'border-[#7A1C1C]/45 bg-[#7A1C1C]/10 text-[#7A1C1C] hover:bg-[#7A1C1C]/20'
-    : 'border-[#B8893F]/35 bg-white text-[#4F3B2C] hover:bg-[#F3E7CC]';
 }
 
 function TimelineStopsPopover({
@@ -198,122 +195,6 @@ function TimelineStopsPopover({
   );
 }
 
-const PIN_SYMBOL_LEGEND_ITEMS: readonly { icon: string; label: string }[] = [
-  { icon: '🚩', label: 'Địa điểm hoặc sự kiện chính' },
-  { icon: '⚔️', label: 'Giao tranh hoặc diễn biến quân sự' },
-  { icon: '⭐', label: 'Trung tâm quan trọng hoặc đầu mối' },
-  { icon: '🏛️', label: 'Di tích hoặc công trình lịch sử' },
-  { icon: '📍', label: 'Tỉnh thành hoặc địa bàn hành chính' },
-];
-
-function LegendSectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h4 className="m-0 mb-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#7A1C1C]">
-      {children}
-    </h4>
-  );
-}
-
-function TimelineLegendPopover({ onClose }: { onClose: () => void }) {
-  return (
-    <div
-      role="dialog"
-      aria-label="Chú giải ký hiệu bản đồ và dòng thời gian"
-      className="absolute bottom-full right-4 z-40 mb-2 w-full max-w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-[#B8893F]/45 bg-[#FFFBF2] shadow-xl sm:right-16"
-    >
-      <div className="flex items-center justify-between border-b border-[#B8893F]/25 bg-[#FAF4E6] px-3 py-2">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#7A1C1C]">
-          Chú giải
-        </span>
-        <button
-          type="button"
-          aria-label="Đóng chú giải"
-          onClick={onClose}
-          className="cursor-pointer rounded-full p-1 text-[#6E5846] hover:bg-[#F3E7CC] hover:text-[#5C191C]"
-        >
-          <X size={14} />
-        </button>
-      </div>
-
-      <div className="max-h-[min(28rem,calc(100vh-8rem))] space-y-3.5 overflow-y-auto p-3 text-xs text-[#4F3B2C]">
-        <section>
-          <LegendSectionTitle>Mốc trên thanh</LegendSectionTitle>
-          <ul className="m-0 list-none space-y-2 p-0">
-            <li className="flex items-center gap-2.5">
-              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#B91C2E] text-[10px] font-bold text-white">
-                3
-              </span>
-              <span>Mốc có từ 2 điểm dữ liệu trở lên</span>
-            </li>
-            <li className="flex items-center gap-2.5">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                <span className="inline-block h-2.5 w-2.5 rotate-45 bg-[#9A6B2F]" />
-              </span>
-              <span>Mốc có dữ liệu bản đồ (1 điểm hoặc vùng)</span>
-            </li>
-            <li className="flex items-center gap-2.5">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                <span className="inline-block h-2 w-2 rotate-45 bg-[#B8893F]/35" />
-              </span>
-              <span>Mốc chưa có dữ liệu bản đồ</span>
-            </li>
-          </ul>
-        </section>
-
-        <section className="border-t border-[#B8893F]/20 pt-3">
-          <LegendSectionTitle>Biểu tượng ghim</LegendSectionTitle>
-          <ul className="m-0 list-none space-y-1.5 p-0">
-            {PIN_SYMBOL_LEGEND_ITEMS.map((item) => (
-              <li key={item.icon} className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center text-sm"
-                >
-                  {item.icon}
-                </span>
-                <span>{item.label}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="border-t border-[#B8893F]/20 pt-3">
-          <LegendSectionTitle>Vùng &amp; mũi tên</LegendSectionTitle>
-          <ul className="m-0 list-none space-y-2 p-0">
-            <li className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-3.5 w-5 shrink-0 rounded-xs border border-[#9A1B20] bg-[#B91C2E]/25"
-              />
-              <span>Vùng màu: địa giới mốc đang xem</span>
-            </li>
-            <li className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-3.5 w-5 shrink-0 rounded-xs border border-dashed border-[#475569] bg-[#94A3B8]/25"
-              />
-              <span>Viền nét đứt xám: địa giới mốc trước</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <span
-                aria-hidden="true"
-                className="mt-0.5 flex h-4 w-5 shrink-0 flex-col items-center justify-center gap-1"
-              >
-                <span className="h-0.5 w-full bg-[#7A1C1C]" />
-                <span className="h-0 w-full border-t border-dashed border-[#7A1C1C]" />
-              </span>
-              <span>
-                Mũi tên nét liền / nét đứt / hai chiều: quan hệ do biên tập viên
-                vẽ theo sử liệu
-              </span>
-            </li>
-          </ul>
-        </section>
-      </div>
-    </div>
-  );
-}
-
 function TimelineTooltip({
   stop,
   reserveDrawerSpace,
@@ -398,6 +279,7 @@ function TimelineNodeMarker({
   leftPct,
   isActive,
   isPassed,
+  yearTick,
   onSelect,
   onHover,
   onLeave,
@@ -408,6 +290,7 @@ function TimelineNodeMarker({
   leftPct: number;
   isActive: boolean;
   isPassed: boolean;
+  yearTick: string;
   onSelect: () => void;
   onHover: () => void;
   onLeave: () => void;
@@ -432,27 +315,45 @@ function TimelineNodeMarker({
         isActive={isActive}
         isPassed={isPassed}
       />
+      {yearTick && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-full mt-0.5 whitespace-nowrap font-mono text-[9.5px] leading-none ${
+            isActive
+              ? 'font-bold text-[#7A1C1C]'
+              : 'font-medium text-[#6E5846]'
+          }`}
+        >
+          {yearTick}
+        </span>
+      )}
     </button>
   );
 }
 
 function TimelineStatusLabel({
   activeStop,
+  activeIdx,
   stopsCount,
 }: {
   activeStop: CampaignNodeStop | null;
+  activeIdx: number;
   stopsCount: number;
 }) {
   if (!activeStop) {
     return (
       <span className="font-medium text-[#6B4C1F]">
-        Xem tất cả điểm · {stopsCount} mốc
+        Toàn cảnh · {stopsCount} mốc
       </span>
     );
   }
 
   return (
     <>
+      <span className="font-mono font-bold text-[#7A1C1C]">
+        Mốc {activeIdx + 1}/{stopsCount}
+      </span>
+      <span className="mx-1.5 text-[#9A6B2F]/60">·</span>
       {activeStop.dateLabel && (
         <>
           <span className="font-mono font-bold text-[#7A1C1C]">
@@ -469,34 +370,32 @@ function TimelineStatusLabel({
 function TimelineControlRow({
   stopsCount,
   activeStop,
+  activeIdx,
   hasActiveSelection,
   isPlaying,
   playbackSpeed,
   stopsListOpen,
-  legendOpen,
   onStep,
   onTogglePlay,
   onCycleSpeed,
   onShowAll,
   onToggleStopsList,
-  onToggleLegend,
 }: {
   stopsCount: number;
   activeStop: CampaignNodeStop | null;
+  activeIdx: number;
   hasActiveSelection: boolean;
   isPlaying: boolean;
   playbackSpeed: PlaybackSpeed;
   stopsListOpen: boolean;
-  legendOpen: boolean;
   onStep: (delta: -1 | 1) => void;
   onTogglePlay: () => void;
   onCycleSpeed: () => void;
   onShowAll: () => void;
   onToggleStopsList: () => void;
-  onToggleLegend: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 pr-14 sm:pr-16">
+    <div className="flex items-center justify-between gap-2">
       <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
@@ -512,10 +411,10 @@ function TimelineControlRow({
           aria-label={isPlaying ? 'Dừng dòng thời gian' : 'Chạy dòng thời gian'}
           aria-pressed={isPlaying}
           onClick={onTogglePlay}
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${resolvePlayButtonClass(isPlaying)}`}
+          className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${resolvePlayButtonClass(isPlaying)}`}
         >
           {isPlaying ? <Pause size={12} /> : <Play size={12} />}
-          <span>{isPlaying ? 'Dừng' : 'Chạy'}</span>
+          <span>{isPlaying ? 'Dừng' : 'Phát'}</span>
         </button>
         <button
           type="button"
@@ -538,43 +437,51 @@ function TimelineControlRow({
       </div>
 
       <div className="min-w-0 flex-1 truncate px-1 text-center text-xs">
-        <TimelineStatusLabel activeStop={activeStop} stopsCount={stopsCount} />
+        <TimelineStatusLabel
+          activeStop={activeStop}
+          activeIdx={activeIdx}
+          stopsCount={stopsCount}
+        />
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          onClick={onShowAll}
-          title="Hiện toàn bộ các mốc và thu phóng toàn cảnh chiến dịch"
-          aria-label="Hiện toàn mốc"
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${resolveOverviewButtonClass(hasActiveSelection)}`}
-        >
-          <RotateCcw size={12} aria-hidden="true" />
-          <span className="hidden sm:inline">Hiện toàn mốc</span>
-          <span className="sm:hidden">Toàn mốc</span>
-        </button>
+      <div
+        className={`inline-flex shrink-0 items-center overflow-hidden rounded-md border transition ${resolveToggleButtonClass(stopsListOpen)}`}
+      >
         <button
           type="button"
           onClick={onToggleStopsList}
           aria-expanded={stopsListOpen}
           aria-label={`Danh sách mốc (${stopsCount})`}
           title={`Danh sách mốc (${stopsCount})`}
-          className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${resolveToggleButtonClass(stopsListOpen)}`}
+          className="inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[11px] font-semibold transition hover:bg-black/5"
         >
-          <Calendar size={12} />
-          <span className="hidden md:inline">Danh sách mốc</span>
-          <span>({stopsCount})</span>
+          <Calendar size={12} aria-hidden="true" />
+          <span>
+            {hasActiveSelection && activeIdx >= 0
+              ? `Mốc ${activeIdx + 1}/${stopsCount}`
+              : `Mốc (${stopsCount})`}
+          </span>
+          <ChevronDown
+            size={11}
+            aria-hidden="true"
+            className={`transition-transform duration-150 ${stopsListOpen ? 'rotate-180' : ''}`}
+          />
         </button>
-        <button
-          type="button"
-          onClick={onToggleLegend}
-          aria-expanded={legendOpen}
-          aria-label="Chú giải"
-          title="Chú giải"
-          className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border transition ${resolveToggleButtonClass(legendOpen)}`}
-        >
-          <HelpCircle size={13} aria-hidden="true" />
-        </button>
+        {hasActiveSelection && (
+          <button
+            type="button"
+            onClick={onShowAll}
+            title="Quay lại Toàn cảnh (hiện toàn bộ mốc)"
+            aria-label="Hiện toàn mốc"
+            className={`inline-flex cursor-pointer items-center justify-center border-l px-1.5 py-1 transition ${
+              stopsListOpen
+                ? 'border-white/25 hover:bg-white/15'
+                : 'border-[#B8893F]/35 text-[#7A1C1C] hover:bg-[#7A1C1C]/10'
+            }`}
+          >
+            <RotateCcw size={12} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -595,8 +502,9 @@ function TimelineTrack({
   onHoverIdx: (idx: number | null) => void;
   onFocusIdx: (idx: number | null) => void;
 }) {
+  const tickLabels = buildTimelineTickLabels(stops);
   return (
-    <div className="mt-2 px-2.5">
+    <div className="mt-1 px-4 pb-5 sm:px-5">
       <div className="relative flex h-5 items-center">
         <div className="relative h-1 w-full rounded-full bg-[#B8893F]/25">
           <div
@@ -610,6 +518,16 @@ function TimelineTrack({
               leftPct={getStopPositionPct(idx, stops.length)}
               isActive={idx === activeIdx}
               isPassed={activeIdx >= 0 && idx <= activeIdx}
+              yearTick={
+                shouldShowTimelineTickLabel(
+                  idx,
+                  stops.length,
+                  idx === activeIdx,
+                  7,
+                )
+                  ? tickLabels[idx] ?? ''
+                  : ''
+              }
               onSelect={() => onSelectNode(stop.id)}
               onHover={() => onHoverIdx(idx)}
               onLeave={() => onHoverIdx(null)}
@@ -639,7 +557,6 @@ export function HistoricalMapCampaignBottomBar({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [focusedIdx, setFocusedIdx] = useState<number | null>(null);
   const [stopsListOpen, setStopsListOpen] = useState(false);
-  const [legendOpen, setLegendOpen] = useState(false);
 
   const handleReset = onResetOverview ?? (() => onSelectNode(null));
   const hasActiveSelection = selectedNodeId !== null || isFiltered;
@@ -650,8 +567,11 @@ export function HistoricalMapCampaignBottomBar({
   const activeStop = activeIdx >= 0 ? stops[activeIdx] : null;
   const progressPct = getProgressPct(activeIdx, stops.length);
 
-  const tooltipIdx = resolveTooltipIdx(hoveredIdx, focusedIdx, activeIdx);
-  const tooltipStop = tooltipIdx !== null ? stops[tooltipIdx] ?? null : null;
+  const tooltipIdx = resolveTooltipIdx(hoveredIdx, focusedIdx);
+  const tooltipStop =
+    tooltipIdx !== null && tooltipIdx !== activeIdx
+      ? stops[tooltipIdx] ?? null
+      : null;
 
   const handleStep = (delta: -1 | 1) => {
     if (stops.length === 0) return;
@@ -683,11 +603,7 @@ export function HistoricalMapCampaignBottomBar({
         />
       )}
 
-      {legendOpen && (
-        <TimelineLegendPopover onClose={() => setLegendOpen(false)} />
-      )}
-
-      {!stopsListOpen && !legendOpen && tooltipStop && (
+      {!stopsListOpen && tooltipStop && (
         <TimelineTooltip
           stop={tooltipStop}
           reserveDrawerSpace={drawerOpen !== false}
@@ -697,23 +613,16 @@ export function HistoricalMapCampaignBottomBar({
       <TimelineControlRow
         stopsCount={stops.length}
         activeStop={activeStop}
+        activeIdx={activeIdx}
         hasActiveSelection={hasActiveSelection}
         isPlaying={isPlaying}
         playbackSpeed={playbackSpeed}
         stopsListOpen={stopsListOpen}
-        legendOpen={legendOpen}
         onStep={handleStep}
         onTogglePlay={onTogglePlay}
         onCycleSpeed={() => onChangeSpeed(getNextPlaybackSpeed(playbackSpeed))}
         onShowAll={handleReset}
-        onToggleStopsList={() => {
-          setLegendOpen(false);
-          setStopsListOpen((prev) => !prev);
-        }}
-        onToggleLegend={() => {
-          setStopsListOpen(false);
-          setLegendOpen((prev) => !prev);
-        }}
+        onToggleStopsList={() => setStopsListOpen((prev) => !prev)}
       />
 
       <TimelineTrack

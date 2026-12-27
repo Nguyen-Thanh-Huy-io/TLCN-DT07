@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { MapRouteLinePattern } from '@/features/lessons/types/block-builder.types';
 
 export interface HistoricalMapDynamicKeyTerritory {
@@ -156,36 +157,60 @@ export function HistoricalMapDynamicKey({
   previousTerritoryName = null,
   routes,
 }: HistoricalMapDynamicKeyProps) {
+  const [mobileOpen, setMobileOpen] = useState(false);
   const { visible, overflowCount } = useMemo(
     () => buildKeyEntries(territories, previousTerritoryName, routes),
     [territories, previousTerritoryName, routes],
   );
 
   if (visible.length === 0) return null;
+  const totalCount = visible.length + overflowCount;
 
   return (
     <aside
       aria-label="Chú giải bản đồ"
-      className="pointer-events-none absolute left-3 bottom-3 z-[460] max-w-[240px] rounded-xl border border-[#B8893F]/35 bg-[#FFFBF2]/95 px-2.5 py-2 text-[11px] text-[#4F3B2C] shadow-sm backdrop-blur-sm"
+      className="pointer-events-auto absolute bottom-3 left-3 z-[460] max-w-[min(280px,calc(100vw-24px))] sm:max-w-[300px]"
     >
-      <p className="m-0 mb-1 text-[10px] font-bold uppercase tracking-wider text-[#7A1F24]">
-        Chú giải
-      </p>
-      <ul className="m-0 list-none space-y-1 p-0">
-        {visible.map((entry) => (
-          <li key={entry.key} className="flex items-center gap-2 leading-tight">
-            <KeySwatch entry={entry} />
-            <span className="truncate font-medium text-[#4F3B2C]">
-              {entry.label}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {overflowCount > 0 && (
-        <p className="m-0 mt-1 text-[10px] text-[#8A6D4F]">
-          +{overflowCount} lớp khác
+      <button
+        type="button"
+        onClick={() => setMobileOpen((prev) => !prev)}
+        aria-expanded={mobileOpen}
+        className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[#B8893F]/45 bg-[#FFFBF2]/95 px-3 py-1 text-[11px] font-bold text-[#7A1F24] shadow-sm backdrop-blur-sm sm:hidden"
+      >
+        <span>Chú giải ({totalCount})</span>
+        {mobileOpen ? (
+          <ChevronDown size={13} aria-hidden="true" />
+        ) : (
+          <ChevronUp size={13} aria-hidden="true" />
+        )}
+      </button>
+
+      <div
+        className={`${
+          mobileOpen ? 'mt-1.5 block' : 'hidden'
+        } rounded-xl border border-[#B8893F]/35 bg-[#FFFBF2]/95 px-2.5 py-2 text-[11px] text-[#4F3B2C] shadow-sm backdrop-blur-sm sm:block`}
+      >
+        <p className="m-0 mb-1 text-[10px] font-bold uppercase tracking-wider text-[#7A1F24]">
+          Chú giải
         </p>
-      )}
+        <ul className="m-0 list-none space-y-1.5 p-0">
+          {visible.map((entry) => (
+            <li key={entry.key} className="flex items-start gap-2 leading-snug">
+              <span className="mt-0.5 shrink-0">
+                <KeySwatch entry={entry} />
+              </span>
+              <span className="line-clamp-2 break-words font-medium text-[#4F3B2C]">
+                {entry.label}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {overflowCount > 0 && (
+          <p className="m-0 mt-1 text-[10px] text-[#8A6D4F]">
+            +{overflowCount} lớp khác
+          </p>
+        )}
+      </div>
     </aside>
   );
 }

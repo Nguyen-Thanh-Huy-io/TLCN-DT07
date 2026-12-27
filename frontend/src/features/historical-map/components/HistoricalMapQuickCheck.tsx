@@ -406,30 +406,145 @@ function QuickCheckFooter({
   );
 }
 
+const QUICK_CHECK_PRESETS = [3, 5, 10] as const;
+
+function buildPresetCounts(total: number): number[] {
+  const presets = QUICK_CHECK_PRESETS.filter((count) => count < total);
+  return [...presets, total];
+}
+
+function resolveDefaultCount(total: number): number {
+  if (total <= 5) return total;
+  return 5;
+}
+
+function pickRandomQuestions(
+  questions: readonly PublicMapQuickCheckQuestion[],
+  count: number,
+): PublicMapQuickCheckQuestion[] {
+  const pool = [...questions];
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return pool.slice(0, Math.min(count, pool.length));
+}
+
+function QuickCheckSetupScreen({
+  total,
+  selectedCount,
+  onSelectCount,
+  onStart,
+  onBack,
+  onClosePanel,
+}: {
+  total: number;
+  selectedCount: number;
+  onSelectCount: (count: number) => void;
+  onStart: () => void;
+  onBack: () => void;
+  onClosePanel?: () => void;
+}) {
+  const options = buildPresetCounts(total);
+
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col bg-[#FFFBF2]">
+      <QuickCheckHeader
+        currentIndex={0}
+        total={0}
+        onBack={onBack}
+        onClosePanel={onClosePanel}
+      />
+      <div className="flex flex-1 flex-col justify-center gap-4 px-5 py-6">
+        <div className="text-center">
+          <div className="mx-auto mb-2.5 grid size-11 place-items-center rounded-full bg-[#FBECEB] text-[#7A1F24]">
+            <HelpCircle size={22} aria-hidden="true" />
+          </div>
+          <h3 className="m-0 font-serif text-lg font-bold text-[#5C191C]">
+            Ôn nhanh chủ đề
+          </h3>
+          <p className="m-0 mt-1 text-xs leading-relaxed text-[#6E5846]">
+            Chọn số lượng câu muốn ôn, hệ thống sẽ xáo trộn ngẫu nhiên từ{' '}
+            <span className="font-semibold text-[#5C191C]">{total} câu</span> hiện có.
+          </p>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Chọn số lượng câu hỏi ôn nhanh"
+          className="grid grid-cols-2 gap-2"
+        >
+          {options.map((count) => {
+            const isSelected = count === selectedCount;
+            const isAll = count === total;
+            return (
+              <button
+                key={count}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => onSelectCount(count)}
+                className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                  isSelected
+                    ? 'border-[#7A1F24] bg-[#7A1F24] text-[#FFF6E3] shadow-xs'
+                    : 'border-[#B8893F]/35 bg-white text-[#4F3B2C] hover:bg-[#FAF4E6]'
+                }`}
+              >
+                {isAll ? `Tất cả (${count} câu)` : `${count} câu`}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={onStart}
+          className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#7A1F24] px-4 py-2.5 text-xs font-bold text-[#FFF6E3] shadow-sm transition hover:bg-[#5C191C]"
+        >
+          <span>Bắt đầu ôn ({selectedCount} câu)</span>
+          <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function HistoricalMapQuickCheck({
   questions,
   onBack,
   onClosePanel,
 }: HistoricalMapQuickCheckProps) {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [selection, setSelection] = useState<QuestionSelection>(() =>
-    questions[0] ? getInitialSelection(questions[0].type) : null,
+  const [selectedCount, setSelectedCount] = useState(() =>
+    resolveDefaultCount(questions.length),
   );
+  const [sessionQuestions, setSessionQuestions] = useState<
+    readonly PublicMapQuickCheckQuestion[] | null
+  >(null);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selection, setSelection] = useState<QuestionSelection>(null);
   const [result, setResult] = useState<PublicMapQuickCheckResult | null>(null);
   const [checking, setChecking] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
 
+  const effectiveSelectedCount = Math.min(
+    Math.max(1, selectedCount || resolveDefaultCount(questions.length)),
+    Math.max(1, questions.length),
+  );
+
+  const activeList = sessionQuestions ?? [];
   const safeIndex =
-    questions.length > 0 ? Math.min(currentIndex, questions.length - 1) : 0;
-  const activeQuestion = questions[safeIndex] ?? null;
+    activeList.length > 0 ? Math.min(currentIndex, activeList.length - 1) : 0;
+  const activeQuestion = activeList[safeIndex] ?? null;
 
   const safePromptHtml = useMemo(
     () => sanitizeRichHtml(activeQuestion?.prompt ?? ''),
     [activeQuestion?.prompt],
   );
 
-  if (!activeQuestion) {
+  if (questions.length === 0) {
     return (
       <div className="flex h-full min-h-0 flex-1 flex-col bg-[#FFFBF2]">
         <QuickCheckHeader currentIndex={0} total={0} onBack={onBack} onClosePanel={onClosePanel} />
@@ -448,7 +563,30 @@ export function HistoricalMapQuickCheck({
     );
   }
 
-  const isLast = safeIndex >= questions.length - 1;
+  const startSession = (count: number) => {
+    const picked = pickRandomQuestions(questions, count);
+    setSessionQuestions(picked);
+    setCurrentIndex(0);
+    setSelection(picked[0] ? getInitialSelection(picked[0].type) : null);
+    setResult(null);
+    setErrorMsg(null);
+    setCorrectCount(0);
+  };
+
+  if (!sessionQuestions || !activeQuestion) {
+    return (
+      <QuickCheckSetupScreen
+        total={questions.length}
+        selectedCount={effectiveSelectedCount}
+        onSelectCount={setSelectedCount}
+        onStart={() => startSession(effectiveSelectedCount)}
+        onBack={onBack}
+        onClosePanel={onClosePanel}
+      />
+    );
+  }
+
+  const isLast = safeIndex >= activeList.length - 1;
   const canCheck = hasSelectedAnswer(activeQuestion.type, selection);
   const hintLabel = QUESTION_TYPE_HINTS[activeQuestion.type] ?? '';
 
@@ -489,22 +627,23 @@ export function HistoricalMapQuickCheck({
   };
 
   const handleNextOrRestart = () => {
-    const nextIdx = isLast ? 0 : safeIndex + 1;
-    const nextQuestion = questions[nextIdx];
+    if (isLast) {
+      startSession(effectiveSelectedCount);
+      return;
+    }
+    const nextIdx = safeIndex + 1;
+    const nextQuestion = activeList[nextIdx];
     setCurrentIndex(nextIdx);
     setSelection(nextQuestion ? getInitialSelection(nextQuestion.type) : null);
     setResult(null);
     setErrorMsg(null);
-    if (isLast) {
-      setCorrectCount(0);
-    }
   };
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-[#FFFBF2]">
       <QuickCheckHeader
         currentIndex={safeIndex}
-        total={questions.length}
+        total={activeList.length}
         onBack={onBack}
         onClosePanel={onClosePanel}
       />
@@ -512,9 +651,18 @@ export function HistoricalMapQuickCheck({
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-3.5 pb-6">
         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#8A6D4F]">
           <span>{hintLabel}</span>
-          <span className="rounded-full bg-[#B8893F]/15 px-2 py-0.5 font-mono text-[#6B4C1F]">
-            Đúng: {correctCount}/{questions.length}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSessionQuestions(null)}
+              className="cursor-pointer rounded-full border border-[#B8893F]/35 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#5C191C] hover:bg-[#F3E7CC]"
+            >
+              Đổi số câu
+            </button>
+            <span className="rounded-full bg-[#B8893F]/15 px-2 py-0.5 font-mono text-[#6B4C1F]">
+              Đúng: {correctCount}/{activeList.length}
+            </span>
+          </div>
         </div>
 
         <div className="rounded-xl border border-[#B8893F]/30 bg-[#FAF4E6]/75 px-3.5 py-3">
@@ -555,7 +703,7 @@ export function HistoricalMapQuickCheck({
           <div className="rounded-xl border border-[#B8893F]/40 bg-[#FAF4E6] px-3 py-2.5 text-center text-xs font-semibold text-[#5C191C]">
             Bạn đã trả lời đúng{' '}
             <span className="font-mono font-bold text-[#7A1F24]">
-              {correctCount}/{questions.length}
+              {correctCount}/{activeList.length}
             </span>{' '}
             câu.
           </div>

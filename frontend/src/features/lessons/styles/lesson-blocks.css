@@ -799,6 +799,11 @@
     0 0 6px #ffffff;
 }
 
+.hisgo-map-pin-label--left {
+  left: auto;
+  right: 33px;
+}
+
 .hisgo-map-pin-wrap:has(.hisgo-map-pin-teardrop--active) .hisgo-map-pin-label {
   color: #7a1f24;
   background: rgba(255, 251, 242, 0.96);

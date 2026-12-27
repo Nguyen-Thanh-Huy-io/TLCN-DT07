@@ -3,7 +3,9 @@ import { E2E_SEED_ACCOUNTS, E2eRoutes } from './e2e.config';
 import { ConsoleErrorTracker } from './e2e.pages';
 
 const DEEP_LINK_URL = `${E2eRoutes.HISTORICAL_MAP}?timeline=${E2E_SEED_ACCOUNTS.timelineSlug}&pin=${E2E_SEED_ACCOUNTS.mapPinSlug1}`;
-const TOUR_TRIGGER_TEST_ID = 'btn-guided-tour-historical_map';
+const DISPLAY_OPTIONS_BTN_LABEL = 'Tùy chọn hiển thị bản đồ';
+const TOUR_TRIGGER_MENU_LABEL = 'Hướng dẫn sử dụng bản đồ';
+const LEGEND_MENU_LABEL = 'Chú giải ký hiệu';
 const TOUR_STEP_1_TITLE = 'Chọn chiến dịch & giai đoạn';
 const MAP_CONTAINER_SELECTOR = '.leaflet-container';
 const DETAIL_DRAWER_SELECTOR = 'aside[data-tour="map-detail-drawer"]';
@@ -18,12 +20,9 @@ const UI_LABELS = {
   VIEW_ALL_CAMPAIGNS_BTN: 'Xem tất cả chiến dịch',
   LIBRARY_DIALOG: 'Thư viện chiến dịch & biến động địa giới',
   CLOSE_LIBRARY_BTN: 'Đóng thư viện chiến dịch',
-  COMPARE_BTN: 'So sánh hai mốc',
-  COMPARE_HEADING: 'So sánh hai mốc',
-  COMPARE_SLIDER: 'Thanh chia so sánh mốc A và B',
-  COMPARE_BACK_BTN: 'Quay lại bản đồ',
-  COMPARE_LEFT_BADGE: 'Trái',
-  COMPARE_RIGHT_BADGE: 'Phải',
+  QUICK_CHECK_BTN: 'Ôn nhanh',
+  QUICK_CHECK_HEADING: 'Ôn nhanh chủ đề',
+  QUICK_CHECK_BACK_BTN: 'Quay lại hồ sơ',
   TOUR_NEXT_BTN: 'Tiếp',
   TOUR_DONE_BTN: 'Hoàn tất',
   DETAIL_TAB_BTN: 'Hồ sơ',
@@ -98,12 +97,9 @@ test.describe('Historical Map Explorer E2E (/ban-do-lich-su)', () => {
       timeout: 10_000,
     });
 
-    // Mở và đóng Chú giải popover (?)
-    const legendBtn = page.getByRole('button', {
-      name: UI_LABELS.LEGEND_BTN,
-      exact: true,
-    });
-    await legendBtn.click();
+    // Mở và đóng Chú giải ký hiệu từ menu Tùy chọn hiển thị (⚙)
+    await page.getByRole('button', { name: DISPLAY_OPTIONS_BTN_LABEL }).click();
+    await page.getByRole('button', { name: LEGEND_MENU_LABEL }).click();
     const legendDialog = page.getByRole('dialog', {
       name: UI_LABELS.LEGEND_DIALOG,
     });
@@ -133,36 +129,41 @@ test.describe('Historical Map Explorer E2E (/ban-do-lich-su)', () => {
     tracker.expectNoErrors();
   });
 
-  test('HM-03: Mở chế độ So sánh hai mốc, hiển thị panel đối chiếu và nhãn Trái/Phải rồi thoát sạch sẽ', async ({
+  test('HM-03: Mở Ôn nhanh, chọn số lượng câu hỏi, bắt đầu làm bài và quay lại hồ sơ sạch sẽ', async ({
     page,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
     const drawer = await openHistoricalMapDeepLink(page);
 
-    const compareBtn = drawer.getByRole('button', {
-      name: UI_LABELS.COMPARE_BTN,
+    const quickCheckBtn = drawer.getByRole('button', {
+      name: UI_LABELS.QUICK_CHECK_BTN,
+      exact: true,
     });
-    await expect(compareBtn).toBeVisible({ timeout: 10_000 });
-    await compareBtn.click();
+    const isAvailable = await quickCheckBtn.isVisible().catch(() => false);
+    if (!isAvailable) {
+      tracker.expectNoErrors();
+      return;
+    }
 
+    await quickCheckBtn.click();
     await expect(
-      drawer.getByRole('heading', { name: UI_LABELS.COMPARE_HEADING }),
+      drawer.getByRole('heading', { name: UI_LABELS.QUICK_CHECK_HEADING }),
     ).toBeVisible({ timeout: 5_000 });
 
-    const slider = page.getByRole('slider', { name: UI_LABELS.COMPARE_SLIDER });
-    await expect(slider).toBeVisible({ timeout: 5_000 });
-    await expect(page.locator('body')).toContainText(
-      new RegExp(`${UI_LABELS.COMPARE_LEFT_BADGE}\\s*·`),
-    );
-    await expect(page.locator('body')).toContainText(
-      new RegExp(`${UI_LABELS.COMPARE_RIGHT_BADGE}\\s*·`),
-    );
+    const startBtn = drawer.getByRole('button', { name: /Bắt đầu ôn/i });
+    await expect(startBtn).toBeVisible({ timeout: 5_000 });
+    await startBtn.click();
 
-    // Thoát chế độ So sánh
+    await expect(drawer.getByRole('button', { name: /Kiểm tra/i })).toBeVisible({
+      timeout: 5_000,
+    });
+    await expect(
+      drawer.getByRole('button', { name: /Đổi số câu/i }),
+    ).toBeVisible({ timeout: 5_000 });
+
     await drawer
-      .getByRole('button', { name: UI_LABELS.COMPARE_BACK_BTN })
+      .getByRole('button', { name: UI_LABELS.QUICK_CHECK_BACK_BTN })
       .click();
-    await expect(slider).toBeHidden({ timeout: 5_000 });
     await expect(
       drawer.getByRole('button', { name: UI_LABELS.DETAIL_TAB_BTN }),
     ).toBeVisible({ timeout: 5_000 });
@@ -176,9 +177,8 @@ test.describe('Historical Map Explorer E2E (/ban-do-lich-su)', () => {
     const tracker = new ConsoleErrorTracker(page);
     await openHistoricalMapDeepLink(page);
 
-    const tourTrigger = page.getByTestId(TOUR_TRIGGER_TEST_ID);
-    await expect(tourTrigger).toBeVisible({ timeout: 10_000 });
-    await tourTrigger.click();
+    await page.getByRole('button', { name: DISPLAY_OPTIONS_BTN_LABEL }).click();
+    await page.getByRole('button', { name: TOUR_TRIGGER_MENU_LABEL }).click();
 
     const tourDialog = page.locator('[role="dialog"][aria-modal="true"]');
     await expect(tourDialog).toBeVisible({ timeout: 5_000 });

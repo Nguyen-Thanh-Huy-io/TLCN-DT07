@@ -1,14 +1,12 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronDown,
   Info,
   MapPin,
   Plus,
-  RotateCcw,
   Save,
   X,
 } from 'lucide-react';
@@ -21,7 +19,10 @@ import {
   TimelineMapPinKind,
   type TimelineMapPinPrecision,
 } from '@/services/entities/topic.service';
-import { KeyboardKey } from '@/constants/enums';
+import {
+  MapPinEmojiPicker,
+  MAX_PIN_EMOJI_LENGTH,
+} from '@/components/common/MapPinEmojiPicker';
 import { formatCoordinatesLabel } from '@/features/lessons/utils/antique-map.strategy';
 import {
   MapOptionPopover,
@@ -36,14 +37,7 @@ export const PIN_KIND_EMOJI: Readonly<Record<TimelineMapPinKind, string>> = {
   [TimelineMapPinKind.PROVINCE]: '📍',
 };
 
-export const MAX_PIN_EMOJI_LENGTH = 16;
-
-const HISTORICAL_EMOJI_PRESETS: readonly string[] = [
-  '🚩', '⚔️', '⭐', '🏛️', '📍', '🏰',
-  '🏯', '🛡️', '👑', '📜', '🗿', '⛩️',
-  '⚓', '⛵', '🧭', '🗺️', '🔥', '🕊️',
-  '🎓', '🏺', '⛰️', '🌊', '🌉', '🎯',
-];
+export { MAX_PIN_EMOJI_LENGTH };
 
 export function resolvePinDisplayEmoji(
   emoji: string | null | undefined,
@@ -289,140 +283,6 @@ function PinSourceSection({
         <div className="flex items-start gap-2 rounded-lg border border-amber-300/80 bg-amber-50/90 px-2.5 py-2 text-xs text-amber-900">
           <Info size={14} className="mt-0.5 shrink-0 text-amber-600" />
           <span>{qualityHint}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PinEmojiPicker({
-  emoji,
-  pinKind,
-  disabled,
-  onSelectEmoji,
-}: {
-  emoji: string;
-  pinKind: TimelineMapPinKind;
-  disabled: boolean;
-  onSelectEmoji: (nextEmoji: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const activeEmoji = resolvePinDisplayEmoji(emoji, pinKind);
-  const hasCustomEmoji = Boolean(emoji.trim());
-
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === KeyboardKey.ESCAPE) setOpen(false);
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={containerRef} className="space-y-2">
-      <span className={LABEL_CLASS}>Biểu tượng</span>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          disabled={disabled}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          aria-label={`Chọn biểu tượng emoji (hiện tại: ${activeEmoji})`}
-          onClick={() => setOpen((prev) => !prev)}
-          className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-            open
-              ? 'border-[#7A1F24] bg-[#FBECEB]/80 text-[#5C191C] ring-1 ring-[#7A1F24]/25'
-              : 'border-slate-300 bg-white text-slate-700 hover:border-[#7A1F24]/60 hover:bg-slate-50'
-          }`}
-        >
-          <span aria-hidden="true" className="text-lg leading-none">
-            {activeEmoji}
-          </span>
-          <span>Chọn emoji</span>
-          <ChevronDown
-            size={13}
-            className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
-          />
-        </button>
-
-        {hasCustomEmoji && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onSelectEmoji('')}
-            className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
-            title="Đặt lại biểu tượng mặc định theo loại địa điểm"
-          >
-            <RotateCcw size={12} />
-            <span>Mặc định</span>
-          </button>
-        )}
-      </div>
-
-      {open && !disabled && (
-        <div
-          role="dialog"
-          aria-label="Bộ chọn emoji biểu tượng"
-          className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/90 p-2.5 shadow-sm"
-        >
-          <div className="grid grid-cols-6 gap-1.5">
-            {HISTORICAL_EMOJI_PRESETS.map((preset) => {
-              const isSelected = activeEmoji === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-label={`Chọn emoji ${preset}`}
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    onSelectEmoji(preset);
-                    setOpen(false);
-                  }}
-                  className={`flex h-9 w-full cursor-pointer items-center justify-center rounded-lg border text-base transition ${
-                    isSelected
-                      ? 'border-[#7A1F24] bg-[#FBECEB] ring-1 ring-[#7A1F24]/30'
-                      : 'border-slate-200 bg-white hover:border-[#7A1F24]/50 hover:bg-white'
-                  }`}
-                >
-                  <span aria-hidden="true">{preset}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              maxLength={MAX_PIN_EMOJI_LENGTH}
-              value={emoji}
-              onChange={(e) => onSelectEmoji(e.target.value)}
-              placeholder="Gõ hoặc dán emoji bất kỳ..."
-              aria-label="Tự nhập hoặc dán emoji"
-              className={`${INPUT_CLASS} !py-1 text-center text-sm`}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                onSelectEmoji('');
-                setOpen(false);
-              }}
-              disabled={!hasCustomEmoji}
-              className="shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Đặt lại
-            </button>
-          </div>
         </div>
       )}
     </div>
@@ -767,10 +627,11 @@ export function TimelinePinFormCard({
           />
         </div>
 
-        <PinEmojiPicker
+        <MapPinEmojiPicker
           emoji={form.emoji}
-          pinKind={form.pinKind}
+          fallbackEmoji={PIN_KIND_EMOJI[form.pinKind]}
           disabled={lockedForEditor || saving}
+          label="Biểu tượng"
           onSelectEmoji={(nextEmoji) => onChange((p) => ({ ...p, emoji: nextEmoji }))}
         />
 

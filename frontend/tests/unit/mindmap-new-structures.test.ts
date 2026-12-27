@@ -4,6 +4,7 @@ import {
   MindmapBranchSide,
   MindmapDirection,
   MindmapEdgeStyle,
+  MindmapNodeShape,
   MindmapStructure,
   STRUCTURE_DIRECTION_OPTIONS,
   resolveEffectiveDirection,
@@ -138,5 +139,201 @@ describe('BUBBLE_MAP layout strategy', () => {
         expect(centerDist).toBeGreaterThan(a.width / 2 + b.width / 2);
       }
     }
+  });
+
+  it('keeps real card/pill dimensions, avoids overlaps, and attaches edges to box borders', () => {
+    const subIds = ['sub-1', 'sub-2', 'sub-3', 'sub-4'] as const;
+    const graph: MindmapGraph = {
+      structure: MindmapStructure.BUBBLE_MAP,
+      balancedBranches: false,
+      nodes: [
+        {
+          id: ID.ROOT,
+          x: 0,
+          y: 0,
+          title: 'Lịch sử Việt Nam',
+          imageUrl: 'https://example.com/vn.jpg',
+          color: MindmapBranchColor.CRIMSON,
+        },
+        {
+          id: ID.N1,
+          x: 0,
+          y: 0,
+          title: 'Lịch sử Việt Nam trải dài từ Thời kỳ Dựng nước',
+          shape: MindmapNodeShape.PILL,
+          color: MindmapBranchColor.GOLD,
+        },
+        {
+          id: ID.N2,
+          x: 0,
+          y: 0,
+          title: 'Trải qua hơn một thiên niên kỷ Thời Bắc thuộc',
+          shape: MindmapNodeShape.PILL,
+          color: MindmapBranchColor.TEAL,
+        },
+        {
+          id: ID.N3,
+          x: 0,
+          y: 0,
+          title: 'Kỷ nguyên độc lập tự chủ',
+          shape: MindmapNodeShape.PILL,
+          color: MindmapBranchColor.INDIGO,
+        },
+        {
+          id: ID.N4,
+          x: 0,
+          y: 0,
+          title: 'Tìm hiểu về Thời kỳ Dựng nước Văn Lang – Âu Lạc',
+          imageUrl: 'https://example.com/vanlang.jpg',
+          color: MindmapBranchColor.GOLD,
+        },
+        ...subIds.map((id, idx) => ({
+          id,
+          x: 0,
+          y: 0,
+          title: `Ý chính nhánh con số ${idx + 1} về thời kỳ dựng nước`,
+          shape: MindmapNodeShape.PILL,
+          color: MindmapBranchColor.GOLD,
+        })),
+      ],
+      edges: [
+        { id: 'e-1', fromId: ID.ROOT, toId: ID.N1 },
+        { id: 'e-2', fromId: ID.ROOT, toId: ID.N2 },
+        { id: 'e-3', fromId: ID.ROOT, toId: ID.N3 },
+        { id: 'e-4', fromId: ID.ROOT, toId: ID.N4 },
+        ...subIds.map((id, idx) => ({
+          id: `e-sub-${idx + 1}`,
+          fromId: ID.N4,
+          toId: id,
+        })),
+      ],
+    };
+
+    const sizes = new Map([
+      [ID.ROOT, { width: 240, height: 380 }],
+      [ID.N1, { width: 250, height: 44 }],
+      [ID.N2, { width: 250, height: 44 }],
+      [ID.N3, { width: 250, height: 44 }],
+      [ID.N4, { width: 230, height: 280 }],
+      ...subIds.map((id): [string, { width: number; height: number }] => [
+        id,
+        { width: 250, height: 44 },
+      ]),
+    ]);
+
+    const layout = computeMindmapLayout({
+      graph,
+      tree: buildMindmapTree(graph),
+      sizes,
+      structure: MindmapStructure.BUBBLE_MAP,
+      balancedBranches: false,
+      edgeStyle: MindmapEdgeStyle.AUTO,
+    });
+
+    const rootBox = layout.placements.get(ID.ROOT)!;
+    const n1Box = layout.placements.get(ID.N1)!;
+    const n4Box = layout.placements.get(ID.N4)!;
+    expect(rootBox.variant).toBe(NodeVisualVariant.ROOT);
+    expect(rootBox.width).toBe(240);
+    expect(rootBox.height).toBe(380);
+    expect(n4Box.variant).toBe(NodeVisualVariant.BRANCH_CARD);
+    expect(n4Box.width).toBe(230);
+    expect(n4Box.height).toBe(280);
+    expect(n1Box.variant).toBe(NodeVisualVariant.PILL);
+    expect(n1Box.width).toBe(250);
+    expect(n1Box.height).toBe(44);
+
+    const distanceToRoundedBorder = (
+      px: number,
+      py: number,
+      box: { x: number; y: number; width: number; height: number; variant: NodeVisualVariant },
+    ): number => {
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      const halfW = box.width / 2;
+      const halfH = box.height / 2;
+      const cr =
+        box.variant === NodeVisualVariant.CIRCLE || box.variant === NodeVisualVariant.PILL
+          ? Math.min(halfW, halfH)
+          : box.variant === NodeVisualVariant.ROOT
+            ? Math.min(halfW, halfH, 12)
+            : Math.min(halfW, halfH, 8);
+      const qx = Math.abs(px - cx) - (halfW - cr);
+      const qy = Math.abs(py - cy) - (halfH - cr);
+      const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+      const inside = Math.min(Math.max(qx, qy), 0);
+      return Math.abs(outside + inside - cr);
+    };
+
+    for (const edge of graph.edges) {
+      const routed = layout.routedEdges.get(edge.id)!;
+      const match = /^M (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?) L (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)$/.exec(
+        routed.d,
+      );
+      expect(match).not.toBeNull();
+      const [, sx, sy, ex, ey] = match!.map(Number);
+      const fromBox = layout.placements.get(edge.fromId)!;
+      const toBox = layout.placements.get(edge.toId)!;
+      expect(distanceToRoundedBorder(sx, sy, fromBox)).toBeLessThanOrEqual(2);
+      expect(distanceToRoundedBorder(ex, ey, toBox)).toBeLessThanOrEqual(2);
+    }
+
+    const overlaps = (
+      a: { x: number; y: number; width: number; height: number },
+      b: { x: number; y: number; width: number; height: number },
+    ): boolean =>
+      a.x < b.x + b.width &&
+      a.x + a.width > b.x &&
+      a.y < b.y + b.height &&
+      a.y + a.height > b.y;
+
+    const level1Ids = [ID.N1, ID.N2, ID.N3, ID.N4];
+    for (const id of level1Ids) {
+      expect(overlaps(rootBox, layout.placements.get(id)!)).toBe(false);
+    }
+    for (let i = 0; i < level1Ids.length; i += 1) {
+      for (let j = i + 1; j < level1Ids.length; j += 1) {
+        expect(
+          overlaps(layout.placements.get(level1Ids[i])!, layout.placements.get(level1Ids[j])!),
+        ).toBe(false);
+      }
+    }
+    for (const id of subIds) {
+      expect(overlaps(n4Box, layout.placements.get(id)!)).toBe(false);
+    }
+    for (let i = 0; i < subIds.length; i += 1) {
+      for (let j = i + 1; j < subIds.length; j += 1) {
+        expect(
+          overlaps(layout.placements.get(subIds[i])!, layout.placements.get(subIds[j])!),
+        ).toBe(false);
+      }
+    }
+  });
+
+  it('ignores stale rectangular measurements for plain CIRCLE nodes in BUBBLE_MAP', () => {
+    const graph: MindmapGraph = {
+      structure: MindmapStructure.BUBBLE_MAP,
+      balancedBranches: false,
+      nodes: [
+        { id: ID.ROOT, x: 0, y: 0, title: 'Chủ đề trung tâm', color: MindmapBranchColor.CRIMSON },
+        { id: ID.N1, x: 0, y: 0, title: 'Nhánh văn bản', color: MindmapBranchColor.GOLD },
+      ],
+      edges: [{ id: 'e-1', fromId: ID.ROOT, toId: ID.N1 }],
+    };
+    const staleSizes = new Map([[ID.N1, { width: 260, height: 42 }]]);
+
+    const layout = computeMindmapLayout({
+      graph,
+      tree: buildMindmapTree(graph),
+      sizes: staleSizes,
+      structure: MindmapStructure.BUBBLE_MAP,
+      balancedBranches: false,
+      edgeStyle: MindmapEdgeStyle.AUTO,
+    });
+
+    const n1Box = layout.placements.get(ID.N1)!;
+    expect(n1Box.variant).toBe(NodeVisualVariant.CIRCLE);
+    expect(n1Box.width).toBe(n1Box.height);
+    expect(n1Box.width).toBeLessThanOrEqual(176);
   });
 });

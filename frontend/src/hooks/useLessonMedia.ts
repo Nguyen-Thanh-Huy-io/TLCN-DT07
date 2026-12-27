@@ -66,8 +66,39 @@ function youtubeFacade(id: string, title: string): HTMLElement {
   return box;
 }
 
+const COLUMN_WIDTHS_PATTERN = /^\d+(?:,\d+){1,3}$/;
+const FLOAT_WIDTH_MIN = 20;
+const FLOAT_WIDTH_MAX = 60;
+const GRID_WIDTH_MIN = 10;
+const GRID_WIDTH_MAX = 90;
+
+/**
+ * Phục hồi an toàn chiều rộng khối float & tỷ lệ lưới cột từ thuộc tính `data-*`
+ * sau khi DOMPurify đã lọc bỏ inline `style` để chống XSS.
+ */
+function hydrateSanitizedRowLayouts(root: HTMLElement): void {
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>('.hisgo-column[data-float-width]'))) {
+    const raw = Number(el.getAttribute('data-float-width'));
+    if (Number.isInteger(raw) && raw >= FLOAT_WIDTH_MIN && raw <= FLOAT_WIDTH_MAX) {
+      el.style.width = `${raw}%`;
+    }
+  }
+
+  for (const row of Array.from(
+    root.querySelectorAll<HTMLElement>('.hisgo-row-section[data-layout-mode="GRID"][data-column-widths]'),
+  )) {
+    const raw = row.getAttribute('data-column-widths')?.trim() ?? '';
+    if (!COLUMN_WIDTHS_PATTERN.test(raw)) continue;
+    const widths = raw.split(',').map(Number);
+    if (widths.every((w) => Number.isInteger(w) && w >= GRID_WIDTH_MIN && w <= GRID_WIDTH_MAX)) {
+      row.style.gridTemplateColumns = widths.map((w) => `minmax(0, ${w}fr)`).join(' ');
+    }
+  }
+}
+
 /**
  * Xử lý nâng cao media trong DOM bài học / bài viết:
+ * - Phục hồi an toàn tỷ lệ bố cục hàng/float từ thuộc tính `data-*`.
  * - Chuyển iframe YouTube sang facade nhẹ (chỉ tải player khi người dùng bấm phát).
  * - Thay thế ảnh bị hỏng tại nguồn bằng thông báo thân thiện.
  */
@@ -75,6 +106,8 @@ export function useLessonMedia(container: RefObject<HTMLElement | null>, html: s
   useEffect(() => {
     const root = container.current;
     if (!root) return;
+
+    hydrateSanitizedRowLayouts(root);
 
     for (const iframe of Array.from(root.querySelectorAll('iframe'))) {
       const id = iframe.getAttribute('src')?.match(YOUTUBE_ID)?.[1];

@@ -21,6 +21,12 @@ const EXTRA_NON_URI_ATTRS = [
   'data-lesson-quiz',
   'data-footnote',
   'data-list-style',
+  'data-columns',
+  'data-column-widths',
+  'data-gap',
+  'data-layout-mode',
+  'data-preset',
+  'data-float-width',
 ];
 
 const SAFE_HTML_URI_REGEXP = /^(?:(?:https?|mailto):|\/(?![/\\]))/i;

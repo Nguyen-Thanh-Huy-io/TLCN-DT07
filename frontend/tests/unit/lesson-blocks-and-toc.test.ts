@@ -176,9 +176,26 @@ describe('Lesson blocks, Row layout, Rich Text extensions & TOC compiler', () =>
     );
     expect(wrapLeftHtml).toContain('hisgo-row-section--wrap-left');
     expect(wrapLeftHtml).toContain('data-layout-mode="WRAP_LEFT"');
+    expect(wrapLeftHtml).toContain('hisgo-float-w-30');
+    expect(wrapLeftHtml).toContain('data-float-width="30"');
     expect(wrapLeftHtml.indexOf('hisgo-column--float-left')).toBeLessThan(
       wrapLeftHtml.indexOf('hisgo-column--flow-body'),
     );
+
+    const sanitizedWrapLeft = sanitizeRichHtml(wrapLeftHtml);
+    expect(sanitizedWrapLeft).toContain('hisgo-column--float-left');
+    expect(sanitizedWrapLeft).toContain('hisgo-float-w-30');
+    expect(sanitizedWrapLeft).toContain('data-float-width="30"');
+    expect(sanitizedWrapLeft).toContain('data-layout-mode="WRAP_LEFT"');
+    expect(sanitizedWrapLeft).toContain('data-gap="LG"');
+    expect(sanitizedWrapLeft).not.toMatch(/\sstyle\s*=/i);
+
+    const sanitizedWrapRight = sanitizeRichHtml(wrapRightHtml);
+    expect(sanitizedWrapRight).toContain('hisgo-column--float-right');
+    expect(sanitizedWrapRight).toContain('hisgo-float-w-35');
+    expect(sanitizedWrapRight).toContain('data-float-width="35"');
+    expect(sanitizedWrapRight).toContain('data-layout-mode="WRAP_RIGHT"');
+    expect(sanitizedWrapRight).not.toMatch(/\sstyle\s*=/i);
 
     const singleColWrapFallback = RowLayoutStrategy.compileRowToHtml(
       {

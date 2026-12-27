@@ -19,6 +19,7 @@ describe('Security Sanitizers & Redirect Guards', () => {
         '<table><thead><tr><th colspan="2">Tóm tắt</th></tr></thead><tbody><tr><td>938</td><td>Độc lập</td></tr></tbody></table>',
         '<div data-interactive-map="map-1"></div>',
         '<div data-lesson-quiz="quiz-1"></div>',
+        '<div class="hisgo-row-section" data-columns="2" data-column-widths="35,65" data-gap="MD" data-layout-mode="WRAP_LEFT" data-preset="MAGAZINE_4_8"><div class="hisgo-column hisgo-column--float-left" data-float-width="35"></div></div>',
       ].join('');
 
       const result = sanitizeRichHtml(safe);
@@ -36,6 +37,12 @@ describe('Security Sanitizers & Redirect Guards', () => {
       expect(result).toContain('colspan="2"');
       expect(result).toContain('data-interactive-map="map-1"');
       expect(result).toContain('data-lesson-quiz="quiz-1"');
+      expect(result).toContain('data-columns="2"');
+      expect(result).toContain('data-column-widths="35,65"');
+      expect(result).toContain('data-gap="MD"');
+      expect(result).toContain('data-layout-mode="WRAP_LEFT"');
+      expect(result).toContain('data-preset="MAGAZINE_4_8"');
+      expect(result).toContain('data-float-width="35"');
     });
 
     it('strips forbidden tags, event handlers, style, srcdoc, arbitrary data-* and unsafe URIs', () => {

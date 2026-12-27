@@ -15,11 +15,7 @@ import { buildLessonTocAndHtml } from '@/features/lessons/utils/lesson-toc.util'
 import { findBlockLocation } from '@/features/lessons/strategies/row-layout.strategy';
 import { isCmsLessonBlockNonEmpty } from '@/features/blog/utils/blog-block.strategy';
 import {
-  type StoryBlock,
   type ReferenceItem,
-  type BlogMetadataReference,
-  type ExtractedBlogMetadata,
-  BLOG_ACCENT_PALETTE,
   extractMetadataFromBlocks,
 } from '@/features/blog/utils/blog-metadata.util';
 import {
@@ -33,11 +29,7 @@ import {
 } from '@/features/blog/utils/blog-create.util';
 
 export {
-  type StoryBlock,
   type ReferenceItem,
-  type BlogMetadataReference,
-  type ExtractedBlogMetadata,
-  BLOG_ACCENT_PALETTE,
   extractMetadataFromBlocks,
 };
 

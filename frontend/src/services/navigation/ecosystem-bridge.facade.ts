@@ -12,7 +12,6 @@ import {
 export enum BridgeQueryParam {
   TOPIC = 'topic',
   RETURN_TO = 'returnTo',
-  TAB = 'tab',
   AI_PROMPT = 'aiPrompt',
   AI_TOPIC = 'aiTopic',
   FROM_WRONG_QUIZ = 'fromWrongQuiz',
@@ -21,13 +20,6 @@ export enum BridgeQueryParam {
   REF_HREF = 'refHref',
   TAG = 'tag',
   QUERY = 'q',
-}
-
-export enum BridgeAccountTabValue {
-  MINDMAPS = 'so-do-tu-duy',
-  FLASHCARDS = 'the-ghi-nho',
-  HISTORY = 'lich-su',
-  BOOKMARKS = 'tu-lieu',
 }
 
 export enum EcosystemCustomEvent {

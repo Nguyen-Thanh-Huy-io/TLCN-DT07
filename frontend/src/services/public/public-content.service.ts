@@ -679,10 +679,6 @@ export const fetchHistoricalMapRoutes = (params?: { timelineSlug?: string }) => 
 const API_PROXY_PUBLIC_PREFIX = '/api-proxy/public';
 const historicalMapCampaignCache = new Map<string, HistoricalMapCampaignBundle>();
 
-export function clearHistoricalMapCampaignCacheForTests(): void {
-  historicalMapCampaignCache.clear();
-}
-
 async function fetchProxyJsonOrThrow<T>(
   path: string,
   allowNotFound = false,
@@ -924,9 +920,6 @@ export interface PublicArticleCatalogResponse {
 
 export enum PublicArticleCatalogSort {
   YEAR_ASC = 'year-asc',
-  YEAR_DESC = 'year-desc',
-  NEWEST = 'newest',
-  TITLE_ASC = 'title-asc',
 }
 
 export interface PublicArticleCatalogParams {

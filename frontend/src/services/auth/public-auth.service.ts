@@ -178,13 +178,9 @@ export const USER_ROLE_LABELS: Record<string, string> = {
 };
 
 const STAFF_ROLES: string[] = [USER_ROLE.MODERATOR, USER_ROLE.ADMIN, USER_ROLE.SUPERADMIN];
-const CONTENT_AUTHOR_ROLES: string[] = [USER_ROLE.MODERATOR, USER_ROLE.ADMIN];
 const TAXONOMY_MANAGER_ROLES: string[] = [USER_ROLE.ADMIN, USER_ROLE.SUPERADMIN];
 
 export const isStaffRole = (role?: string | null) => Boolean(role && STAFF_ROLES.includes(role));
-export const isContentAuthorRole = (role?: string | null) =>
-  Boolean(role && CONTENT_AUTHOR_ROLES.includes(role));
-export const isContentManagerRole = (role?: string | null) => role === USER_ROLE.ADMIN;
 export const isTaxonomyManagerRole = (role?: string | null) =>
   Boolean(role && TAXONOMY_MANAGER_ROLES.includes(role));
 export const isReviewerRole = (role?: string | null) => role === USER_ROLE.ADMIN;

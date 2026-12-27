@@ -17,18 +17,6 @@ export enum VietnamGeoRegionId {
   MEKONG = 'MEKONG',
 }
 
-export const VIETNAM_GEO_REGIONS: readonly {
-  readonly id: VietnamGeoRegionId;
-  readonly label: string;
-}[] = [
-  { id: VietnamGeoRegionId.NORTH, label: 'Bắc Bộ' },
-  { id: VietnamGeoRegionId.NORTH_CENTRAL, label: 'Bắc Trung Bộ' },
-  { id: VietnamGeoRegionId.SOUTH_CENTRAL, label: 'Nam Trung Bộ' },
-  { id: VietnamGeoRegionId.CENTRAL_HIGHLANDS, label: 'Tây Nguyên' },
-  { id: VietnamGeoRegionId.SOUTHEAST, label: 'Đông Nam Bộ' },
-  { id: VietnamGeoRegionId.MEKONG, label: 'Tây Nam Bộ' },
-];
-
 export interface ProvinceFeatureItem {
   readonly id: string;
   readonly name: string;

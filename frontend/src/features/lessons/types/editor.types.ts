@@ -192,6 +192,5 @@ export {
   type PassageGroupQuestion,
   type QuizQuestion,
   type QuizItem,
-  type UserQuizAnswer,
 } from '@/types/quiz.types';
 

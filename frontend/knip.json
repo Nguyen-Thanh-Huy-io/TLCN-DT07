@@ -2,9 +2,10 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
     "src/app/**/page.tsx!",
-    "src/app/**/layout.tsx!"
+    "src/app/**/layout.tsx!",
+    "tests/**/*.{ts,tsx}!"
   ],
-  "project": ["src/**/*.{ts,tsx}"],
+  "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
   "ignoreDependencies": [
     "tailwindcss",
     "clsx",
@@ -12,8 +13,7 @@
   ],
   "ignore": [
     "src/constants/enums.ts",
-    "src/features/mindmap/**",
-    "src/features/lessons/components/properties/**"
+    "src/features/mindmap/**"
   ],
   "ignoreExportsUsedInFile": true
 }

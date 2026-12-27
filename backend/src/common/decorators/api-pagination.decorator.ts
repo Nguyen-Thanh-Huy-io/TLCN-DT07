@@ -1,6 +1,4 @@
-import { Type, applyDecorators } from '@nestjs/common';
-import { ApiProperty, ApiExtraModels } from '@nestjs/swagger';
-import { ApiSuccessResponseDecorator } from './api-response.decorator';
+import { ApiProperty } from '@nestjs/swagger';
 
 /**
  * Pagination metadata
@@ -34,81 +32,6 @@ export class PaginatedResponse<T> {
 
   @ApiProperty({ type: PaginationMeta, description: 'Pagination metadata' })
   meta: PaginationMeta;
-}
-
-/**
- * Decorator for paginated list responses
- *
- * @example
- * @ApiPaginatedResponseDecorator(UserEntity)
- * @Get()
- * findAll(@Query() paginationDto: PaginationDto) {
- *   return this.userService.findAllPaginated(paginationDto);
- * }
- */
-export const ApiPaginatedResponseDecorator = <TModel extends Type<any>>(
-  dataType: TModel,
-  status: number = 200,
-  description: string = 'Paginated list retrieved successfully',
-) => {
-  return applyDecorators(
-    ApiExtraModels(PaginatedResponse, PaginationMeta, dataType),
-    ApiSuccessResponseDecorator(status, description, PaginatedResponse),
-  );
-};
-
-/**
- * Common pagination query parameters DTO
- * Use this in your controllers for consistent pagination
- *
- * @example
- * @Get()
- * findAll(@Query() pagination: PaginationDto) {
- *   return this.service.findAll(pagination);
- * }
- */
-export class PaginationDto {
-  @ApiProperty({
-    description: 'Page number (starts from 1)',
-    example: 1,
-    required: false,
-    default: 1,
-    minimum: 1,
-  })
-  page?: number = 1;
-
-  @ApiProperty({
-    description: 'Number of items per page',
-    example: 10,
-    required: false,
-    default: 10,
-    minimum: 1,
-    maximum: 100,
-  })
-  limit?: number = 10;
-
-  @ApiProperty({
-    description: 'Search query',
-    example: 'john',
-    required: false,
-  })
-  search?: string;
-
-  @ApiProperty({
-    description: 'Sort field',
-    example: 'createdAt',
-    required: false,
-  })
-  sortBy?: string;
-
-  @ApiProperty({
-    description: 'Sort order',
-    example: 'desc',
-    enum: ['asc', 'desc'],
-    required: false,
-    default: 'desc',
-  })
-  sortOrder?: 'asc' | 'desc' = 'desc';
 }
 
 /**

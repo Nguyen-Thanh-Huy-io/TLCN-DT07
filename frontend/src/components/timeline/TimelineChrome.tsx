@@ -9,7 +9,7 @@ import { AttachedArticlesList } from './AttachedArticlesList';
 import { ArticlePreviewContent } from './ArticlePreviewContent';
 import type { PublicRelatedArticleChipDto } from '@/services/entities/landing.dto';
 import { RemoteImage } from '@/components/common/CommonUi';
-import { ChipOption, FilterDialog, toggleValue } from '@/components/filters/ChipFilter';
+import { FilterDialog, toggleValue } from '@/components/filters/ChipFilter';
 import {
   getDeepestCategoryIds,
   selectSingleRootCategory,
@@ -141,17 +141,6 @@ export const EMPTY_FILTERS: TimelineFilters = {
   subCategoryIds: [],
   tags: [],
 };
-
-export function activeFilterCount(
-  filters: TimelineFilters,
-  categories: PublicCategory[] = [],
-): number {
-  return (
-    filters.eras.length +
-    filters.subs.length +
-    activePublicFacetFilterCount(filters, categories)
-  );
-}
 
 /** Bỏ một giá trị thời kỳ/giai đoạn khỏi bộ lọc. */
 export function withoutEraOrSubValue(
@@ -347,9 +336,7 @@ export function FilterBar({
   );
 }
 
-export type { ChipOption };
-
-// === FilterSheet.tsx ===
+  // === FilterSheet.tsx ===
 export function FilterSheet({
   open,
   value,

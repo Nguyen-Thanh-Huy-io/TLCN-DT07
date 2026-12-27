@@ -34,26 +34,6 @@ export const PUBLIC_CURRICULUM_ROUTES = {
     pathId ? `/bai-hoc/${slug}?pathId=${encodeURIComponent(pathId)}` : `/bai-hoc/${slug}`,
 } as const;
 
-export const PATH_TYPE_META: Record<
-  'CHRONOLOGICAL' | 'THEMATIC',
-  { label: string; badgeBg: string; badgeText: string; badgeBorder: string; description: string }
-> = {
-  CHRONOLOGICAL: {
-    label: 'Tiến trình lịch sử',
-    badgeBg: 'bg-[#6e181b]/10',
-    badgeText: 'text-[#6e181b]',
-    badgeBorder: 'border-[#6e181b]/30',
-    description: 'Học tuần tự theo dòng chảy niên biểu từ buổi đầu dựng nước đến hiện đại',
-  },
-  THEMATIC: {
-    label: 'Chuyên đề chuyên sâu',
-    badgeBg: 'bg-[#8a6828]/12',
-    badgeText: 'text-[#8a6828]',
-    badgeBorder: 'border-[#8a6828]/35',
-    description: 'Khám phá theo từng chủ đề quân sự, văn hóa, ngoại giao và danh nhân',
-  },
-};
-
 export const PUBLIC_DIFFICULTY_META: Record<
   DifficultyLevel | string,
   { label: string; className: string }

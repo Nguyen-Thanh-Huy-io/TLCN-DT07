@@ -63,22 +63,6 @@ export const NOTE_KIND_META: Record<NoteKindValue, NoteKindMeta> = {
   },
 };
 
-/** Loại chọn được khi bôi đen một đoạn (hoặc viết ghi chú). */
-export const SELECTION_NOTE_KINDS: NoteKindValue[] = [
-  NOTE_KIND.NOTE,
-  NOTE_KIND.DEFINITION,
-  NOTE_KIND.QUESTION,
-  NOTE_KIND.IMPORTANT,
-];
-
-/** Loại chọn được khi gắn Sticky Note nguyên cụm đoạn văn. */
-export const BLOCK_STICKY_NOTE_KINDS: NoteKindValue[] = [
-  NOTE_KIND.SUMMARY,
-  NOTE_KIND.NOTE,
-  NOTE_KIND.QUESTION,
-  NOTE_KIND.IMPORTANT,
-];
-
 export interface NoteMarkupStyleMeta {
   label: string;
   icon: LucideIcon;

@@ -20,12 +20,6 @@ export const ROLE_GROUPS = {
 export const ROLES_METADATA_KEY = 'access:roles';
 export const CONTENT_RESOURCE_METADATA_KEY = 'access:content-resource';
 
-/** Trạng thái biên tập viên được tự đặt cho nội dung. */
-export const EDITOR_ALLOWED_STATUSES: ReadonlyArray<string> = [
-  ContentStatus.DRAFT,
-  ContentStatus.PENDING_REVIEW,
-];
-
 /** Nội dung ở các trạng thái này đã/đang công khai: biên tập viên không được sửa hay xóa. */
 export const LOCKED_FOR_EDITORS: ReadonlyArray<string> = [
   ContentStatus.PUBLISHED,

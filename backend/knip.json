@@ -2,10 +2,13 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
     "src/main.ts!",
-    "src/common/decorators/index.ts!",
-    "test/**/*.e2e-spec.ts!"
+    "test/**/*.e2e-spec.ts!",
+    "test/seed-ui-e2e.ts!",
+    "prisma/seeds/quiz-bank.helper.ts!",
+    "prisma/seeds/seed-map-quickcheck-questions.ts!"
   ],
   "project": ["src/**/*.ts", "test/**/*.ts"],
+  "ignoreDependencies": ["pg"],
   "ignoreExportsUsedInFile": true,
   "ignore": [
     "src/auth/interfaces/google-oauth.interface.ts",

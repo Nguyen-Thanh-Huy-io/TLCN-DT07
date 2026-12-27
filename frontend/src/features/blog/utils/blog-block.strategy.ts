@@ -92,30 +92,6 @@ export function createKeyPointItem(): BlogKeyPointItem {
   return { id: nextBlogBlockId('kp'), label: '', text: '' };
 }
 
-export const BLOG_CALLOUT_TONE_META: Record<
-  BlogCalloutTone,
-  { label: string; borderClass: string; bgClass: string; titleClass: string }
-> = {
-  [BlogCalloutTone.NOTE]: {
-    label: 'Ghi chú sử liệu',
-    borderClass: 'border-[#8C6239]',
-    bgClass: 'bg-[#FAF6EA]',
-    titleClass: 'text-[#6B4E25]',
-  },
-  [BlogCalloutTone.HIGHLIGHT]: {
-    label: 'Điểm nhấn quan trọng',
-    borderClass: 'border-[#7A1F24]',
-    bgClass: 'bg-[#FDF4F3]',
-    titleClass: 'text-[#7A1F24]',
-  },
-  [BlogCalloutTone.INSIGHT]: {
-    label: 'Góc nhìn sử học',
-    borderClass: 'border-emerald-700',
-    bgClass: 'bg-emerald-50/75',
-    titleClass: 'text-emerald-900',
-  },
-};
-
 export interface BlogBlockDefinition {
   readonly type: StoryBlockTypeEnum;
   readonly label: string;

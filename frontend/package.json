@@ -27,7 +27,7 @@
     "@tiptap/react": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
     "@xyflow/react": "^13.0.3",
-    "axios": "^1.18.1",
+    "axios": "^1.21.0",
     "clsx": "^2.1.1",
     "emoji-picker-react": "^5.1.4",
     "framer-motion": "^14.5.0",
@@ -36,7 +36,7 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^1.56.0",
     "maplibre-gl": "^6.23.1",
-    "next": "16.3.6",
+    "next": "16.4.6",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "socket.io-client": "^4.8.4",
@@ -55,7 +55,7 @@
     "@vitejs/plugin-react": "^4.7.0",
     "@vitest/coverage-v8": "^3.2.7",
     "eslint": "^9",
-    "eslint-config-next": "16.3.6",
+    "eslint-config-next": "16.4.6",
     "eslint-plugin-check-file": "^3.3.2",
     "eslint-plugin-sonarjs": "^4.2.2",
     "jscpd": "^5.3.3",
@@ -64,5 +64,11 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "follow-redirects": ">=1.16.2",
+    "cross-spawn": ">=7.1.1",
+    "source-map-js": ">=1.2.2",
+    "ws": ">=8.22.3"
   }
 }

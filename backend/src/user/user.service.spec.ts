@@ -11,7 +11,9 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { UserRole, UserStatus } from '@prisma/client';
+import { USER_ACCOUNT_EVENTS } from '../common/constants/user-account-events.constant';
 import { AUTH_CONFIG } from '../auth/config/auth.config';
 import * as bcrypt from 'bcryptjs';
 
@@ -21,6 +23,7 @@ jest.mock('bcryptjs', () => ({
 
 describe('UserService', () => {
   const mockRedisService = { del: jest.fn().mockResolvedValue(1) };
+  const mockEventEmitter = { emit: jest.fn() };
   let service: UserService;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let prisma: PrismaService;
@@ -64,6 +67,7 @@ describe('UserService', () => {
           useValue: mockCustomLoggerService,
         },
         { provide: RedisService, useValue: mockRedisService },
+        { provide: EventEmitter2, useValue: mockEventEmitter },
       ],
     }).compile();
 
@@ -371,17 +375,61 @@ describe('UserService', () => {
       );
     });
 
-    it('còn SUPERADMIN khác thì hạ quyền được', async () => {
-      mockPrismaService.authUser.findUnique.mockResolvedValue(superadmin);
+    it('còn SUPERADMIN khác thì hạ quyền được và phát sự kiện đổi vai trò', async () => {
+      mockPrismaService.authUser.findUnique.mockResolvedValue({
+        ...superadmin,
+        email: 'sa@hisgo.io.vn',
+        username: 'super1',
+        verified: true,
+      });
       mockPrismaService.authUser.count.mockResolvedValue(1);
       mockPrismaService.authUser.update.mockResolvedValue({
         ...superadmin,
+        email: 'sa@hisgo.io.vn',
+        username: 'super1',
+        verified: true,
         role: UserRole.ADMIN,
       });
 
       await expect(
-        service.update('sa-1', { role: UserRole.ADMIN }),
+        service.update('sa-1', { role: UserRole.ADMIN }, 'sa-2'),
       ).resolves.toBeDefined();
+
+      expect(mockEventEmitter.emit).toHaveBeenCalledWith(
+        USER_ACCOUNT_EVENTS.ROLE_CHANGED,
+        {
+          userId: 'sa-1',
+          email: 'sa@hisgo.io.vn',
+          username: 'super1',
+          previousRole: UserRole.SUPERADMIN,
+          newRole: UserRole.ADMIN,
+          verified: true,
+          changedById: 'sa-2',
+        },
+      );
+    });
+
+    it('không phát sự kiện đổi vai trò khi chỉ cập nhật trạng thái hoặc hồ sơ', async () => {
+      mockPrismaService.authUser.findUnique.mockResolvedValue({
+        id: 'u-2',
+        email: 'u2@hisgo.io.vn',
+        username: 'user2',
+        role: UserRole.USER,
+        status: UserStatus.ACTIVE,
+        verified: true,
+      });
+      mockPrismaService.authUser.update.mockResolvedValue({
+        id: 'u-2',
+        email: 'u2@hisgo.io.vn',
+        username: 'user2',
+        role: UserRole.USER,
+        status: UserStatus.ACTIVE,
+        verified: true,
+      });
+
+      await service.update('u-2', { firstName: 'An' }, 'sa-1');
+
+      expect(mockEventEmitter.emit).not.toHaveBeenCalled();
     });
   });
 });

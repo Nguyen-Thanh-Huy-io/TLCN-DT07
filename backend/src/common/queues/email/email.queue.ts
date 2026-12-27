@@ -43,6 +43,15 @@ export interface ContentReviewEmailJob {
   linkUrl?: string;
 }
 
+export interface AccountNoticeEmailJob {
+  type: 'account_notice';
+  email: string;
+  subject: string;
+  message: string;
+  linkUrl?: string;
+  ctaLabel?: string;
+}
+
 export interface PasswordResetEmailJob {
   type: 'password_reset';
   email: string;
@@ -51,10 +60,19 @@ export interface PasswordResetEmailJob {
   authId: string;
 }
 
+export const EMAIL_JOB_NAMES = {
+  SEND_VERIFICATION: 'send-verification',
+  SEND_PASSWORD_RESET: 'send-password-reset',
+  SEND_WELCOME: 'send-welcome',
+  SEND_CONTENT_REVIEW: 'send-content-review',
+  SEND_ACCOUNT_NOTICE: 'send-account-notice',
+} as const;
+
 export type EmailJob =
   | VerificationEmailJob
   | WelcomeEmailJob
   | ContentReviewEmailJob
+  | AccountNoticeEmailJob
   | PasswordResetEmailJob;
 
 const DEFAULT_EMAIL_JOB_OPTIONS = {
@@ -119,7 +137,7 @@ export class EmailQueueService {
     }
 
     await this.emailQueue.add(
-      'send-verification',
+      EMAIL_JOB_NAMES.SEND_VERIFICATION,
       {
         type: 'verification',
         email,
@@ -154,7 +172,7 @@ export class EmailQueueService {
     }
 
     await this.emailQueue.add(
-      'send-password-reset',
+      EMAIL_JOB_NAMES.SEND_PASSWORD_RESET,
       {
         type: 'password_reset',
         email,
@@ -172,7 +190,7 @@ export class EmailQueueService {
     authId?: string,
   ): Promise<void> {
     await this.emailQueue.add(
-      'send-welcome',
+      EMAIL_JOB_NAMES.SEND_WELCOME,
       {
         type: 'welcome',
         email,
@@ -190,13 +208,34 @@ export class EmailQueueService {
     linkUrl?: string,
   ): Promise<void> {
     await this.emailQueue.add(
-      'send-content-review',
+      EMAIL_JOB_NAMES.SEND_CONTENT_REVIEW,
       {
         type: 'content_review',
         email,
         subject,
         message,
         linkUrl,
+      },
+      DEFAULT_EMAIL_JOB_OPTIONS,
+    );
+  }
+
+  async sendAccountNoticeEmail(
+    email: string,
+    subject: string,
+    message: string,
+    linkUrl?: string,
+    ctaLabel?: string,
+  ): Promise<void> {
+    await this.emailQueue.add(
+      EMAIL_JOB_NAMES.SEND_ACCOUNT_NOTICE,
+      {
+        type: 'account_notice',
+        email,
+        subject,
+        message,
+        linkUrl,
+        ctaLabel,
       },
       DEFAULT_EMAIL_JOB_OPTIONS,
     );

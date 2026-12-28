@@ -1,0 +1,47 @@
+# HISGO (TLCN-DT07) — Verified gitleaks false-positive & historical placeholder allowlist
+# Nguồn kiểm toán: gitleaks v8.30.1 quét 668 commits có diff (27/12/2026) — 0 secret Production thật.
+# Mọi finding MỚI không nằm trong danh sách 24 fingerprint dưới đây sẽ làm CI fail (exit 1).
+
+# ---------------------------------------------------------------------------
+# Nhóm 1 (5 mục): Mã định danh bản đồ & slug sử liệu công khai (commit b4bac42)
+# ---------------------------------------------------------------------------
+b4bac428691cbe6f91a03387cd6630a00d448e35:backend/prisma/seeds/update-asean-articles.ts:generic-api-key:24
+b4bac428691cbe6f91a03387cd6630a00d448e35:backend/prisma/seeds/seed-major-campaigns-map.ts:generic-api-key:130
+b4bac428691cbe6f91a03387cd6630a00d448e35:backend/prisma/seeds/seed-diverse-historical-maps.ts:generic-api-key:735
+b4bac428691cbe6f91a03387cd6630a00d448e35:backend/prisma/seeds/seed-diverse-historical-maps.ts:generic-api-key:867
+b4bac428691cbe6f91a03387cd6630a00d448e35:backend/prisma/seeds/seed-diverse-historical-maps.ts:generic-api-key:981
+
+# ---------------------------------------------------------------------------
+# Nhóm 2 (1 mục): Mock token giả lập trong Unit Test (commit 6c6fd1d)
+# ---------------------------------------------------------------------------
+6c6fd1dabc41d2732cbb13eb37b960cce9459585:backend/src/common/services/google-ai.service.spec.ts:generic-api-key:567
+
+# ---------------------------------------------------------------------------
+# Nhóm 3 (2 mục): Hằng số tỷ lệ cột giao diện (commit cca2819)
+# ---------------------------------------------------------------------------
+cca2819a66e6f9fde716d124bca7b772d05f995c:frontend/src/features/lessons/strategies/row-layout.strategy.ts:generic-api-key:260
+cca2819a66e6f9fde716d124bca7b772d05f995c:frontend/src/features/lessons/strategies/row-layout.strategy.ts:generic-api-key:276
+
+# ---------------------------------------------------------------------------
+# Nhóm 4 (12 mục): Placeholder & ví dụ minh họa trong tài liệu / .example
+# ---------------------------------------------------------------------------
+562fa1058876f85d1d7340214ae5bcb4fed5627f:terraform/environments/prod/terraform.tfvars.example:generic-api-key:14
+5a95b109ead7619993da56cf5d5910b4f78b1ee8:terraform/environments/prod/terraform.tfvars.example:generic-api-key:14
+fd548e358157fa0376338d158546824c87d8f1a0:docs/TRIEN_KHAI_HA_TANG_CLOUD_TERRAFORM_GCP.md:generic-api-key:122
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:generic-api-key:1064
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:generic-api-key:1065
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:generic-api-key:1088
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:generic-api-key:1098
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:generic-api-key:1099
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:generic-api-key:1115
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:generic-api-key:1212
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:generic-api-key:1213
+a3ca497ef03fd3553a0751125e9afc994ebfcb69:backend/README.md:curl-auth-header:1318
+
+# ---------------------------------------------------------------------------
+# Nhóm 5 (4 mục): Chuỗi fallback CI E2E lịch sử (đã gỡ bỏ, thay bằng GitHub Secrets)
+# ---------------------------------------------------------------------------
+bf705125e1a98c8cd90efc1cd2be70e0f85716c4:.github/workflows/backend-ci.yml:generic-api-key:138
+bf705125e1a98c8cd90efc1cd2be70e0f85716c4:.github/workflows/frontend-ci.yml:generic-api-key:150
+d16632e479bb9a2832d8e6da9ede901ea80a0787:.github/workflows/backend-ci.yml:generic-api-key:151
+d16632e479bb9a2832d8e6da9ede901ea80a0787:.github/workflows/frontend-ci.yml:generic-api-key:165

@@ -40,7 +40,9 @@
     "rag:wiki": "ts-node prisma/rag/rag-wiki.ts",
     "rag:setup": "ts-node prisma/rag/rag-cloud.ts --action=setup",
     "rag:sync": "ts-node prisma/rag/rag-cloud.ts --action=sync",
-    "rag:status": "ts-node prisma/rag/rag-cloud.ts --action=status"
+    "rag:status": "ts-node prisma/rag/rag-cloud.ts --action=status",
+    "eval:ai": "node test/eval/ai-eval.mjs",
+    "eval:moderation": "jest src/moderation/moderation-ai.eval.spec.ts --runInBand"
   },
   "prisma": {
     "seed": "ts-node prisma/seeds/articles-v1.seed.ts"

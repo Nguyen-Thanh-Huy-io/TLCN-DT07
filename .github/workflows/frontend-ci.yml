@@ -290,6 +290,36 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Publish Trivy summary to GitHub Actions UI
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = "trivy-frontend-report.json";
+            const out = ["## 🛡️ Trivy Container Security Report — Frontend", ""];
+            if (!fs.existsSync(file)) {
+              out.push("> Không tìm thấy file báo cáo Trivy.");
+            } else {
+              const data = JSON.parse(fs.readFileSync(file, "utf8"));
+              const vulns = (data.Results || []).flatMap((r) => r.Vulnerabilities || []);
+              const critical = vulns.filter((v) => v.Severity === "CRITICAL");
+              const high = vulns.filter((v) => v.Severity === "HIGH");
+              const gate = critical.length === 0 ? "✅ PASS (0 fixable CRITICAL)" : `❌ BLOCKED (${critical.length} fixable CRITICAL)`;
+              out.push(`- **Security Gate:** ${gate}`);
+              out.push(`- **Fixable CRITICAL:** **${critical.length}** | **Fixable HIGH:** **${high.length}**`, "");
+              if (vulns.length === 0) {
+                out.push("✅ Không phát hiện lỗ hổng mức `CRITICAL` hoặc `HIGH` nào có bản vá.");
+              } else {
+                out.push("| Severity | CVE | Package | Installed | Fixed Version |");
+                out.push("| :--- | :--- | :--- | :--- | :--- |");
+                for (const v of [...critical, ...high].slice(0, 20)) {
+                  out.push(`| ${v.Severity} | ${v.VulnerabilityID} | \`${v.PkgName}\` | ${v.InstalledVersion || "-"} | ${v.FixedVersion || "-"} |`);
+                }
+              }
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");
+          '
+
       - name: Enforce Trivy security gate (fail on fixable CRITICAL)
         uses: aquasecurity/trivy-action@master
         with:

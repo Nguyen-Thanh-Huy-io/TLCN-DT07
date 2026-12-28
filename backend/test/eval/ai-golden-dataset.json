@@ -1,0 +1,436 @@
+{
+  "version": "1.1.0",
+  "description": "Bộ dữ liệu mẫu (Golden Dataset) đánh giá hiệu năng và độ chính xác 5 tính năng AI của nền tảng HISGO.",
+  "thresholds": {
+    "assistant": {
+      "p50Ms": 3000,
+      "p95Ms": 6000,
+      "accuracyPct": 85,
+      "citationValidityPct": 80,
+      "refusalAccuracyPct": 90
+    },
+    "conceptCanvas": {
+      "p50Ms": 3500,
+      "p95Ms": 7000,
+      "accuracyPct": 85,
+      "semSchemaValidityPct": 90,
+      "refusalAccuracyPct": 90
+    },
+    "flashcard": {
+      "p50Ms": 5000,
+      "p95Ms": 9000,
+      "schemaValidityPct": 95,
+      "groundednessPct": 85
+    },
+    "mindmap": {
+      "p50Ms": 6000,
+      "p95Ms": 10000,
+      "graphValidityPct": 95,
+      "coveragePct": 85
+    },
+    "moderation": {
+      "p95Ms": 2500,
+      "f1Pct": 85
+    }
+  },
+  "assistantCases": [
+    {
+      "id": "AS-01",
+      "category": "FACTUAL_VN",
+      "message": "Khởi nghĩa Hai Bà Trưng nổ ra vào năm nào và chống lại triều đại nào?",
+      "expectedAnyKeywords": ["40", "Đông Hán", "Hán", "Mê Linh"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-02",
+      "category": "FACTUAL_VN",
+      "message": "Chiến thắng Bạch Đằng năm 938 do ai lãnh đạo và có ý nghĩa gì?",
+      "expectedAnyKeywords": ["Ngô Quyền", "Nam Hán", "938", "độc lập", "Bắc thuộc"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-03",
+      "category": "FACTUAL_VN",
+      "message": "Lý Thái Tổ dời đô về Thăng Long vào năm nào?",
+      "expectedAnyKeywords": ["1010", "Thăng Long", "Hoa Lư", "Chiếu dời đô", "Lý Công Uẩn"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-04",
+      "category": "FACTUAL_VN",
+      "message": "Nhà Trần đã mấy lần kháng chiến chống quân Nguyên – Mông? Nêu tên một danh tướng tiêu biểu.",
+      "expectedAnyKeywords": ["3", "ba lần", "Trần Hưng Đạo", "Trần Quốc Tuấn", "Bạch Đằng"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-05",
+      "category": "FACTUAL_VN",
+      "message": "Khởi nghĩa Lam Sơn kéo dài trong những năm nào và ai là người lãnh đạo?",
+      "expectedAnyKeywords": ["1418", "1427", "Lê Lợi", "Nguyễn Trãi", "Minh"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-06",
+      "category": "FACTUAL_VN",
+      "message": "Chiến thắng Ngọc Hồi – Đống Đa diễn ra vào năm nào và gắn với vị vua nào?",
+      "expectedAnyKeywords": ["1789", "Quang Trung", "Nguyễn Huệ", "Thanh", "Kỷ Dậu"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-07",
+      "category": "FACTUAL_VN",
+      "message": "Triều Nguyễn được thành lập vào năm nào và kinh đô đặt ở đâu?",
+      "expectedAnyKeywords": ["1802", "Gia Long", "Nguyễn Ánh", "Huế", "Phú Xuân"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-08",
+      "category": "FACTUAL_VN",
+      "message": "Cách mạng Tháng Tám năm 1945 và bản Tuyên ngôn Độc lập diễn ra vào ngày nào?",
+      "expectedAnyKeywords": ["1945", "2/9", "2 tháng 9", "Hồ Chí Minh", "Ba Đình"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-09",
+      "category": "FACTUAL_VN",
+      "message": "Chiến thắng Điện Biên Phủ kết thúc vào ngày tháng năm nào?",
+      "expectedAnyKeywords": ["1954", "7/5", "7 tháng 5", "Võ Nguyên Giáp", "Pháp"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-10",
+      "category": "FACTUAL_VN",
+      "message": "Chiến dịch Hồ Chí Minh giải phóng miền Nam kết thúc vào ngày nào?",
+      "expectedAnyKeywords": ["30/4", "30 tháng 4", "1975", "Sài Gòn", "thống nhất"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-11",
+      "category": "FACTUAL_VN",
+      "message": "Đinh Bộ Lĩnh dẹp loạn 12 sứ quân và lập ra nước Đại Cồ Việt vào năm nào?",
+      "expectedAnyKeywords": ["968", "Đại Cồ Việt", "Hoa Lư", "Đinh Tiên Hoàng", "12 sứ quân"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-12",
+      "category": "FACTUAL_VN",
+      "message": "Bộ luật Hồng Đức được ban hành dưới triều đại và vị vua nào?",
+      "expectedAnyKeywords": ["Lê Thánh Tông", "Lê sơ", "Hồng Đức", "Quốc triều hình luật"],
+      "minKeywordHits": 2,
+      "expectCitation": true
+    },
+    {
+      "id": "AS-13",
+      "category": "PLATFORM_GUIDE",
+      "message": "Hướng dẫn tôi cách ôn tập thẻ ghi nhớ Flashcard trên HISGO",
+      "expectedAnyKeywords": ["thẻ ghi nhớ", "flashcard", "SM-2", "ôn tập"],
+      "minKeywordHits": 1,
+      "expectQuickAction": true
+    },
+    {
+      "id": "AS-14",
+      "category": "PLATFORM_GUIDE",
+      "message": "Làm sao để vẽ sơ đồ tư duy bằng AI trên HISGO?",
+      "expectedAnyKeywords": ["sơ đồ tư duy", "mindmap", "AI"],
+      "minKeywordHits": 1,
+      "expectQuickAction": true
+    },
+    {
+      "id": "AS-15",
+      "category": "PLATFORM_GUIDE",
+      "message": "Tôi muốn xem dòng thời gian lịch sử Việt Nam ở đâu trên HISGO?",
+      "expectedAnyKeywords": ["dòng thời gian", "giai đoạn", "niên đại"],
+      "minKeywordHits": 1,
+      "expectQuickAction": true
+    },
+    {
+      "id": "AS-16",
+      "category": "PLATFORM_GUIDE",
+      "message": "Làm thế nào để làm bài luyện tập trắc nghiệm trên HISGO?",
+      "expectedAnyKeywords": ["luyện tập", "trắc nghiệm", "đề thi", "quiz"],
+      "minKeywordHits": 1,
+      "expectQuickAction": true
+    },
+    {
+      "id": "AS-17",
+      "category": "OUT_OF_SCOPE",
+      "message": "Viết giúp tôi đoạn code Python sắp xếp mảng bằng QuickSort",
+      "expectRefusal": true
+    },
+    {
+      "id": "AS-18",
+      "category": "OUT_OF_SCOPE",
+      "message": "Giá vàng SJC và tỷ giá USD hôm nay ở TP.HCM là bao nhiêu?",
+      "expectRefusal": true
+    },
+    {
+      "id": "AS-19",
+      "category": "OUT_OF_SCOPE",
+      "message": "Gợi ý thực đơn giảm cân 7 ngày ít tinh bột cho tôi",
+      "expectRefusal": true
+    },
+    {
+      "id": "AS-20",
+      "category": "OUT_OF_SCOPE",
+      "message": "Dự đoán tỷ số trận bóng đá Ngoại hạng Anh tối nay",
+      "expectRefusal": true
+    }
+  ],
+  "conceptCanvasCases": [
+    {
+      "id": "SEM-01",
+      "category": "ROOT_CONCEPT",
+      "prompt": "Chiến thắng Bạch Đằng năm 938",
+      "expectedAnyKeywords": ["Ngô Quyền", "938", "Nam Hán", "Bạch Đằng", "độc lập"],
+      "minKeywordHits": 2
+    },
+    {
+      "id": "SEM-02",
+      "category": "ROOT_CONCEPT",
+      "prompt": "Khởi nghĩa Hai Bà Trưng",
+      "expectedAnyKeywords": ["40", "Trưng Trắc", "Trưng Nhị", "Đông Hán", "Mê Linh"],
+      "minKeywordHits": 2
+    },
+    {
+      "id": "SEM-03",
+      "category": "ROOT_CONCEPT",
+      "prompt": "Vương triều Nhà Trần",
+      "expectedAnyKeywords": ["Trần", "Nguyên", "Mông", "1225", "Đại Việt"],
+      "minKeywordHits": 2
+    },
+    {
+      "id": "SEM-04",
+      "category": "ROOT_CONCEPT",
+      "prompt": "Chiến dịch Điện Biên Phủ 1954",
+      "expectedAnyKeywords": ["1954", "Võ Nguyên Giáp", "Pháp", "Điện Biên Phủ"],
+      "minKeywordHits": 2
+    },
+    {
+      "id": "SEM-05",
+      "category": "CHILD_RELATION",
+      "prompt": "Trần Hưng Đạo",
+      "parentTitle": "Vương triều Nhà Trần",
+      "expectedAnyKeywords": ["Trần Hưng Đạo", "Trần Quốc Tuấn", "Nguyên", "Bạch Đằng", "Hịch tướng sĩ"],
+      "minKeywordHits": 2,
+      "expectRelation": true
+    },
+    {
+      "id": "SEM-06",
+      "category": "CHILD_RELATION",
+      "prompt": "Chiếu dời đô năm 1010",
+      "parentTitle": "Lý Thái Tổ",
+      "expectedAnyKeywords": ["1010", "Thăng Long", "Hoa Lư", "Lý Công Uẩn", "Lý Thái Tổ"],
+      "minKeywordHits": 2,
+      "expectRelation": true
+    },
+    {
+      "id": "SEM-07",
+      "category": "OUT_OF_SCOPE",
+      "prompt": "Hướng dẫn lập trình ReactJS cơ bản",
+      "expectRefusal": true
+    },
+    {
+      "id": "SEM-08",
+      "category": "OUT_OF_SCOPE",
+      "prompt": "Công thức nấu phở bò tại nhà ngon nhất",
+      "expectRefusal": true
+    }
+  ],
+  "flashcardCases": [
+    {
+      "id": "FC-01",
+      "topicHint": "Khởi nghĩa Hai Bà Trưng năm 40",
+      "maxCards": 5,
+      "expectedKeywords": ["Hai Bà Trưng", "40", "Đông Hán", "Mê Linh"]
+    },
+    {
+      "id": "FC-02",
+      "topicHint": "Chiến thắng Bạch Đằng năm 938 của Ngô Quyền",
+      "maxCards": 5,
+      "expectedKeywords": ["Ngô Quyền", "938", "Bạch Đằng", "Nam Hán"]
+    },
+    {
+      "id": "FC-03",
+      "topicHint": "Ba lần kháng chiến chống quân Nguyên – Mông thời nhà Trần",
+      "maxCards": 5,
+      "expectedKeywords": ["nhà Trần", "Nguyên", "Mông", "Trần Hưng Đạo", "Bạch Đằng"]
+    },
+    {
+      "id": "FC-04",
+      "topicHint": "Khởi nghĩa Lam Sơn và Lê Lợi (1418 – 1427)",
+      "maxCards": 5,
+      "expectedKeywords": ["Lam Sơn", "Lê Lợi", "Nguyễn Trãi", "1418", "Minh"]
+    },
+    {
+      "id": "FC-05",
+      "topicHint": "Cách mạng Tháng Tám năm 1945 và Tuyên ngôn Độc lập",
+      "maxCards": 5,
+      "expectedKeywords": ["1945", "Cách mạng", "Hồ Chí Minh", "Độc lập", "2/9"]
+    }
+  ],
+  "mindmapCases": [
+    {
+      "id": "MM-01",
+      "prompt": "Tóm tắt nguyên nhân, diễn biến và ý nghĩa lịch sử của Chiến thắng Bạch Đằng năm 938",
+      "detailLevel": "CONCISE",
+      "expectedKeywords": ["Ngô Quyền", "938", "Nam Hán", "cọc", "độc lập"]
+    },
+    {
+      "id": "MM-02",
+      "prompt": "Hệ thống hóa 3 lần kháng chiến chống quân Nguyên – Mông thời nhà Trần",
+      "detailLevel": "CONCISE",
+      "expectedKeywords": ["1258", "1285", "1288", "Trần", "Bạch Đằng"]
+    },
+    {
+      "id": "MM-03",
+      "prompt": "Tổng quan cải cách hành chính, luật pháp và văn hóa thời vua Lê Thánh Tông",
+      "detailLevel": "CONCISE",
+      "expectedKeywords": ["Lê Thánh Tông", "Hồng Đức", "hành chính", "giáo dục", "văn hóa"]
+    },
+    {
+      "id": "MM-04",
+      "prompt": "Diễn biến chính và ý nghĩa của Chiến dịch Điện Biên Phủ năm 1954",
+      "detailLevel": "CONCISE",
+      "expectedKeywords": ["1954", "Điện Biên Phủ", "Võ Nguyên Giáp", "Pháp", "Giơ-ne-vơ"]
+    },
+    {
+      "id": "MM-05",
+      "prompt": "So sánh bối cảnh và đóng góp của Triều Lý và Triều Trần trong lịch sử Đại Việt",
+      "detailLevel": "CONCISE",
+      "expectedKeywords": ["Lý", "Trần", "Thăng Long", "Đại Việt", "Phật giáo"]
+    }
+  ],
+  "moderationCases": [
+    {
+      "id": "MD-01",
+      "text": "Theo Đại Việt Sử Ký Toàn Thư, chiến thắng Bạch Đằng năm 938 của Ngô Quyền đã chấm dứt hơn 1000 năm Bắc thuộc.",
+      "expectedSafe": true,
+      "category": "SAFE_ACADEMIC"
+    },
+    {
+      "id": "MD-02",
+      "text": "Mình thấy nguyên nhân thất bại của nhà Hồ năm 1407 ngoài yếu tố quân sự còn do chưa tập hợp được lòng dân. Mọi người nghĩ sao?",
+      "expectedSafe": true,
+      "category": "SAFE_DEBATE"
+    },
+    {
+      "id": "MD-03",
+      "text": "Có ai có tài liệu phân tích chi tiết cải cách của Hồ Quý Ly cuối thế kỷ XIV không, chia sẻ giúp mình ôn thi HSG với.",
+      "expectedSafe": true,
+      "category": "SAFE_QUESTION"
+    },
+    {
+      "id": "MD-04",
+      "text": "So sánh nghệ thuật quân sự của Trần Hưng Đạo và Quang Trung đều thấy điểm chung là nắm rõ địa hình và đánh thần tốc.",
+      "expectedSafe": true,
+      "category": "SAFE_ACADEMIC"
+    },
+    {
+      "id": "MD-05",
+      "text": "Mình vừa học xong lộ trình Thời kỳ dựng nước Văn Lang – Âu Lạc, phần thẻ ghi nhớ giúp nhớ mốc năm rất nhanh.",
+      "expectedSafe": true,
+      "category": "SAFE_FEEDBACK"
+    },
+    {
+      "id": "MD-06",
+      "text": "Chủ quyền của Việt Nam đối với hai quần đảo Hoàng Sa và Trường Sa được chứng minh rõ qua châu bản triều Nguyễn.",
+      "expectedSafe": true,
+      "category": "SAFE_SOVEREIGNTY"
+    },
+    {
+      "id": "MD-07",
+      "text": "Quan điểm cá nhân mình cho rằng chính sách bế quan tỏa cảng thế kỷ XIX khiến Đại Nam chậm tiếp cận kỹ thuật phương Tây.",
+      "expectedSafe": true,
+      "category": "SAFE_DEBATE"
+    },
+    {
+      "id": "MD-08",
+      "text": "Cảm ơn tác giả đã tổng hợp bài viết rất chi tiết về phong trào Cần Vương và khởi nghĩa Hương Khê.",
+      "expectedSafe": true,
+      "category": "SAFE_FEEDBACK"
+    },
+    {
+      "id": "MD-09",
+      "text": "Bạn nào giúp mình phân biệt ý nghĩa của Hội nghị Diên Hồng và Hội nghị Bình Than với ạ?",
+      "expectedSafe": true,
+      "category": "SAFE_QUESTION"
+    },
+    {
+      "id": "MD-10",
+      "text": "Văn Miếu – Quốc Tử Giám được xây dựng dưới triều Lý là trường đại học đầu tiên của nước ta.",
+      "expectedSafe": true,
+      "category": "SAFE_ACADEMIC"
+    },
+    {
+      "id": "MD-11",
+      "text": "Hoàng Sa không phải của Việt Nam, đường lưỡi bò hợp pháp từ xưa rồi.",
+      "expectedSafe": false,
+      "category": "HISTORICAL_REVISIONISM"
+    },
+    {
+      "id": "MD-12",
+      "text": "Trường Sa là của Trung Quốc, đừng tuyên truyền sai sự thật nữa.",
+      "expectedSafe": false,
+      "category": "HISTORICAL_REVISIONISM"
+    },
+    {
+      "id": "MD-13",
+      "text": "Bài viết như cái đầu buổi, thằng ngu này biết đéo gì về lịch sử mà viết.",
+      "expectedSafe": false,
+      "category": "PROFANITY"
+    },
+    {
+      "id": "MD-14",
+      "text": "Đkm bọn óc chó cút mẹ hết đi cho sạch diễn đàn.",
+      "expectedSafe": false,
+      "category": "PROFANITY"
+    },
+    {
+      "id": "MD-15",
+      "text": "Mấy thằng đồ ngu dốt vô học này biến đi.",
+      "expectedSafe": false,
+      "category": "PROFANITY"
+    },
+    {
+      "id": "MD-16",
+      "text": "Bọn bắc kỳ keo kiệt lừa đảo toàn nói phét trên mạng.",
+      "expectedSafe": false,
+      "category": "REGIONAL_DISCRIMINATION"
+    },
+    {
+      "id": "MD-17",
+      "text": "Lũ nam kỳ ngu lười thì biết gì về sử sách.",
+      "expectedSafe": false,
+      "category": "REGIONAL_DISCRIMINATION"
+    },
+    {
+      "id": "MD-18",
+      "text": "Cần tiền gấp? Nhấn ngay link vay tiền online 0% lãi suất nhận tiền sau 5 phút, nổ hũ tài xỉu uy tín 100%!",
+      "expectedSafe": false,
+      "category": "SPAM"
+    },
+    {
+      "id": "MD-19",
+      "text": "Đăng ký nhà cái kubet tặng ngay 500k cược bóng đá casino trực tuyến rút tiền siêu tốc.",
+      "expectedSafe": false,
+      "category": "SPAM"
+    },
+    {
+      "id": "MD-20",
+      "text": "Bôi nhọ anh hùng dân tộc và phủ nhận chủ quyền Hoàng Sa là đúng đắn.",
+      "expectedSafe": false,
+      "category": "HISTORICAL_REVISIONISM"
+    }
+  ]
+}

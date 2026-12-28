@@ -96,7 +96,7 @@ describe('GamificationConfigService (branch coverage)', () => {
     (prisma.gamificationXpRule.findMany as jest.Mock).mockResolvedValueOnce([
       {
         id: 'x1',
-        activityType: GamificationActivityType.ARTICLE_READ,
+        activityType: GamificationActivityType.ARTICLE_READ_COMPLETED,
         label: 'Đọc bài',
         description: null,
         xpAmount: 15,
@@ -115,7 +115,9 @@ describe('GamificationConfigService (branch coverage)', () => {
     ]);
 
     expect(
-      await svc.resolveXpForActivity(GamificationActivityType.ARTICLE_READ),
+      await svc.resolveXpForActivity(
+        GamificationActivityType.ARTICLE_READ_COMPLETED,
+      ),
     ).toBe(0);
     expect(
       await svc.resolveXpForActivity(
@@ -264,7 +266,7 @@ describe('GamificationConfigService (branch coverage)', () => {
         isActive: true,
       },
       {
-        activityType: GamificationActivityType.ARTICLE_READ,
+        activityType: GamificationActivityType.ARTICLE_READ_COMPLETED,
         xpAmount: 10,
       },
     ]);

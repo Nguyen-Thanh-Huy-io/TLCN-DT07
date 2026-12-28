@@ -271,13 +271,32 @@ jobs:
           done
           curl -fsS http://127.0.0.1:${{ env.FRONTEND_SMOKE_PORT }}${{ env.FRONTEND_HEALTH_PATH }} >/dev/null
 
-      - name: Run Trivy scan
+      - name: Generate Trivy vulnerability report (CRITICAL, HIGH)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }}
+          format: "json"
+          output: "trivy-frontend-report.json"
+          severity: "CRITICAL,HIGH"
+          exit-code: "0"
+          ignore-unfixed: true
+
+      - name: Upload Trivy frontend report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-frontend-report
+          path: trivy-frontend-report.json
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Enforce Trivy security gate (fail on fixable CRITICAL)
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: ${{ env.FRONTEND_DOCKER_LOCAL_IMAGE }}
           format: "table"
-          severity: "CRITICAL,HIGH"
-          exit-code: "0"
+          severity: "CRITICAL"
+          exit-code: "1"
           ignore-unfixed: true
 
   # ─────────────────────────────────────────────

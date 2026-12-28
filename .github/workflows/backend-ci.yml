@@ -236,14 +236,33 @@ jobs:
       - name: Verify compiled entrypoint inside container
         run: docker run --rm --entrypoint node ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }} -e "require('fs').statSync('dist/src/main.js')"
 
-      - name: Run Trivy vulnerability scanner
+      - name: Generate Trivy vulnerability report (CRITICAL, HIGH)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }}
+          format: "json"
+          output: "trivy-backend-report.json"
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: "CRITICAL,HIGH"
+
+      - name: Upload Trivy backend report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-backend-report
+          path: trivy-backend-report.json
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Enforce Trivy security gate (fail on fixable CRITICAL)
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: ${{ env.BACKEND_DOCKER_LOCAL_IMAGE }}
           format: "table"
-          exit-code: "0"
+          exit-code: "1"
           ignore-unfixed: true
-          severity: "CRITICAL,HIGH"
+          severity: "CRITICAL"
 
       - name: Log in to Docker Hub
         if: >-

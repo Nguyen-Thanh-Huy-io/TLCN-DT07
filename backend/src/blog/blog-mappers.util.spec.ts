@@ -193,7 +193,7 @@ describe('blog-mappers.util', () => {
       authorId: 'u1',
       parentId: 'c0',
       content: 'Hello',
-      status: PostCommentStatus.HIDDEN,
+      status: PostCommentStatus.REMOVED,
       likeCount: 4,
       author: { id: 'u1', username: 'user1' },
       createdAt: now,

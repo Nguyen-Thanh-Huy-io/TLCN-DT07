@@ -12,6 +12,7 @@ export const AI_SOURCE_ROUTES = {
 
 export const AI_SOURCE_LIMITS = {
   MAX_ARTICLES: 10,
+  RAG_RETRIEVE_TIMEOUT_MS: 12_000,
   MAX_LESSONS: 5,
   MAX_NOTES: 20,
   MAX_WRONG_QUIZZES: 20,
@@ -93,9 +94,6 @@ export interface ResolveAiSourcesInput {
   includeWrongQuizzes?: boolean;
   maxNotes?: number;
   maxWrongQuizzes?: number;
-  keywordHint?: string;
-  allowKeywordArticleFallback?: boolean;
-  keywordArticleLimit?: number;
   useRagExpansion?: boolean;
   includeLessonDetails?: boolean;
 }

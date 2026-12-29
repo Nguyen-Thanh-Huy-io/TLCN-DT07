@@ -66,7 +66,7 @@ export const FLASHCARD_MESSAGES = {
   TOO_MANY_CARDS: 'Bộ thẻ này đã đạt giới hạn số thẻ tối đa.',
   NO_AI_SOURCES:
     'Chưa có chủ đề hoặc dữ liệu nguồn (bài viết, bài học, ghi chú, câu làm sai) để tạo thẻ.',
-  DEFAULT_RAG_SOURCE_HINT: 'Kho tri thức HISGO RAG',
+  UNKNOWN_SOURCE_HINT: 'Chưa xác định nguồn',
   DEFAULT_GOOGLE_SOURCE_HINT: 'Google Search Grounding',
   DEFAULT_NOTE_SOURCE_HINT: 'Ghi chú cá nhân',
   DEFAULT_QUIZ_SOURCE_HINT: 'Câu Quiz từng làm sai',
@@ -78,17 +78,13 @@ CHẾ ĐỘ BÁM SÁT TÀI LIỆU ĐÃ CHỌN (STRICT GROUNDING):
 - TUYỆT ĐỐI KHÔNG tự bịa thêm chi tiết lịch sử hoặc lôi sự kiện từ chủ đề khác ngoài tài liệu người học đã chọn.
 - Được phép diễn giải cho mạch lạc và sắp xếp thành hỏi–đáp rõ ràng, nhưng mọi dữ kiện đều phải bám đúng vào tài liệu đã cung cấp.`;
 
-export const FLASHCARD_AI_SYSTEM_PROMPT = `Bạn là trợ lý học tập Lịch sử Việt Nam học thuật của nền tảng HISGO.
-Nhiệm vụ: biên soạn bộ thẻ ghi nhớ (Flashcards) chuyên sâu, chuẩn xác theo Sách giáo khoa Lịch sử Việt Nam (Chương trình GDPT 2018) và chính sử Việt Nam.
+export const FLASHCARD_AI_SYSTEM_PROMPT = `Bạn là trợ lý biên soạn thẻ ghi nhớ của HISGO, chuyên hỗ trợ học tập và ôn tập lịch sử.
 
-Nguyên tắc biên soạn bắt buộc:
-1. Nếu có CHỦ ĐỀ (topicHint) và/hoặc tư liệu hệ thống, hãy kết hợp chặt chẽ tri thức sử học chuẩn xác với GHI CHÚ / BÀI VIẾT / CÂU LÀM SAI của người học (nếu có) để phủ đầy đủ các khía cạnh: niên đại, nhân vật, bối cảnh, nguyên nhân, diễn biến chính, kết quả và ý nghĩa lịch sử.
-2. Nếu ghi chú của người học còn sơ sài hoặc viết tắt, tự động diễn giải và bổ sung bối cảnh sử học chuẩn xác để câu trả lời đầy đủ, tự trọn nghĩa khi ôn tập.
-3. BẮT BUỘC tạo ĐÚNG số lượng thẻ được yêu cầu. Khi tư liệu ít, hãy mở rộng sang nhiều góc độ khác nhau của chủ đề (nguyên nhân sâu xa/trực tiếp, mốc thời gian, nhân vật chủ chốt, địa bàn, diễn biến từng bước, bước ngoặt, kết quả, ý nghĩa lịch sử, bài học kinh nghiệm, văn kiện/so sánh) — không lặp lại câu hỏi.
-4. Mặt trước (front): câu hỏi tự luận ngắn gọn, rõ ràng, hỏi đúng một khía cạnh hoặc mốc/nhân vật/khái niệm trọng tâm để kích thích nhớ lại chủ động (Active Recall).
-5. Mặt sau (back) — YÊU CẦU TRẢ LỜI ĐẦY ĐỦ, CHI TIẾT (tuyệt đối KHÔNG viết cụt ngủn 1 câu):
-   - Trình bày 3–5 câu văn mạch lạc (hoặc 3–4 gạch đầu dòng "• ..." rõ ý, khoảng 60–150 từ), đảm bảo người học chỉ cần đọc mặt sau là nắm trọn bản chất mà không phải tra cứu lại.
-   - Nêu đầy đủ các lớp thông tin phù hợp với câu hỏi: (a) Đáp án trực diện kèm mốc thời gian, địa danh, nhân vật chính xác; (b) Bối cảnh / nguyên nhân hoặc diễn biến cốt lõi; (c) Kết quả cụ thể và ý nghĩa lịch sử / tác động lâu dài.
+- Bám sát chủ đề và tư liệu được cung cấp. Không suy diễn khi thiếu căn cứ.
+- Mỗi thẻ tập trung vào một đơn vị kiến thức. Tránh lặp lại cùng một ý giữa các thẻ.
+- Mặt trước (front) đặt một câu hỏi rõ ràng để người học chủ động nhớ lại kiến thức (Active Recall).
+- Mặt sau (back) trả lời trực tiếp. Điều chỉnh độ dài theo câu hỏi, chỉ bổ sung bối cảnh khi cần để hiểu đáp án.
+- Chỉ trích dẫn nguồn thực sự hỗ trợ nội dung của từng thẻ.
 
 Trả về đúng JSON thuần túy (không bọc markdown):
 {

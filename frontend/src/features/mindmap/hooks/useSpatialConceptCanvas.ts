@@ -15,6 +15,7 @@ import {
   ConceptCanvasApiService,
   SPATIAL_LAYOUT,
   collectExploredPrompts,
+  resolveSpatialContext,
   convertSpatialNodesToMindmapPayload,
   downloadSpatialCanvasAsPng,
   removeSpatialSubtree,
@@ -65,24 +66,6 @@ function toNodeVersion(
     ragCitations: res.ragCitations ?? [],
     animateText: true,
   };
-}
-
-function resolveParentContextTitle(
-  nodes: readonly SpatialCanvasNode[],
-  parentId: string | null,
-): string | undefined {
-  if (!parentId) return undefined;
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const parent = byId.get(parentId);
-  if (!parent) return undefined;
-
-  let root = parent;
-  let guard = 0;
-  while (root.parentId && byId.has(root.parentId) && guard < 12) {
-    root = byId.get(root.parentId)!;
-    guard += 1;
-  }
-  return root.id === parent.id ? parent.prompt : `${root.prompt} → ${parent.prompt}`;
 }
 
 export interface UseSpatialConceptCanvasParams {
@@ -231,7 +214,7 @@ export function useSpatialConceptCanvas({
       try {
         const res = await ConceptCanvasApiService.explore({
           prompt: cleanPrompt,
-          parentTitle: resolveParentContextTitle(baseList, options.parentId),
+          ...resolveSpatialContext(baseList, options.parentId),
           articleSlug: options.articleSlug,
           excludePrompts: collectExploredPrompts(baseList),
           useGoogleSearch: googleSearchRef.current,
@@ -257,13 +240,13 @@ export function useSpatialConceptCanvas({
   const handleRegenerate = useCallback(async (nodeId: string) => {
     const target = nodesRef.current.find((n) => n.id === nodeId);
     if (!target) return;
-    const parentContext = resolveParentContextTitle(nodesRef.current, target.parentId);
+    const parentContext = resolveSpatialContext(nodesRef.current, target.parentId);
     setNodes((prev) => prev.map((n) => (n.id === nodeId ? { ...n, loading: true, error: null } : n)));
 
     try {
       const res = await ConceptCanvasApiService.explore({
         prompt: target.prompt,
-        parentTitle: parentContext,
+        ...parentContext,
         excludePrompts: collectExploredPrompts(nodesRef.current),
         useGoogleSearch: googleSearchRef.current,
       });

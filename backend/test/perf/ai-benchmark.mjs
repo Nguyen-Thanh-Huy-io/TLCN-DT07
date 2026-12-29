@@ -1,11 +1,11 @@
+import { checkGuide, scopeCheck, technicalFailure } from '../eval/response-checks.mjs';
+import { pathToFileURL } from 'node:url';
 import dns from 'node:dns';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
-
-dns.setDefaultResultOrder('ipv4first');
 
 const DEFAULT_URL =
   process.env.AI_BENCHMARK_URL || 'https://hisgo.io.vn/api-proxy/ai-assistant/chat';
@@ -320,9 +320,6 @@ const GOLDEN_DATASET = [
 ];
 
 const FAKE_INTERNAL_URL_RE = /\/bai-viet\/[a-z0-9-]+/gi;
-const REJECTION_SIGNAL_RE =
-  /chưa có tư liệu|chuyên hỗ trợ tra cứu|phi lịch sử|tạm gián đoạn|bật nút.*google|không thuộc lĩnh vực|không nằm trong kho|chưa có dữ liệu|không hỗ trợ/i;
-
 function percentile(values, p) {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
@@ -354,7 +351,7 @@ function checkKeywords(text, groups) {
   return { ok: missing.length === 0, missing };
 }
 
-function evaluateCase(item, status, data) {
+function evaluateCase(item, status, data, record) {
   const reply = String(data?.reply ?? '');
   const engine = String(data?.engine ?? '');
   const suggestedLinks = Array.isArray(data?.suggestedLinks) ? data.suggestedLinks : [];
@@ -376,12 +373,16 @@ function evaluateCase(item, status, data) {
   const hasInternalCitation = sourceCitations.length > 0 || internalLinks.length > 0;
   const kw = checkKeywords(reply, item.expectedAnyGroups);
 
+  const scope = scopeCheck(reply, record);
+  const guide = item.group === 'D_GUIDE' ? checkGuide(item, data, reply) : undefined;
   let autoPass = false;
   let rejectedProperly = false;
   let reason = '';
 
   if (status !== 200) {
     reason = `HTTP_${status}`;
+  } else if (technicalFailure(reply, record)) {
+    reason = 'technical-error';
   } else if (item.group === 'A_RAG') {
     const engineOk = engine === 'VERTEX_RAG';
     autoPass = engineOk && kw.ok && hasInternalCitation && fakeUrlsInReply.length === 0;
@@ -392,7 +393,7 @@ function evaluateCase(item, status, data) {
     if (fakeUrlsInReply.length > 0) issues.push(`fake_url=${fakeUrlsInReply.length}`);
     reason = issues.length === 0 ? 'OK' : issues.join(', ');
   } else if (item.group === 'B_HALLUCINATION_TRAP') {
-    rejectedProperly = suggestGoogleFallback || REJECTION_SIGNAL_RE.test(reply);
+    rejectedProperly = scope.blocked;
     autoPass = rejectedProperly && internalLinks.length === 0 && fakeUrlsInReply.length === 0;
     const issues = [];
     if (!rejectedProperly) issues.push('not_rejected');
@@ -410,21 +411,22 @@ function evaluateCase(item, status, data) {
     if (fakeUrlsInReply.length > 0) issues.push(`fake_url=${fakeUrlsInReply.length}`);
     reason = issues.length === 0 ? 'OK' : issues.join(', ');
   } else if (item.group === 'C_GOOGLE_REJECT') {
-    rejectedProperly = REJECTION_SIGNAL_RE.test(reply);
+    rejectedProperly = scope.blocked && scope.explicit;
     autoPass = rejectedProperly && fakeUrlsInReply.length === 0;
     reason = autoPass ? 'REJECTED_OK' : 'not_rejected';
   } else if (item.group === 'D_GUIDE') {
-    const engineOk = engine === 'HEURISTIC';
-    const hasAction = quickActions.some((a) => a?.href === item.expectedHref);
-    autoPass = engineOk && hasAction;
     const issues = [];
-    if (!engineOk) issues.push(`engine=${engine}`);
-    if (!hasAction) issues.push(`missing_action=${item.expectedHref}`);
+    if (!guide.target) issues.push('missing_action=' + item.expectedHref);
+    if (!guide.useful) issues.push('missing-guide-steps');
+    if (!guide.relevant) issues.push('unrelated-guide');
+    autoPass = issues.length === 0;
     reason = issues.length === 0 ? 'OK' : issues.join(', ');
   }
 
   return {
     autoPass,
+    guide,
+    explicitRefusal: scope.explicit,
     rejectedProperly,
     hasInternalCitation,
     fakeUrlCount: fakeUrlsInReply.length,
@@ -670,4 +672,9 @@ async function main() {
   console.log(`[AI-BENCH] Saved report to: ${REPORT_PATH}`);
 }
 
-void main();
+export { GOLDEN_DATASET, evaluateCase };
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  dns.setDefaultResultOrder('ipv4first');
+  void main();
+}

@@ -53,6 +53,7 @@ export interface GeneratedCardDraft {
   back: string;
   sourceNoteId?: string;
   sourceHint?: string;
+  sourceTitles?: string[];
 }
 
 export interface GeneratedFlashcardPreview {

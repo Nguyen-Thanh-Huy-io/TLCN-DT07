@@ -8,6 +8,7 @@ import {
   Hand,
   Keyboard,
   ListTree,
+  LayoutGrid,
   Maximize2,
   Minimize2,
   MousePointer2,
@@ -35,6 +36,7 @@ export function MindmapLeftToolbar({
   onChangeToolMode,
   onToggleOutline,
   onFitView,
+  onArrange,
   onCenterRoot,
   onZoomIn,
   onZoomOut,
@@ -48,6 +50,7 @@ export function MindmapLeftToolbar({
   onChangeToolMode: (mode: MindmapToolMode) => void;
   onToggleOutline?: () => void;
   onFitView: () => void;
+  onArrange?: () => void;
   onCenterRoot: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -76,6 +79,17 @@ export function MindmapLeftToolbar({
         <button type="button" onClick={onFitView} title="Căn vừa toàn sơ đồ" className={btnCls}>
           <Expand size={14} />
         </button>
+        {onArrange && (
+          <button
+            type="button"
+            onClick={onArrange}
+            title="Sắp xếp lại"
+            aria-label="Sắp xếp lại"
+            className={btnCls}
+          >
+            <LayoutGrid size={14} />
+          </button>
+        )}
         <button type="button" onClick={onCenterRoot} title="Đưa về chủ đề trung tâm" className={btnCls}>
           <Crosshair size={14} />
         </button>

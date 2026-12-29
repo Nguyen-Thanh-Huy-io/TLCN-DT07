@@ -10,6 +10,7 @@ enum TimelineTestRoutes {
 const E2E_EMPTY_PARENT_PERIOD_PATH = `/giai-doan/${E2E_SEED_ACCOUNTS.emptyParentPeriodSlug}`;
 
 enum UiSelectors {
+  FILTER_CHIP = '.sk-fs-dialog .sk-fs-chip',
   FILTER_BAR = '.sk-filter-bar',
   SEARCH_FIELD = '.sk-search-field',
   FLOATING_TOC_BTN = '.sk-toc-floating-side-tab',
@@ -37,11 +38,13 @@ test.describe('Unified Filters, CMS Hierarchy Timeline & Period Detail E2E', () 
     page,
   }) => {
     const tracker = new ConsoleErrorTracker(page);
-    const res = await page.goto(E2eRoutes.HOME, { waitUntil: 'networkidle' });
+    const res = await page.goto(E2eRoutes.HOME, { waitUntil: 'domcontentloaded' });
     expect(res?.status()).toBe(200);
 
+    const vnTitle = 'Lịch sử Việt Nam';
+    await expect(page.locator('body')).toContainText(vnTitle);
     const bodyText = await page.locator('body').innerText();
-    const vnIdx = bodyText.indexOf('Lịch sử Việt Nam');
+    const vnIdx = bodyText.indexOf(vnTitle);
     const worldIdx = bodyText.indexOf('Lịch sử & Văn minh Thế giới');
     expect(vnIdx).toBeGreaterThanOrEqual(0);
     if (worldIdx >= 0) {
@@ -70,7 +73,7 @@ test.describe('Unified Filters, CMS Hierarchy Timeline & Period Detail E2E', () 
     await expect(floatingToc).toHaveCount(0);
 
     // Chọn chuyên mục gốc có chuyên mục con (nếu DB đầy đủ) rồi áp dụng
-    const firstRootChip = page.locator('.sk-fs-dialog .sk-fs-chip').first();
+    const firstRootChip = page.locator(UiSelectors.FILTER_CHIP).first();
     await expect(firstRootChip).toBeVisible();
     await firstRootChip.click();
 
@@ -206,13 +209,13 @@ test.describe('Unified Filters, CMS Hierarchy Timeline & Period Detail E2E', () 
     // 3. Mở Bộ lọc -> chọn 1 chuyên mục -> kiểm tra pill không bị cắt chữ & nút "× Bỏ lọc" nằm ngang trên 1 hàng
     await toolbar.getByRole('button', { name: /Bộ lọc/i }).click();
     const catChip = page
-      .locator('.sk-fs-dialog .sk-fs-chip')
+      .locator(UiSelectors.FILTER_CHIP)
       .filter({ hasText: /Nhân vật lịch sử/i })
       .first();
     const targetChip =
       (await catChip.count()) > 0
         ? catChip
-        : page.locator('.sk-fs-dialog .sk-fs-chip').first();
+        : page.locator(UiSelectors.FILTER_CHIP).first();
     if ((await targetChip.count()) > 0) {
       await targetChip.click();
       await page.locator('.sk-fs-apply').click();

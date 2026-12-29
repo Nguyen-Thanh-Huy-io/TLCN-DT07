@@ -252,8 +252,6 @@ function AssistantInlineSource({
       {safeHref ? (
         <Link
           href={safeHref}
-          target="_blank"
-          rel="noopener noreferrer"
           className={className + ' hover:underline'}
           title={label}
           aria-label={marker + ' ' + label}
@@ -384,12 +382,7 @@ function AssistantLinkCard({
   }
 
   return (
-    <Link
-      href={safeHref}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={LINK_CARD_CLASS}
-    >
+    <Link href={safeHref} className={LINK_CARD_CLASS}>
       {innerContent}
     </Link>
   );
@@ -582,8 +575,7 @@ export function AssistantMessageAttachments({
               <Link
                 key={`${act.href}-${act.label}`}
                 href={safeHref}
-                target="_blank"
-                rel="noopener noreferrer"
+                {...(!safeHref.startsWith('/') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AE67]/80 bg-[#FAF5E6] px-3 py-1.5 text-xs font-bold text-[#7A1F24] transition hover:bg-[#F3E6C8]"
               >
                 <span>{act.label}</span>

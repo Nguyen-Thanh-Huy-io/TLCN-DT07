@@ -5,12 +5,15 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   registerDecorator,
   type ValidationOptions,
 } from 'class-validator';
@@ -204,6 +207,17 @@ export class GenerateMindmapDto {
   @IsOptional()
   @IsEnum(MindmapApplyMode)
   applyMode?: MindmapApplyMode;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MINDMAP_LIMITS.MAX_AI_BRANCHES,
+    default: MINDMAP_LIMITS.DEFAULT_AI_BRANCHES,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MINDMAP_LIMITS.MAX_AI_BRANCHES)
+  maxBranches?: number;
 
   @ApiPropertyOptional({
     description:

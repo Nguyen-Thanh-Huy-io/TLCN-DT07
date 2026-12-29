@@ -3,9 +3,13 @@ import { ContentStatus } from '@prisma/client';
 import { AssistantLinkKind } from '../ai-assistant/ai-assistant.constant';
 import {
   extractRagCandidateArticleSlugs,
+  formatNumberedRagSourcesForPrompt,
+  groupUniqueHisgoRagSources,
   resolveRagGroundingAttachments,
 } from '../ai-assistant/ai-assistant.rag';
 import { extractBlockSnippet } from '../ai-assistant/ai-assistant.search';
+import { AI_SOURCE_LIMITS } from '../ai-sources/ai-source.constant';
+import { rewriteRagQuery } from '../ai-sources/rag-query-rewrite';
 import appConfig from '../common/config/app.config';
 import {
   GoogleAiService,
@@ -84,8 +88,22 @@ interface RawArticleRecord {
   topic: { name: string } | null;
 }
 
+type ConceptRequest = ExploreConceptDto & { parentArticleTitles?: string[] };
+
+function parentContext(dto: ConceptRequest) {
+  return {
+    rootTitle: dto.rootTitle,
+    parentTitle: dto.parentTitle,
+    parentText: dto.parentText,
+    parentPeriodLabel: dto.parentPeriodLabel,
+    parentEntityLabel: dto.parentEntityLabel,
+    parentArticleTitles: dto.parentArticleTitles,
+  };
+}
+
 interface AiConceptWirePayload {
   groundedInCorpus?: unknown;
+  sourceIndices?: unknown;
   isHistoricalScope?: unknown;
   periodLabel?: unknown;
   entityLabel?: unknown;
@@ -236,13 +254,14 @@ export function extractCanvasWebSources(
 
 function buildContextualSystemPrompt(
   baseSystemPrompt: string,
-  dto: ExploreConceptDto,
+  dto: ConceptRequest,
   pinnedArticle: RawArticleRecord | null,
 ): string {
   const extras: string[] = [baseSystemPrompt];
   if (dto.parentTitle) {
     extras.push(
-      `NGỮ CẢNH CHA: Chủ đề hiện tại nằm trong mạch trực tiếp của "${dto.parentTitle}", bắt buộc phân tích sát mối liên hệ này.`,
+      'Dữ liệu ngữ cảnh giúp nhận diện chủ đề. Quan hệ cần giải thích nối trực tiếp parentTitle với chủ đề hiện tại. Chỉ dùng tư liệu đã kiểm chứng làm căn cứ.',
+      JSON.stringify(parentContext(dto)),
     );
   }
   if (dto.excludePrompts && dto.excludePrompts.length > 0) {
@@ -267,10 +286,12 @@ function buildCleanRetrievalQuery(dto: ExploreConceptDto): string {
 }
 
 function selectRelevantRagChunks(
-  ragChunks: RagGroundingChunk[],
+  sources: RagGroundingChunk[],
+  indices: unknown,
 ): RagGroundingChunk[] {
-  const cited = ragChunks.filter((c) => c.cited);
-  return cited.length > 0 ? cited : ragChunks.slice(0, 2);
+  if (!Array.isArray(indices)) return [];
+  const cited = new Set(indices);
+  return sources.filter((_, index) => cited.has(index + 1));
 }
 
 function buildEmptyCorpusResponse(
@@ -298,7 +319,7 @@ function buildEmptyCorpusResponse(
 
 interface ConceptGroundingStrategy {
   execute(
-    dto: ExploreConceptDto,
+    dto: ConceptRequest,
     pinnedArticle: RawArticleRecord | null,
   ): Promise<SpatialExploreResponse>;
 }
@@ -307,6 +328,24 @@ interface ConceptGroundingStrategy {
  * Strategy 1 (Google OFF): Chỉ trả lời khi Vertex AI RAG thực sự truy xuất được tài liệu khớp chủ đề.
  * Không quét ILIKE dưới DB; chỉ hydrate bài viết theo danh sách slug thực tế do RAG trả về.
  */
+function buildStrictCanvasFallback(
+  prompt: string,
+  normalized: NormalizedAiConcept | null,
+): SpatialExploreResponse {
+  if (normalized && !normalized.isHistoricalScope) {
+    return buildEmptyCorpusResponse(
+      prompt,
+      CONCEPT_CANVAS_MESSAGES.OUT_OF_SCOPE_PERIOD_LABEL,
+      CONCEPT_CANVAS_MESSAGES.NON_HISTORICAL_REJECTED,
+    );
+  }
+  return buildEmptyCorpusResponse(
+    prompt,
+    CONCEPT_CANVAS_MESSAGES.OUT_OF_CORPUS_PERIOD_LABEL,
+    CONCEPT_CANVAS_MESSAGES.NO_RAG_MATCH,
+  );
+}
+
 class StrictVertexRagCanvasStrategy implements ConceptGroundingStrategy {
   constructor(
     private readonly googleAi: GoogleAiService,
@@ -317,17 +356,41 @@ class StrictVertexRagCanvasStrategy implements ConceptGroundingStrategy {
   ) {}
 
   async execute(
-    dto: ExploreConceptDto,
+    dto: ConceptRequest,
     pinnedArticle: RawArticleRecord | null,
   ): Promise<SpatialExploreResponse> {
     const ragCorpus = appConfig.google_cloud_rag_corpus?.trim();
-    if (!this.googleAi.isConfigured() || (!ragCorpus && !pinnedArticle)) {
-      return buildEmptyCorpusResponse(
+    const unavailable = () =>
+      buildEmptyCorpusResponse(
         dto.prompt,
         CONCEPT_CANVAS_MESSAGES.OUT_OF_CORPUS_PERIOD_LABEL,
         CONCEPT_CANVAS_MESSAGES.NO_RAG_MATCH,
       );
-    }
+    if (!this.googleAi.isConfigured()) return unavailable();
+    const originalQuery = buildCleanRetrievalQuery(dto);
+    const query =
+      ragCorpus && dto.parentTitle?.trim()
+        ? await rewriteRagQuery(this.googleAi, {
+            request: dto.prompt,
+            context: parentContext(dto),
+            fallback: originalQuery,
+          })
+        : originalQuery;
+    const retrieved = ragCorpus
+      ? await this.googleAi.retrieveRagContexts({
+          ragCorpus,
+          query,
+          topK: CONCEPT_CANVAS_LIMITS.RAG_TOP_K,
+          vectorDistanceThreshold:
+            CONCEPT_CANVAS_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
+          timeoutMs: AI_SOURCE_LIMITS.RAG_RETRIEVE_TIMEOUT_MS,
+          contextLabel: 'concept-canvas-retrieve',
+        })
+      : [];
+    const sources = groupUniqueHisgoRagSources(retrieved ?? []).filter(
+      (item) => item.text,
+    );
+    if (!sources.length && !pinnedArticle) return unavailable();
 
     const aiResult =
       await this.googleAi.generateGroundedJson<AiConceptWirePayload>({
@@ -336,41 +399,28 @@ class StrictVertexRagCanvasStrategy implements ConceptGroundingStrategy {
           dto,
           pinnedArticle,
         ),
-        userPrompt: buildCleanRetrievalQuery(dto),
-        ragCorpus: ragCorpus || undefined,
-        topK: CONCEPT_CANVAS_LIMITS.RAG_TOP_K,
-        vectorDistanceThreshold:
-          CONCEPT_CANVAS_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
+        userPrompt: [
+          originalQuery,
+          formatNumberedRagSourcesForPrompt(sources),
+        ].join('\n\n'),
+        ragThinkingLevel: 'LOW',
         enableGoogleSearch: false,
-        disableUngroundedFallback: Boolean(ragCorpus),
         temperature: CONCEPT_CANVAS_LIMITS.AI_TEMPERATURE,
         maxOutputTokens: CONCEPT_CANVAS_LIMITS.AI_MAX_TOKENS,
         timeoutMs: CONCEPT_CANVAS_LIMITS.AI_TIMEOUT_MS,
-        contextLabel: 'concept-canvas-rag',
+        contextLabel: 'concept-canvas-rag-synth',
       });
 
     const normalized = normalizeAiConceptPayload(aiResult?.data);
-    const allRagChunks = (aiResult?.groundingChunks ?? []).filter(
-      (chunk) => !chunk.isWeb,
-    );
-    const hasVerifiedContext =
-      allRagChunks.length > 0 || Boolean(pinnedArticle);
-
-    if (
-      !aiResult ||
-      !normalized ||
-      !hasVerifiedContext ||
-      !normalized.groundedInCorpus ||
-      !normalized.text
-    ) {
-      return buildEmptyCorpusResponse(
-        dto.prompt,
-        CONCEPT_CANVAS_MESSAGES.OUT_OF_CORPUS_PERIOD_LABEL,
-        CONCEPT_CANVAS_MESSAGES.NO_RAG_MATCH,
-      );
+    if (!normalized?.groundedInCorpus || !normalized.text) {
+      return buildStrictCanvasFallback(dto.prompt, normalized);
     }
 
-    const relevantChunks = selectRelevantRagChunks(allRagChunks);
+    const relevantChunks = selectRelevantRagChunks(
+      sources,
+      aiResult?.data.sourceIndices,
+    );
+    if (!relevantChunks.length && !pinnedArticle) return unavailable();
     const verifiedRows = await this.hydrateArticlesBySlugs(
       pinnedArticle,
       relevantChunks,
@@ -434,7 +484,7 @@ class GoogleGroundedCanvasStrategy implements ConceptGroundingStrategy {
   constructor(private readonly googleAi: GoogleAiService) {}
 
   async execute(
-    dto: ExploreConceptDto,
+    dto: ConceptRequest,
     pinnedArticle: RawArticleRecord | null,
   ): Promise<SpatialExploreResponse> {
     if (!this.googleAi.isConfigured()) {
@@ -544,7 +594,17 @@ export class ConceptCanvasService {
       ? this.googleGroundedStrategy
       : this.strictRagStrategy;
 
-    return strategy.execute(dto, pinnedArticle);
+    const ids = dto.parentTitle ? [...new Set(dto.parentArticleIds)] : [];
+    const rows = ids.length
+      ? await this.prisma.article.findMany({
+          where: { id: { in: ids }, status: ContentStatus.PUBLISHED },
+          select: { id: true, title: true },
+          take: ids.length,
+        })
+      : [];
+    const titles = new Map(rows.map((row) => [row.id, row.title]));
+    const parentArticleTitles = ids.flatMap((id) => titles.get(id) ?? []);
+    return strategy.execute({ ...dto, parentArticleTitles }, pinnedArticle);
   }
 
   private async hydrateVerifiedRagArticles(

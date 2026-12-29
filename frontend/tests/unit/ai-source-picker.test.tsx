@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import {
   AiSourceKind,
@@ -26,6 +27,10 @@ import {
 } from '@/features/mindmap/constants/mindmap.constants';
 import { MindmapApiService } from '@/features/mindmap/services/mindmap.service';
 
+const ARTICLE_TITLE = 'Chiến thắng Bạch Đằng 938';
+const ARTICLE_ID = 'art-111';
+const EXISTING_DECK_ID = 'deck-existing';
+
 vi.mock('@/components/common/AppToastHost', () => ({
   appToast: {
     success: vi.fn(),
@@ -43,9 +48,9 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
         if (kind === AiSourceKind.ARTICLE) {
           return [
             {
-              id: 'art-111',
+              id: ARTICLE_ID,
               kind: AiSourceKind.ARTICLE,
-              title: 'Chiến thắng Bạch Đằng 938',
+              title: ARTICLE_TITLE,
               subtitle: 'Ngô Quyền đánh tan quân Nam Hán',
               badge: 'Đã ghim',
               slug: 'bach-dang-938',
@@ -108,7 +113,7 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
 
     vi.spyOn(FlashcardApiService, 'listDecks').mockResolvedValue([
       {
-        id: 'deck-existing',
+        id: EXISTING_DECK_ID,
         title: 'Bộ thẻ Triều Trần sẵn có',
         description: null,
         totalCards: 12,
@@ -121,7 +126,7 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
     const addBatchSpy = vi
       .spyOn(FlashcardApiService, 'addCardsBatch')
       .mockResolvedValue({
-        deckId: 'deck-existing',
+        deckId: EXISTING_DECK_ID,
         addedCount: 1,
         skippedCount: 0,
         totalCards: 13,
@@ -174,7 +179,7 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
     );
 
     await waitFor(() =>
-      expect(addBatchSpy).toHaveBeenCalledWith('deck-existing', {
+      expect(addBatchSpy).toHaveBeenCalledWith(EXISTING_DECK_ID, {
         cards: [
           {
             front: 'Hội nghị nào thể hiện quyết tâm đánh giặc thời Trần?',
@@ -190,7 +195,7 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
     const genSpy = vi
       .spyOn(MindmapApiService, 'generatePreview')
       .mockResolvedValue({
-        title: 'Chiến thắng Bạch Đằng 938',
+        title: ARTICLE_TITLE,
         structure: MindmapStructure.MIND_MAP,
         template: MindmapTemplateType.SPIDER,
         engine: MindmapAiEngine.GEMINI_FLASH,
@@ -200,9 +205,9 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
         provenance: {
           sources: [
             {
-              id: 'art-111',
+              id: ARTICLE_ID,
               kind: AiSourceKind.ARTICLE,
-              title: 'Chiến thắng Bạch Đằng 938',
+              title: ARTICLE_TITLE,
               slug: 'bach-dang-938',
             },
           ],
@@ -216,7 +221,7 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
               id: 'n-root',
               x: 420,
               y: 240,
-              title: 'Chiến thắng Bạch Đằng 938',
+              title: ARTICLE_TITLE,
               color: 'CRIMSON' as never,
             },
           ],
@@ -269,10 +274,14 @@ describe('AI Source Picker + Flashcard AI + Mindmap AI', () => {
     expect(submitBtn).not.toBeDisabled();
     fireEvent.click(submitBtn);
 
+    const confirmation = await screen.findByRole('dialog');
+    expect(genSpy).not.toHaveBeenCalled();
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Vẽ lại toàn bộ' }));
+
     await waitFor(() => expect(genSpy).toHaveBeenCalledTimes(1));
     expect(genSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        articleIds: ['art-111'],
+        articleIds: [ARTICLE_ID],
         lessonIds: [],
         noteIds: [],
         useGoogleSearch: false,

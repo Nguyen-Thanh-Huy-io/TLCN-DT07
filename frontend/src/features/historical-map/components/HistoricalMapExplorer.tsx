@@ -79,7 +79,7 @@ export function HistoricalMapExplorer({
       data-map-ai-dock="true"
       data-map-drawer-open={toBoolAttr(vm.drawerOpen)}
       data-map-drawer-expanded={toBoolAttr(vm.mobileDrawerExpanded)}
-      data-map-drawer-wide={toBoolAttr(vm.readingArticleSlug)}
+      data-map-drawer-wide={toBoolAttr(vm.drawerOpen && vm.readingArticleSlug)}
       data-map-has-timeline={toBoolAttr(hasTimelineBar)}
       className={`flex w-full flex-col overflow-hidden bg-[#EFE6D2] ${
         vm.focusMode ? 'fixed inset-0 z-[510] h-dvh' : 'h-full'
@@ -241,7 +241,6 @@ export function HistoricalMapExplorer({
           }}
           onCloseQuickCheck={() => vm.setQuickCheckOpen(false)}
           onClose={() => {
-            vm.setReadingArticleSlug(null);
             vm.setQuickCheckOpen(false);
             vm.setMobileDrawerExpanded(false);
             vm.setDrawerOpen(false);

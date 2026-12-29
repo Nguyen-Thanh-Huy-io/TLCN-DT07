@@ -84,7 +84,7 @@ export function FloatingCard({
     <div
       {...{ [NOTE_LAYER_ATTR]: '' }}
       style={{ position: 'absolute', top: clampTop(at.top), left: clampLeft(at.left - width / 2, width), width }}
-      className="z-50 max-w-[calc(100vw-16px)] rounded-xl border border-stone-200 bg-white p-2.5 text-stone-800 shadow-xl"
+      className="z-[560] max-w-[calc(100vw-16px)] rounded-xl border border-stone-200 bg-white p-2.5 text-stone-800 shadow-xl"
     >
       {children}
     </div>,
@@ -467,7 +467,7 @@ export function SelectionPopup({
         top: at.top,
         left: clampLeft(at.left - PILL_ESTIMATE_WIDTH / 2, PILL_ESTIMATE_WIDTH),
       }}
-      className="z-50 inline-flex max-w-[calc(100vw-16px)] flex-wrap items-center gap-0.5 rounded-full border border-stone-200 bg-white px-2 py-1 text-stone-800 shadow-lg"
+      className="z-[560] inline-flex max-w-[calc(100vw-16px)] flex-wrap items-center gap-0.5 rounded-full border border-stone-200 bg-white px-2 py-1 text-stone-800 shadow-lg"
     >
       {paletteOpen && (
         <div className="absolute bottom-full left-1 mb-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-1.5 shadow-lg">

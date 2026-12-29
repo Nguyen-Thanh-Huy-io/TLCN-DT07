@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -11,8 +11,14 @@ import {
   Loader2,
   PanelRightClose,
   RotateCcw,
+  StickyNote,
   User,
 } from 'lucide-react';
+import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotations';
+import { NoteDrawerSide } from '@/features/notes/components/NoteDrawer';
+import { NoteReaderLayer } from '@/features/notes/components/NoteReaderLayer';
+import { useNoteFacade } from '@/features/notes/facades/useNoteFacade';
+import { NOTE_TARGET_TYPE } from '@/features/notes/services/note.service';
 import {
   PUBLIC_ROUTES,
   fetchPublicArticleClient,
@@ -22,10 +28,19 @@ import {
   buildLessonTocAndHtml,
   normalizeContentToBlocks,
 } from '@/features/lessons/utils/lesson-toc.util';
+import {
+  collectInteractiveBlocks,
+  type InteractiveBlockItem,
+} from '@/features/lessons/utils/interactive-media.strategy';
+import {
+  useInteractiveBlockIslands,
+  useLessonMedia,
+} from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { formatPublishedDate, sanitizeRichHtml } from '@/utils/common';
 
 export interface HistoricalMapArticleReaderProps {
   readonly slug: string;
+  readonly isDrawerOpen?: boolean;
   readonly onBack: () => void;
   readonly onClosePanel?: () => void;
 }
@@ -62,15 +77,21 @@ function getSafeHttpUrl(text: string): string | null {
   return trimmed;
 }
 
-function compileSafeArticleHtml(contentBlocks: unknown): string {
-  if (!contentBlocks) return '';
+function compileSafeArticleContent(contentBlocks: unknown): {
+  html: string;
+  interactiveBlocks: InteractiveBlockItem[];
+} {
+  if (!contentBlocks) return { html: '', interactiveBlocks: [] };
   try {
     const normalized = normalizeContentToBlocks(contentBlocks);
-    if (normalized.blocks.length === 0) return '';
+    if (normalized.blocks.length === 0) return { html: '', interactiveBlocks: [] };
     const { html } = buildLessonTocAndHtml(normalized.blocks);
-    return sanitizeRichHtml(html);
+    return {
+      html: sanitizeRichHtml(html),
+      interactiveBlocks: collectInteractiveBlocks(normalized.blocks),
+    };
   } catch {
-    return '';
+    return { html: '', interactiveBlocks: [] };
   }
 }
 
@@ -234,10 +255,34 @@ function ReaderSourcesBox({ sources }: { sources: readonly string[] }) {
   );
 }
 
-function ReaderArticleBody({ article }: { article: PublicArticleDetail }) {
-  const safeHtml = useMemo(
-    () => compileSafeArticleHtml(article.contentBlocks),
+function ReaderArticleBody({
+  article,
+  isDrawerOpen = true,
+}: {
+  article: PublicArticleDetail;
+  isDrawerOpen?: boolean;
+}) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const { html: safeHtml, interactiveBlocks } = useMemo(
+    () => compileSafeArticleContent(article.contentBlocks),
     [article.contentBlocks],
+  );
+  const sanitizedHtmlMarkup = useMemo(
+    () => ({ __html: safeHtml }),
+    [safeHtml],
+  );
+  const quizScopeKey = `map-article:${article.id || article.slug}`;
+  useLessonMedia(contentRef, safeHtml);
+  const interactiveIslands = useInteractiveBlockIslands(
+    contentRef,
+    safeHtml,
+    interactiveBlocks,
+    quizScopeKey,
+  );
+  const annotationTooltip = useLessonAnnotations(contentRef, safeHtml);
+  const noteFacade = useNoteFacade(
+    NOTE_TARGET_TYPE.ARTICLE,
+    article.id || article.slug,
   );
   const sources = useMemo(() => extractArticleSources(article), [article]);
   const coverUrl = getSafeImageUrl(article.coverImageUrl);
@@ -250,6 +295,19 @@ function ReaderArticleBody({ article }: { article: PublicArticleDetail }) {
         <h2 className="m-0 font-serif text-xl font-bold leading-snug text-[#5C191C] sm:text-2xl">
           {article.title}
         </h2>
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={noteFacade.openDrawer}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#B8893F]/40 bg-[#FAF4E6] px-2.5 py-1 text-[11px] font-bold text-[#6B4C1F] transition hover:bg-[#F3E7CC]"
+            title="Xem và tạo ghi chú cá nhân cho bài viết này"
+          >
+            <StickyNote size={12} aria-hidden="true" />
+            <span>
+              Ghi chú{noteFacade.allNotesCount > 0 ? ` (${noteFacade.allNotesCount})` : ''}
+            </span>
+          </button>
+        </div>
         {summary && safeHtml && (
           <p className="m-0 text-sm italic leading-relaxed text-[#5C4432]">
             {summary}
@@ -275,8 +333,9 @@ function ReaderArticleBody({ article }: { article: PublicArticleDetail }) {
 
       {safeHtml ? (
         <div
+          ref={contentRef}
           className={READER_HTML_CLASS}
-          dangerouslySetInnerHTML={{ __html: safeHtml }}
+          dangerouslySetInnerHTML={sanitizedHtmlMarkup}
         />
       ) : summary ? (
         <p className="m-0 text-[15px] leading-[1.75] text-[#3B2A1E]">
@@ -289,6 +348,19 @@ function ReaderArticleBody({ article }: { article: PublicArticleDetail }) {
         </p>
       )}
 
+      {interactiveIslands}
+      {annotationTooltip}
+      {isDrawerOpen && (
+        <NoteReaderLayer
+          contentRef={contentRef}
+          htmlTrigger={safeHtml}
+          facade={noteFacade}
+          targetTitle={article.title}
+          targetType={NOTE_TARGET_TYPE.ARTICLE}
+          showMarginSticky={false}
+          drawerSide={NoteDrawerSide.LEFT}
+        />
+      )}
       <ReaderSourcesBox sources={sources} />
     </article>
   );
@@ -302,6 +374,7 @@ interface ReaderFetchState {
 
 export function HistoricalMapArticleReader({
   slug,
+  isDrawerOpen = true,
   onBack,
   onClosePanel,
 }: HistoricalMapArticleReaderProps) {
@@ -347,7 +420,11 @@ export function HistoricalMapArticleReader({
             onRetry={() => setRetryToken((prev) => prev + 1)}
           />
         ) : (
-          <ReaderArticleBody article={article} />
+          <ReaderArticleBody
+            key={article.id || article.slug}
+            article={article}
+            isDrawerOpen={isDrawerOpen}
+          />
         )}
       </div>
     </div>

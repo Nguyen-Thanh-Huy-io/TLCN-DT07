@@ -1,13 +1,25 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Bookmark, ExternalLink, Lock, Plus } from 'lucide-react';
+import { Bookmark, ExternalLink, Lock, Plus, StickyNote } from 'lucide-react';
+import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotations';
+import type { InteractiveBlockItem } from '@/features/lessons/utils/interactive-media.strategy';
+import { NoteReaderLayer } from '@/features/notes/components/NoteReaderLayer';
+import { useNoteFacade } from '@/features/notes/facades/useNoteFacade';
+import { NOTE_TARGET_TYPE } from '@/features/notes/services/note.service';
+import {
+  useInteractiveBlockIslands,
+  useLessonMedia,
+} from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { sanitizeRichHtml } from '@/utils/common';
+import { ReaderSourceKind } from '../constants/mindmap.constants';
 import type { MindmapArticleRef } from '../services/mindmap.service';
 import { makeExcerptTitle } from '../services/saved-materials.service';
 import type { ReadableStudyMaterial } from '../hooks/useMindmapReferenceDrawer';
+
+const EMPTY_INTERACTIVE_BLOCKS: readonly InteractiveBlockItem[] = [];
 
 export function MaterialBookmarkToggleButton({
   saved,
@@ -39,15 +51,37 @@ export function MaterialBookmarkToggleButton({
 export function MaterialReaderBody({
   material,
   selectedNodeTitle,
+  isDrawerOpen = true,
   onSelectExcerpt,
   onCreateBranch,
 }: {
   material: ReadableStudyMaterial;
   selectedNodeTitle?: string;
+  isDrawerOpen?: boolean;
   onSelectExcerpt: (text: string) => void;
   onCreateBranch: (payload: { title: string; note?: string; articleRef?: MindmapArticleRef }) => void;
 }) {
   const [tocOpen, setTocOpen] = useState(true);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const interactiveBlocks = material.interactiveBlocks ?? EMPTY_INTERACTIVE_BLOCKS;
+  const quizScopeKey = `ref-drawer:${material.kind}:${material.id || material.slug}`;
+  useLessonMedia(contentRef, material.compiledHtml);
+  const interactiveIslands = useInteractiveBlockIslands(
+    contentRef,
+    material.compiledHtml,
+    interactiveBlocks,
+    quizScopeKey,
+  );
+  const annotationTooltip = useLessonAnnotations(contentRef, material.compiledHtml);
+  const noteTargetType =
+    material.kind === ReaderSourceKind.LESSON
+      ? NOTE_TARGET_TYPE.LESSON
+      : NOTE_TARGET_TYPE.ARTICLE;
+  const noteFacade = useNoteFacade(noteTargetType, material.id || material.slug);
+  const sanitizedHtmlMarkup = useMemo(
+    () => ({ __html: sanitizeRichHtml(material.compiledHtml) }),
+    [material.compiledHtml],
+  );
 
   const captureSelection = () => {
     const selected = window.getSelection()?.toString().trim() ?? '';
@@ -81,6 +115,14 @@ export function MaterialReaderBody({
           title={`Thêm làm nhánh con của "${selectedNodeTitle || 'Gốc'}"`}
         >
           <Plus size={12} /> Tạo nhánh từ bài này
+        </button>
+        <button
+          type="button"
+          onClick={noteFacade.openDrawer}
+          className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+          title="Xem và tạo ghi chú cá nhân cho tài liệu này"
+        >
+          <StickyNote size={12} /> Ghi chú{noteFacade.allNotesCount > 0 ? ` (${noteFacade.allNotesCount})` : ''}
         </button>
         <span className="text-[11px] text-slate-400">
           Mẹo: Bôi đen đoạn chữ bất kỳ bên dưới để đưa vào Mindmap
@@ -131,13 +173,26 @@ export function MaterialReaderBody({
 
       {material.compiledHtml ? (
         <div
+          ref={contentRef}
           className="ue-article-content mt-4 space-y-3 text-[13.5px] leading-relaxed text-slate-800"
-          dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(material.compiledHtml) }}
+          dangerouslySetInnerHTML={sanitizedHtmlMarkup}
         />
       ) : (
         <p className="mt-6 text-center text-xs text-slate-400">
           Bài viết này chưa có nội dung khối chi tiết.
         </p>
+      )}
+      {interactiveIslands}
+      {annotationTooltip}
+      {isDrawerOpen && (
+        <NoteReaderLayer
+          contentRef={contentRef}
+          htmlTrigger={material.compiledHtml}
+          facade={noteFacade}
+          targetTitle={material.title}
+          targetType={noteTargetType}
+          showMarginSticky={false}
+        />
       )}
     </div>
   );

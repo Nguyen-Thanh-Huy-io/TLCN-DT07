@@ -22,7 +22,7 @@ import {
   type SelectionAnchor,
 } from '../utils/note-anchor.util';
 import { formatBlockSpanLabel, NOTE_CALLOUT_ATTR } from '../utils/note-cluster.util';
-import { NoteDrawer, NoteReviewAlertBanner } from './NoteDrawer';
+import { NoteDrawer, NoteDrawerSide, NoteReviewAlertBanner } from './NoteDrawer';
 import { NoteInkLayer } from './NoteInkLayer';
 import {
   BlockComposerPopover,
@@ -80,6 +80,8 @@ interface NoteReaderLayerProps {
   targetType: NoteTargetTypeValue;
   /** Hiển thị cột Sticky Note ngoài lề khi đủ khoảng trống. */
   showMarginSticky?: boolean;
+  /** Cạnh trượt ra của Sổ ghi chú cá nhân (mặc định bên phải). */
+  drawerSide?: NoteDrawerSide;
   /** Chỉ bài học: gửi câu hỏi lên phần Hỏi đáp. */
   onAskCommunity?: (note: NoteItem) => Promise<void>;
 }
@@ -91,6 +93,7 @@ export function NoteReaderLayer({
   targetTitle,
   targetType,
   showMarginSticky = true,
+  drawerSide = NoteDrawerSide.RIGHT,
   onAskCommunity,
 }: NoteReaderLayerProps) {
   const {
@@ -538,6 +541,7 @@ export function NoteReaderLayer({
         facade={facade}
         targetTitle={targetTitle}
         targetType={targetType}
+        side={drawerSide}
         onLocateNote={(noteId) => {
           if (typeof window !== 'undefined' && window.innerWidth < 768) {
             closeDrawer();

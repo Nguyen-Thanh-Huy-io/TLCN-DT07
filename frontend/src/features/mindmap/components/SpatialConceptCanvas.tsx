@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -92,6 +92,10 @@ function SpatialConceptCanvasInner({
 }: SpatialConceptCanvasProps) {
   const reactFlow = useReactFlow();
   const canvas = useSpatialConceptCanvas({ initialQuery, initialArticleSlug, reactFlow });
+  const [hasOpenedDrawer, setHasOpenedDrawer] = useState(canvas.drawerOpen);
+  if (canvas.drawerOpen && !hasOpenedDrawer) {
+    setHasOpenedDrawer(true);
+  }
 
   const flowNodes = useMemo<SpatialFlowNode[]>(
     () =>
@@ -163,6 +167,38 @@ function SpatialConceptCanvasInner({
 
   return (
     <section className={`relative flex w-full overflow-hidden bg-[#F5EEDC] ${sectionHeightClass}`}>
+      {hasOpenedDrawer && (
+        <div
+          className={
+            canvas.drawerOpen
+              ? 'fixed inset-x-0 top-[68px] bottom-0 z-40 flex max-w-full select-text sm:static sm:inset-auto sm:h-full sm:shrink-0'
+              : 'hidden'
+          }
+        >
+          <MindmapReferenceDrawer
+            isOpen={canvas.drawerOpen}
+            side={DrawerSide.LEFT}
+            requestedSource={canvas.requestedSource}
+            requestedSearch={canvas.requestedSearch}
+            attachedArticles={attachedArticles}
+            selectedNodeTitle={activeDrawerNode?.prompt}
+            onCreateBranchFromText={({ title, articleRef }) => {
+              void canvas.spawnConceptNode(title, {
+                parentId: activeDrawerNode?.id ?? null,
+                articleSlug: articleRef?.slug,
+              });
+            }}
+            onAppendToSelectedNote={(text, articleRef) => {
+              void canvas.spawnConceptNode(text.slice(0, 120), {
+                parentId: activeDrawerNode?.id ?? null,
+                articleSlug: articleRef?.slug,
+              });
+            }}
+            onClose={() => canvas.setDrawerOpen(false)}
+          />
+        </div>
+      )}
+
       <div
         data-tour="explore-canvas"
         className="relative h-full min-h-[inherit] min-w-0 flex-1 overflow-hidden"
@@ -279,31 +315,6 @@ function SpatialConceptCanvasInner({
           </ReactFlow>
         )}
       </div>
-
-      {canvas.drawerOpen && (
-        <div className="fixed inset-x-0 top-[68px] bottom-0 z-40 flex max-w-full select-text sm:static sm:inset-auto sm:h-full sm:shrink-0">
-          <MindmapReferenceDrawer
-            side={DrawerSide.RIGHT}
-            requestedSource={canvas.requestedSource}
-            requestedSearch={canvas.requestedSearch}
-            attachedArticles={attachedArticles}
-            selectedNodeTitle={activeDrawerNode?.prompt}
-            onCreateBranchFromText={({ title, articleRef }) => {
-              void canvas.spawnConceptNode(title, {
-                parentId: activeDrawerNode?.id ?? null,
-                articleSlug: articleRef?.slug,
-              });
-            }}
-            onAppendToSelectedNote={(text, articleRef) => {
-              void canvas.spawnConceptNode(text.slice(0, 120), {
-                parentId: activeDrawerNode?.id ?? null,
-                articleSlug: articleRef?.slug,
-              });
-            }}
-            onClose={() => canvas.setDrawerOpen(false)}
-          />
-        </div>
-      )}
     </section>
   );
 }

@@ -486,13 +486,21 @@ export interface PublicLibraryLesson {
 
 const PUBLIC_REVALIDATE_SECONDS = 60;
 
-async function getJson<T>(path: string): Promise<T | null> {
+interface PublicFetchOptions {
+  skipNextCache?: boolean;
+}
+
+async function getJson<T>(
+  path: string,
+  options?: PublicFetchOptions,
+): Promise<T | null> {
   try {
     const isClient = typeof window !== 'undefined';
     const baseUrl = resolvePublicFetchBaseUrl();
-    const requestInit: RequestInit = isClient
-      ? { cache: 'no-store' }
-      : { next: { revalidate: PUBLIC_REVALIDATE_SECONDS } };
+    const requestInit: RequestInit =
+      isClient || options?.skipNextCache
+        ? { cache: 'no-store' }
+        : { next: { revalidate: PUBLIC_REVALIDATE_SECONDS } };
     const res = await fetch(`${baseUrl}${path}`, requestInit);
     if (!res.ok) return null;
     const body = await res.json();
@@ -502,8 +510,11 @@ async function getJson<T>(path: string): Promise<T | null> {
   }
 }
 
-const list = async <T,>(path: string): Promise<T[]> => {
-  const data = await getJson<T[]>(path);
+const list = async <T,>(
+  path: string,
+  options?: PublicFetchOptions,
+): Promise<T[]> => {
+  const data = await getJson<T[]>(path, options);
   return Array.isArray(data) ? data : [];
 };
 
@@ -653,7 +664,11 @@ export const fetchTimelines = (params?: FetchTimelinesParams) => {
     qs.set('nodeLimit', String(params.nodeLimit));
   }
   const query = qs.toString();
-  return list<PublicTimeline>(`/public/timelines${query ? `?${query}` : ''}`);
+  const skipNextCache = !params?.summary && !params?.nodeLimit;
+  return list<PublicTimeline>(
+    `/public/timelines${query ? `?${query}` : ''}`,
+    skipNextCache ? { skipNextCache: true } : undefined,
+  );
 };
 export const fetchTimelineBySlug = (slug: string) =>
   getJson<PublicTimeline>(`/public/timelines/${enc(slug)}`);

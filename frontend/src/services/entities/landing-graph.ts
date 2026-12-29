@@ -362,12 +362,14 @@ export function createPeriodSlugResolver(
   };
 }
 
-/** Tải 1 lần mỗi request: chuyên mục + mọi bài viết + dòng thời gian + Topic. */
+const LANDING_GRAPH_NODE_LIMIT = 3;
+
+/** Tải 1 lần mỗi request: chuyên mục + bài viết nổi bật + dòng thời gian rút gọn + Topic. */
 export const loadGraph = cache(async (): Promise<PublicGraph> => {
   const [categories, rawArticles, timelines, topics] = await Promise.all([
     fetchCategories(),
     fetchArticles({ limit: 200 }),
-    fetchTimelines(),
+    fetchTimelines({ nodeLimit: LANDING_GRAPH_NODE_LIMIT }),
     fetchTopics(),
   ]);
   const articles = rawArticles.map((a) => ({ ...a, metadata: sanitizeMetadata(a.metadata) }));

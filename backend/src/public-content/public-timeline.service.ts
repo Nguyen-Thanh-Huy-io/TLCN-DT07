@@ -446,9 +446,14 @@ export class PublicTimelineService {
         }
       }
 
-      const remainingSlots = Math.max(
-        0,
-        MAX_PREVIEW_NODES_PER_TIMELINE - mapped.nodes.length,
+      const actualNodeCount = t._count?.nodes ?? mapped.nodes.length;
+      const maxAllowedPreview =
+        nodeLimit !== undefined
+          ? Math.max(0, nodeLimit - mapped.nodes.length)
+          : MAX_PREVIEW_NODES_PER_TIMELINE;
+      const remainingSlots = Math.min(
+        Math.max(0, MAX_PREVIEW_NODES_PER_TIMELINE - actualNodeCount),
+        maxAllowedPreview,
       );
       const candidates = enrichment.previewByTopicId.get(topicId) ?? [];
       const previewArticles =

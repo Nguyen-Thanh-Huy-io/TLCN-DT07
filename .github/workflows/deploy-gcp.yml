@@ -282,6 +282,7 @@ jobs:
 
           gcloud run services update "${FRONTEND_SERVICE}" \
             --image="${FRONTEND_IMAGE}" \
+            --memory="1Gi" \
             --network="hisgo-prod-vpc" \
             --subnet="hisgo-prod-vpc-subnet" \
             --vpc-egress="all-traffic" \

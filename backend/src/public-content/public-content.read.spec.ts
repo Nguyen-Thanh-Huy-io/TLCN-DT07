@@ -1007,5 +1007,74 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
       await service.getTimelines({ rootTopicId: 'tp-vn' });
       expect(prisma.timeline.findMany).toHaveBeenCalledTimes(2);
     });
+
+    it('không backfill previewArticles khi nodeLimit đã cắt đủ mốc hoặc timeline thực tế >= 15 mốc', async () => {
+      prisma.timeline.findMany.mockResolvedValue([
+        {
+          id: 'tl-big',
+          slug: 'lich-su-lon',
+          title: 'Lịch sử lớn',
+          description: null,
+          coverImageUrl: null,
+          displayOrder: 1,
+          topicId: 'tp-big',
+          topic: null,
+          _count: { nodes: 20 },
+          nodes: [
+            {
+              id: 'n1',
+              title: 'Mốc 1',
+              year: 938,
+              month: null,
+              day: null,
+              endYear: null,
+              dateText: null,
+              description: null,
+              displayOrder: 1,
+              articles: [],
+            },
+            {
+              id: 'n2',
+              title: 'Mốc 2',
+              year: 1010,
+              month: null,
+              day: null,
+              endYear: null,
+              dateText: null,
+              description: null,
+              displayOrder: 2,
+              articles: [],
+            },
+            {
+              id: 'n3',
+              title: 'Mốc 3',
+              year: 1288,
+              month: null,
+              day: null,
+              endYear: null,
+              dateText: null,
+              description: null,
+              displayOrder: 3,
+              articles: [],
+            },
+          ],
+        },
+      ]);
+      prisma.article.groupBy.mockResolvedValue([
+        { topicId: 'tp-big', _count: { id: 25 } },
+      ]);
+      prisma.topic.findMany.mockResolvedValue([
+        { id: 'tp-big', parentId: null },
+      ]);
+      prisma.article.findMany.mockResolvedValue([
+        summaryRow('extra-1', { topicId: 'tp-big', status: PUBLISHED }),
+      ]);
+
+      const result = await service.getTimelines({ nodeLimit: 3 });
+
+      expect(result[0].nodes).toHaveLength(3);
+      expect(result[0].previewArticles).toEqual([]);
+      expect(result[0].totalTopicArticles).toBe(25);
+    });
   });
 });

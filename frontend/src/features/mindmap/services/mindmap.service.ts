@@ -67,6 +67,7 @@ export interface MindmapNode {
   y: number;
   title: string;
   badge?: string;
+  entityLabel?: string;
   dateLabel?: string;
   note?: string;
   imageUrl?: string;
@@ -77,6 +78,7 @@ export interface MindmapNode {
   style?: MindmapNodeStyle;
   isStickyNote?: boolean;
   showNoteInline?: boolean;
+  showSourcesInline?: boolean;
   collapsed?: boolean;
   side?: MindmapBranchSide;
   shape?: MindmapNodeShape;
@@ -92,6 +94,8 @@ export interface MindmapEdge {
   fromId: string;
   toId: string;
   label?: string;
+  relationLabel?: string;
+  relationNote?: string;
   isCrossLink?: boolean;
 }
 
@@ -102,6 +106,7 @@ export interface MindmapGraph {
   direction?: MindmapDirection;
   mapTheme?: MindmapMapTheme;
   balancedBranches?: boolean;
+  positionsLocked?: boolean;
   customBgColor?: string;
   showGrid?: boolean;
   theme?: MindmapCanvasTheme;
@@ -170,6 +175,7 @@ export const MindmapApiService = {
     noteIds?: string[];
     useRagExpansion?: boolean;
     applyMode?: MindmapApplyMode;
+    maxBranches?: number;
     existingGraph?: MindmapGraph;
     selectedNodeId?: string | null;
   }): Promise<GeneratedMindmapPreview> {

@@ -91,7 +91,9 @@ export function AiFlashcardDraftReviewPanel({
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <button
             type="button"
-            onClick={() => onSaveTargetModeChange(FlashcardSaveTargetMode.NEW_DECK)}
+            onClick={() =>
+              onSaveTargetModeChange(FlashcardSaveTargetMode.NEW_DECK)
+            }
             className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition cursor-pointer ${
               saveTargetMode === FlashcardSaveTargetMode.NEW_DECK
                 ? 'border-[#7A1F24] bg-[#FFF9EC] text-[#7A1F24]'
@@ -115,9 +117,7 @@ export function AiFlashcardDraftReviewPanel({
             }`}
           >
             <Layers size={14} />
-            <span>
-              Gộp vào bộ có sẵn ({existingDecks.length})
-            </span>
+            <span>Gộp vào bộ có sẵn ({existingDecks.length})</span>
           </button>
         </div>
 
@@ -176,23 +176,31 @@ export function AiFlashcardDraftReviewPanel({
                 />
                 Thẻ #{idx + 1}
               </label>
-              <span
-                title={`Nguồn trích xuất: ${card.sourceHint?.trim() || fallbackSourceHint}`}
-                className={`inline-flex max-w-[300px] items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
-                  usedGoogleSearch
-                    ? 'border-sky-200 bg-sky-50 text-sky-800'
-                    : 'border-amber-200 bg-amber-50/80 text-amber-900'
-                }`}
+              <ul
+                aria-label="Nguồn trích xuất"
+                className="flex min-w-0 flex-1 flex-col items-end gap-1 basis-64"
               >
-                {usedGoogleSearch ? (
-                  <Globe size={10} className="shrink-0 text-sky-600" />
-                ) : (
-                  <BookOpen size={10} className="shrink-0 text-amber-700" />
-                )}
-                <span className="truncate">
-                  {card.sourceHint?.trim() || fallbackSourceHint}
-                </span>
-              </span>
+                {(card.sourceTitles?.length
+                  ? card.sourceTitles
+                  : [card.sourceHint?.trim() || fallbackSourceHint]
+                ).map((title) => (
+                  <li
+                    key={title}
+                    className={`inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                      usedGoogleSearch
+                        ? 'border-sky-200 bg-sky-50 text-sky-800'
+                        : 'border-amber-200 bg-amber-50/80 text-amber-900'
+                    }`}
+                  >
+                    {usedGoogleSearch ? (
+                      <Globe size={10} className="shrink-0 text-sky-600" />
+                    ) : (
+                      <BookOpen size={10} className="shrink-0 text-amber-700" />
+                    )}
+                    <span className="min-w-0 break-words">{title}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
             <div className="space-y-3">
               <FlashcardCardFieldEditor

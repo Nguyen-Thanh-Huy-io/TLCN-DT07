@@ -30,17 +30,23 @@ import {
   MindmapNodeShape,
   MindmapNodeSize,
   MindmapRecallRating,
-  MindmapShortcutKey,
   MindmapStructure,
   NODE_SIZE_MAX_WIDTH,
 } from '../constants/mindmap.constants';
 import type { MindmapArticleRef, MindmapNode, MindmapNodeStyle } from '../services/mindmap.service';
 import { type NodeLayoutPlacement, NodeVisualVariant } from '../utils/mindmap-layout.strategy';
 import type { NodeRecallMask } from '../utils/mindmap-recall.strategy';
+import { MindmapNodeTitleEditor } from './MindmapNodeTitleEditor';
 
 const ALWAYS_VISIBLE_CLS = 'opacity-100';
 const HOVER_REVEAL_CLS = 'opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto';
 const UNNAMED_NODE_LABEL = 'Chưa đặt tên';
+const COMPACT_SOURCE_MAX_INLINE = 2;
+const COMPACT_SOURCE_VARIANTS = new Set<NodeVisualVariant>([
+  NodeVisualVariant.PILL,
+  NodeVisualVariant.UNDERLINE,
+  NodeVisualVariant.CIRCLE,
+]);
 
 const RATING_RING_CLASS: Record<MindmapRecallRating, string> = {
   [MindmapRecallRating.EASY]: 'ring-2 ring-sky-500 ring-offset-1',
@@ -506,19 +512,24 @@ function NodeFloatingControls({
 
 function NodeMetadataChips({
   node,
+  variant,
   chipText,
   palette,
   articles,
   onOpenArticleInReader,
 }: {
   node: MindmapNode;
+  variant: NodeVisualVariant;
   chipText?: string;
   palette: BranchPaletteToken;
   articles: MindmapArticleRef[];
   onOpenArticleInReader: (slug: string) => void;
 }) {
   const tags = node.tags ?? [];
-  const safeExternalUrl = getSafeExternalHref(node.externalUrl);
+  const safeExternalUrl = node.showSourcesInline === false ? null : getSafeExternalHref(node.externalUrl);
+  const useCompactSourceBadge =
+    node.showSourcesInline !== true &&
+    (COMPACT_SOURCE_VARIANTS.has(variant) || articles.length > COMPACT_SOURCE_MAX_INLINE);
   return (
     <>
       {chipText && (
@@ -563,7 +574,26 @@ function NodeMetadataChips({
         </div>
       )}
 
-      {articles.length > 0 && (
+      {articles.length > 0 && useCompactSourceBadge && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          <button
+            type="button"
+            onMouseDown={stopCanvasGesture}
+            onPointerDown={stopCanvasGesture}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenArticleInReader(articles[0].slug);
+            }}
+            title={articles.map((art) => art.title).join('\n')}
+            className="nodrag nopan inline-flex max-w-full items-center gap-1 rounded-full bg-black/6 px-2 py-0.5 text-[10px] font-semibold hover:bg-black/12 cursor-pointer"
+          >
+            <BookOpen size={9} className="shrink-0" />
+            <span>{articles.length} tư liệu</span>
+          </button>
+        </div>
+      )}
+
+      {articles.length > 0 && !useCompactSourceBadge && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {articles.map((art) => (
             <button
@@ -713,28 +743,24 @@ function NodeContentBody({
       <div className={`flex items-center gap-1.5 ${resolveAlignFlexClass(typoStyle.textAlign)}`}>
         <NodeMarkerBadges markers={markers} />
 
-        {isEditing ? (
-          <input
-            autoFocus
-            value={node.title}
-            onChange={(e) => onChangeTitle(e.target.value)}
-            onBlur={onStopEditing}
-            onMouseDown={stopCanvasGesture}
-            onPointerDown={stopCanvasGesture}
-            onClick={stopCanvasGesture}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === MindmapShortcutKey.ENTER || e.key === MindmapShortcutKey.ESCAPE) {
-                onStopEditing();
-              }
-            }}
-            className="nodrag nopan min-w-[80px] flex-1 rounded bg-white px-1.5 py-0.5 text-xs font-bold text-slate-900 outline-none ring-1 ring-blue-400"
-          />
-        ) : (
-          <span style={typoStyle} className="min-w-0 flex-1 leading-snug break-words line-clamp-3">
+        <div className="relative min-w-0 flex-1">
+          <span
+            style={typoStyle}
+            aria-hidden={isEditing || undefined}
+            className={isEditing
+              ? 'invisible leading-snug break-words line-clamp-3'
+              : 'leading-snug break-words line-clamp-3'}
+          >
             {node.title || UNNAMED_NODE_LABEL}
           </span>
-        )}
+          {isEditing && (
+            <MindmapNodeTitleEditor
+              title={node.title}
+              onSave={onChangeTitle}
+              onClose={onStopEditing}
+            />
+          )}
+        </div>
 
         {hasNote && (
           <button
@@ -763,9 +789,10 @@ function NodeContentBody({
 
       <NodeMetadataChips
         node={node}
+        variant={variant}
         chipText={chipText}
         palette={palette}
-        articles={articles}
+        articles={node.showSourcesInline === false ? [] : articles}
         onOpenArticleInReader={onOpenArticleInReader}
       />
     </div>

@@ -314,6 +314,7 @@ export interface MindmapFlowStageProps {
   nodeMasks: Map<string, NodeRecallMask>;
   registerNodeRef: (nodeId: string) => (el: HTMLElement | null) => void;
   onViewportZoomChange: (zoom: number) => void;
+  onUserViewportInteraction?: () => void;
   onDropTargetChange: (targetId: string | null) => void;
   onFreeNodeMove: (nodeId: string, x: number, y: number, commit: boolean) => void;
   onMoveNode: (draggedId: string, target: MindmapNodeMoveTarget) => void;
@@ -350,6 +351,7 @@ export function MindmapFlowStage({
   nodeMasks,
   registerNodeRef,
   onViewportZoomChange,
+  onUserViewportInteraction,
   onDropTargetChange,
   onFreeNodeMove,
   onMoveNode,
@@ -588,6 +590,9 @@ export function MindmapFlowStage({
       onNodesChange={handleNodesChange}
       onNodeDrag={handleNodeDrag}
       onNodeDragStop={handleNodeDragStop}
+      onMoveStart={(event) => {
+        if (event) onUserViewportInteraction?.();
+      }}
       onMoveEnd={(_event, viewportState) => onViewportZoomChange(viewportState.zoom)}
       minZoom={MINDMAP_CANVAS.MIN_ZOOM}
       maxZoom={MINDMAP_CANVAS.MAX_ZOOM}

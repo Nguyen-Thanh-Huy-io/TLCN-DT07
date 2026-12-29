@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { extractErrorMessage } from '@/services/api';
+import { ConfirmDialog } from '@/components/common/CommonUi';
 import { appToast } from '@/components/common/AppToastHost';
 import { AiGenerationLoadingOverlay } from '@/components/common/AiGenerationLoadingOverlay';
 import { AiProvenanceTraceBar } from '@/components/common/AiProvenanceTraceBar';
@@ -41,9 +42,12 @@ export interface AiMindmapApplyResult {
   title: string;
   periodLabel?: string;
   preview: GeneratedMindmapPreview;
+  applyMode: MindmapApplyMode;
 }
 
 const AUTO_STRUCTURE_VALUE = 'AUTO';
+const DEFAULT_MAX_BRANCHES = 3;
+const BRANCH_OPTIONS = [1, 2, 3, 4, 5] as const;
 
 const MINDMAP_ALLOWED_SOURCES: ReadonlyArray<AiSourceKind> = [
   AiSourceKind.ARTICLE,
@@ -169,6 +173,9 @@ function AiMindmapSettingsDrawer({
   onChangeDetailLevel,
   useGoogleSearch,
   onToggleGoogleSearch,
+  maxBranches,
+  onChangeMaxBranches,
+  canChangeStructure,
 }: {
   autoDetectStructure: boolean;
   overrideStructure: MindmapStructure;
@@ -178,6 +185,9 @@ function AiMindmapSettingsDrawer({
   onChangeDetailLevel: (level: MindmapDetailLevel) => void;
   useGoogleSearch: boolean;
   onToggleGoogleSearch: () => void;
+  maxBranches: number;
+  onChangeMaxBranches: (max: number) => void;
+  canChangeStructure: boolean;
 }) {
   return (
     <div className="mb-2.5 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs text-slate-800">
@@ -187,6 +197,7 @@ function AiMindmapSettingsDrawer({
             Kiểu cấu trúc sơ đồ
           </label>
           <select
+            disabled={!canChangeStructure}
             value={autoDetectStructure ? AUTO_STRUCTURE_VALUE : overrideStructure}
             onChange={(e) => {
               const val = e.target.value;
@@ -237,6 +248,17 @@ function AiMindmapSettingsDrawer({
           </div>
         </div>
       </div>
+
+      <label className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-slate-600">Số nhánh tối đa</span>
+        <select
+          value={maxBranches}
+          onChange={(event) => onChangeMaxBranches(Number(event.target.value))}
+          className="rounded-lg border border-slate-200 bg-white px-2 py-1"
+        >
+          {BRANCH_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </label>
 
       <button
         type="button"
@@ -329,7 +351,10 @@ export function AiMindmapPromptModal({
     MindmapApplyMode.EXPAND_NODE,
   );
   const [showSettings, setShowSettings] = useState(false);
+  const [maxBranches, setMaxBranches] = useState(DEFAULT_MAX_BRANCHES);
+  const [pendingReplacement, setPendingReplacement] = useState<string | null>(null);
   const [showSourcePicker, setShowSourcePicker] = useState(false);
+  const [sourceNodeId, setSourceNodeId] = useState(selectedNodeId);
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -350,11 +375,18 @@ export function AiMindmapPromptModal({
     enabled: isOpen && showSourcePicker,
   });
 
+  if (sourceNodeId !== selectedNodeId) {
+    setSourceNodeId(selectedNodeId);
+    sourcePicker.clearAll();
+    setLastTrace(null);
+  }
+
   const isBlankCanvas = useMemo(() => {
     const nodes = existingGraph?.nodes ?? [];
-    return !nodes.some(
-      (n) => !DEFAULT_PLACEHOLDER_TITLES.has(n.title.trim().toLowerCase()),
-    );
+    return nodes.length === 0 ||
+      (nodes.length === 1 &&
+        !nodes[0].note?.trim() &&
+        DEFAULT_PLACEHOLDER_TITLES.has(nodes[0].title.trim().toLowerCase()));
   }, [existingGraph]);
 
   const focusedNode = useMemo(() => {
@@ -370,14 +402,25 @@ export function AiMindmapPromptModal({
   }, [autoDetectStructure, overrideStructure]);
 
   const canSubmit = hasPrompt || sourcePicker.selectedItems.length > 0;
+  const effectiveApplyMode = isBlankCanvas ? MindmapApplyMode.REPLACE_CANVAS : applyMode;
   const hasCustomConfig =
     useGoogleSearch ||
     !autoDetectStructure ||
+    maxBranches !== DEFAULT_MAX_BRANCHES ||
     detailLevel === MindmapDetailLevel.CONCISE;
 
-  const handleGenerate = async (customPrompt?: string) => {
+  const handleGenerate = async (customPrompt?: string, confirmed = false) => {
     const textToRun = (customPrompt ?? prompt).trim();
     if (generating || (!textToRun && sourcePicker.selectedItems.length === 0)) {
+      return;
+    }
+
+    if (effectiveApplyMode === MindmapApplyMode.EXPAND_NODE && !focusedNode) {
+      setError('Chọn một nút trên sơ đồ để nối nhánh.');
+      return;
+    }
+    if (!isBlankCanvas && effectiveApplyMode === MindmapApplyMode.REPLACE_CANVAS && !confirmed) {
+      setPendingReplacement(textToRun);
       return;
     }
 
@@ -385,14 +428,12 @@ export function AiMindmapPromptModal({
     setError(null);
     try {
       const { articleIds, lessonIds, noteIds } = sourcePicker.selectedIds;
-      const effectiveApplyMode = isBlankCanvas
-        ? MindmapApplyMode.REPLACE_CANVAS
-        : applyMode;
 
+      const expanding = effectiveApplyMode === MindmapApplyMode.EXPAND_NODE;
       const preview = await MindmapApiService.generatePreview({
         ...(textToRun ? { prompt: textToRun } : {}),
-        structure: autoDetectStructure ? undefined : overrideStructure,
-        autoDetectStructure,
+        structure: expanding ? structure : autoDetectStructure ? undefined : overrideStructure,
+        autoDetectStructure: !expanding && autoDetectStructure,
         useGoogleSearch,
         detailLevel,
         includeNotes: false,
@@ -400,20 +441,15 @@ export function AiMindmapPromptModal({
         lessonIds,
         noteIds,
         applyMode: effectiveApplyMode,
-        ...(existingGraph &&
-        effectiveApplyMode === MindmapApplyMode.EXPAND_NODE
-          ? { existingGraph }
-          : {}),
-        ...(selectedNodeId &&
-        effectiveApplyMode === MindmapApplyMode.EXPAND_NODE
-          ? { selectedNodeId }
-          : {}),
+        maxBranches,
+        ...(expanding ? { existingGraph, selectedNodeId } : {}),
       });
 
       await onApply({
         title: preview.title,
         periodLabel: preview.periodLabel,
         preview,
+        applyMode: effectiveApplyMode,
       });
 
       setLastTrace({
@@ -593,6 +629,9 @@ export function AiMindmapPromptModal({
         {/* Bảng Cấu hình AI nâng cao (Ẩn mặc định) */}
         {showSettings && (
           <AiMindmapSettingsDrawer
+            maxBranches={maxBranches}
+            canChangeStructure={effectiveApplyMode === MindmapApplyMode.REPLACE_CANVAS}
+            onChangeMaxBranches={setMaxBranches}
             autoDetectStructure={autoDetectStructure}
             overrideStructure={overrideStructure}
             onChangeAutoDetect={setAutoDetectStructure}
@@ -695,6 +734,20 @@ export function AiMindmapPromptModal({
         </div>
       </div>
     </div>
+
+      <ConfirmDialog
+        isOpen={pendingReplacement !== null}
+        onClose={() => setPendingReplacement(null)}
+        onConfirm={() => {
+          const confirmedPrompt = pendingReplacement;
+          setPendingReplacement(null);
+          if (confirmedPrompt !== null) void handleGenerate(confirmedPrompt, true);
+        }}
+        title="Vẽ lại toàn bộ sơ đồ?"
+        message="Sơ đồ mới sẽ thay thế tên, nội dung và bố cục của sơ đồ hiện tại."
+        confirmLabel="Vẽ lại toàn bộ"
+        tone="danger"
+      />
 
       <AiGenerationLoadingOverlay
         open={generating}

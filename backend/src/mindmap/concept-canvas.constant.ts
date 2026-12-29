@@ -26,6 +26,8 @@ export const CONCEPT_CANVAS_LIMITS = {
   MIN_PROMPT_LENGTH: 2,
   MAX_PROMPT_LENGTH: 200,
   MAX_PARENT_TITLE_LENGTH: 200,
+  MAX_PARENT_PERIOD_LENGTH: 150,
+  MAX_ARTICLE_ID_LENGTH: 160,
   MAX_ARTICLE_SLUG_LENGTH: 160,
   MAX_EXCLUDE_PROMPTS: 24,
   MAX_MATCHED_ARTICLES: 4,
@@ -73,10 +75,12 @@ export const CONCEPT_CANVAS_STRICT_RAG_PROMPT = [
   '- Bạn CHỈ ĐƯỢC PHÉP tổng hợp câu trả lời dựa trên các đoạn tài liệu được Vertex AI RAG truy xuất (hoặc bài viết gốc đính kèm).',
   '- TUYỆT ĐỐI CẤM sử dụng kiến thức huấn luyện sẵn bên ngoài để trả lời các chủ đề hoàn toàn vắng bóng trong tư liệu truy xuất!',
   '- Nếu trong các đoạn tài liệu RAG truy xuất được CÓ ÍT NHẤT 1 ĐOẠN bàn về chủ đề, sự kiện, nhân vật hoặc giai đoạn liên quan trực tiếp tới truy vấn của người dùng (ví dụ hỏi "Chiến thắng Bạch Đằng" và có đoạn về "Trận địa mai phục trên sông Bạch Đằng năm 938" hoặc "Bạch Đằng 1288"), hãy đặt "groundedInCorpus": true và tổng hợp từ các đoạn liên quan đó (bỏ qua các đoạn nhiễu không liên quan).',
-  '- Ngược lại, nếu KHÔNG CÓ đoạn tài liệu RAG nào nói về chủ đề người dùng hỏi (ví dụ hỏi CLB bóng đá Man Utd, công nghệ, giải trí... mà các đoạn RAG toàn nói về chiến sự khác không liên quan), BẮT BUỘC đặt "groundedInCorpus": false, "periodLabel": "", "entityLabel": null, "relationLabel": null, "relationNote": null, "text": "", "prompts": [].',
+  '- PHẠM VI TỪ CHỐI ("isHistoricalScope": false): Nếu chủ đề hoàn toàn phi lịch sử (viết code, hướng dẫn lập trình như ReactJS/Python, giải bài tập toán/lý/hóa, dự báo thời tiết, công thức nấu ăn thuần túy, tư vấn y tế/tài chính, tán gẫu vô nghĩa), BẮT BUỘC đặt "isHistoricalScope": false, "groundedInCorpus": false, "sourceIndices": [], "periodLabel": "", "entityLabel": null, "relationLabel": null, "relationNote": null, "text": "", "prompts": [].',
+  '- Ngược lại, nếu chủ đề có tính lịch sử/văn hóa/thực thể nhưng KHÔNG CÓ đoạn tài liệu RAG nào nói về chủ đề người dùng hỏi (ví dụ hỏi CLB bóng đá Man Utd, Đế chế Inca... mà các đoạn RAG toàn nói về chiến sự khác không liên quan), BẮT BUỘC đặt "isHistoricalScope": true, "groundedInCorpus": false, "sourceIndices": [], "periodLabel": "", "entityLabel": null, "relationLabel": null, "relationNote": null, "text": "", "prompts": [].',
   'QUY TẮC ĐỊNH DẠNG KHI groundedInCorpus = true:',
   SHARED_FORMATTING_RULES,
-  '8. Trả về ĐÚNG 1 JSON object hợp lệ: {"groundedInCorpus": true|false, "periodLabel": "...", "entityLabel": "...", "relationLabel": "..." | null, "relationNote": "..." | null, "text": "...", "prompts": ["...", "...", "..."]}.',
+  '8. Trong sourceIndices, ghi số thứ tự của từng tư liệu thực sự dùng để trả lời, ví dụ [1, 3]. Nếu chỉ dùng bài viết gốc đính kèm, trả [].',
+  '9. Trả về ĐÚNG 1 JSON object hợp lệ: {"isHistoricalScope": true|false, "groundedInCorpus": true|false, "sourceIndices": [], "periodLabel": "...", "entityLabel": "...", "relationLabel": "..." | null, "relationNote": "..." | null, "text": "...", "prompts": ["...", "...", "..."]}.',
 ].join('\n');
 
 export const CONCEPT_CANVAS_GOOGLE_GROUNDED_PROMPT = [

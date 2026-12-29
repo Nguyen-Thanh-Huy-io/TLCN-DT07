@@ -1,6 +1,10 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import config from '../common/config/app.config';
 import {
+  QUERY_REWRITE_LIMITS,
+  rewriteRagQuery,
+} from '../ai-sources/rag-query-rewrite';
+import {
   GoogleAiService,
   RagGroundingChunk,
 } from '../common/services/google-ai.service';
@@ -16,6 +20,7 @@ import {
   LOW_TRUST_WEB_DOMAINS,
   TIER_1_DOMAINS,
   TIER_2_DOMAINS,
+  AssistantChatRole,
 } from './ai-assistant.constant';
 import {
   extractBracketCitationsFromReply,
@@ -287,10 +292,15 @@ export class AiAssistantService {
       [],
     );
 
-    const webSources = extractAssistantWebSources(grounded.groundingChunks);
+    const isRefusal =
+      grounded.text.includes('Sử Gia AI** chuyên hỗ trợ') ||
+      grounded.text.includes('nằm ngoài phạm vi');
+    const webSources = isRefusal
+      ? []
+      : extractAssistantWebSources(grounded.groundingChunks);
+    const webSearchQueries = isRefusal ? [] : grounded.webSearchQueries;
     const missingSources =
-      grounded.webSearchQueries.length === 0 && webSources.length === 0;
-    const isRefusal = grounded.text.includes('Sử Gia AI** chuyên hỗ trợ');
+      webSearchQueries.length === 0 && webSources.length === 0;
     const reply =
       missingSources &&
       !isRefusal &&
@@ -305,7 +315,7 @@ export class AiAssistantService {
       suggestedLinks,
       sourceCitations: [],
       webSources,
-      webSearchQueries: grounded.webSearchQueries,
+      webSearchQueries,
       quickActions: [],
     };
   }
@@ -410,6 +420,33 @@ export class AiAssistantService {
     };
   }
 
+  private async resolveChatQuery(
+    message: string,
+    history: ChatHistoryItemDto[],
+  ): Promise<string> {
+    const firstUser = history.findIndex(
+      (item) => item.role === AssistantChatRole.USER,
+    );
+    if (firstUser < 0) return message;
+    const recent = history
+      .slice(firstUser)
+      .slice(-QUERY_REWRITE_LIMITS.HISTORY_ITEMS);
+    const previous = recent
+      .filter((item) => item.role === AssistantChatRole.USER)
+      .at(-1);
+    const fallback = [
+      message,
+      previous?.content.slice(0, QUERY_REWRITE_LIMITS.FALLBACK_CONTEXT_CHARS),
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return rewriteRagQuery(this.googleAi, {
+      request: message,
+      context: { history: recent },
+      fallback,
+    });
+  }
+
   private async handleTwoStepRagChat(
     message: string,
     currentPath: string | undefined,
@@ -418,9 +455,10 @@ export class AiAssistantService {
     userSnapshot: UserStudySnapshot | null,
     ragCorpus: string,
   ): Promise<AiAssistantChatResponse> {
+    const query = await this.resolveChatQuery(message, history);
     const retrieved = await this.googleAi.retrieveRagContexts({
       ragCorpus,
-      query: message,
+      query,
       topK: Math.max(
         config.google_cloud_rag_top_k,
         AI_ASSISTANT_LIMITS.RAG_TOP_K,
@@ -470,6 +508,10 @@ export class AiAssistantService {
     hisgoSources: readonly RagGroundingChunk[],
     pageSnapshot: PageContentSnapshot | null,
   ): Promise<AiAssistantChatResponse> {
+    if (rawPayload?.isHistoricalScope === false) {
+      return this.buildNonHistoricalRejectedReply(pageSnapshot);
+    }
+
     const parsed = this.parseGeminiChatResponse(rawPayload);
     if (rawPayload?.isConversational === true && parsed) {
       return {

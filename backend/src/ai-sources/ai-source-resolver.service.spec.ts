@@ -41,7 +41,6 @@ describe('AiSourceResolverService & Catalog Strategies', () => {
       wrongQuestionIds: [],
       includeNotes: false,
       includeWrongQuizzes: false,
-      allowKeywordArticleFallback: true,
     });
 
     expect(mockPrisma.savedMaterial.findMany).not.toHaveBeenCalled();
@@ -50,7 +49,7 @@ describe('AiSourceResolverService & Catalog Strategies', () => {
     expect(res.hasExplicitSources).toBe(false);
   });
 
-  it('bật strictSourceMode và bỏ qua keyword fallback khi user chỉ chọn đích danh Bài học & tắt RAG', async () => {
+  it('bật strictSourceMode khi user chỉ chọn đích danh Bài học & tắt RAG', async () => {
     mockPrisma.lesson.findMany.mockResolvedValue([
       {
         id: 'les-1',
@@ -65,8 +64,6 @@ describe('AiSourceResolverService & Catalog Strategies', () => {
 
     const res = await resolver.resolveForUser('user-1', {
       lessonIds: ['les-1'],
-      keywordHint: 'Bạch Đằng',
-      allowKeywordArticleFallback: true,
       useRagExpansion: false,
     });
 

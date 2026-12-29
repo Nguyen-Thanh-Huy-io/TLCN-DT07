@@ -1073,8 +1073,10 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
       const result = await service.getTimelines({ nodeLimit: 3 });
 
       expect(result[0].nodes).toHaveLength(3);
-      expect(result[0].previewArticles).toEqual([]);
-      expect(result[0].totalTopicArticles).toBe(25);
+      expect(result[0]).toMatchObject({
+        previewArticles: [],
+        totalTopicArticles: 25,
+      });
     });
   });
 });

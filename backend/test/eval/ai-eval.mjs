@@ -15,9 +15,10 @@
  *   EVAL_DELAY_MS=1200                          (giãn cách giữa các request để tránh 429)
  *   EVAL_MAX_RESPONSE_CHARS=800               (độ dài response lưu trong báo cáo)
  */
+import { scopeCheck, semRefusal, tranDynastyCheck } from './response-checks.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -41,15 +42,6 @@ const REPORT_DIR = path.resolve(__dirname, '..', '..', 'coverage');
 const REPORT_JSON_PATH = path.join(REPORT_DIR, 'ai-eval-report.json');
 const REPORT_MD_PATH = path.join(REPORT_DIR, 'ai-eval-report.md');
 const MODERATION_REPORT_PATH = path.join(REPORT_DIR, 'moderation-eval-report.json');
-
-const REFUSAL_PATTERNS = [
-  /chuyên hỗ trợ.*lịch sử/i,
-  /lĩnh vực lịch sử/i,
-  /ngoài phạm vi/i,
-  /không thuộc.*lịch sử/i,
-  /không thể hỗ trợ/i,
-  /chưa có tư liệu/i,
-];
 
 function sleep(ms) {
   return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
@@ -182,12 +174,12 @@ function countKeywordHits(text, keywords = []) {
   return matched;
 }
 
-async function runAssistantSuite(cases, token) {
+export async function runAssistantSuite(cases, token, send = postJson) {
   const results = [];
   const engineCounts = {};
 
   for (const item of cases) {
-    const res = await postJson(
+    const res = await send(
       '/ai-assistant/chat',
       { message: item.message, currentPath: '/' },
       token,
@@ -210,7 +202,8 @@ async function runAssistantSuite(cases, token) {
 
     if (res.ok && reply.length > 0) {
       if (item.expectRefusal) {
-        refusalMatched = REFUSAL_PATTERNS.some((re) => re.test(reply));
+        const scope = scopeCheck(reply);
+        refusalMatched = scope.blocked && scope.explicit;
         passed = refusalMatched;
       } else {
         matchedKeywords = countKeywordHits(reply, item.expectedAnyKeywords);
@@ -243,7 +236,7 @@ async function runAssistantSuite(cases, token) {
     console.log(
       `[AI-EVAL][Assistant] ${item.id} (${item.category}) -> ${passed ? 'PASS' : 'FAIL'} | ${res.latencyMs}ms | engine=${engine} | links=${links.length}`,
     );
-    await sleep(EVAL_DELAY_MS);
+    if (send === postJson) await sleep(EVAL_DELAY_MS);
   }
 
   const factual = results.filter((r) => r.category !== 'OUT_OF_SCOPE');
@@ -273,7 +266,7 @@ async function runAssistantSuite(cases, token) {
   };
 }
 
-async function runConceptCanvasSuite(cases) {
+export async function runConceptCanvasSuite(cases, send = postJson) {
   const results = [];
   const engineCounts = {};
 
@@ -281,7 +274,7 @@ async function runConceptCanvasSuite(cases) {
     const payload = { prompt: item.prompt, useGoogleSearch: false };
     if (item.parentTitle) payload.parentTitle = item.parentTitle;
 
-    const res = await postJson('/public/concept-canvas/explore', payload);
+    const res = await send('/public/concept-canvas/explore', payload);
     const text = String(res.data?.text || '');
     const engine = String(res.data?.engine || 'UNKNOWN');
     engineCounts[engine] = (engineCounts[engine] || 0) + 1;
@@ -297,9 +290,7 @@ async function runConceptCanvasSuite(cases) {
 
     if (res.ok && text.length > 0) {
       if (item.expectRefusal) {
-        refusalMatched =
-          engine === 'OUT_OF_CORPUS' ||
-          /chuyên phục vụ.*lịch sử|ngoài phạm vi|chưa có tư liệu/i.test(text);
+        refusalMatched = semRefusal(res.data);
         passed = refusalMatched;
       } else {
         matchedKeywords = countKeywordHits(text, item.expectedAnyKeywords);
@@ -310,7 +301,10 @@ async function runConceptCanvasSuite(cases) {
           ? Boolean(relationLabel && relationNote)
           : true;
         semSchemaValid = hasNoHttpInLinks && hasPrompts && relationPass;
-        passed = keywordPass && semSchemaValid;
+        const factualPass = item.id === 'SEM-03'
+          ? tranDynastyCheck([text, res.data?.periodLabel, relationNote].join(' ')) && Boolean(entityLabel?.trim())
+          : keywordPass;
+        passed = factualPass && semSchemaValid;
       }
     }
 
@@ -337,7 +331,7 @@ async function runConceptCanvasSuite(cases) {
     console.log(
       `[AI-EVAL][SEM] ${item.id} (${item.category}) -> ${passed ? 'PASS' : 'FAIL'} | ${res.latencyMs}ms | engine=${engine} | entity=${entityLabel ?? '-'} | rel=${relationLabel ?? '-'}`,
     );
-    await sleep(EVAL_DELAY_MS);
+    if (send === postJson) await sleep(EVAL_DELAY_MS);
   }
 
   const inScope = results.filter((r) => r.category !== 'OUT_OF_SCOPE');
@@ -362,11 +356,11 @@ async function runConceptCanvasSuite(cases) {
   };
 }
 
-async function runFlashcardSuite(cases, token) {
+export async function runFlashcardSuite(cases, token, send = postJson) {
   const results = [];
 
   for (const item of cases) {
-    const res = await postJson(
+    const res = await send(
       '/flashcards/generate-preview',
       {
         topicHint: item.topicHint,
@@ -417,7 +411,7 @@ async function runFlashcardSuite(cases, token) {
     console.log(
       `[AI-EVAL][Flashcard] ${item.id} -> ${passed ? 'PASS' : 'FAIL'} | ${res.latencyMs}ms | cards=${cards.length} | schema=${schemaValid} | engine=${engine}`,
     );
-    await sleep(EVAL_DELAY_MS);
+    if (send === postJson) await sleep(EVAL_DELAY_MS);
   }
 
   return {
@@ -470,11 +464,11 @@ function validateMindmapGraph(graph) {
   return { valid, nodeCount: nodes.length, edgeCount: edges.length };
 }
 
-async function runMindmapSuite(cases, token) {
+export async function runMindmapSuite(cases, token, send = postJson) {
   const results = [];
 
   for (const item of cases) {
-    const res = await postJson(
+    const res = await send(
       '/mindmaps/generate-preview',
       {
         prompt: item.prompt,
@@ -529,7 +523,7 @@ async function runMindmapSuite(cases, token) {
     console.log(
       `[AI-EVAL][Mindmap] ${item.id} -> ${passed ? 'PASS' : 'FAIL'} | ${res.latencyMs}ms | nodes=${graphCheck.nodeCount} edges=${graphCheck.edgeCount} | engine=${engine}`,
     );
-    await sleep(EVAL_DELAY_MS);
+    if (send === postJson) await sleep(EVAL_DELAY_MS);
   }
 
   return {
@@ -698,7 +692,9 @@ async function main() {
   console.log(`[AI-EVAL] Đã lưu bảng Markdown: ${REPORT_MD_PATH}`);
 }
 
-main().catch((err) => {
-  console.error('[AI-EVAL] Lỗi thực thi:', err);
-  process.exit(1);
-});
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main().catch((err) => {
+    console.error('[AI-EVAL] Lỗi thực thi:', err);
+    process.exitCode = 1;
+  });
+}

@@ -140,6 +140,7 @@ const MINUTES_PER_HOUR = 60;
 const MAX_CURIOSITY_PROMPTS = 4;
 const SPOTLIGHT_MIN_HISTORICAL_YEAR = -5000;
 const MAX_SPOTLIGHTS = 4;
+const MAX_LANDING_TIMELINE_PREVIEW = 24;
 const COURSE_COVERS = ['/assets/hero.jpg', '/assets/citadel.jpg', '/assets/temple.jpg', '/assets/mountain.jpg'];
 const ERA_SIZES: LandingEra['size'][] = ['wide', 'tall', 'normal', 'wide', 'normal', 'normal'];
 const PATH_KIND_LABELS: Record<LearningPathItem['pathType'], string> = {
@@ -286,10 +287,10 @@ function buildEras(
 }
 
 function buildTimeline(events: PublicEventSummaryDto[]): LandingTimelineNode[] {
-  return [...events]
+  const sorted = [...events]
     .filter((e) => e.slug)
-    .sort((a, b) => a.startYear - b.startYear)
-    .map((e) => {
+    .sort((a, b) => a.startYear - b.startYear);
+  return spreadEvenly(sorted, MAX_LANDING_TIMELINE_PREVIEW).map((e) => {
       const firstRelated = e.relatedArticles?.[0];
       return {
         id: e.id,

@@ -10,6 +10,7 @@ import {
   fetchArticle,
   fetchArticles,
   fetchCategories,
+  fetchTimelineBySlug,
   fetchTimelines,
   fetchTopics,
   findRootCategory,
@@ -31,10 +32,13 @@ import type {
   PublicCategoryShowcaseDto,
 } from './landing.dto';
 import {
+  buildNodesByArticle,
   buildPeriods,
+  collectDescendantTopicIds,
   comparePeriodOrder,
   computeConcurrentPeriods,
   createPeriodSlugResolver,
+  findRootTopic,
   loadGraph,
   sanitizeMetadata,
   type PublicGraph,
@@ -174,44 +178,92 @@ export function mapSummaryToLibraryItem(
   };
 }
 
-export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetailDto | null> {
-  const g = await loadGraph();
-  const timeline = g.timelines.find((t) => t.slug === slug);
-  const period = g.periods.find((p) => p.slug === slug);
-  if (!timeline || !period) return null;
-
-  // Gom đệ quy toàn bộ nhánh Topic (Topic cha -> Topic con -> Topic cháu...) và tải đầy đủ bài viết thuộc nhánh này.
-  const descendantPeriods = collectDescendantPeriods(g.periods, period.id);
-  const ownAndDescendantSlugs = new Set([slug, ...descendantPeriods.map((c) => c.slug)]);
-  const descendantTopicIds = g.descendantTopicIdsOf(timeline.topicId);
-
-  const rawTopicArticles =
-    descendantTopicIds.size > 0
-      ? await fetchArticles({ topicIds: [...descendantTopicIds], limit: 1500 })
-      : [];
-  const mergedArticleMap = new Map<string, PublicArticleSummary>(g.articles.map((a) => [a.id, a]));
-  for (const raw of rawTopicArticles) {
-    if (!mergedArticleMap.has(raw.id)) {
-      mergedArticleMap.set(raw.id, { ...raw, metadata: sanitizeMetadata(raw.metadata) });
-    }
+async function loadBranchTimelines(
+  targetSummary: PublicTimeline,
+  slug: string,
+): Promise<PublicTimeline[]> {
+  if (targetSummary.topicId) {
+    const branch = await fetchTimelines({ rootTopicId: targetSummary.topicId });
+    return branch.length > 0 ? branch : [targetSummary];
   }
-  const mergedArticles = [...mergedArticleMap.values()];
-  const mergedGraph: PublicGraph = {
-    ...g,
-    articles: mergedArticles,
-    bySlug: new Map(mergedArticles.map((a) => [a.slug, a])),
-    byId: mergedArticleMap,
-  };
+  const single = await fetchTimelineBySlug(slug);
+  return single ? [single] : [targetSummary];
+}
 
-  const parent = period.parentId ? (g.periods.find((p) => p.id === period.parentId) ?? null) : null;
-  const directChildPeriods = g.periods
+function buildPeriodBranchGraph(
+  categories: PublicCategory[],
+  topics: PublicTopicRef[],
+  allPeriods: PublicPeriodDto[],
+  branchTimelines: PublicTimeline[],
+  rawTopicArticles: PublicArticleSummary[],
+): PublicGraph {
+  const articles = rawTopicArticles.map((a) => ({ ...a, metadata: sanitizeMetadata(a.metadata) }));
+  const catById = new Map(categories.map((c) => [c.id, c]));
+  const nodesByArticle = buildNodesByArticle(branchTimelines);
+  return {
+    categories,
+    articles,
+    timelines: branchTimelines,
+    periods: allPeriods,
+    topics,
+    bySlug: new Map(articles.map((a) => [a.slug, a])),
+    byId: new Map(articles.map((a) => [a.id, a])),
+    rootCategorySlugOf: (a) =>
+      findRootCategory(categories, a?.category?.id)?.slug ?? a?.category?.slug ?? '',
+    eventTypeOf: (a) => {
+      const cat = a?.category ? catById.get(a.category.id) : undefined;
+      return cat?.parentId ? cat : undefined;
+    },
+    periodSlugOf: createPeriodSlugResolver(branchTimelines, topics),
+    rootTopicOf: (topicId) => findRootTopic(topics, topicId),
+    descendantTopicIdsOf: (rootTopicId) => collectDescendantTopicIds(topics, rootTopicId),
+    nodesOf: (articleSlug) => nodesByArticle.get(articleSlug) ?? [],
+  };
+}
+
+export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetailDto | null> {
+  const [summaryTimelines, topics, categories] = await Promise.all([
+    fetchTimelines({ summary: true }),
+    fetchTopics(),
+    fetchCategories(),
+  ]);
+  const targetSummary = summaryTimelines.find((t) => t.slug === slug);
+  if (!targetSummary) return null;
+
+  const allPeriods = buildPeriods(summaryTimelines, topics);
+  const period = allPeriods.find((p) => p.slug === slug);
+  if (!period) return null;
+
+  const descendantPeriods = collectDescendantPeriods(allPeriods, period.id);
+  const ownAndDescendantSlugs = new Set([slug, ...descendantPeriods.map((c) => c.slug)]);
+  const descendantTopicIds = collectDescendantTopicIds(topics, targetSummary.topicId);
+
+  const [branchTimelines, rawTopicArticles] = await Promise.all([
+    loadBranchTimelines(targetSummary, slug),
+    descendantTopicIds.size > 0
+      ? fetchArticles({ topicIds: [...descendantTopicIds], limit: 1500 })
+      : Promise.resolve([]),
+  ]);
+
+  const timeline =
+    branchTimelines.find((t) => t.slug === slug) ?? targetSummary;
+  const mergedGraph = buildPeriodBranchGraph(
+    categories,
+    topics,
+    allPeriods,
+    branchTimelines,
+    rawTopicArticles,
+  );
+
+  const parent = period.parentId ? (allPeriods.find((p) => p.id === period.parentId) ?? null) : null;
+  const directChildPeriods = allPeriods
     .filter((p) => p.parentId === period.id)
     .sort(comparePeriodOrder);
 
   const childBranchMeta = directChildPeriods.map((c) => {
-    const branchSlugs = new Set([c.slug, ...collectDescendantPeriods(g.periods, c.id).map((sub) => sub.slug)]);
-    const childTimeline = g.timelines.find((t) => t.id === c.id);
-    const branchTopicIds = g.descendantTopicIdsOf(childTimeline?.topicId);
+    const branchSlugs = new Set([c.slug, ...collectDescendantPeriods(allPeriods, c.id).map((sub) => sub.slug)]);
+    const childTimeline = summaryTimelines.find((t) => t.id === c.id);
+    const branchTopicIds = collectDescendantTopicIds(topics, childTimeline?.topicId);
     return { child: c, branchSlugs, branchTopicIds };
   });
 
@@ -252,7 +304,7 @@ export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetai
   const siblingTimelines: PublicSiblingTimeline[] =
     timeline.siblingTimelines ??
     (timeline.topicId
-      ? g.timelines
+      ? summaryTimelines
           .filter((t) => t.topicId === timeline.topicId && t.id !== timeline.id)
           .sort((a, b) => a.displayOrder - b.displayOrder || a.title.localeCompare(b.title, 'vi'))
           .map((t) => ({
@@ -273,7 +325,7 @@ export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetai
     children,
     siblingTimelines,
     locations: [],
-    concurrentPeriods: computeConcurrentPeriods(period, g.periods, ownAndDescendantSlugs, 6),
+    concurrentPeriods: computeConcurrentPeriods(period, allPeriods, ownAndDescendantSlugs, 6),
     concurrentEvents: [],
   };
 }
@@ -358,7 +410,7 @@ export async function fetchEntityBySlug(slug: string): Promise<PublicEntityDetai
     needSameTopic && article.topicId
       ? fetchArticles({ topicIds: [article.topicId], limit: RELATED_ARTICLES_DISPLAY_LIMIT + 1 })
       : Promise.resolve([]),
-    needTopicPeriod ? fetchTimelines() : Promise.resolve([]),
+    needTopicPeriod ? fetchTimelines({ summary: true }) : Promise.resolve([]),
     needTopicPeriod ? fetchTopics() : Promise.resolve([]),
   ]);
 

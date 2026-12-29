@@ -50,13 +50,11 @@ export function convertSpatialToSemanticMindmap(
 
   const nodes: MindmapNode[] = [];
   const edges: MindmapEdge[] = [];
-  const allArticleRefs: MindmapArticleRef[] = [];
 
   validNodes.forEach((sn, nodeIdx) => {
     const active = sn.versions[sn.versionIndex];
     const primaryArticle = active?.matchedArticles[0];
     const articleRefs = buildArticleRefs(sn);
-    allArticleRefs.push(...articleRefs);
 
     const baseColor = BRANCH_PALETTE[nodeIdx % BRANCH_PALETTE.length];
     const cleanNote = active ? stripConceptMarkdown(active.text) : undefined;
@@ -67,7 +65,8 @@ export function convertSpatialToSemanticMindmap(
       y: Math.round(sn.y * 0.75),
       title: sn.prompt,
       dateLabel: active?.periodLabel || undefined,
-      badge: primaryArticle?.categoryName ?? (nodeIdx === 0 ? 'Khái niệm trung tâm' : undefined),
+      entityLabel: active?.entityLabel ?? undefined,
+      badge: active?.entityLabel ?? primaryArticle?.categoryName ?? (nodeIdx === 0 ? 'Khái niệm trung tâm' : undefined),
       note: cleanNote,
       imageUrl: active?.imageUrl ?? undefined,
       shape: MindmapNodeShape.CARD,
@@ -82,20 +81,12 @@ export function convertSpatialToSemanticMindmap(
         id: `e-spatial-${sn.parentId}-${sn.id}`,
         fromId: sn.parentId,
         toId: sn.id,
+        label: active?.relationLabel ?? undefined,
+        relationLabel: active?.relationLabel ?? undefined,
+        relationNote: active?.relationNote ?? undefined,
       });
     }
   });
-
-  const dedupedArticles = Array.from(
-    new Map(allArticleRefs.map((a) => [a.id, a])).values(),
-  );
-
-  if (nodes.length > 0 && dedupedArticles.length > 0) {
-    nodes[0] = {
-      ...nodes[0],
-      articleRefs: dedupedArticles,
-    };
-  }
 
   return {
     title: root?.prompt || 'Sơ đồ khái niệm lịch sử',

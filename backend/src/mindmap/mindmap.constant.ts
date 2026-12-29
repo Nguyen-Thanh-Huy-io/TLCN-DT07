@@ -63,13 +63,23 @@ export const MINDMAP_LIMITS = {
   MAX_GRAPH_BYTES: 262_144,
   MAX_AI_NOTES: 25,
   MAX_AI_ARTICLES: 10,
+  MAX_BRANCH_ARTICLES: 3,
+  MAX_PARENT_ARTICLES: 2,
+  MAX_PARENT_CONTEXT: 500,
   MAX_AI_LESSONS: 5,
   MAX_PROMPT_LENGTH: 4000,
+  MAX_AI_BRANCHES: 5,
+  DEFAULT_AI_BRANCHES: 3,
+  MAX_AI_CHILDREN_PER_BRANCH: 2,
   AI_TIMEOUT_MS: 28_000,
+  RAG_RETRIEVE_TIMEOUT_MS: 12_000,
+  RAG_TOP_K: 10,
+  RAG_DISTANCE_THRESHOLD: 0.62,
 } as const;
 
 export const MINDMAP_MESSAGES = {
   NOT_FOUND: 'Không tìm thấy sơ đồ tư duy này.',
+  AI_BRANCH_TARGET_REQUIRED: 'Chọn một nút đang có trên sơ đồ để nối nhánh.',
   TOO_MANY_MINDMAPS: 'Bạn đã đạt giới hạn số sơ đồ tối đa.',
   GRAPH_TOO_LARGE: 'Kích thước sơ đồ vượt quá giới hạn cho phép.',
   NO_AI_SOURCES:

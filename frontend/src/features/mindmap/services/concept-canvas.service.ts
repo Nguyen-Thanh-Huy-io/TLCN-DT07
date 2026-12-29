@@ -129,9 +129,47 @@ export interface SpatialCanvasNode {
 export interface ExploreConceptInput {
   prompt: string;
   parentTitle?: string;
+  rootTitle?: string;
+  parentText?: string;
+  parentPeriodLabel?: string;
+  parentEntityLabel?: string;
+  parentArticleIds?: string[];
   articleSlug?: string;
   excludePrompts?: string[];
   useGoogleSearch?: boolean;
+}
+
+const PARENT_TEXT_LIMIT = 500;
+const PARENT_ARTICLE_LIMIT = 2;
+const PERIOD_LABEL_LIMIT = 150;
+
+export function resolveSpatialContext(
+  nodes: readonly SpatialCanvasNode[],
+  parentId: string | null,
+): Omit<ExploreConceptInput, 'prompt'> {
+  if (!parentId) return {};
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const parent = byId.get(parentId);
+  if (!parent) return {};
+
+  let root = parent;
+  const visited = new Set<string>();
+  while (root.parentId && !visited.has(root.id)) {
+    visited.add(root.id);
+    const next = byId.get(root.parentId);
+    if (!next) break;
+    root = next;
+  }
+  const active = parent.versions[parent.versionIndex];
+  const ids = active?.matchedArticles.map((article) => article.id) ?? [];
+  return {
+    rootTitle: root.prompt,
+    parentTitle: parent.prompt,
+    parentText: active && stripConceptMarkdown(active.text).slice(0, PARENT_TEXT_LIMIT),
+    parentPeriodLabel: active?.periodLabel?.slice(0, PERIOD_LABEL_LIMIT),
+    parentEntityLabel: active?.entityLabel ?? undefined,
+    parentArticleIds: [...new Set(ids)].slice(0, PARENT_ARTICLE_LIMIT),
+  };
 }
 
 export const ConceptCanvasApiService = {

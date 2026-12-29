@@ -372,7 +372,7 @@ export function useLessonAnnotations(
         left: `${tooltip.x}px`,
         top: `${tooltip.y - 10}px`,
       }}
-      className="fixed z-[90] -translate-x-1/2 -translate-y-full w-max max-w-[300px] pointer-events-none"
+      className="fixed z-[600] -translate-x-1/2 -translate-y-full w-max max-w-[300px] pointer-events-none"
     >
       <div className="relative rounded-xl bg-stone-900 text-stone-50 px-3.5 py-2.5 text-xs leading-relaxed shadow-xl border border-stone-700/70">
         {tooltip.title && (

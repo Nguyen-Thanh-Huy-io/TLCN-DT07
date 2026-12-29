@@ -42,6 +42,7 @@
     "rag:sync": "ts-node prisma/rag/rag-cloud.ts --action=sync",
     "rag:status": "ts-node prisma/rag/rag-cloud.ts --action=status",
     "eval:ai": "node test/eval/ai-eval.mjs",
+    "eval:vertex:serial": "node test/eval/vertex-serial.mjs",
     "eval:moderation": "jest src/moderation/moderation-ai.eval.spec.ts --runInBand"
   },
   "prisma": {

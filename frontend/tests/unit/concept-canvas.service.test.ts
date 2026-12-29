@@ -6,6 +6,7 @@ import {
   computeNextSpatialPosition,
   convertSpatialNodesToMindmapPayload,
   removeSpatialSubtree,
+  resolveSpatialContext,
   stripConceptMarkdown,
   type SpatialCanvasNode,
 } from '@/features/mindmap/services/concept-canvas.service';
@@ -58,6 +59,39 @@ function makeNode(
 }
 
 describe('concept-canvas.service pure helpers', () => {
+  it('uses the active parent version and keeps SEM labels and sources on their own branch', () => {
+    const root = makeNode('root', null, 'Lịch sử Việt Nam', 0, 0);
+    const parent = makeNode('parent', root.id, 'Ngô Quyền', 100, 0);
+    const original = parent.versions[0];
+    parent.versions.push({
+      ...original,
+      text: '**Ngô Quyền** ' + 'x'.repeat(510),
+      entityLabel: 'Nhân vật',
+      relationLabel: 'Lãnh đạo',
+      relationNote: 'Chỉ huy trận Bạch Đằng',
+      matchedArticles: ['a', 'a', 'b', 'c'].map((id) => ({ ...original.matchedArticles[0], id })),
+    });
+    parent.versionIndex = 1;
+    const nodes = [root, parent];
+    expect(resolveSpatialContext(nodes, null)).toEqual({});
+    expect(resolveSpatialContext(nodes, parent.id)).toEqual({
+      rootTitle: root.prompt,
+      parentTitle: parent.prompt,
+      parentText: ('Ngô Quyền ' + 'x'.repeat(510)).slice(0, 500),
+      parentEntityLabel: 'Nhân vật',
+      parentPeriodLabel: SAMPLE_PERIOD,
+      parentArticleIds: ['a', 'b'],
+    });
+    const { graph } = convertSpatialNodesToMindmapPayload(nodes);
+    expect(graph.nodes[0].articleRefs?.map((ref) => ref.id)).toEqual(['art-1']);
+    expect(graph.nodes[1].entityLabel).toBe('Nhân vật');
+    expect(graph.edges[0]).toMatchObject({
+      label: 'Lãnh đạo',
+      relationLabel: 'Lãnh đạo',
+      relationNote: 'Chỉ huy trận Bạch Đằng',
+    });
+  });
+
   it('strips clickable concept markdown and bold markers cleanly', () => {
     const cleaned = stripConceptMarkdown(
       '**[Ngô Quyền (898 - 944)](Ngô Quyền (898 - 944))** bố trí cọc tại [Sông Bạch Đằng](Bạch Đằng 938).',

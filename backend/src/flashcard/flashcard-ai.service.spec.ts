@@ -1,3 +1,4 @@
+import { ContentStatus } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
 import config from '../common/config/app.config';
 import { GoogleAiService } from '../common/services/google-ai.service';
@@ -9,6 +10,7 @@ import {
   AiGeneratorEngine,
   FLASHCARD_AI_SYSTEM_PROMPT,
   FLASHCARD_LIMITS,
+  FLASHCARD_MESSAGES,
 } from './flashcard.constant';
 
 describe('FlashcardAiService', () => {
@@ -114,10 +116,18 @@ describe('FlashcardAiService', () => {
     expect(res.cards[0].back).toContain('•');
   });
 
-  it('yêu cầu câu trả lời mặt sau chi tiết (3–5 câu, không cụt ngủn) và không cắt đoạn bài viết ở 400 ký tự', () => {
-    expect(FLASHCARD_AI_SYSTEM_PROMPT).toContain('3–5 câu');
-    expect(FLASHCARD_AI_SYSTEM_PROMPT).toContain('KHÔNG viết cụt ngủn');
+  it('cho phép độ dài linh hoạt theo câu hỏi và giữ yêu cầu về nguồn', () => {
+    expect(FLASHCARD_AI_SYSTEM_PROMPT).toContain('Active Recall');
+    expect(FLASHCARD_AI_SYSTEM_PROMPT).toContain(
+      'Điều chỉnh độ dài theo câu hỏi',
+    );
+    expect(FLASHCARD_AI_SYSTEM_PROMPT).toContain('sourceHint');
+    expect(FLASHCARD_AI_SYSTEM_PROMPT).not.toMatch(
+      /Việt Nam|GDPT|3–5 câu|60–150 từ/,
+    );
+  });
 
+  it('không cắt đoạn bài viết ở 400 ký tự', () => {
     const longSentenceOne =
       'Ngô Quyền đã chỉ huy quân dân Đại Việt bố trí trận địa cọc gỗ bịt sắt nhọn tại cửa biển sông Bạch Đằng vào cuối năm 938, tận dụng quy luật lên xuống của con nước thuỷ triều để đánh úp hạm đội thuyền chiến của Hoằng Tháo.';
     const longSentenceTwo =
@@ -186,11 +196,20 @@ describe('FlashcardAiService', () => {
     fetchSpy.mockRestore();
   });
 
-  it('truyền ragCorpus và timeout 35s vào GoogleAiService.generateGroundedJson khi cấu hình RAG', async () => {
+  it('truy xuất trước khi sinh thẻ, dùng đúng nguồn đánh số và không tìm từ khóa DB', async () => {
     config.google_cloud_rag_corpus =
       'projects/demo/locations/us-central1/ragCorpora/999';
     const googleAi = new GoogleAiService();
     jest.spyOn(googleAi, 'isConfigured').mockReturnValue(true);
+    const retrieve = jest
+      .spyOn(googleAi, 'retrieveRagContexts')
+      .mockResolvedValue([
+        {
+          uri: 'gs://hisgo-rag/books/history.pdf',
+          title: 'Hội thề Đông Quan',
+          text: 'Quân Minh rút về nước',
+        },
+      ]);
     const ragSpy = jest
       .spyOn(googleAi, 'generateGroundedJson')
       .mockResolvedValue({
@@ -198,13 +217,19 @@ describe('FlashcardAiService', () => {
           deckTitle: 'Ôn tập Trận Đông Quan',
           cards: [
             {
+              sourceHint: '[1]',
               front: 'Kết cục của vây thành Đông Quan (1426–1427) là gì?',
               back: 'Sau chiến thắng Chi Lăng – Xương Giang cuối năm 1427, Vương Thông buộc phải chấp nhận Hội thề Đông Quan, rút toàn bộ quân Minh về nước mà vẫn bảo toàn tính mạng cho hàng vạn tù binh theo tinh thần nhân nghĩa.',
+            },
+            {
+              sourceHint: '[99]',
+              front: 'Ai chỉ huy quân Minh tại Đông Quan?',
+              back: 'Vương Thông.',
             },
           ],
         },
         groundingChunks: [],
-        usedRag: true,
+        usedRag: false,
         providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
       });
 
@@ -216,20 +241,61 @@ describe('FlashcardAiService', () => {
       maxCards: 3,
     });
 
+    expect(res.cards[0].sourceHint).toBe('Hội thề Đông Quan');
+    expect(res.cards[1].sourceHint).toBe(
+      FLASHCARD_MESSAGES.UNKNOWN_SOURCE_HINT,
+    );
     expect(res.engine).toBe(AiGeneratorEngine.GEMINI_FLASH);
+    expect(retrieve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ragCorpus: config.google_cloud_rag_corpus,
+        query: 'Trận thành Đông Quan',
+      }),
+    );
+    expect(ragSpy.mock.calls[0][0]).not.toHaveProperty('ragCorpus');
+    expect(mockPrisma.article.findMany).not.toHaveBeenCalled();
     expect(ragSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        ragCorpus: 'projects/demo/locations/us-central1/ragCorpora/999',
+        userPrompt: expect.stringContaining(
+          '[1] Hội thề Đông Quan\nQuân Minh rút về nước',
+        ),
         timeoutMs: FLASHCARD_LIMITS.AI_TIMEOUT_MS,
       }),
     );
     expect(FLASHCARD_LIMITS.AI_TIMEOUT_MS).toBeGreaterThanOrEqual(35000);
   });
 
+  it.each([null, []])(
+    'không gắn nhãn RAG khi truy xuất trả %j',
+    async (result) => {
+      config.google_cloud_rag_corpus = 'test-corpus';
+      const googleAi = new GoogleAiService();
+      jest.spyOn(googleAi, 'isConfigured').mockReturnValue(true);
+      jest.spyOn(googleAi, 'retrieveRagContexts').mockResolvedValue(result);
+      const generate = jest
+        .spyOn(googleAi, 'generateGroundedJson')
+        .mockResolvedValue(null);
+      const preview = await new FlashcardAiService(
+        mockPrisma as never,
+        googleAi,
+      ).generatePreview('user', { topicHint: 'Đông Quan' });
+      expect(generate).not.toHaveBeenCalled();
+      expect(mockPrisma.article.findMany).not.toHaveBeenCalled();
+      expect(preview.provenance.usedRag).toBe(false);
+      expect(preview.engine).toBe(AiGeneratorEngine.HEURISTIC);
+      expect(
+        preview.cards.every((card) => !card.sourceHint?.includes('HISGO RAG')),
+      ).toBe(true);
+    },
+  );
+
   it('cho phép chỉ chọn đích danh Bài học (không topicHint, tắt RAG) và bật strictSourceMode', async () => {
     config.google_cloud_rag_corpus =
       'projects/demo/locations/us-central1/ragCorpora/999';
     const googleAi = new GoogleAiService();
+    const retrieve = jest
+      .spyOn(googleAi, 'retrieveRagContexts')
+      .mockResolvedValue([]);
     jest.spyOn(googleAi, 'isConfigured').mockReturnValue(true);
     const ragSpy = jest
       .spyOn(googleAi, 'generateGroundedJson')
@@ -267,6 +333,7 @@ describe('FlashcardAiService', () => {
       maxCards: 5,
     });
 
+    expect(retrieve).not.toHaveBeenCalled();
     expect(ragSpy).toHaveBeenCalledWith(
       expect.not.objectContaining({
         ragCorpus: expect.any(String),
@@ -284,11 +351,82 @@ describe('FlashcardAiService', () => {
     expect(res.cards.every((c) => Boolean(c.sourceHint?.trim()))).toBe(true);
   });
 
+  it('giữ thứ tự nguồn RAG, loại trùng và bỏ chỉ số sai mà không dịch các nguồn còn lại', async () => {
+    config.google_cloud_rag_corpus =
+      'projects/demo/locations/us-central1/ragCorpora/999';
+    const google = service['googleAi'];
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    const files = ['su-kien--bastille.md', 'an.md', 'necker.md'];
+    jest.spyOn(google, 'retrieveRagContexts').mockResolvedValue(
+      files.map((title) => ({
+        title,
+        uri: 'gs://demo/hisgo/articles/' + title,
+        text: 'Xem thêm /bai-viet/bai-khac',
+      })),
+    );
+    const first = 'Sự kiện phá ngục Bastille';
+    const third =
+      'Jacques Necker và khủng hoảng tài chính trước Cách mạng Pháp năm 1789 trong bối cảnh chính trị châu Âu';
+    mockPrisma.article.findMany.mockResolvedValue([
+      { slug: 'necker', title: third },
+      { slug: 'bastille', title: first },
+    ]);
+    const hints = [
+      '[3], [1], [3], [2], [99]',
+      '[0][2][-1]',
+      '[1, 3]',
+      '[3][1]',
+      '[1]',
+    ];
+    jest.spyOn(google, 'generateGroundedJson').mockResolvedValue({
+      data: {
+        deckTitle: 'Cách mạng Pháp',
+        cards: hints.map((sourceHint, i) => ({
+          front: 'Hỏi ' + i,
+          back: 'Đáp ' + i,
+          sourceHint,
+        })),
+      },
+      groundingChunks: [],
+      usedRag: false,
+      usedGoogleSearch: false,
+      providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
+    });
+    const { cards } = await service.generatePreview('user-1', {
+      topicHint: 'Cách mạng Pháp',
+      maxCards: hints.length,
+    });
+    expect(mockPrisma.article.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.article.findMany).toHaveBeenCalledWith({
+      where: {
+        slug: { in: ['bastille', 'an', 'necker'] },
+        status: ContentStatus.PUBLISHED,
+      },
+      select: { slug: true, title: true },
+    });
+    expect(cards[0].sourceTitles).toEqual([third, first]);
+    expect(cards[0].sourceHint).toBe([third, first].join(' · '));
+    expect(cards[1].sourceHint).toBe(FLASHCARD_MESSAGES.UNKNOWN_SOURCE_HINT);
+    expect(cards[1].sourceTitles).toBeUndefined();
+    expect(cards[2].sourceTitles).toEqual([first, third]);
+    expect(cards[3].sourceTitles).toEqual([third, first]);
+    expect(cards[4].sourceHint).toBe(first);
+  });
+
   it('mặc định bật HISGO RAG ngay cả khi chỉ truyền lessonIds (không truyền useRagExpansion) và trả về pipelineSteps + sourceHint', async () => {
     config.google_cloud_rag_corpus =
       'projects/demo/locations/us-central1/ragCorpora/999';
     const googleAi = new GoogleAiService();
     jest.spyOn(googleAi, 'isConfigured').mockReturnValue(true);
+    const retrieve = jest
+      .spyOn(googleAi, 'retrieveRagContexts')
+      .mockResolvedValue([
+        {
+          uri: 'gs://hisgo-rag/books/history.pdf',
+          title: 'Hội nghị Diên Hồng',
+          text: 'Bô lão đồng thanh hô Đánh!',
+        },
+      ]);
     const ragSpy = jest
       .spyOn(googleAi, 'generateGroundedJson')
       .mockResolvedValue({
@@ -296,19 +434,14 @@ describe('FlashcardAiService', () => {
           deckTitle: 'Ôn tập: Hội nghị Diên Hồng',
           cards: [
             {
+              sourceHint: 'Hội nghị Diên Hồng 1284',
               front: 'Hội nghị Diên Hồng diễn ra vào năm nào?',
               back: 'Tháng 12/1284 (âm lịch), Thượng hoàng Trần Thánh Tông triệu tập các bô lão về điện Diên Hồng bàn kế đánh giặc Nguyên Mông.',
             },
           ],
         },
-        groundingChunks: [
-          {
-            uri: 'gs://hisgo-rag/hoi-nghi-dien-hong.md',
-            title: 'Hội nghị Diên Hồng',
-            text: 'Bô lão đồng thanh hô Đánh!',
-          },
-        ],
-        usedRag: true,
+        groundingChunks: [],
+        usedRag: false,
         usedGoogleSearch: false,
         providerMode: GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
       });
@@ -332,10 +465,20 @@ describe('FlashcardAiService', () => {
       maxCards: 3,
     });
 
+    expect(retrieve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ragCorpus: config.google_cloud_rag_corpus,
+        query: 'Hội nghị Diên Hồng 1284',
+      }),
+    );
+    expect(ragSpy.mock.calls[0][0]).not.toHaveProperty('ragCorpus');
+    expect(mockPrisma.article.findMany).not.toHaveBeenCalled();
     expect(ragSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         enableGoogleSearch: false,
-        ragCorpus: 'projects/demo/locations/us-central1/ragCorpora/999',
+        userPrompt: expect.stringContaining(
+          '[1] Hội nghị Diên Hồng\nBô lão đồng thanh hô Đánh!',
+        ),
         contextLabel: 'flashcard-rag',
       }),
     );
@@ -353,6 +496,9 @@ describe('FlashcardAiService', () => {
     config.google_cloud_rag_corpus =
       'projects/demo/locations/us-central1/ragCorpora/999';
     const googleAi = new GoogleAiService();
+    const retrieve = jest
+      .spyOn(googleAi, 'retrieveRagContexts')
+      .mockResolvedValue([]);
     jest.spyOn(googleAi, 'isConfigured').mockReturnValue(true);
     const ragSpy = jest
       .spyOn(googleAi, 'generateGroundedJson')
@@ -432,10 +578,10 @@ describe('FlashcardAiService', () => {
       maxCards: 3,
     });
 
+    expect(retrieve).not.toHaveBeenCalled();
     expect(ragSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         enableGoogleSearch: true,
-        ragCorpus: undefined,
         contextLabel: 'flashcard-google-search',
       }),
     );

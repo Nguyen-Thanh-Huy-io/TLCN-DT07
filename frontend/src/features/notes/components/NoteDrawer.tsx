@@ -40,11 +40,17 @@ export function NoteReviewAlertBanner({ facade, reviewCount = 0 }: NoteReviewAle
   );
 }
 
+export enum NoteDrawerSide {
+  LEFT = 'LEFT',
+  RIGHT = 'RIGHT',
+}
+
 // === NoteDrawer ===
 interface NoteDrawerProps {
   facade: NoteFacade;
   targetTitle?: string;
   targetType: NoteTargetTypeValue;
+  side?: NoteDrawerSide;
   /** Cuộn tới đoạn của ghi chú trong bài; không truyền thì không có nút "Xem trong bài". */
   onLocateNote?: (noteId: string) => void;
   /** Ghi chú có đoạn trích nhưng không còn tìm thấy trong bài (bài đã sửa). */
@@ -76,12 +82,18 @@ export function NoteDrawer({
   facade,
   targetTitle,
   targetType,
+  side = NoteDrawerSide.RIGHT,
   onLocateNote,
   lostNoteIds,
   needsReviewIds,
   onReattachNote,
   onAskCommunity,
 }: NoteDrawerProps) {
+  const isLeft = side === NoteDrawerSide.LEFT;
+  const slideOffset = isLeft ? '-100%' : '100%';
+  const panelPositionClass = isLeft
+    ? 'left-0 border-r border-[#E5D8C1] shadow-[12px_0_35px_rgba(45,26,16,0.12)]'
+    : 'right-0 border-l border-[#E5D8C1] shadow-[-12px_0_35px_rgba(45,26,16,0.12)]';
   const {
     notes,
     allNotes,
@@ -152,7 +164,7 @@ export function NoteDrawer({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+        <div className="pointer-events-none fixed inset-0 z-[560] overflow-hidden">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -163,11 +175,11 @@ export function NoteDrawer({
           />
 
           <motion.aside
-            initial={{ x: '100%' }}
+            initial={{ x: slideOffset }}
             animate={{ x: 0 }}
-            exit={{ x: '100%' }}
+            exit={{ x: slideOffset }}
             transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-            className="pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l border-[#E5D8C1] bg-[#FAF7F2] shadow-[-12px_0_35px_rgba(45,26,16,0.12)]"
+            className={`pointer-events-auto absolute inset-y-0 ${panelPositionClass} flex w-full max-w-md flex-col bg-[#FAF7F2]`}
             aria-label="Sổ ghi chú cá nhân"
           >
             <div className="flex items-center justify-between border-b border-stone-200 bg-white/95 px-5 py-4 backdrop-blur-sm">

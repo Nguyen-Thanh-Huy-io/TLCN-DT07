@@ -8,6 +8,10 @@ import {
   unwrapApiData,
 } from './e2e.auth-helper';
 
+const SUBMIT_BUTTON = 'button[type="submit"]';
+const POST_METHOD = 'POST';
+const POSTS_ENDPOINT = '/posts';
+
 async function cleanupPostById(
   request: APIRequestContext,
   postId: string | null,
@@ -89,14 +93,11 @@ test.describe('P0 Flows: Blog, Community Interactions, Registration & Quiz Retur
     await injectE2eStaffSession(page, request);
     await page.goto(E2eRoutes.BLOG, { waitUntil: 'domcontentloaded' });
 
-    const blogLinks = page.locator('a[href^="/blog/"]:not([href="/blog/create"])');
-    const count = await blogLinks.count();
-    test.skip(count === 0, 'Chưa có bài blog LONG_FORM nào được xuất bản trên DB hiện tại');
-
-    const href = await blogLinks.first().getAttribute('href');
-    expect(href).toBeTruthy();
-
-    await page.goto(href!, { waitUntil: 'domcontentloaded' });
+    const articlePath = `${E2eRoutes.BLOG}/${E2E_SEED_ACCOUNTS.blogLongSlug}`;
+    const articleLink = page.locator(`a[href="${articlePath}"]`).first();
+    await expect(articleLink).toBeVisible();
+    await articleLink.click();
+    await expect(page).toHaveURL(articlePath);
     await expect(page.locator('h1').first()).toBeVisible();
     await expect(page.locator('body')).not.toContainText(/Application error|Internal Server Error/i);
     tracker.expectNoErrors();
@@ -112,7 +113,7 @@ test.describe('P0 Flows: Blog, Community Interactions, Registration & Quiz Retur
 
     await expect(page.locator('#post-title')).toBeVisible({ timeout: 10000 });
 
-    const submitBtn = page.locator('button[type="submit"]').first();
+    const submitBtn = page.locator(SUBMIT_BUTTON).first();
     await submitBtn.click();
     await expect(page.locator('body')).toContainText(
       /Tiêu đề|tóm tắt|bắt buộc/i,
@@ -127,7 +128,7 @@ test.describe('P0 Flows: Blog, Community Interactions, Registration & Quiz Retur
 
     let createdPostId: string | null = null;
     const createResponsePromise = page.waitForResponse(
-      (res) => res.url().includes('/posts') && res.request().method() === 'POST',
+      (res) => res.url().includes(POSTS_ENDPOINT) && res.request().method() === POST_METHOD,
       { timeout: 15000 },
     );
 
@@ -168,12 +169,12 @@ test.describe('P0 Flows: Blog, Community Interactions, Registration & Quiz Retur
       .fill('Nội dung câu hỏi sử học dùng để kiểm thử luồng đăng bài & phản hồi.');
 
     const createPostPromise = page.waitForResponse(
-      (res) => res.url().includes('/posts') && res.request().method() === 'POST',
+      (res) => res.url().includes(POSTS_ENDPOINT) && res.request().method() === POST_METHOD,
       { timeout: 15000 },
     );
 
     await dialog
-      .locator('button[type="submit"]')
+      .locator(SUBMIT_BUTTON)
       .filter({ hasText: /Đăng bài/i })
       .first()
       .click();
@@ -249,18 +250,18 @@ test.describe('P0 Flows: Blog, Community Interactions, Registration & Quiz Retur
     await page.fill('#email', email);
     await page.fill('#password', '123456');
     await page.fill('#confirm', '123456');
-    await page.locator('button[type="submit"]').click();
+    await page.locator(SUBMIT_BUTTON).click();
     await expect(formAlert).toContainText(/ít nhất 8 ký tự/i);
 
     // Case 2: Nhập lại mật khẩu không khớp
     await page.fill('#password', 'HisgoE2e@2026!');
     await page.fill('#confirm', 'KhongKhop@2026!');
-    await page.locator('button[type="submit"]').click();
+    await page.locator(SUBMIT_BUTTON).click();
     await expect(formAlert).toContainText(/không khớp/i);
 
     // Case 3: Đăng ký hợp lệ thành công -> chuyển sang bước 2: Xác minh email (OTP)
     await page.fill('#confirm', 'HisgoE2e@2026!');
-    await page.locator('button[type="submit"]').click();
+    await page.locator(SUBMIT_BUTTON).click();
 
     await expect(page.locator('h1')).toContainText(/Xác minh email/i, {
       timeout: 15000,

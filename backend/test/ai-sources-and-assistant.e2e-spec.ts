@@ -57,6 +57,7 @@ function createStubGoogleAiService() {
   return {
     getProviderMode: () => GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT,
     isConfigured: () => true,
+    retrieveRagContexts: jest.fn().mockResolvedValue([]),
     getCloudAccessContext: jest.fn().mockResolvedValue(null),
     generateJson: jest
       .fn()

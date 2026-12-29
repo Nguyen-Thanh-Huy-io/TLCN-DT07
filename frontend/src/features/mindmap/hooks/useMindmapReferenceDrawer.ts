@@ -4,6 +4,10 @@ import {
   type LessonTocEntry,
   normalizeContentToBlocks,
 } from '@/features/lessons/utils/lesson-toc.util';
+import {
+  collectInteractiveBlocks,
+  type InteractiveBlockItem,
+} from '@/features/lessons/utils/interactive-media.strategy';
 import { extractErrorMessage } from '@/services/api';
 import {
   LearnerApiService,
@@ -38,6 +42,7 @@ export interface ReadableStudyMaterial {
   coverImageUrl?: string | null;
   summary?: string | null;
   compiledHtml: string;
+  interactiveBlocks: InteractiveBlockItem[];
   tocItems: LessonTocEntry[];
   publicHref: string;
   articleRef?: MindmapArticleRef;
@@ -68,6 +73,7 @@ async function loadArticleMaterial(slug: string): Promise<ReadableStudyMaterial>
     coverImageUrl: art.coverImageUrl,
     summary: art.summary,
     compiledHtml: compiled.html,
+    interactiveBlocks: collectInteractiveBlocks(blocks),
     tocItems: compiled.tocItems,
     publicHref: PUBLIC_ROUTES.ARTICLE(art.slug),
     articleRef: {
@@ -92,6 +98,7 @@ async function loadLessonMaterial(slug: string): Promise<ReadableStudyMaterial> 
     coverImageUrl: lesson.thumbnailUrl,
     summary: lesson.description,
     compiledHtml: compiled.html,
+    interactiveBlocks: collectInteractiveBlocks(blocks),
     tocItems: compiled.tocItems,
     publicHref: PUBLIC_ROUTES.LESSON(lesson.slug),
   };

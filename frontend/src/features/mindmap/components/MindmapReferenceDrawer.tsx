@@ -1,7 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import Link from 'next/link';
+import {
+  DrawerResizeEdge,
+  DrawerResizeHandle,
+  useResizableDrawer,
+} from '@/components/common/ResizableDrawerHandle';
 import {
   ArrowLeft,
   Bookmark,
@@ -50,8 +55,16 @@ export enum DrawerSide {
 const TAB_ACTIVE_CLS = 'bg-white text-indigo-700 shadow-2xs';
 const TAB_IDLE_CLS = 'text-slate-600 hover:text-slate-900';
 
+function resolveDrawerWidthClass(customWidth: number | null, wide: boolean): string {
+  if (customWidth !== null) return 'w-full sm:w-[var(--drawer-w)]';
+  return wide
+    ? 'w-full sm:w-[54%] sm:max-w-[760px]'
+    : 'w-full sm:w-[390px] xl:w-[440px]';
+}
+
 /** Ngăn đọc Bài viết / Bài học chia đôi màn hình ngay trong Mindmap Studio để vừa xem vừa vẽ. */
 export function MindmapReferenceDrawer({
+  isOpen = true,
   requestedSource,
   requestedSearch,
   side = DrawerSide.LEFT,
@@ -61,6 +74,7 @@ export function MindmapReferenceDrawer({
   onAppendToSelectedNote,
   onClose,
 }: {
+  isOpen?: boolean;
   requestedSource: RequestedReaderSource | null;
   requestedSearch?: RequestedReaderSearch | null;
   side?: DrawerSide;
@@ -71,7 +85,18 @@ export function MindmapReferenceDrawer({
   onClose: () => void;
 }) {
   const drawer = useMindmapReferenceDrawer({ requestedSource, requestedSearch });
+  const asideRef = useRef<HTMLElement>(null);
+  const resizeEdge =
+    side === DrawerSide.RIGHT ? DrawerResizeEdge.LEFT : DrawerResizeEdge.RIGHT;
+  const resize = useResizableDrawer({
+    containerRef: asideRef,
+    edge: resizeEdge,
+    storageKey: `hisgo:ref-drawer-width:${side}`,
+    minWidth: 320,
+    maxWidth: 960,
+  });
   const { material, selectedExcerpt } = drawer;
+  const drawerWidthClass = resolveDrawerWidthClass(resize.customWidth, drawer.wide);
 
   const renderDrawerContent = () => {
     if (drawer.detailLoading) {
@@ -92,8 +117,10 @@ export function MindmapReferenceDrawer({
     if (material) {
       return (
         <MaterialReaderBody
+          key={`${material.kind}:${material.id || material.slug}`}
           material={material}
           selectedNodeTitle={selectedNodeTitle}
+          isDrawerOpen={isOpen}
           onSelectExcerpt={drawer.setSelectedExcerpt}
           onCreateBranch={onCreateBranchFromText}
         />
@@ -141,23 +168,34 @@ export function MindmapReferenceDrawer({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] lg:hidden print:hidden"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] lg:hidden print:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
       <aside
+        ref={asideRef}
+        style={resize.widthStyle}
         aria-label="Ngăn đọc Bài viết và Bài học"
+        aria-hidden={!isOpen || undefined}
         className={`absolute inset-y-0 ${
           side === DrawerSide.RIGHT
             ? 'right-0 border-l-2 border-[#1A120B]'
             : 'left-0 border-r border-slate-200'
-        } z-40 flex h-full shrink-0 flex-col bg-white shadow-2xl transition-all lg:static lg:z-auto lg:shadow-xl print:hidden ${
-          drawer.wide
-            ? 'w-full sm:w-[54%] sm:max-w-[760px]'
-            : 'w-full sm:w-[390px] xl:w-[440px]'
-        }`}
+        } z-40 ${isOpen ? 'flex' : 'hidden'} h-full shrink-0 flex-col bg-white shadow-2xl ${
+          resize.isResizing ? 'transition-none' : 'transition-[width] duration-150'
+        } lg:relative lg:z-auto lg:shadow-xl print:hidden ${drawerWidthClass}`}
       >
+        <DrawerResizeHandle
+          edge={resizeEdge}
+          isResizing={resize.isResizing}
+          visibleClassName="hidden sm:flex"
+          onPointerDown={resize.startResize}
+          onDoubleClick={resize.resetWidth}
+          onNudge={resize.nudgeWidth}
+        />
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3 py-2.5">
           {drawer.hasDetailState ? (
             <button
@@ -218,7 +256,10 @@ export function MindmapReferenceDrawer({
             )}
             <button
               type="button"
-              onClick={() => drawer.setWide((w) => !w)}
+              onClick={() => {
+                resize.resetWidth();
+                drawer.setWide((w) => !w);
+              }}
               title={drawer.wide ? 'Thu gọn ngăn đọc' : 'Mở rộng ngăn đọc'}
               className="hidden sm:grid size-7 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
             >

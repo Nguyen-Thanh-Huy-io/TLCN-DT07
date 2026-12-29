@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { GoogleAiService } from '../common/services/google-ai.service';
 import config from '../common/config/app.config';
 import { MindmapAiService } from './mindmap-ai.service';
 import {
@@ -36,11 +37,79 @@ describe('MindmapAiService', () => {
     service = new MindmapAiService(mockPrisma as never);
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   afterAll(() => {
     config.gemini_api_key = originalKey;
     config.google_cloud_service_account_json = originalSa;
     config.google_application_credentials = originalCreds;
     config.google_cloud_rag_corpus = originalRagCorpus;
+  });
+
+  it('nối nhánh lấy nguồn từ nút được chọn và không tìm bài viết theo lời nhắc chung', async () => {
+    const parentArticle = '11111111-1111-4111-8111-111111111111';
+    const selectedArticle = '22222222-2222-4222-8222-222222222222';
+    const existingGraph = {
+      nodes: [
+        {
+          id: 'root',
+          title: 'Lịch sử Việt Nam',
+          articleRef: { id: parentArticle },
+        },
+        {
+          id: 'focus',
+          title: 'Văn Lang',
+          articleRefs: [{ id: selectedArticle }],
+        },
+      ],
+      edges: [{ id: 'e-root-focus', fromId: 'root', toId: 'focus' }],
+    };
+
+    const result = await service.generatePreview('user-1', {
+      existingGraph,
+      selectedNodeId: 'focus',
+      applyMode: MindmapApplyMode.EXPAND_NODE,
+      prompt: 'Mở rộng thêm',
+      autoDetectStructure: true,
+      structure: MindmapStructure.ORG_CHART,
+    });
+
+    expect(mockPrisma.article.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.article.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { in: [selectedArticle] } }),
+      }),
+    );
+    expect(result.structure).toBe(MindmapStructure.ORG_CHART);
+    const addedEdges = result.graph.edges.filter(
+      (edge) => edge.id !== 'e-root-focus',
+    );
+    expect(addedEdges.length).toBeGreaterThan(0);
+    expect(addedEdges.every((edge) => edge.fromId === 'focus')).toBe(true);
+  });
+
+  it('không tự tìm nguồn theo từ khóa chung hoặc chuyển sang gốc khi nối nhánh', async () => {
+    const existingGraph = {
+      nodes: [{ id: 'root', title: 'Văn Lang' }],
+      edges: [],
+    };
+    await service.generatePreview('user-1', {
+      existingGraph,
+      selectedNodeId: 'root',
+      applyMode: MindmapApplyMode.EXPAND_NODE,
+      prompt: 'Mở rộng thêm',
+    });
+    expect(mockPrisma.article.findMany).not.toHaveBeenCalled();
+    await expect(
+      service.generatePreview('user-1', {
+        existingGraph,
+        selectedNodeId: 'deleted',
+        applyMode: MindmapApplyMode.EXPAND_NODE,
+        prompt: 'Mở rộng thêm',
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('ném BadRequestException khi không có prompt lẫn nguồn dữ liệu nào', async () => {
@@ -101,7 +170,7 @@ describe('MindmapAiService', () => {
     );
   });
 
-  it('gọi Gemini Flash khi có gemini_api_key và gắn articleRef nếu khớp bài viết', async () => {
+  it('gọi Gemini Flash khi có gemini_api_key và gắn articleRef theo mã bài viết đã chọn', async () => {
     config.gemini_api_key = 'test-gemini-key';
     mockPrisma.article.findMany.mockResolvedValue([
       {
@@ -131,6 +200,7 @@ describe('MindmapAiService', () => {
                         x: 420,
                         y: 240,
                         title: 'Chiến dịch Điện Biên Phủ',
+                        sourceIndices: ['A1'],
                         color: MindmapBranchColor.CRIMSON,
                       },
                       {
@@ -154,6 +224,8 @@ describe('MindmapAiService', () => {
 
     const res = await service.generatePreview('user-1', {
       prompt: 'Chiến dịch Điện Biên Phủ',
+      articleIds: ['11111111-1111-4111-8111-111111111111'],
+      useRagExpansion: false,
     });
 
     expect(res.engine).toBe(MindmapAiEngine.GEMINI_FLASH);
@@ -195,6 +267,7 @@ describe('MindmapAiService', () => {
                         x: 420,
                         y: 240,
                         title: 'Khởi nghĩa Lam Sơn',
+                        sourceIndices: ['A1'],
                         color: MindmapBranchColor.CRIMSON,
                       },
                       {
@@ -228,6 +301,8 @@ describe('MindmapAiService', () => {
 
     const res = await service.generatePreview('user-1', {
       prompt: 'Hãy phân tích cuộc Khởi nghĩa Lam Sơn',
+      articleIds: ['11111111-1111-4111-8111-111111111111'],
+      useRagExpansion: false,
       useGoogleSearch: true,
     });
 
@@ -269,22 +344,34 @@ describe('MindmapAiService', () => {
     config.google_cloud_rag_corpus =
       'projects/hisgo/locations/us-central1/ragCorpora/history';
     const extraSlug = 'bach-dang-938';
-    mockPrisma.article.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          id: 'art-bach-dang',
-          slug: extraSlug,
-          title: 'Chiến thắng Bạch Đằng 938',
-          summary: 'Ngô Quyền đánh tan quân Nam Hán.',
-          dateText: '938',
-          coverImageUrl: null,
-          contentBlocks: [],
-        },
-      ]);
+    mockPrisma.article.findMany.mockResolvedValueOnce([
+      {
+        id: 'art-bach-dang',
+        slug: extraSlug,
+        title: 'Chiến thắng Bạch Đằng 938',
+        summary: 'Ngô Quyền đánh tan quân Nam Hán.',
+        dateText: '938',
+        coverImageUrl: null,
+        contentBlocks: [],
+      },
+    ]);
 
     const mockGoogleAi = {
       isConfigured: jest.fn().mockReturnValue(true),
+      retrieveRagContexts: jest.fn().mockResolvedValue([
+        {
+          uri: mockUrl('hisgo.local', `bai-viet/${extraSlug}`),
+          title: 'article-bach-dang-938.md',
+          text: `Tư liệu /bai-viet/${extraSlug} về trận địa cọc ngầm sông Bạch Đằng.`,
+          isWeb: false,
+        },
+        {
+          uri: mockUrl('hisgo.local', 'rag/ngo-quyen'),
+          title: 'ngo-quyen.md',
+          text: 'Ngô Quyền lợi dụng thủy triều đánh thắng quân Nam Hán.',
+          isWeb: false,
+        },
+      ]),
       generateGroundedJson: jest.fn().mockResolvedValue({
         data: {
           title: 'Chiến thắng Bạch Đằng 938',
@@ -302,27 +389,15 @@ describe('MindmapAiService', () => {
               x: 700,
               y: 180,
               title: 'Trận địa cọc ngầm',
+              sourceIndices: ['A1'],
               color: MindmapBranchColor.TEAL,
             },
           ],
           edges: [{ id: 'e-1', fromId: 'n-root', toId: 'n-1' }],
         },
-        groundingChunks: [
-          {
-            uri: mockUrl('hisgo.local', `bai-viet/${extraSlug}`),
-            title: 'article-bach-dang-938.md',
-            text: `Tư liệu /bai-viet/${extraSlug} về trận địa cọc ngầm sông Bạch Đằng.`,
-            isWeb: false,
-          },
-          {
-            uri: mockUrl('hisgo.local', 'rag/ngo-quyen'),
-            title: 'ngo-quyen.md',
-            text: 'Ngô Quyền lợi dụng thủy triều đánh thắng quân Nam Hán.',
-            isWeb: false,
-          },
-        ],
+        groundingChunks: [],
         webSearchQueries: [],
-        usedRag: true,
+        usedRag: false,
         usedGoogleSearch: false,
       }),
       generateJson: jest.fn(),
@@ -347,6 +422,28 @@ describe('MindmapAiService', () => {
       usedGoogleSearch: false,
       strictSourceMode: false,
     });
+    expect(mockGoogleAi.generateJson).not.toHaveBeenCalled();
+    expect(mockGoogleAi.retrieveRagContexts).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'Trận Bạch Đằng năm 938' }),
+    );
+    expect(mockPrisma.article.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.article.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { slug: { in: [extraSlug] }, status: 'PUBLISHED' },
+      }),
+    );
+    expect(mockGoogleAi.generateGroundedJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userPrompt: expect.stringMatching(
+          /\[A1\] Chiến thắng Bạch Đằng 938[\s\S]*lợi dụng thủy triều/,
+        ),
+      }),
+    );
+    expect(
+      mockGoogleAi.generateGroundedJson.mock.calls[0][0],
+    ).not.toHaveProperty('ragCorpus');
+    expect(res.graph.nodes[0].articleRef).toBeUndefined();
+    expect(res.graph.nodes[1].articleRef?.slug).toBe(extraSlug);
     expect(res.provenance.sources).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -571,14 +668,18 @@ describe('MindmapAiService', () => {
       prompt: 'Mở rộng chi tiết diễn biến và ý nghĩa',
       existingGraph,
       selectedNodeId: 'n-branch-target',
+      applyMode: MindmapApplyMode.EXPAND_NODE,
+      maxBranches: 1,
     });
 
     expect(res.engine).toBe(MindmapAiEngine.GEMINI_FLASH);
+    expect(res.graph.nodes).toHaveLength(existingGraph.nodes.length + 1);
+    expect(res.graph.edges).toHaveLength(existingGraph.edges.length + 1);
     // Nhánh con mới phải có edge xuất phát từ 'n-branch-target' chứ không phải 'n-root-main'
     const edgesFromBranch = res.graph.edges.filter(
       (e) => e.fromId === 'n-branch-target',
     );
-    expect(edgesFromBranch.length).toBeGreaterThanOrEqual(2);
+    expect(edgesFromBranch).toHaveLength(1);
     // Node cha gốc vẫn giữ nguyên
     expect(res.graph.nodes.some((n) => n.id === 'n-root-main')).toBe(true);
     fetchSpy.mockRestore();
@@ -655,6 +756,57 @@ describe('MindmapAiService', () => {
     fetchSpy.mockRestore();
   });
 
+  it('limits a replacement to the requested main branches and two children per branch', async () => {
+    config.gemini_api_key = 'test-gemini-key';
+    const root = { id: 'root', title: 'Root' };
+    const branches = ['a', 'b', 'c'].map((id) => ({ id, title: id }));
+    const children = ['a1', 'a2', 'a3', 'deep'].map((id) => ({
+      id,
+      title: id,
+    }));
+    const links = [
+      ...branches.map(({ id }) => ({ fromId: 'root', toId: id })),
+      ...['a1', 'a2', 'a3'].map((id) => ({ fromId: 'a', toId: id })),
+      { fromId: 'a1', toId: 'deep' },
+    ];
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: 'Root',
+                      nodes: [root, ...branches, ...children],
+                      edges: links,
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+    } as Response);
+
+    const result = await service.generatePreview('user-1', {
+      prompt: 'Vẽ sơ đồ theo tài liệu',
+      applyMode: MindmapApplyMode.REPLACE_CANVAS,
+      maxBranches: 1,
+    });
+
+    expect(result.graph.nodes.map((node) => node.title)).toEqual([
+      'Root',
+      'a',
+      'a1',
+      'a2',
+    ]);
+    expect(result.graph.edges).toHaveLength(3);
+    fetchSpy.mockRestore();
+  });
+
   it('an toàn tuyệt đối không văng lỗi khi existingGraph có node rỗng hoặc thiếu title', async () => {
     const brokenGraph = {
       nodes: [
@@ -719,4 +871,282 @@ describe('MindmapAiService', () => {
       ),
     ).toBe(true);
   });
+
+  it('gắn đúng articleRef theo sourceIndices [A2] kể cả khi tiêu đề nhánh ngắn không trùng từ khóa', async () => {
+    config.gemini_api_key = 'test-gemini-key';
+    mockPrisma.article.findMany.mockResolvedValue([
+      {
+        id: 'art-1',
+        slug: 'nha-ly-thang-long',
+        title: 'Chiếu dời đô và Thăng Long',
+        summary: 'Tóm tắt 1',
+        dateText: '1010',
+        coverImageUrl: mockUrl('example.com', 'a1.jpg'),
+        contentBlocks: [],
+      },
+      {
+        id: 'art-2',
+        slug: 'chi-lang-xuong-giang',
+        title: 'Chiến thắng Chi Lăng – Xương Giang',
+        summary: 'Tóm tắt 2',
+        dateText: '1427',
+        coverImageUrl: mockUrl('example.com', 'a2.jpg'),
+        contentBlocks: [],
+      },
+    ]);
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: 'Khởi nghĩa Lam Sơn',
+                      nodes: [
+                        {
+                          id: 'n-root',
+                          title: 'Tổng quan',
+                          sourceIndices: ['A1'],
+                        },
+                        {
+                          id: 'n-short',
+                          title: 'Bước ngoặt 1427',
+                          sourceIndices: ['A2'],
+                        },
+                      ],
+                      edges: [{ fromId: 'n-root', toId: 'n-short' }],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+    } as Response);
+
+    const res = await service.generatePreview('user-1', {
+      prompt: 'Khởi nghĩa Lam Sơn',
+      articleIds: [
+        '11111111-1111-4111-8111-111111111111',
+        '22222222-2222-4222-8222-222222222222',
+      ],
+      useRagExpansion: false,
+      applyMode: MindmapApplyMode.REPLACE_CANVAS,
+    });
+
+    const shortNode = res.graph.nodes.find((n) => n.id === 'n-short');
+    expect(shortNode?.articleRef?.id).toBe('art-2');
+    expect(shortNode?.articleRef?.slug).toBe('chi-lang-xuong-giang');
+    fetchSpy.mockRestore();
+  });
+
+  it('bỏ qua mã sourceIndices ảo [A99] không có trong bản đồ nguồn (0% hallucination)', async () => {
+    config.gemini_api_key = 'test-gemini-key';
+    mockPrisma.article.findMany.mockResolvedValue([
+      {
+        id: 'art-1',
+        slug: 'cuoc-khang-chien-nha-tran',
+        title: 'Chiến thắng Bạch Đằng 1288',
+        summary: 'Tóm tắt',
+        dateText: '1288',
+        coverImageUrl: mockUrl('example.com', 'a1.jpg'),
+        contentBlocks: [],
+      },
+    ]);
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      title: 'Tổng quan',
+                      nodes: [
+                        {
+                          id: 'n-root',
+                          title: 'Chiến thắng Bạch Đằng 1288',
+                          sourceIndices: [],
+                        },
+                        {
+                          id: 'n-fake',
+                          title: 'Chiến thắng Bạch Đằng 1288',
+                          sourceIndices: ['A99'],
+                        },
+                      ],
+                      edges: [{ fromId: 'n-root', toId: 'n-fake' }],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+    } as Response);
+
+    const res = await service.generatePreview('user-1', {
+      prompt: 'Chủ đề kiểm thử',
+      articleIds: ['11111111-1111-4111-8111-111111111111'],
+      useRagExpansion: false,
+      applyMode: MindmapApplyMode.REPLACE_CANVAS,
+    });
+
+    expect(res.graph.nodes[0].articleRef).toBeUndefined();
+    const fakeNode = res.graph.nodes.find((n) => n.id === 'n-fake');
+    expect(fakeNode?.articleRef).toBeUndefined();
+    expect(fakeNode?.articleRefs).toBeUndefined();
+    fetchSpy.mockRestore();
+  });
+
+  it('giới hạn ghi chú, lấy nguồn theo ID từng nút và bỏ qua liên kết chéo', async () => {
+    config.google_cloud_rag_corpus = 'test-corpus';
+    const google = GoogleAiService.prototype;
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    jest.spyOn(google, 'retrieveRagContexts').mockResolvedValue([]);
+    const rewrite = jest.spyOn(google, 'generateJson').mockResolvedValue(null);
+    mockPrisma.article.findMany
+      .mockResolvedValueOnce([
+        { id: 'a2', title: 'Nguồn 2', summary: 'Tóm tắt 2' },
+        { id: 'a1', title: 'Nguồn 1', summary: 'Tóm tắt 1' },
+      ])
+      .mockResolvedValueOnce([
+        { id: 'b1', title: 'Nguồn cha', summary: 'Không gửi tóm tắt cha' },
+      ]);
+    await service.generatePreview('user', {
+      applyMode: MindmapApplyMode.EXPAND_NODE,
+      selectedNodeId: 'focus',
+      prompt: 'Diễn biến',
+      existingGraph: {
+        nodes: [
+          { id: 'other', title: 'Khác' },
+          {
+            id: 'parent',
+            title: 'Nhà Trần',
+            dateLabel: '1225–1400',
+            note: 'b'.repeat(550),
+            articleRefs: ['b1', 'b2', 'b3'].map((id) => ({ id })),
+          },
+          {
+            id: 'focus',
+            title: 'Bạch Đằng',
+            dateLabel: '1288',
+            note: 'a'.repeat(2500),
+            articleRef: { id: 'a1', title: 'Giả' },
+            articleRefs: ['a1', 'a2', 'a3', 'a4'].map((id) => ({ id })),
+          },
+        ],
+        edges: [
+          { id: 'cross', fromId: 'other', toId: 'focus', isCrossLink: true },
+          {
+            id: 'edge',
+            fromId: 'parent',
+            toId: 'focus',
+            relationLabel: 'chiến thắng tại',
+            relationNote: 'Quan hệ',
+          },
+        ],
+      },
+    });
+    expect(mockPrisma.article.findMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: { id: { in: ['a1', 'a2', 'a3'] }, status: 'PUBLISHED' },
+      }),
+    );
+    const input = JSON.parse(rewrite.mock.calls[0][0].userPrompt);
+    expect(input.context).toMatchObject({
+      nodeTitle: 'Bạch Đằng',
+      parentTitle: 'Nhà Trần',
+      dateLabel: '1288',
+      parentDateLabel: '1225–1400',
+      note: 'a'.repeat(2400),
+      parentNote: 'b'.repeat(500),
+      relationLabel: 'chiến thắng tại',
+      relationNote: 'Quan hệ',
+      articles: [
+        { title: 'Nguồn 1', summary: 'Tóm tắt 1' },
+        { title: 'Nguồn 2', summary: 'Tóm tắt 2' },
+      ],
+      parentArticleTitles: ['Nguồn cha'],
+    });
+    expect(rewrite.mock.calls[0][0].userPrompt).not.toContain('Giả');
+    expect(rewrite.mock.calls[0][0].userPrompt).not.toContain(
+      'Không gửi tóm tắt cha',
+    );
+  });
+
+  it('viết lại khi nối từ gốc, bỏ qua khi tắt RAG', async () => {
+    config.google_cloud_rag_corpus = 'test-corpus';
+    const google = GoogleAiService.prototype;
+    jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+    const retrieve = jest
+      .spyOn(google, 'retrieveRagContexts')
+      .mockResolvedValue([]);
+    const generate = jest
+      .spyOn(google, 'generateJson')
+      .mockResolvedValueOnce({ query: 'Nguyên nhân khởi nghĩa Lam Sơn' })
+      .mockResolvedValue(null);
+    const dto = {
+      applyMode: MindmapApplyMode.EXPAND_NODE,
+      selectedNodeId: 'focus',
+      prompt: 'Nguyên nhân',
+      existingGraph: { nodes: [{ id: 'focus', title: 'Lam Sơn' }], edges: [] },
+    };
+    await service.generatePreview('user', dto);
+    expect(retrieve).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'Nguyên nhân khởi nghĩa Lam Sơn' }),
+    );
+    await service.generatePreview('user', { ...dto, useRagExpansion: false });
+    expect(retrieve).toHaveBeenCalledTimes(1);
+    expect(
+      generate.mock.calls.filter(
+        ([options]) => options.contextLabel === 'rag-query-rewrite',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it.each([null, []])(
+    'giữ ngữ cảnh khi nối nhánh và không bịa nguồn khi truy xuất trả %j',
+    async (result) => {
+      config.google_cloud_rag_corpus = 'test-corpus';
+      const google = GoogleAiService.prototype;
+      jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+      jest.spyOn(google, 'retrieveRagContexts').mockResolvedValue(result);
+      jest.spyOn(google, 'generateGroundedJson').mockResolvedValue(null);
+      jest.spyOn(google, 'generateJson').mockResolvedValue(null);
+      const preview = await service.generatePreview('user', {
+        applyMode: MindmapApplyMode.EXPAND_NODE,
+        selectedNodeId: 'focus',
+        prompt: 'Diễn biến',
+        existingGraph: {
+          nodes: [
+            { id: 'root', title: 'Đại Việt' },
+            { id: 'focus', title: 'Lam Sơn', note: 'Lê Lợi' },
+            { id: 'other', title: 'Nhà Trần' },
+          ],
+          edges: [{ id: 'edge', fromId: 'root', toId: 'focus' }],
+        },
+      });
+      expect(google.retrieveRagContexts).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: 'Diễn biến\nLam Sơn\nĐại Việt\nLê Lợi',
+        }),
+      );
+      expect(google.generateJson).toHaveBeenCalledTimes(1);
+      expect(google.generateJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userPrompt: expect.stringContaining('Lê Lợi'),
+        }),
+      );
+      expect(google.generateGroundedJson).not.toHaveBeenCalled();
+      expect(mockPrisma.article.findMany).not.toHaveBeenCalled();
+      expect(preview.provenance.usedRag).toBe(false);
+      expect(preview.graph.nodes.some((node) => node.articleRef)).toBe(false);
+    },
+  );
 });

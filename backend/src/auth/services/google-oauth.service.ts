@@ -1,90 +1,40 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { LoginAction } from '@prisma/client';
-import crypto from 'crypto';
+import { Injectable } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
 import { JwksClient } from 'jwks-rsa';
+import config from '../../common/config/app.config';
+import AppError from '../../common/errors/app.error';
 import { CustomLoggerService } from '../../common/services/custom-logger.service';
-import { RedisService } from '../../common/services/redis.service';
 import { PrismaService } from '../../common/services/prisma.service';
-import { AuthUtilsService } from './auth-utils.service';
+import { RedisService } from '../../common/services/redis.service';
 import {
   GOOGLE_OAUTH_CONFIG,
   getGoogleOAuthCredentials,
 } from '../config/google-oauth.config';
-import { AUTH_CONFIG } from '../config/auth.config';
 import {
-  IGoogleTokenResponse,
-  IGoogleUserInfo,
-  IGoogleOAuthState,
-  IGoogleOAuthLoginResponse,
+  GOOGLE_USER_SELECT,
+  assertGoogleAccountActive,
+  createGoogleAuthUserRecord,
+  issueTokensForGoogleUser,
+  linkGoogleToLocalAccountRecord,
+} from '../helpers/google-oauth-session.helper';
+import {
+  exchangeGoogleCodeForTokens,
+  fetchGoogleUserInfo,
+  generateCodeChallenge,
+  generateCodeVerifier,
+  generateStateToken,
+  revokeGoogleOAuthToken,
+  validateOAuthRedirectUrl,
+} from '../helpers/google-oauth-token.helper';
+import {
   IGoogleIdTokenClaims,
+  IGoogleOAuthLoginResponse,
+  IGoogleOAuthState,
+  IGoogleUserInfo,
 } from '../interfaces/google-oauth.interface';
-import { IStoredRefreshToken, UserRole } from '../interfaces/auth.interface';
-import AppError from '../../common/errors/app.error';
-import config from '../../common/config/app.config';
+import { AuthUtilsService } from './auth-utils.service';
 
-const DEV_ALLOWED_REDIRECT_ORIGINS = [
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-] as const;
-
-const ALLOWED_REDIRECT_PROTOCOLS = new Set(['http:', 'https:']);
-
-function collectOriginFromCandidate(raw: string | undefined, out: Set<string>) {
-  const trimmed = raw?.trim();
-  if (!trimmed) {
-    return;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (ALLOWED_REDIRECT_PROTOCOLS.has(parsed.protocol)) {
-      out.add(parsed.origin);
-    }
-  } catch {
-    // Ignore malformed environment variable entries
-  }
-}
-
-export function getAllowedOAuthRedirectOrigins(): Set<string> {
-  const origins = new Set<string>();
-  const corsList = process.env.CORS_ORIGINS?.split(',') ?? [];
-  for (const entry of corsList) {
-    collectOriginFromCandidate(entry, origins);
-  }
-  collectOriginFromCandidate(process.env.APP_URL, origins);
-  collectOriginFromCandidate(process.env.FRONTEND_URL, origins);
-
-  if (process.env.NODE_ENV !== 'production') {
-    for (const devOrigin of DEV_ALLOWED_REDIRECT_ORIGINS) {
-      origins.add(devOrigin);
-    }
-  }
-
-  return origins;
-}
-
-/**
- * Strictly validate an OAuth redirect URL against the configured origin allowlist.
- */
-export function validateOAuthRedirectUrl(redirectUrl: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(redirectUrl);
-  } catch {
-    throw new BadRequestException('Invalid redirectUrl');
-  }
-
-  if (!ALLOWED_REDIRECT_PROTOCOLS.has(parsed.protocol)) {
-    throw new BadRequestException('Invalid redirectUrl protocol');
-  }
-
-  const allowedOrigins = getAllowedOAuthRedirectOrigins();
-  if (!allowedOrigins.has(parsed.origin)) {
-    throw new BadRequestException('redirectUrl origin is not allowed');
-  }
-
-  return parsed.toString();
-}
+export { validateOAuthRedirectUrl };
 
 /**
  * Google OAuth Service
@@ -101,8 +51,6 @@ export class GoogleOAuthService {
     private readonly prismaService: PrismaService,
     private readonly authUtilsService: AuthUtilsService,
   ) {
-    // Initialize JWKS client for Google public key retrieval
-    // Keys are cached and automatically rotated
     this.jwksClient = new JwksClient({
       jwksUri: GOOGLE_OAUTH_CONFIG.ENDPOINTS.JWKS,
       cache: true,
@@ -112,46 +60,6 @@ export class GoogleOAuthService {
     });
   }
 
-  /**
-   * Generate a cryptographically secure random state token
-   * Used to prevent CSRF attacks
-   */
-  private generateStateToken(): string {
-    return crypto.randomBytes(32).toString('hex');
-  }
-
-  /**
-   * Generate PKCE code verifier
-   * A high-entropy cryptographic random string using unreserved characters
-   * RFC 7636 compliant (43-128 characters)
-   */
-  private generateCodeVerifier(): string {
-    return crypto.randomBytes(32).toString('base64url');
-  }
-
-  /**
-   * Generate PKCE code challenge from verifier
-   * SHA256 hash of the code verifier, base64url encoded
-   */
-  private generateCodeChallenge(verifier: string): string {
-    return crypto.createHash('sha256').update(verifier).digest('base64url');
-  }
-
-  /**
-   * Generate a unique username from Google profile
-   */
-  private generateUsername(googleUser: IGoogleUserInfo): string {
-    const baseName =
-      googleUser.given_name || googleUser.name?.split(' ')[0] || 'user';
-    const sanitized = baseName.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const uniqueSuffix = crypto.randomBytes(4).toString('hex');
-    return `${sanitized}_${uniqueSuffix}`;
-  }
-
-  /**
-   * Get Google's public signing key for ID token verification
-   * Keys are cached and automatically rotated by JWKS client
-   */
   private async getGooglePublicKey(kid: string): Promise<string> {
     try {
       const key = await this.jwksClient.getSigningKey(kid);
@@ -166,40 +74,23 @@ export class GoogleOAuthService {
     }
   }
 
-  /**
-   * Verify and decode Google ID token with signature verification
-   * Production-ready implementation using Google's public keys (JWKS)
-   *
-   * This ensures:
-   * 1. The token was actually signed by Google (not forged)
-   * 2. The token hasn't been tampered with
-   * 3. The token is for our application (audience check)
-   * 4. The token hasn't expired
-   * 5. The token is from the correct issuer (Google)
-   */
   private async verifyIdToken(idToken: string): Promise<IGoogleIdTokenClaims> {
     try {
       const { clientId } = getGoogleOAuthCredentials();
-
-      // Decode header to get 'kid' (Key ID) - which public key to use
       const decoded = jwt.decode(idToken, { complete: true });
 
       if (!decoded || typeof decoded === 'string' || !decoded.header.kid) {
         throw new Error('Invalid token format or missing kid');
       }
 
-      // Fetch Google's public key using the kid from token header
       const publicKey = await this.getGooglePublicKey(decoded.header.kid);
-
-      // Verify signature and validate claims in one step
       const payload = jwt.verify(idToken, publicKey, {
-        algorithms: ['RS256'], // Google uses RS256 (RSA with SHA-256)
+        algorithms: ['RS256'],
         issuer: ['accounts.google.com', `https://${'accounts.google.com'}`],
-        audience: clientId, // Ensures token is for our app
-        clockTolerance: 60, // Allow 60 seconds clock skew
+        audience: clientId,
+        clockTolerance: 60,
       }) as IGoogleIdTokenClaims;
 
-      // Additional validation for email verification
       if (!payload.email_verified) {
         throw new Error('Email not verified by Google');
       }
@@ -208,14 +99,12 @@ export class GoogleOAuthService {
         `ID token verified successfully for: ${payload.email}`,
         this.context,
       );
-
       return payload;
     } catch (error) {
       if (error instanceof jwt.TokenExpiredError) {
         this.customLogger.warn('ID token expired', this.context);
         throw AppError.unauthorized('ID token has expired');
       }
-
       if (error instanceof jwt.JsonWebTokenError) {
         this.customLogger.warn(
           `Invalid ID token: ${error.message}`,
@@ -223,7 +112,6 @@ export class GoogleOAuthService {
         );
         throw AppError.unauthorized('Invalid ID token signature');
       }
-
       this.customLogger.error(
         'Failed to verify ID token',
         error instanceof Error ? error.stack : undefined,
@@ -246,13 +134,10 @@ export class GoogleOAuthService {
       : undefined;
 
     const { clientId, redirectUri } = getGoogleOAuthCredentials();
+    const state = generateStateToken();
+    const codeVerifier = generateCodeVerifier();
+    const codeChallenge = generateCodeChallenge(codeVerifier);
 
-    // Generate state and PKCE parameters
-    const state = this.generateStateToken();
-    const codeVerifier = this.generateCodeVerifier();
-    const codeChallenge = this.generateCodeChallenge(codeVerifier);
-
-    // Store state and code verifier in Redis for validation
     const stateData: IGoogleOAuthState = {
       state,
       codeVerifier,
@@ -269,7 +154,6 @@ export class GoogleOAuthService {
       GOOGLE_OAUTH_CONFIG.STATE.TTL_SECONDS,
     );
 
-    // Build authorization URL
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
@@ -283,76 +167,12 @@ export class GoogleOAuthService {
     });
 
     const authUrl = `${GOOGLE_OAUTH_CONFIG.ENDPOINTS.AUTHORIZATION}?${params.toString()}`;
-
     this.customLogger.log(
       `Generated Google OAuth authorization URL for IP: ${meta.ip}`,
       this.context,
     );
 
     return { url: authUrl, state };
-  }
-
-  /**
-   * Exchange authorization code for tokens
-   * Uses PKCE code verifier for validation
-   */
-  private async exchangeCodeForTokens(
-    code: string,
-    codeVerifier: string,
-  ): Promise<IGoogleTokenResponse> {
-    const { clientId, clientSecret, redirectUri } = getGoogleOAuthCredentials();
-
-    const params = new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      code,
-      code_verifier: codeVerifier,
-      grant_type: GOOGLE_OAUTH_CONFIG.GRANT_TYPES.AUTHORIZATION_CODE,
-      redirect_uri: redirectUri,
-    });
-
-    const response = await fetch(GOOGLE_OAUTH_CONFIG.ENDPOINTS.TOKEN, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: params.toString(),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      this.customLogger.error(
-        `Failed to exchange code for tokens: ${JSON.stringify(errorData)}`,
-        undefined,
-        this.context,
-      );
-      throw AppError.unauthorized('Failed to authenticate with Google');
-    }
-
-    return response.json() as Promise<IGoogleTokenResponse>;
-  }
-
-  /**
-   * Fetch user info from Google using access token
-   */
-  private async getUserInfo(accessToken: string): Promise<IGoogleUserInfo> {
-    const response = await fetch(GOOGLE_OAUTH_CONFIG.ENDPOINTS.USERINFO, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      this.customLogger.error(
-        `Failed to fetch user info: ${JSON.stringify(errorData)}`,
-        undefined,
-        this.context,
-      );
-      throw AppError.unauthorized('Failed to get user information from Google');
-    }
-
-    return response.json() as Promise<IGoogleUserInfo>;
   }
 
   /**
@@ -365,8 +185,6 @@ export class GoogleOAuthService {
     meta: { ip: string; userAgent: string; device?: string },
   ): Promise<IGoogleOAuthLoginResponse> {
     const { ip, userAgent, device } = meta;
-
-    // Validate state parameter
     const stateKey = `${config.redis_cache_key_prefix}:${GOOGLE_OAUTH_CONFIG.STATE.CACHE_PREFIX}:${state}`;
     const stateData = await this.redisService.get<IGoogleOAuthState>(stateKey);
 
@@ -380,27 +198,23 @@ export class GoogleOAuthService {
       );
     }
 
-    // Delete state from Redis (single-use)
     await this.redisService.del(stateKey);
 
-    // Validate state matches
     if (stateData.state !== state) {
       this.customLogger.warn('OAuth state mismatch', this.context);
       throw AppError.badRequest('Invalid OAuth state');
     }
 
-    // Exchange code for tokens using PKCE
-    const tokenResponse = await this.exchangeCodeForTokens(
+    const tokenResponse = await exchangeGoogleCodeForTokens(
       code,
       stateData.codeVerifier,
+      this.customLogger,
+      this.context,
     );
 
-    // Extract user info from ID token with signature verification (most secure)
     let googleUser: IGoogleUserInfo | null = null;
-
     if (tokenResponse.id_token) {
       try {
-        // Verify token signature using Google's public keys
         const idTokenClaims = await this.verifyIdToken(tokenResponse.id_token);
         googleUser = {
           sub: idTokenClaims.sub,
@@ -412,8 +226,6 @@ export class GoogleOAuthService {
           picture: idTokenClaims.picture,
         };
       } catch (error) {
-        // Signature verification failed - do NOT fallback to userinfo
-        // This is a security violation
         this.customLogger.error(
           'ID token verification failed - possible forgery attempt',
           error instanceof Error ? error.stack : undefined,
@@ -424,11 +236,13 @@ export class GoogleOAuthService {
         );
       }
     } else {
-      // No ID token provided, fallback to userinfo endpoint
-      googleUser = await this.getUserInfo(tokenResponse.access_token);
+      googleUser = await fetchGoogleUserInfo(
+        tokenResponse.access_token,
+        this.customLogger,
+        this.context,
+      );
     }
 
-    // Validate email is verified
     if (!googleUser.email_verified) {
       this.customLogger.warn(
         `Google user email not verified: ${googleUser.email}`,
@@ -439,7 +253,6 @@ export class GoogleOAuthService {
       );
     }
 
-    // Find or create user
     const result = await this.findOrCreateUser(googleUser, {
       ip,
       userAgent,
@@ -451,143 +264,34 @@ export class GoogleOAuthService {
       this.context,
     );
 
-    // Re-validate redirectUrl from state as defense-in-depth before returning
     const safeRedirectUrl = stateData.redirectUrl
       ? validateOAuthRedirectUrl(stateData.redirectUrl)
       : undefined;
 
-    // Include redirectUrl from state if it exists
     return {
       ...result,
       redirectUrl: safeRedirectUrl,
     };
   }
 
-  private assertAccountActive(status: string): void {
-    if (status === 'BLOCKED' || status === 'SUSPENDED') {
-      throw AppError.forbidden(
-        `Your account has been ${status.toLowerCase()}. Please contact support.`,
-      );
-    }
-    if (status === 'DELETED' || status === 'INACTIVE') {
-      throw AppError.unauthorized('Invalid credentials');
-    }
-  }
-
-  private async linkGoogleToLocalAccount(
-    existingUserId: string,
-    googleUser: IGoogleUserInfo,
-  ) {
-    const linked = await this.prismaService.$transaction(async (tx) => {
-      const linkedUser = await tx.authUser.update({
-        where: { id: existingUserId },
-        data: { providerId: googleUser.sub, verified: true },
-        select: {
-          id: true,
-          email: true,
-          username: true,
-          role: true,
-          verified: true,
-          status: true,
-          provider: true,
-          providerId: true,
-          tokenVersion: true,
-        },
-      });
-
-      const existingProfile = await tx.userProfile.findUnique({
-        where: { authId: linkedUser.id },
-        select: { id: true, firstName: true, lastName: true, avatarUrl: true },
-      });
-      const defaultFirstName =
-        googleUser.given_name || googleUser.name?.split(' ')[0] || '';
-
-      if (!existingProfile) {
-        await tx.userProfile.create({
-          data: {
-            authId: linkedUser.id,
-            firstName: defaultFirstName,
-            lastName: googleUser.family_name || '',
-            avatarUrl: googleUser.picture || null,
-          },
-        });
-      } else {
-        const profilePatch: {
-          firstName?: string;
-          lastName?: string;
-          avatarUrl?: string;
-        } = {};
-        if (!existingProfile.firstName) {
-          profilePatch.firstName = defaultFirstName;
-        }
-        if (!existingProfile.lastName && googleUser.family_name) {
-          profilePatch.lastName = googleUser.family_name;
-        }
-        if (!existingProfile.avatarUrl && googleUser.picture) {
-          profilePatch.avatarUrl = googleUser.picture;
-        }
-        if (Object.keys(profilePatch).length > 0) {
-          await tx.userProfile.update({
-            where: { authId: linkedUser.id },
-            data: profilePatch,
-          });
-        }
-      }
-
-      return linkedUser;
-    });
-
-    this.customLogger.log(
-      `Auto-linked Google account (${googleUser.sub}) to existing local user: ${googleUser.email}`,
-      this.context,
-    );
-    return linked;
-  }
-
-  /**
-   * Find existing user or create new one from Google profile
-   */
   private async findOrCreateUser(
     googleUser: IGoogleUserInfo,
     meta: { ip: string; userAgent: string; device?: string },
   ): Promise<IGoogleOAuthLoginResponse> {
-    const { ip, userAgent, device } = meta;
-
-    // Check if user exists by provider ID (Google's sub) — includes linked local accounts
     let user = await this.prismaService.authUser.findFirst({
       where: { providerId: googleUser.sub },
-      select: {
-        id: true,
-        email: true,
-        username: true,
-        role: true,
-        verified: true,
-        status: true,
-        provider: true,
-        providerId: true,
-        tokenVersion: true,
-      },
+      select: GOOGLE_USER_SELECT,
     });
 
     let isNewUser = false;
 
     if (user) {
-      this.assertAccountActive(user.status);
+      assertGoogleAccountActive(user.status);
     } else {
       const existingUserWithEmail =
         await this.prismaService.authUser.findUnique({
           where: { email: googleUser.email },
-          select: {
-            id: true,
-            email: true,
-            username: true,
-            role: true,
-            verified: true,
-            status: true,
-            provider: true,
-            providerId: true,
-            tokenVersion: true,
-          },
+          select: GOOGLE_USER_SELECT,
         });
 
       if (existingUserWithEmail) {
@@ -601,316 +305,43 @@ export class GoogleOAuthService {
             'Tài khoản Google chưa xác minh email nên không thể tự liên kết. Vui lòng đăng nhập bằng email và mật khẩu.',
           );
         }
-        this.assertAccountActive(existingUserWithEmail.status);
-        user = await this.linkGoogleToLocalAccount(
+        assertGoogleAccountActive(existingUserWithEmail.status);
+        user = await linkGoogleToLocalAccountRecord(
+          this.prismaService,
+          this.customLogger,
+          this.context,
           existingUserWithEmail.id,
           googleUser,
         );
       } else {
-        const username = this.generateUsername(googleUser);
-        user = await this.prismaService.$transaction(async (tx) => {
-          const newUser = await tx.authUser.create({
-            data: {
-              email: googleUser.email,
-              username,
-              password: '',
-              role: 'USER',
-              verified: true,
-              status: 'ACTIVE',
-              provider: 'google',
-              providerId: googleUser.sub,
-            },
-            select: {
-              id: true,
-              email: true,
-              username: true,
-              role: true,
-              verified: true,
-              status: true,
-              provider: true,
-              providerId: true,
-              tokenVersion: true,
-            },
-          });
-
-          await tx.authSecurity.create({
-            data: { authId: newUser.id, failedAttempts: 0 },
-          });
-
-          await tx.userProfile.create({
-            data: {
-              authId: newUser.id,
-              firstName:
-                googleUser.given_name || googleUser.name?.split(' ')[0] || '',
-              lastName: googleUser.family_name || '',
-              avatarUrl: googleUser.picture || null,
-            },
-          });
-
-          return newUser;
-        });
-
-        isNewUser = true;
-        this.customLogger.log(
-          `New user created via Google OAuth: ${googleUser.email}`,
+        user = await createGoogleAuthUserRecord(
+          this.prismaService,
+          this.customLogger,
           this.context,
+          googleUser,
         );
+        isNewUser = true;
       }
     }
 
-    // Generate tokens
-    return this.generateTokensForUser(
+    return issueTokensForGoogleUser(
+      {
+        redisService: this.redisService,
+        prismaService: this.prismaService,
+        authUtilsService: this.authUtilsService,
+        customLogger: this.customLogger,
+        context: this.context,
+      },
       user,
-      { ip, userAgent, device },
+      meta,
       isNewUser,
     );
-  }
-
-  /**
-   * Generate access and refresh tokens for authenticated user
-   */
-  private async generateTokensForUser(
-    user: {
-      id: string;
-      email: string;
-      username: string;
-      role: UserRole;
-      tokenVersion: number;
-      verified: boolean;
-      provider: string;
-      providerId: string | null;
-    },
-    meta: { ip: string; userAgent: string; device?: string },
-    isNewUser: boolean,
-  ): Promise<IGoogleOAuthLoginResponse> {
-    const { ip, userAgent, device } = meta;
-
-    // Distributed lock to prevent concurrent login race conditions
-    const lockKey = `${config.redis_cache_key_prefix}:lock:login:${user.id}`;
-    const lockAcquired = await this.redisService.setNX(lockKey, '1', 5);
-
-    if (!lockAcquired) {
-      throw AppError.conflict(
-        'Another login is in progress. Please try again in a moment.',
-      );
-    }
-
-    try {
-      // Generate JTI
-      const jti = this.authUtilsService.generateSecureId();
-
-      // Create access token
-      const accessToken = this.authUtilsService.createAccessToken({
-        userId: user.id,
-        role: user.role,
-        tokenVersion: user.tokenVersion, // Include tokenVersion for hybrid JWT validation
-      });
-
-      // Create refresh token with JTI
-      const refreshToken = this.authUtilsService.createRefreshToken(
-        { userId: user.id },
-        jti,
-      );
-
-      // Hash the refresh token for storage
-      const tokenHash = this.authUtilsService.hashToken(refreshToken);
-
-      // Calculate TTL
-      const refreshTokenTTL = this.parseExpiryToSeconds(
-        AUTH_CONFIG.TOKEN_EXPIRY.REFRESH,
-      );
-
-      // Store refresh token in Redis
-      const refreshTokenKey = `${config.redis_cache_key_prefix}:${AUTH_CONFIG.CACHE_PREFIXES.REFRESH_TOKEN}:${user.id}:${jti}`;
-
-      const storedTokenData: IStoredRefreshToken = {
-        userId: user.id,
-        jti,
-        tokenHash,
-        ip,
-        userAgent,
-        device,
-        createdAt: new Date().toISOString(),
-      };
-
-      await this.redisService.set(
-        refreshTokenKey,
-        storedTokenData,
-        refreshTokenTTL,
-      );
-
-      // Track session
-      await this.addUserSession(user.id, jti, refreshTokenTTL);
-
-      // Enforce max devices
-      await this.enforceMaxDevices(
-        user.id,
-        AUTH_CONFIG.SESSION.MAX_DEVICES_PER_USER,
-      ).catch((error) => {
-        this.customLogger.warn(
-          `Failed to enforce max devices: ${error instanceof Error ? error.message : String(error)}`,
-          this.context,
-        );
-      });
-
-      // Log login attempt (fire-and-forget)
-      void this.logLoginAttempt({
-        authId: user.id,
-        ip,
-        userAgent,
-        device,
-        success: true,
-        provider: 'google',
-      });
-
-      return {
-        accessToken,
-        refreshToken,
-        user: {
-          id: user.id,
-          email: user.email,
-          username: user.username,
-          role: user.role,
-          verified: user.verified,
-          provider: user.provider,
-          providerId: user.providerId || '',
-        },
-        expiresIn: this.parseExpiryToSeconds(AUTH_CONFIG.TOKEN_EXPIRY.ACCESS),
-        isNewUser,
-      };
-    } finally {
-      await this.redisService.del(lockKey);
-    }
-  }
-
-  /**
-   * Parse expiry string to seconds
-   */
-  private parseExpiryToSeconds(expiry: string): number {
-    const match = expiry.match(/^(\d+)([smhd])$/);
-    if (!match) return 900; // Default 15 minutes
-
-    const value = parseInt(match[1], 10);
-    const unit = match[2];
-
-    switch (unit) {
-      case 's':
-        return value;
-      case 'm':
-        return value * 60;
-      case 'h':
-        return value * 3600;
-      case 'd':
-        return value * 86400;
-      default:
-        return 900;
-    }
-  }
-
-  /**
-   * Add session to user's session list
-   */
-  private async addUserSession(
-    userId: string,
-    jti: string,
-    ttl: number,
-  ): Promise<void> {
-    const sessionKey = `${config.redis_cache_key_prefix}:${AUTH_CONFIG.CACHE_PREFIXES.USER_SESSIONS}:${userId}`;
-    const sessions = (await this.redisService.get<string[]>(sessionKey)) || [];
-
-    if (!sessions.includes(jti)) {
-      sessions.push(jti);
-    }
-
-    await this.redisService.set(sessionKey, sessions, ttl);
-  }
-
-  /**
-   * Enforce maximum number of devices per user
-   */
-  private async enforceMaxDevices(
-    userId: string,
-    maxDevices: number,
-  ): Promise<void> {
-    const sessionKey = `${config.redis_cache_key_prefix}:${AUTH_CONFIG.CACHE_PREFIXES.USER_SESSIONS}:${userId}`;
-    const sessions = (await this.redisService.get<string[]>(sessionKey)) || [];
-
-    if (sessions.length > maxDevices) {
-      // Remove oldest sessions
-      const sessionsToRemove = sessions.slice(0, sessions.length - maxDevices);
-
-      for (const jti of sessionsToRemove) {
-        const tokenKey = `${config.redis_cache_key_prefix}:${AUTH_CONFIG.CACHE_PREFIXES.REFRESH_TOKEN}:${userId}:${jti}`;
-        await this.redisService.del(tokenKey);
-      }
-
-      // Update session list — giữ hạn bằng refresh token, nếu không key sống mãi trong Redis
-      const remainingSessions = sessions.slice(sessions.length - maxDevices);
-      await this.redisService.set(
-        sessionKey,
-        remainingSessions,
-        this.parseExpiryToSeconds(AUTH_CONFIG.TOKEN_EXPIRY.REFRESH),
-      );
-    }
-  }
-
-  /**
-   * Log login attempt to database
-   */
-  private async logLoginAttempt(data: {
-    authId: string;
-    ip: string;
-    userAgent: string;
-    device?: string;
-    success: boolean;
-    failureReason?: string;
-    provider?: string;
-  }): Promise<void> {
-    try {
-      await this.prismaService.loginHistory.create({
-        data: {
-          authId: data.authId,
-          ipAddress: data.ip,
-          userAgent: data.userAgent,
-          device_id: data.device,
-          action: LoginAction.login,
-          success: data.success,
-          failureReason: data.failureReason,
-        },
-      });
-    } catch (error) {
-      this.customLogger.error(
-        `Failed to log login attempt: ${error instanceof Error ? error.message : String(error)}`,
-        undefined,
-        this.context,
-      );
-    }
   }
 
   /**
    * Revoke Google OAuth token (for logout)
    */
   async revokeGoogleToken(token: string): Promise<void> {
-    try {
-      const response = await fetch(
-        `${GOOGLE_OAUTH_CONFIG.ENDPOINTS.REVOKE}?token=${token}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-        },
-      );
-
-      if (!response.ok) {
-        this.customLogger.warn('Failed to revoke Google token', this.context);
-      }
-    } catch (error) {
-      this.customLogger.error(
-        `Error revoking Google token: ${error instanceof Error ? error.message : String(error)}`,
-        undefined,
-        this.context,
-      );
-    }
+    return revokeGoogleOAuthToken(token, this.customLogger, this.context);
   }
 }

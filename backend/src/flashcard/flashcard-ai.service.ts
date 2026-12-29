@@ -1,8 +1,22 @@
+import { ContentStatus } from '@prisma/client';
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
-import { type AiProvenanceSummary } from '../ai-sources/ai-source.constant';
+import {
+  extractGcsObjectPath,
+  extractRagCandidateArticleSlugs,
+  groupUniqueHisgoRagSources,
+  formatNumberedRagSourcesForPrompt,
+} from '../ai-assistant/ai-assistant.rag';
+import {
+  AI_SOURCE_LIMITS,
+  type AiProvenanceSummary,
+} from '../ai-sources/ai-source.constant';
 import { AiSourceResolverService } from '../ai-sources/ai-source-resolver.service';
 import config from '../common/config/app.config';
-import { GoogleAiService } from '../common/services/google-ai.service';
+import {
+  GoogleAiService,
+  type RagGroundingChunk,
+  type GroundedJsonResult,
+} from '../common/services/google-ai.service';
 import { PrismaService } from '../common/services/prisma.service';
 import { GenerateFlashcardsDto } from './dto/flashcard.dto';
 import {
@@ -80,6 +94,58 @@ function resolveSingleSourceTitle(
   return undefined;
 }
 
+function resolveCardSourceTitles(
+  hint: string | undefined,
+  sourceTitles: readonly (string | undefined)[],
+  selectedTitles: ReadonlySet<string | null>,
+): string[] {
+  if (!hint) return [];
+  if (selectedTitles.has(hint)) return [hint];
+  const titles = new Set<string>();
+  for (const match of hint.matchAll(/\[([^[\]]+)\]/g)) {
+    for (const token of match[1].split(',')) {
+      const index = token.trim();
+      if (!/^[1-9]\d*$/.test(index)) continue;
+      const title = sourceTitles[Number(index) - 1];
+      if (title) titles.add(title);
+    }
+  }
+  return [...titles];
+}
+
+function assignCardSources(
+  cards: GeneratedCardDraft[],
+  sourceTitles: readonly (string | undefined)[],
+  titles: ReadonlySet<string | null>,
+): void {
+  for (const card of cards) {
+    const resolved = resolveCardSourceTitles(
+      card.sourceHint,
+      sourceTitles,
+      titles,
+    );
+    if (resolved.length) card.sourceTitles = resolved;
+    card.sourceHint =
+      resolved.join(' · ') || FLASHCARD_MESSAGES.UNKNOWN_SOURCE_HINT;
+  }
+}
+
+function resolveWebSources(
+  enabled: boolean,
+  grounded: GroundedJsonResult<unknown>,
+) {
+  if (!enabled)
+    return { usedGoogleSearch: false, webSources: [], webSearchQueries: [] };
+  const webSources = extractFlashcardWebSources(grounded.groundingChunks ?? []);
+  const webSearchQueries = extractFlashcardWebQueries(
+    grounded.webSearchQueries,
+  );
+  const usedGoogleSearch = Boolean(
+    grounded.usedGoogleSearch || webSources.length || webSearchQueries.length,
+  );
+  return { usedGoogleSearch, webSources, webSearchQueries };
+}
+
 @Injectable()
 export class FlashcardAiService {
   private readonly googleAi: GoogleAiService;
@@ -117,9 +183,6 @@ export class FlashcardAiService {
       includeWrongQuizzes,
       maxNotes: FLASHCARD_LIMITS.MAX_AI_NOTES,
       maxWrongQuizzes: maxCards,
-      keywordHint: topicHint,
-      allowKeywordArticleFallback: true,
-      keywordArticleLimit: 5,
       useRagExpansion: effectiveUseRag,
     });
 
@@ -131,37 +194,32 @@ export class FlashcardAiService {
       throw new BadRequestException(FLASHCARD_MESSAGES.NO_AI_SOURCES);
     }
 
-    const strictSourceMode =
-      resolved.hasExplicitSources && !effectiveUseRag && !useGoogleSearch;
+    const strictSourceMode = resolved.strictSourceMode && !useGoogleSearch;
     const fallbackSourceTitle = resolveSingleSourceTitle(articles, lessons);
 
     if (this.googleAi.isConfigured()) {
-      const aiOutcome = await this.callGemini(
+      const { sources, attempted } = await this.retrieveSources(
+        effectiveUseRag,
         topicHint,
-        notes,
         articles,
         lessons,
-        wrongQuestions,
-        maxCards,
-        effectiveUseRag,
-        useGoogleSearch,
-        strictSourceMode,
-        fallbackSourceTitle,
       );
-      if (aiOutcome && aiOutcome.result.cards.length > 0) {
-        if (aiOutcome.result.cards.length < maxCards) {
-          const topUp = buildHeuristicFlashcardPreview(
-            topicHint,
-            notes,
-            articles,
-            wrongQuestions,
-            maxCards * 2,
-            lessons,
-          );
-          for (const card of topUp.cards) {
-            pushUniqueCard(aiOutcome.result.cards, card, maxCards);
-          }
-        }
+      const aiOutcome =
+        attempted && !sources.length && !hasAnyResolved
+          ? null
+          : await this.callGemini(
+              topicHint,
+              notes,
+              articles,
+              lessons,
+              wrongQuestions,
+              maxCards,
+              sources,
+              useGoogleSearch,
+              strictSourceMode || attempted,
+              fallbackSourceTitle,
+            );
+      if (aiOutcome) {
         const cards = ensureCardsSourceHint(aiOutcome.result.cards, {
           articles,
           lessons,
@@ -259,6 +317,61 @@ export class FlashcardAiService {
     };
   }
 
+  private async resolveRagTitles(
+    sources: readonly RagGroundingChunk[],
+  ): Promise<(string | undefined)[]> {
+    // Only the source URI identifies this article, not links in its body.
+    const slugs = sources.map(({ uri, title }) => {
+      const path = extractGcsObjectPath(uri || title);
+      const articlePath = path.startsWith('articles/') ? 'hisgo/' + path : path;
+      const file = path.includes('/') ? articlePath : 'hisgo/articles/' + path;
+      return extractRagCandidateArticleSlugs([{ uri: file }]).at(0);
+    });
+    const candidates = [...new Set(slugs.filter((slug) => slug !== undefined))];
+    const articles = candidates.length
+      ? await this.prisma.article.findMany({
+          where: { slug: { in: candidates }, status: ContentStatus.PUBLISHED },
+          select: { slug: true, title: true },
+        })
+      : [];
+    const bySlug = new Map(
+      articles.map(({ slug, title }) => [slug, title.trim()]),
+    );
+    // Keep missing entries in place to preserve the numbering sent to Gemini.
+    return sources.map(({ title }, i) => {
+      const slug = slugs[i];
+      if (slug) return bySlug.get(slug);
+      return /\.md$/i.test(title.trim()) ? undefined : title.trim();
+    });
+  }
+
+  private async retrieveSources(
+    effectiveUseRag: boolean,
+    topicHint: string | undefined,
+    articles: SourceArticleItem[],
+    lessons: SourceLessonItem[],
+  ) {
+    const ragCorpus = effectiveUseRag
+      ? config.google_cloud_rag_corpus?.trim()
+      : undefined;
+    const query =
+      topicHint ||
+      [...articles, ...lessons].map((item) => item.title).join('\n');
+    if (!ragCorpus || !query) return { sources: [], attempted: false };
+    const retrieved = await this.googleAi.retrieveRagContexts({
+      ragCorpus,
+      query,
+      topK: config.google_cloud_rag_top_k,
+      vectorDistanceThreshold: config.google_cloud_rag_distance_threshold,
+      timeoutMs: AI_SOURCE_LIMITS.RAG_RETRIEVE_TIMEOUT_MS,
+      contextLabel: 'flashcard-retrieve',
+    });
+    const sources = groupUniqueHisgoRagSources(retrieved ?? []).filter(
+      (item) => item.text,
+    );
+    return { sources, attempted: true };
+  }
+
   private async callGemini(
     topicHint: string | undefined,
     notes: SourceNoteItem[],
@@ -266,7 +379,7 @@ export class FlashcardAiService {
     lessons: SourceLessonItem[],
     wrongQuestions: SourceWrongQuestion[],
     maxCards: number,
-    effectiveUseRag: boolean,
+    sources: RagGroundingChunk[],
     useGoogleSearch: boolean,
     strictSourceMode: boolean,
     fallbackSourceTitle?: string,
@@ -278,30 +391,38 @@ export class FlashcardAiService {
     webSources: FlashcardWebSource[];
     webSearchQueries: string[];
   } | null> {
-    const ragCorpus =
-      !useGoogleSearch &&
-      effectiveUseRag &&
-      (topicHint || articles.length > 0 || lessons.length > 0)
-        ? config.google_cloud_rag_corpus
-        : '';
-    const systemPrompt = strictSourceMode
-      ? `${FLASHCARD_AI_SYSTEM_PROMPT}\n${FLASHCARD_STRICT_SOURCE_DIRECTIVE}`
-      : FLASHCARD_AI_SYSTEM_PROMPT;
+    const usedRag = sources.length > 0;
+    const systemPrompt = [
+      FLASHCARD_AI_SYSTEM_PROMPT,
+      strictSourceMode && !usedRag ? FLASHCARD_STRICT_SOURCE_DIRECTIVE : '',
+      usedRag
+        ? 'Chỉ dùng tài liệu đã cho. Nếu thẻ dựa trên tư liệu HISGO đánh số, ghi sourceHint theo mẫu "[1]" hoặc "[1], [2]" khi có nhiều nguồn. Nếu dựa trên tài liệu người học chọn, ghi đúng tên tài liệu.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const context = buildPromptContext(
+      topicHint,
+      notes,
+      articles,
+      wrongQuestions,
+      maxCards,
+      lessons,
+      strictSourceMode,
+    );
 
     const grounded = await this.googleAi.generateGroundedJson<{
       deckTitle?: unknown;
       cards?: Array<{ front?: unknown; back?: unknown; sourceHint?: unknown }>;
     }>({
       systemPrompt,
-      userPrompt: buildPromptContext(
-        topicHint,
-        notes,
-        articles,
-        wrongQuestions,
-        maxCards,
-        lessons,
-        strictSourceMode,
-      ),
+      userPrompt: usedRag
+        ? [
+            context,
+            'TƯ LIỆU HISGO:',
+            formatNumberedRagSourcesForPrompt(sources),
+          ].join('\n')
+        : context,
       temperature: FLASHCARD_LIMITS.AI_TEMPERATURE,
       maxOutputTokens: FLASHCARD_LIMITS.AI_MAX_OUTPUT_TOKENS,
       timeoutMs: FLASHCARD_LIMITS.AI_TIMEOUT_MS,
@@ -309,13 +430,7 @@ export class FlashcardAiService {
         ? 'flashcard-google-search'
         : 'flashcard-rag',
       enableGoogleSearch: useGoogleSearch,
-      ragCorpus: useGoogleSearch ? undefined : ragCorpus || undefined,
-      ...(!useGoogleSearch && ragCorpus
-        ? {
-            topK: config.google_cloud_rag_top_k,
-            vectorDistanceThreshold: config.google_cloud_rag_distance_threshold,
-          }
-        : {}),
+      ...(usedRag ? { ragThinkingLevel: 'LOW' } : {}),
     });
 
     if (!grounded) return null;
@@ -327,29 +442,31 @@ export class FlashcardAiService {
     );
     if (!parsed) return null;
 
-    const chunks = grounded.groundingChunks ?? [];
-    const webSources = useGoogleSearch
-      ? extractFlashcardWebSources(chunks)
-      : [];
-    const webSearchQueries = useGoogleSearch
-      ? extractFlashcardWebQueries(grounded.webSearchQueries)
-      : [];
-    const ragChunkCount = chunks.filter((chunk) => !chunk.isWeb).length;
-    const usedGoogleSearch =
-      useGoogleSearch &&
-      Boolean(
-        grounded.usedGoogleSearch ||
-        webSources.length > 0 ||
-        webSearchQueries.length > 0,
+    if (usedRag) {
+      const titles = new Set(
+        [...articles, ...lessons, ...notes].map((item) => item.title),
       );
-
+      const sourceTitles = await this.resolveRagTitles(sources);
+      assignCardSources(parsed.cards, sourceTitles, titles);
+    }
+    if (parsed.cards.length < maxCards) {
+      const topUp = buildHeuristicFlashcardPreview(
+        topicHint,
+        notes,
+        articles,
+        wrongQuestions,
+        maxCards * 2,
+        lessons,
+      );
+      for (const card of topUp.cards) {
+        pushUniqueCard(parsed.cards, card, maxCards);
+      }
+    }
     return {
       result: parsed,
-      usedRag: !useGoogleSearch && Boolean(grounded.usedRag),
-      usedGoogleSearch,
-      ragChunkCount,
-      webSources,
-      webSearchQueries,
+      usedRag,
+      ragChunkCount: sources.length,
+      ...resolveWebSources(useGoogleSearch, grounded),
     };
   }
 }

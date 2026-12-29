@@ -20,6 +20,7 @@ export interface MindmapNodeData {
   y: number;
   title: string;
   badge?: string;
+  entityLabel?: string;
   dateLabel?: string;
   note?: string;
   imageUrl?: string;
@@ -28,6 +29,7 @@ export interface MindmapNodeData {
   side?: MindmapBranchSide;
   color: MindmapBranchColor;
   articleRef?: MindmapArticleRef;
+  articleRefs?: MindmapArticleRef[];
 }
 
 export interface MindmapEdgeData {
@@ -35,6 +37,8 @@ export interface MindmapEdgeData {
   fromId: string;
   toId: string;
   label?: string;
+  relationLabel?: string;
+  relationNote?: string;
   isCrossLink?: boolean;
 }
 

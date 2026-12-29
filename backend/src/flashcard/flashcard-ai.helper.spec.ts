@@ -227,10 +227,17 @@ describe('flashcard-ai.helper', () => {
     expect(strictPrompt).toContain('BÀI HỌC CHƯƠNG TRÌNH');
     expect(strictPrompt).toContain('GHI CHÚ CỦA NGƯỜI HỌC');
     expect(strictPrompt).toContain('CÂU QUIZ TỪNG LÀM SAI');
-    expect(strictPrompt).toContain('Ưu tiên lọc và tổng hợp');
+    expect(strictPrompt).toContain('Chỉ sử dụng thông tin trong tư liệu');
+    expect(strictPrompt).toContain('Chủ đề: Nhà Ngô');
+
+    const topic = 'Cách mạng Pháp năm 1789';
+    const prompt = buildPromptContext(topic, [], [], [], 5);
+    expect(prompt).toContain(topic);
+    expect(prompt).not.toMatch(/Việt Nam|SGK|3–5 câu|60–150 từ|Chỉ sử dụng/);
 
     const emptyPrompt = buildPromptContext(undefined, [], [], [], 3, [], false);
-    expect(emptyPrompt).toContain('ĐÚNG 3 thẻ');
+    expect(emptyPrompt).toContain('tối đa 3 thẻ');
+    expect(emptyPrompt).not.toContain('Chủ đề:');
     expect(emptyPrompt).not.toContain('TƯ LIỆU NGƯỜI HỌC ĐÃ CHỌN');
   });
 

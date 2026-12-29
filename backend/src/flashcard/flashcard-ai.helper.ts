@@ -97,7 +97,9 @@ export function buildPromptContext(
   return [
     `Hãy tạo tối đa ${maxCards} thẻ ghi nhớ. Có thể tạo ít hơn nếu tư liệu không đủ cho các thẻ khác nhau.`,
     topicHint ? `Chủ đề: ${topicHint}` : '',
-    strictSourceMode ? 'Chỉ sử dụng thông tin trong tư liệu được cung cấp.' : '',
+    strictSourceMode
+      ? 'Chỉ sử dụng thông tin trong tư liệu được cung cấp.'
+      : '',
     hasAttachedMaterials ? `\n--- TƯ LIỆU NGƯỜI HỌC ĐÃ CHỌN ---` : '',
     articleLines.length
       ? `\n--- BÀI VIẾT THAM KHẢO ---\n${articleLines.join('\n')}`

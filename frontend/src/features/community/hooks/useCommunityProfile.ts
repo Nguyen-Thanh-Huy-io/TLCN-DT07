@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { io } from 'socket.io-client';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { AuthModalTab, openAuthModal } from '@/components/auth/auth-modal.store';
@@ -13,15 +14,27 @@ import {
   type CommunityMemberProfile,
   type CommunityMemberSummary,
   type CommunityPost,
+  type MyManagedPost,
 } from '../api';
 import { normalizeSearchText } from '../community-content.util';
 import {
-  type CommunityProfileViewProps,
   type ProfileComputedStats,
   ProfileTabKey,
-} from '../components/CommunityProfileView';
+} from '../components/CommunityProfileParts';
+import type { CommunityProfileViewProps } from '../components/CommunityProfileView';
 
 const SOCKET_URL = API_BASE_URL;
+
+const VALID_PROFILE_TABS = new Set<string>(Object.values(ProfileTabKey));
+
+function resolveRequestedTab(rawTab: string | null, isMe: boolean): ProfileTabKey | null {
+  const normalized = rawTab?.trim().toLowerCase();
+  if (!normalized || !VALID_PROFILE_TABS.has(normalized)) return null;
+  const tab = normalized as ProfileTabKey;
+  if ((tab === ProfileTabKey.MANAGE || tab === ProfileTabKey.SAVED) && !isMe) return null;
+  if (tab === ProfileTabKey.POSTS && isMe) return ProfileTabKey.MANAGE;
+  return tab;
+}
 
 export function useCommunityProfile({
   initialProfile,
@@ -29,16 +42,19 @@ export function useCommunityProfile({
   isPersonalRoute = false,
 }: CommunityProfileViewProps) {
   const sessionUser = useAuthSession();
-
-  const hasOnlyPublishedWorks =
-    initialProfile.posts.length === 0 &&
-    initialProfile.publishedArticles.length + initialProfile.publishedLessons.length > 0;
+  const searchParams = useSearchParams();
+  const requestedTabParam = searchParams.get('tab');
+  const appliedTabParamRef = useRef<string | null>(null);
 
   const [profile, setProfile] = useState<CommunityMemberProfile>(initialProfile);
   const [suggestedMembers, setSuggestedMembers] = useState<CommunityMemberSummary[]>([]);
-  const [activeTab, setActiveTab] = useState<ProfileTabKey>(
-    hasOnlyPublishedWorks ? ProfileTabKey.WORKS : ProfileTabKey.POSTS,
-  );
+  const [activeTab, setActiveTab] = useState<ProfileTabKey>(() => {
+    const initialIsMe = initialProfile.isMe || isPersonalRoute;
+    return (
+      resolveRequestedTab(requestedTabParam, initialIsMe) ??
+      (initialIsMe ? ProfileTabKey.MANAGE : ProfileTabKey.POSTS)
+    );
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
   const [followLoading, setFollowLoading] = useState(false);
@@ -54,6 +70,10 @@ export function useCommunityProfile({
   // Khung đăng bài nhanh / chia sẻ bài Blog
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<ComposerMode>(ComposerMode.QUESTION);
+
+  // Danh sách bài viết cá nhân để quản lý trạng thái duyệt / AI tạm ẩn
+  const [myPosts, setMyPosts] = useState<MyManagedPost[]>([]);
+  const [myPostsLoading, setMyPostsLoading] = useState(false);
 
   // Tải dữ liệu hồ sơ thực tế theo phiên đăng nhập trên client
   const refreshProfile = useCallback(async () => {
@@ -77,13 +97,16 @@ export function useCommunityProfile({
         }
       }
       setProfile(fetched);
+      if (fetched.isMe && !requestedTabParam) {
+        setActiveTab((prev) => (prev === ProfileTabKey.POSTS ? ProfileTabKey.MANAGE : prev));
+      }
       setEditFirstName(fetched.user.firstName || '');
       setEditLastName(fetched.user.lastName || '');
       setEditBio(fetched.user.bio || '');
     } catch {
       // Giữ nguyên dữ liệu SSR fallback nếu mạng gián đoạn
     }
-  }, [identifier, isPersonalRoute, sessionUser]);
+  }, [identifier, isPersonalRoute, requestedTabParam, sessionUser]);
 
   useEffect(() => {
     let active = true;
@@ -182,10 +205,7 @@ export function useCommunityProfile({
 
     return {
       postCount,
-      sharedBlogCount,
       questionPostCount,
-      publishedArticlesCount: profile.publishedArticles.length,
-      publishedLessonsCount: profile.publishedLessons.length,
       followerCount: profile.followers.length,
       followingCount: profile.following.length,
       totalLikesReceived,
@@ -197,8 +217,6 @@ export function useCommunityProfile({
     profile.followers.length,
     profile.following.length,
     profile.posts,
-    profile.publishedArticles.length,
-    profile.publishedLessons.length,
     profile.topTopics,
   ]);
 
@@ -210,6 +228,57 @@ export function useCommunityProfile({
         (sessionUser.id === profile.user.id ||
           sessionUser.username.toLowerCase() === profile.user.username.toLowerCase()),
     );
+
+  useEffect(() => {
+    const nextTab = resolveRequestedTab(requestedTabParam, isMe);
+    if (!nextTab) return;
+    const applyKey = `${requestedTabParam ?? ''}:${isMe ? 'me' : 'other'}`;
+    if (appliedTabParamRef.current === applyKey) return;
+    appliedTabParamRef.current = applyKey;
+    void Promise.resolve().then(() => {
+      setActiveTab((prev) => (prev === nextTab ? prev : nextTab));
+    });
+  }, [requestedTabParam, isMe]);
+
+  const refreshMyPosts = useCallback(async () => {
+    if (!sessionUser?.id) {
+      setMyPosts([]);
+      setMyPostsLoading(false);
+      return;
+    }
+    setMyPostsLoading(true);
+    try {
+      const list = await CommunityApi.getMyPosts().catch(() => []);
+      setMyPosts(list);
+    } finally {
+      setMyPostsLoading(false);
+    }
+  }, [sessionUser]);
+
+  useEffect(() => {
+    if (!isMe || !sessionUser?.id) {
+      void Promise.resolve().then(() => {
+        setMyPosts([]);
+        setMyPostsLoading(false);
+      });
+      return;
+    }
+    let active = true;
+    void Promise.resolve().then(async () => {
+      if (!active) return;
+      setMyPostsLoading(true);
+      try {
+        const list = await CommunityApi.getMyPosts().catch(() => []);
+        if (!active) return;
+        setMyPosts(list);
+      } finally {
+        if (active) setMyPostsLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isMe, sessionUser]);
 
   const handleToggleFollowProfile = async () => {
     if (followLoading || isMe) return;
@@ -324,7 +393,8 @@ export function useCommunityProfile({
       ...prev,
       posts: [created, ...prev.posts.filter((p) => p.id !== created.id)],
     }));
-    setActiveTab(ProfileTabKey.POSTS);
+    void refreshMyPosts();
+    setActiveTab(isMe ? ProfileTabKey.MANAGE : ProfileTabKey.POSTS);
   };
 
   const handleLikeUpdate = (postId: string, liked: boolean, likeCount: number) => {
@@ -351,9 +421,6 @@ export function useCommunityProfile({
     const source = activeTab === ProfileTabKey.SAVED ? profile.bookmarkedPosts : profile.posts;
     return source.filter((post) => {
       const parsed = extractCommunityContent(post);
-      if (activeTab === ProfileTabKey.SHARED_BLOG && !parsed.sharedBlog) {
-        return false;
-      }
       if (selectedTopic) {
         const hasTopic = parsed.tags.some(
           (t) => t.toLowerCase() === selectedTopic.toLowerCase(),
@@ -386,28 +453,6 @@ export function useCommunityProfile({
     );
   }, [activeTab, profile.followers, profile.following, searchQuery]);
 
-  const filteredArticles = useMemo(() => {
-    const q = normalizeSearchText(searchQuery);
-    if (!q) return profile.publishedArticles;
-    return profile.publishedArticles.filter(
-      (a) =>
-        normalizeSearchText(a.title).includes(q) ||
-        normalizeSearchText(a.summary).includes(q) ||
-        normalizeSearchText(a.categoryName).includes(q),
-    );
-  }, [profile.publishedArticles, searchQuery]);
-
-  const filteredLessons = useMemo(() => {
-    const q = normalizeSearchText(searchQuery);
-    if (!q) return profile.publishedLessons;
-    return profile.publishedLessons.filter(
-      (l) =>
-        normalizeSearchText(l.title).includes(q) ||
-        normalizeSearchText(l.description).includes(q) ||
-        normalizeSearchText(l.topicName).includes(q),
-    );
-  }, [profile.publishedLessons, searchQuery]);
-
   return {
     profile,
     suggestedMembers,
@@ -437,13 +482,15 @@ export function useCommunityProfile({
     setComposerMode,
     filteredPosts,
     filteredMembers,
-    filteredArticles,
-    filteredLessons,
     handleToggleFollowProfile,
     handleToggleFollowOtherMember,
     handleSaveBio,
     handleCreatedPost,
     handleLikeUpdate,
     handleBookmarkUpdate,
+    myPosts,
+    myPostsLoading,
+    refreshMyPosts,
+    refreshProfile,
   };
 }

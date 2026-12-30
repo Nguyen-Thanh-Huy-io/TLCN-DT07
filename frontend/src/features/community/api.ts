@@ -9,7 +9,10 @@ import api, { extractErrorMessage } from '@/services/api';
 import { ContentStatus } from '@/constants/enums';
 import {
   CONTENT_BLOCK_META_TYPE,
+  CONTENT_BLOCK_METADATA_KIND,
+  asRecord,
   extractCommunityContent,
+  isMetaBlock,
 } from './community-content.util';
 import type {
   CommunityImageItem,
@@ -90,7 +93,7 @@ export interface PaginatedCommunityMembers {
   totalPages: number;
 }
 
-export interface PublishedWorkArticle {
+interface PublishedWorkArticle {
   id: string;
   title: string;
   slug: string;
@@ -102,7 +105,7 @@ export interface PublishedWorkArticle {
   updatedAt: string;
 }
 
-export interface PublishedWorkLesson {
+interface PublishedWorkLesson {
   id: string;
   title: string;
   slug: string;
@@ -176,6 +179,24 @@ export interface CreateQuickPostPayload {
   sharedBlog?: SharedBlogEmbed | null;
 }
 
+export enum CommunityPostType {
+  QUICK_POST = 'QUICK_POST',
+  LONG_FORM = 'LONG_FORM',
+}
+
+export enum PostModerationSource {
+  AI_SCAN = 'AI_SCAN',
+  REVIEWER = 'REVIEWER',
+}
+
+export interface MyManagedPost extends CommunityPost {
+  postType?: CommunityPostType | 'QUICK_POST' | 'LONG_FORM';
+  rejectionReason?: string | null;
+  moderationSource?: 'AI_SCAN' | 'REVIEWER' | null;
+  moderationReason?: string | null;
+  aiAutoHidden?: boolean;
+}
+
 export interface ToggleLikeResult {
   liked: boolean;
   likeCount: number;
@@ -218,6 +239,7 @@ interface RawCommunityAuthor {
 
 interface RawCommunityPost {
   id: string;
+  postType?: CommunityPostType | 'QUICK_POST' | 'LONG_FORM';
   title: string;
   slug: string;
   excerpt?: string | null;
@@ -235,6 +257,10 @@ interface RawCommunityPost {
   updatedAt?: string;
   author?: RawCommunityAuthor | null;
   previewComment?: CommunityPreviewComment | null;
+  rejectionReason?: string | null;
+  moderationSource?: 'AI_SCAN' | 'REVIEWER' | null;
+  moderationReason?: string | null;
+  aiAutoHidden?: boolean;
 }
 
 interface RawCommunityMemberCard {
@@ -301,6 +327,64 @@ function normalizePost(raw: RawCommunityPost): CommunityPost {
       : null,
     previewComment: raw.previewComment ?? null,
   };
+}
+
+function normalizeManagedPost(raw: RawCommunityPost): MyManagedPost {
+  return {
+    ...normalizePost(raw),
+    postType: raw.postType ?? CommunityPostType.QUICK_POST,
+    rejectionReason: raw.rejectionReason ?? null,
+    moderationSource: raw.moderationSource ?? null,
+    moderationReason: raw.moderationReason ?? null,
+    aiAutoHidden: Boolean(raw.aiAutoHidden),
+  };
+}
+
+function buildUpdatedContentBlocks(
+  existingPost: CommunityPost & { postType?: CommunityPostType | 'QUICK_POST' | 'LONG_FORM' },
+  trimmedContent: string,
+  tags: string[],
+  period?: string | null,
+): unknown[] {
+  const nextPeriod = period?.trim() || null;
+
+  if (existingPost.postType === CommunityPostType.LONG_FORM) {
+    const blocks = Array.isArray(existingPost.contentBlocks) ? existingPost.contentBlocks : [];
+    let updatedMeta = false;
+    const preserved = blocks.map((block) => {
+      if (!isMetaBlock(block)) return block;
+      updatedMeta = true;
+      const nested = asRecord(block.metadata);
+      if (nested) {
+        return { ...block, metadata: { ...nested, tags, period: nextPeriod } };
+      }
+      return { ...block, tags, period: nextPeriod };
+    });
+    if (updatedMeta) return preserved;
+    return [
+      ...preserved,
+      { type: CONTENT_BLOCK_META_TYPE, kind: CONTENT_BLOCK_METADATA_KIND, tags, period: nextPeriod },
+    ];
+  }
+
+  const parsed = extractCommunityContent(existingPost);
+  const paragraphs = trimmedContent
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return [
+    {
+      type: CONTENT_BLOCK_META_TYPE,
+      tags,
+      period: nextPeriod,
+      images: parsed.images,
+      videos: parsed.videos,
+      paragraphs: paragraphs.length > 0 ? paragraphs : [trimmedContent],
+      references: parsed.references,
+      sharedBlog: parsed.sharedBlog ?? null,
+    },
+  ];
 }
 
 function normalizeMemberCard(raw: RawCommunityMemberCard): CommunityMemberCard {
@@ -449,6 +533,12 @@ export const CommunityApi = {
     return Array.isArray(data) ? data.map(normalizePost) : [];
   },
 
+  async getMyPosts(): Promise<MyManagedPost[]> {
+    const res = await api.get(`${POSTS_BASE_PATH}/my-posts`);
+    const data = unwrapData<RawCommunityPost[]>(res);
+    return Array.isArray(data) ? data.map(normalizeManagedPost) : [];
+  },
+
   async listShareableBlogs(): Promise<SharedBlogEmbed[]> {
     const res = await api.get(POSTS_BASE_PATH, {
       params: { limit: 50, sort: 'latest', type: 'LONG_FORM' },
@@ -523,33 +613,27 @@ export const CommunityApi = {
       content: string;
       tags: string[];
       period?: string | null;
-      existingPost: CommunityPost;
+      existingPost: CommunityPost & { postType?: CommunityPostType | 'QUICK_POST' | 'LONG_FORM' };
+      status?: ContentStatus;
     },
-  ): Promise<CommunityPost> {
-    const parsed = extractCommunityContent(payload.existingPost);
+  ): Promise<MyManagedPost> {
     const trimmedContent = payload.content.trim();
-    const paragraphs = trimmedContent
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-
-    const res = await api.patch(postPath(postId), {
+    const body: Record<string, unknown> = {
       title: payload.title.trim(),
       excerpt: trimmedContent,
-      contentBlocks: [
-        {
-          type: CONTENT_BLOCK_META_TYPE,
-          tags: payload.tags,
-          period: payload.period?.trim() || null,
-          images: parsed.images,
-          videos: parsed.videos,
-          paragraphs: paragraphs.length > 0 ? paragraphs : [trimmedContent],
-          references: parsed.references,
-          sharedBlog: parsed.sharedBlog ?? null,
-        },
-      ],
-    });
-    return normalizePost(unwrapData<RawCommunityPost>(res));
+      contentBlocks: buildUpdatedContentBlocks(
+        payload.existingPost,
+        trimmedContent,
+        payload.tags,
+        payload.period,
+      ),
+    };
+    if (payload.status) {
+      body.status = payload.status;
+    }
+
+    const res = await api.patch(postPath(postId), body);
+    return normalizeManagedPost(unwrapData<RawCommunityPost>(res));
   },
 
   async incrementView(postId: string): Promise<void> {

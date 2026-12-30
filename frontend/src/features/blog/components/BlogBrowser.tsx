@@ -77,7 +77,7 @@ function BlogSearchDropdownInput({
   return (
     <div
       ref={containerRef}
-      className="relative w-full rounded-[28px] border border-[#d8d0c5] bg-[#f4efe9] p-2.5 shadow-[0_12px_28px_rgba(32,29,20,0.06)] md:w-[360px] lg:w-[400px]"
+      className="relative w-full min-w-0 flex-1 lg:w-[300px] lg:flex-none xl:w-[340px]"
     >
       <div className="relative">
         <Search
@@ -100,7 +100,7 @@ function BlogSearchDropdownInput({
           aria-label="Tìm kiếm bài viết Blog"
           aria-expanded={isOpen}
           aria-controls="blog-search-dropdown"
-          className="min-h-[44px] w-full rounded-full border border-[#ddd2c5] bg-[#fffdf9] py-2.5 pl-11 pr-10 text-sm text-[#1f2a2b] placeholder-[#7d6e60] outline-none transition focus:border-[#8a4d2d] focus:ring-1 focus:ring-[#8a4d2d]"
+          className="min-h-[56px] w-full rounded-2xl border border-[#d8d0c5] bg-[#fffdf9] py-2.5 pl-11 pr-10 text-sm text-[#1f2a2b] placeholder-[#7d6e60] shadow-[0_6px_18px_rgba(32,29,20,0.04)] outline-none transition focus:border-[#8a4d2d] focus:ring-1 focus:ring-[#8a4d2d]"
         />
         {query ? (
           <button
@@ -245,18 +245,20 @@ export function BlogBrowser({ posts, featuredSection }: BlogBrowserProps) {
 
   return (
     <div className="space-y-8">
-      {/* Hàng ngang: Ô viết bài "What's on your mind" + Ô tìm kiếm có dropdown nhảy thẳng vào bài blog */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+      {/* Hàng ngang: Ô viết bài + Ô tìm kiếm + Hướng dẫn (gọn trên 1 hàng từ lg, không tràn mép phải) */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <BlogComposerBar className="min-w-0 flex-1" />
-        <BlogSearchDropdownInput
-          posts={posts}
-          query={query}
-          onQueryChange={setQuery}
-        />
-        <GuidedTourButton
-          tourId={TourId.BLOG}
-          className="shrink-0 self-start md:self-center"
-        />
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:flex-nowrap lg:shrink-0">
+          <BlogSearchDropdownInput
+            posts={posts}
+            query={query}
+            onQueryChange={setQuery}
+          />
+          <GuidedTourButton
+            tourId={TourId.BLOG}
+            className="shrink-0 whitespace-nowrap"
+          />
+        </div>
       </div>
 
       {/* Khối bài nổi bật + Xu hướng tuần */}

@@ -1,14 +1,14 @@
 'use client';
 
-import { Bookmark, BookOpen, Layers, Share2, UserCheck, Users } from 'lucide-react';
+import { Bookmark, ClipboardList, Layers, UserCheck, Users } from 'lucide-react';
 import { ComposerMode } from '@/constants/enums';
 import { QuickComposer } from './QuickComposer';
 import { useCommunityProfile } from '../hooks/useCommunityProfile';
 import { type CommunityMemberProfile } from '../api';
 import { ProfileHeaderKpi, ProfileMembersList, ProfilePostsList, ProfileTabsToolbar, ProfileTabKey } from './CommunityProfileParts';
 import type { ProfileTabItem } from './CommunityProfileParts';
-import { ProfilePublishedWorksList } from './CommunityProfileParts';
 import { ProfileSidebar } from './ProfileSidebar';
+import { MyPostsManagementTab } from './MyPostsManagementTab';
 
 export function CommunityProfileView({
   initialProfile,
@@ -44,65 +44,69 @@ export function CommunityProfileView({
     setComposerMode,
     filteredPosts,
     filteredMembers,
-    filteredArticles,
-    filteredLessons,
     handleToggleFollowProfile,
     handleToggleFollowOtherMember,
     handleSaveBio,
     handleCreatedPost,
     handleLikeUpdate,
     handleBookmarkUpdate,
+    myPosts,
+    myPostsLoading,
+    refreshMyPosts,
+    refreshProfile,
   } = useCommunityProfile({
     initialProfile,
     identifier,
     isPersonalRoute,
   });
 
-  const worksCount =
-    computedStats.publishedArticlesCount + computedStats.publishedLessonsCount;
-
-  const tabs: ProfileTabItem[] = [
-    {
-      key: ProfileTabKey.POSTS,
-      label: 'Bài đã đăng',
-      count: computedStats.postCount,
-      icon: Layers,
-    },
-    {
-      key: ProfileTabKey.WORKS,
-      label: 'Bài viết & Bài học',
-      count: worksCount,
-      icon: BookOpen,
-    },
-    {
-      key: ProfileTabKey.SHARED_BLOG,
-      label: 'Bài Blog chia sẻ',
-      count: computedStats.sharedBlogCount,
-      icon: Share2,
-    },
-    {
-      key: ProfileTabKey.FOLLOWERS,
-      label: 'Người theo dõi',
-      count: computedStats.followerCount,
-      icon: Users,
-    },
-    {
-      key: ProfileTabKey.FOLLOWING,
-      label: 'Đang theo dõi',
-      count: computedStats.followingCount,
-      icon: UserCheck,
-    },
-    ...(isMe
-      ? [
-          {
-            key: ProfileTabKey.SAVED,
-            label: 'Đã lưu',
-            count: profile.bookmarkedPosts.length,
-            icon: Bookmark,
-          },
-        ]
-      : []),
-  ];
+  const tabs: ProfileTabItem[] = isMe
+    ? [
+        {
+          key: ProfileTabKey.MANAGE,
+          label: 'Bài viết của tôi',
+          count: myPosts.length,
+          icon: ClipboardList,
+        },
+        {
+          key: ProfileTabKey.SAVED,
+          label: 'Đã lưu',
+          count: profile.bookmarkedPosts.length,
+          icon: Bookmark,
+        },
+        {
+          key: ProfileTabKey.FOLLOWERS,
+          label: 'Người theo dõi',
+          count: computedStats.followerCount,
+          icon: Users,
+        },
+        {
+          key: ProfileTabKey.FOLLOWING,
+          label: 'Đang theo dõi',
+          count: computedStats.followingCount,
+          icon: UserCheck,
+        },
+      ]
+    : [
+        {
+          key: ProfileTabKey.POSTS,
+          label: 'Bài đã đăng',
+          count: computedStats.postCount,
+          icon: Layers,
+        },
+        {
+          key: ProfileTabKey.FOLLOWERS,
+          label: 'Người theo dõi',
+          count: computedStats.followerCount,
+          icon: Users,
+        },
+        {
+          key: ProfileTabKey.FOLLOWING,
+          label: 'Đang theo dõi',
+          count: computedStats.followingCount,
+          icon: UserCheck,
+        },
+      ];
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 lg:px-8 lg:py-8">
@@ -136,7 +140,7 @@ export function CommunityProfileView({
           onSaveBio={handleSaveBio}
           onTopicClick={() => {
             if (activeTab === ProfileTabKey.FOLLOWERS || activeTab === ProfileTabKey.FOLLOWING) {
-              setActiveTab(ProfileTabKey.POSTS);
+              setActiveTab(isMe ? ProfileTabKey.MANAGE : ProfileTabKey.POSTS);
             }
           }}
         />
@@ -172,12 +176,15 @@ export function CommunityProfileView({
               filteredMembers={filteredMembers}
               onToggleFollowMember={handleToggleFollowOtherMember}
             />
-          ) : activeTab === ProfileTabKey.WORKS ? (
-            <ProfilePublishedWorksList
-              articles={filteredArticles}
-              lessons={filteredLessons}
+          ) : activeTab === ProfileTabKey.MANAGE && isMe ? (
+            <MyPostsManagementTab
+              posts={myPosts}
+              isLoading={myPostsLoading}
               searchQuery={searchQuery}
               onClearSearch={() => setSearchQuery('')}
+              onRefresh={async () => {
+                await Promise.all([refreshMyPosts(), refreshProfile()]);
+              }}
             />
           ) : (
             <ProfilePostsList
@@ -216,7 +223,3 @@ export interface CommunityProfileViewProps {
   identifier: string;
   isPersonalRoute?: boolean;
 }
-
-export { ProfileTabKey } from './CommunityProfileParts';
-
-export type { ProfileComputedStats } from './CommunityProfileParts';

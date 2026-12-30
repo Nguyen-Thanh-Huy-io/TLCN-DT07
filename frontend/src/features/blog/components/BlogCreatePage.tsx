@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import Link from 'next/link';
+import { AlertCircle, AlertTriangle, Loader2 } from 'lucide-react';
 import { Header } from '@/components/hisgo/Header';
 import { Footer } from '@/components/hisgo/Footer';
 import { AuthRequiredGate } from '@/components/auth/AuthRequiredGate';
@@ -23,6 +24,34 @@ const BLOG_CREATE_FORM_ID = 'hisgo-blog-create-form';
 const HEADER_FIELD_LABEL_CLASS =
   'mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6F6454]';
 
+function BlogEditLoadState({ isLoading, error, onRetry }: {
+  readonly isLoading: boolean; readonly error: string; readonly onRetry: () => void;
+}) {
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-[900px] px-4 py-16">
+        <div className="flex flex-col items-center justify-center gap-3 rounded-[22px] border border-[#DFD2BC] bg-[#FFFDF9] p-12 text-center shadow-sm">
+          <Loader2 size={24} className="animate-spin text-[#7A1F24]" />
+          <p className="text-sm font-medium text-[#5C5347]">Đang tải nội dung bài Blog để chỉnh sửa...</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto max-w-[900px] px-4 py-16">
+      <div className="rounded-[22px] border border-rose-200 bg-[#FFFDF9] p-10 text-center shadow-sm">
+        <AlertCircle size={28} className="mx-auto mb-3 text-rose-600" />
+        <h1 className="mb-2 font-[family-name:var(--font-heading)] text-2xl font-bold text-[#1F2A2B]">Không thể mở bài viết để chỉnh sửa</h1>
+        <p className="mb-6 text-sm text-rose-800">{error}</p>
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <button type="button" onClick={onRetry} className="cursor-pointer rounded-full bg-[#7A1F24] px-5 py-2 text-xs font-semibold text-[#FFFDF9] transition hover:bg-[#5E161A]">Thử tải lại</button>
+          <Link href="/blog" className="rounded-full border border-[#D7C7B2] bg-[#FAF6EE] px-5 py-2 text-xs font-semibold text-[#1F2A2B] transition hover:border-[#C5A059]">Về trang Blog</Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function BlogCreatePage() {
   const [isLeftSidebarCollapsed, setIsLeftSidebarCollapsed] = useState(false);
   const [leftSidebarMode, setLeftSidebarMode] = useState<LeftSidebarMode>(
@@ -32,70 +61,30 @@ export function BlogCreatePage() {
     BlogRightPanelTab.BLOCK_PROPERTIES,
   );
 
+  const facade = useBlogCreateFacade();
   const {
-    title,
-    setTitle,
-    excerpt,
-    setExcerpt,
-    tagInput,
-    setTagInput,
-    tags,
-    period,
-    setPeriod,
-    events,
-    setEvents,
-    characters,
-    setCharacters,
-    locations,
-    setLocations,
-    entities,
-    setEntities,
-    historicalContext,
-    setHistoricalContext,
-    blocks,
-    activeBlockId,
-    setActiveBlockId,
-    activeBlock,
-    activeBlockIndex,
-    tocItems,
-    previewHtml,
-    references,
-    isSubmitting,
-    isUploadingCover,
-    submitError,
-    showPreview,
-    setShowPreview,
-    draftSavedAt,
-    hasDraftContent,
-    readingMetrics,
-    filledMetaCount,
-    coverImageUrl,
-    uploadCoverImageFile,
-    handleCoverImageChange,
-    removeCoverImage,
-    addTag,
-    removeTag,
-    addReference,
-    updateReference,
-    removeReference,
-    addBlock,
-    updateBlock,
-    removeBlock,
-    moveBlock,
-    moveBlockByDirection,
-    resetDraft,
-    handleSubmit,
-  } = useBlogCreateFacade();
+    title, setTitle, excerpt, setExcerpt, tagInput, setTagInput, tags,
+    blocks, activeBlockId, setActiveBlockId, activeBlock, activeBlockIndex,
+    tocItems, previewHtml, references, isSubmitting, isSavingDraft, isUploadingCover,
+    submitError, showPreview, setShowPreview, draftSavedAt, hasDraftContent,
+    readingMetrics, coverImageUrl, uploadCoverImageFile,
+    handleCoverImageChange, removeCoverImage, addTag, removeTag,
+    addReference, updateReference, removeReference, addBlock, updateBlock,
+    removeBlock, moveBlock, moveBlockByDirection, resetDraft, handleSaveDraft, handleSubmit,
+    isReviewer, canSaveDraft, isEditMode, isKeepingPublished, showReReviewNotice,
+    isLoadingEditPost, editLoadError, retryLoadEditPost,
+  } = facade;
 
   const isInspectorVisible =
     rightTab === BlogRightPanelTab.BLOCK_PROPERTIES && !showPreview;
+  const formBlocked = isEditMode && (isLoadingEditPost || Boolean(editLoadError));
 
   return (
     <main className="min-h-screen bg-[#F6F1E7] text-[#1F2A2B]">
       <Header activeTab="blog" />
 
       <AuthRequiredGate
-        title="Đăng nhập để viết bài Blog"
+        title={isEditMode ? 'Đăng nhập để chỉnh sửa bài Blog' : 'Đăng nhập để viết bài Blog'}
         description="Vui lòng đăng nhập tài khoản HISGO để soạn thảo và gửi duyệt bài viết chuyên khảo lên Blog Cộng đồng."
       >
       <BlogCreateTopBar
@@ -103,13 +92,38 @@ export function BlogCreatePage() {
         draftSavedAt={draftSavedAt}
         hasDraftContent={hasDraftContent}
         readingMetrics={readingMetrics}
-        isSubmitting={isSubmitting}
+        isSubmitting={isSubmitting || formBlocked}
+        isSavingDraft={isSavingDraft}
+        canSaveDraft={canSaveDraft && !formBlocked}
+        isReviewer={isReviewer}
+        isEditMode={isEditMode}
+        isKeepingPublished={isKeepingPublished}
+        onSaveDraft={handleSaveDraft}
         onResetDraft={() => resetDraft(true)}
         onOpenPreview={() => setShowPreview(true)}
       />
 
+      {formBlocked ? (
+        <BlogEditLoadState
+          isLoading={isLoadingEditPost}
+          error={editLoadError}
+          onRetry={retryLoadEditPost}
+        />
+      ) : (
       <ActiveEditorProvider isInspectorVisible={isInspectorVisible}>
         <div className="mx-auto max-w-[1440px] px-4 py-6 md:px-6 lg:px-8">
+          {showReReviewNotice ? (
+            <div
+              role="alert"
+              className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
+            >
+              <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-700" />
+              <span>
+                Bài Blog này đã xuất bản — khi lưu thay đổi, bài sẽ chuyển về trạng thái Chờ duyệt lại.
+              </span>
+            </div>
+          ) : null}
+
           <div className="flex flex-col items-start gap-5 lg:flex-row">
             <LessonLeftToolSidebar
               tourAnchor="blog-left-blocks"
@@ -200,7 +214,9 @@ export function BlogCreatePage() {
               />
 
               <p className="mt-5 text-center text-xs text-[#8A7F70]">
-                Bài viết sau khi gửi sẽ được chuyển qua kiểm duyệt trước khi xuất bản công khai.
+                {isKeepingPublished
+                  ? 'Thay đổi sẽ được lưu trực tiếp và giữ nguyên trạng thái đã xuất bản.'
+                  : 'Bài viết sau khi gửi sẽ được chuyển qua kiểm duyệt trước khi xuất bản công khai.'}
               </p>
             </form>
 
@@ -221,19 +237,6 @@ export function BlogCreatePage() {
               tags={tags}
               onAddTag={() => addTag()}
               onRemoveTag={removeTag}
-              filledMetaCount={filledMetaCount}
-              period={period}
-              setPeriod={setPeriod}
-              events={events}
-              setEvents={setEvents}
-              characters={characters}
-              setCharacters={setCharacters}
-              locations={locations}
-              setLocations={setLocations}
-              entities={entities}
-              setEntities={setEntities}
-              historicalContext={historicalContext}
-              setHistoricalContext={setHistoricalContext}
               references={references}
               onAddReference={addReference}
               onUpdateReference={updateReference}
@@ -242,6 +245,7 @@ export function BlogCreatePage() {
           </div>
         </div>
       </ActiveEditorProvider>
+      )}
 
       <BlogPreviewModal
         isOpen={showPreview}
@@ -252,14 +256,6 @@ export function BlogCreatePage() {
         tags={tags}
         previewHtml={previewHtml}
         references={references}
-        historicalMeta={{
-          period,
-          events,
-          characters,
-          locations,
-          entities,
-          historicalContext,
-        }}
       />
       </AuthRequiredGate>
 

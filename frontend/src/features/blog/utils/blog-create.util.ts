@@ -9,17 +9,10 @@ import type { ReferenceItem } from './blog-metadata.util';
 export const BLOG_CREATE_DRAFT_STORAGE_KEY = 'hisgo_blog_create_draft_v1';
 
 const WORDS_PER_MINUTE = 200;
+const META_BLOCK_TYPE = 'meta';
+const METADATA_BLOCK_KIND = 'metadata';
 
-export interface BlogHistoricalMetaFields {
-  period: string;
-  events: string;
-  characters: string;
-  locations: string;
-  entities: string;
-  historicalContext: string;
-}
-
-export interface BlogCreateDraftSnapshot extends BlogHistoricalMetaFields {
+export interface BlogCreateDraftSnapshot {
   title: string;
   excerpt: string;
   tags: string[];
@@ -27,6 +20,15 @@ export interface BlogCreateDraftSnapshot extends BlogHistoricalMetaFields {
   references: ReferenceItem[];
   coverImageUrl: string;
   savedAt: string;
+}
+
+export interface BlogEditLoadedState {
+  title: string;
+  excerpt: string;
+  tags: string[];
+  blocks: LessonBlockItem[];
+  references: ReferenceItem[];
+  coverImageUrl: string;
 }
 
 export interface BlogReadingMetrics {
@@ -55,18 +57,6 @@ export function computeBlogReadingMetricsFromHtml(
   return { wordCount, readingMinutes };
 }
 
-export function countFilledHistoricalMeta(fields: BlogHistoricalMetaFields): number {
-  const values = [
-    fields.period,
-    fields.events,
-    fields.characters,
-    fields.locations,
-    fields.entities,
-    fields.historicalContext,
-  ];
-  return values.filter((val) => val.trim().length > 0).length;
-}
-
 function hasAnyReferenceContent(references: ReferenceItem[]): boolean {
   return references.some(
     (ref) =>
@@ -86,7 +76,6 @@ export function hasAnyBlogDraftContent(
     snapshot.tags.length > 0;
   if (hasBasicFields) return true;
 
-  if (countFilledHistoricalMeta(snapshot) > 0) return true;
   if (hasAnyReferenceContent(snapshot.references)) return true;
 
   return snapshot.blocks.some((block) => isCmsLessonBlockNonEmpty(block));
@@ -132,12 +121,6 @@ export function readBlogCreateDraft(): BlogCreateDraftSnapshot | null {
       excerpt: safeString(parsed.excerpt),
       coverImageUrl: safeString(parsed.coverImageUrl),
       tags: rawTags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0),
-      period: safeString(parsed.period),
-      events: safeString(parsed.events),
-      characters: safeString(parsed.characters),
-      locations: safeString(parsed.locations),
-      entities: safeString(parsed.entities),
-      historicalContext: safeString(parsed.historicalContext),
       blocks,
       references: normalizeDraftReferences(parsed.references),
       savedAt: safeString(parsed.savedAt),
@@ -178,4 +161,63 @@ export function formatDraftSavedTime(iso?: string | null): string {
   } catch {
     return '';
   }
+}
+
+export function readBlogEditPostIdFromLocation(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = new URLSearchParams(window.location.search).get('edit')?.trim();
+    return raw ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isBlogMetadataBlock(candidate: Record<string, unknown>): boolean {
+  return (
+    (candidate.type === META_BLOCK_TYPE && candidate.kind === METADATA_BLOCK_KIND) ||
+    candidate.type === METADATA_BLOCK_KIND ||
+    candidate.kind === METADATA_BLOCK_KIND
+  );
+}
+
+function extractMetaPayloadFromBlocks(rawBlocks: unknown[]): Record<string, unknown> {
+  return rawBlocks.reduce<Record<string, unknown>>((acc, item) => {
+    if (!item || typeof item !== 'object') return acc;
+    const record = item as Record<string, unknown>;
+    if (!isBlogMetadataBlock(record)) return acc;
+    const nested =
+      record.metadata && typeof record.metadata === 'object'
+        ? (record.metadata as Record<string, unknown>)
+        : record;
+    return { ...acc, ...nested };
+  }, {});
+}
+
+export function extractBlogEditStateFromPost(post: {
+  title?: string | null;
+  excerpt?: string | null;
+  coverImageUrl?: string | null;
+  contentBlocks?: unknown;
+}): BlogEditLoadedState {
+  const rawBlocks = Array.isArray(post.contentBlocks) ? post.contentBlocks : [];
+  const metaPayload = extractMetaPayloadFromBlocks(rawBlocks);
+  const rawTags = Array.isArray(metaPayload.tags) ? metaPayload.tags : [];
+  const contentBlocks = rawBlocks.filter(
+    (item): item is LessonBlockItem =>
+      Boolean(item && typeof item === 'object') &&
+      !isBlogMetadataBlock(item as Record<string, unknown>) &&
+      isValidCmsBlockCandidate(item),
+  );
+
+  return {
+    title: safeString(post.title),
+    excerpt: safeString(post.excerpt),
+    coverImageUrl: safeString(post.coverImageUrl),
+    tags: rawTags
+      .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+      .map((t) => t.replace(/^#/, '')),
+    references: normalizeDraftReferences(metaPayload.references),
+    blocks: contentBlocks,
+  };
 }

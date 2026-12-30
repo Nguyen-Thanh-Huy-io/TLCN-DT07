@@ -75,7 +75,21 @@ describe('Curriculum track cascade delete & toolbar cleanup', () => {
     const stages = [makeStage('s1'), makeStage('s2', { stageOrder: 2 })];
 
     expect(canDeleteCurriculumTrack(track, stages, true)).toBe(true);
-    expect(canDeleteCurriculumTrack(track, stages, false)).toBe(false);
+    expect(canDeleteCurriculumTrack(track, stages, false)).toBe(true);
+    expect(
+      canDeleteCurriculumTrack(
+        makeTrack({ status: ContentStatus.PUBLISHED }),
+        [makeStage('p1', { status: ContentStatus.PUBLISHED })],
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      canDeleteCurriculumTrack(
+        makeTrack({ status: ContentStatus.PUBLISHED }),
+        [makeStage('p1', { status: ContentStatus.PUBLISHED })],
+        false,
+      ),
+    ).toBe(false);
 
     render(
       <LearningPathListPanel
@@ -132,5 +146,26 @@ describe('Curriculum track cascade delete & toolbar cleanup', () => {
       'title',
       'Không thể xóa: có 5 học viên đang theo học trong mạch này',
     );
+  });
+
+  it('mạch PUBLISHED có học viên vẫn hiện nút xóa bị disabled kèm tooltip rõ lý do', () => {
+    const track = makeTrack({ status: ContentStatus.PUBLISHED });
+    const stages = [makeStage('p1', { status: ContentStatus.PUBLISHED, _count: { enrollments: 2 } })];
+
+    render(
+      <LearningPathListPanel
+        paths={stages}
+        tracks={[track]}
+        loading={false}
+        isReviewer
+        onSelectPath={vi.fn()}
+        onDeleteTrack={vi.fn()}
+      />,
+    );
+
+    const blockedBtn = screen.getByRole('button', {
+      name: `Không thể xóa mạch ${track.title}: có 2 học viên đang theo học`,
+    });
+    expect(blockedBtn).toBeDisabled();
   });
 });

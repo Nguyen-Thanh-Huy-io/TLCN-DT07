@@ -186,13 +186,9 @@ export function canDeleteLearningPath(
   path: LearningPathItem,
   isReviewer: boolean,
 ): boolean {
-  const hasPermission = isReviewer || path.status === ContentStatus.DRAFT;
+  const hasPermission = isReviewer || path.status !== ContentStatus.PUBLISHED;
   const hasEnrollments = (path._count?.enrollments ?? 0) > 0;
-  return (
-    hasPermission &&
-    path.status !== ContentStatus.PUBLISHED &&
-    !hasEnrollments
-  );
+  return hasPermission && !hasEnrollments;
 }
 
 export function canDeleteCurriculumTrack(
@@ -200,13 +196,10 @@ export function canDeleteCurriculumTrack(
   stages: readonly LearningPathItem[],
   isReviewer: boolean,
 ): boolean {
-  const hasPermission = isReviewer || track.status === ContentStatus.DRAFT;
-  return (
-    hasPermission &&
-    track.status !== ContentStatus.PUBLISHED &&
-    stages.every((stage) => stage.status !== ContentStatus.PUBLISHED) &&
-    countEnrolledInStages(stages) === 0
-  );
+  const hasPublished =
+    track.status === ContentStatus.PUBLISHED ||
+    stages.some((stage) => stage.status === ContentStatus.PUBLISHED);
+  return (isReviewer || !hasPublished) && countEnrolledInStages(stages) === 0;
 }
 
 export function countOwnedDraftLessonsInStages(

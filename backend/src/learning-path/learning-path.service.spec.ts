@@ -386,11 +386,25 @@ describe('LearningPathService', () => {
       prisma.learningPath.findUnique.mockResolvedValueOnce({
         id: 'path-pub',
         status: ContentStatus.PUBLISHED,
+        createdBy: 'admin-1',
         _count: { enrollments: 0 },
       });
-      await expect(service.deletePath('path-pub')).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(
+        service.deletePath('path-pub', { userId: 'admin-1', role: 'ADMIN' }),
+      ).resolves.toMatchObject({ success: true });
+
+      prisma.learningPath.findUnique.mockResolvedValueOnce({
+        id: 'path-pub-mod',
+        status: ContentStatus.PUBLISHED,
+        createdBy: 'editor-1',
+        _count: { enrollments: 0 },
+      });
+      await expect(
+        service.deletePath('path-pub-mod', {
+          userId: 'editor-1',
+          role: 'MODERATOR',
+        }),
+      ).rejects.toThrow(ForbiddenException);
 
       prisma.learningPath.findUnique.mockResolvedValueOnce({
         id: 'path-enrolled',
@@ -404,11 +418,15 @@ describe('LearningPathService', () => {
       prisma.curriculumTrack.findUnique.mockResolvedValueOnce({
         id: 'track-busy',
         status: ContentStatus.PUBLISHED,
-        createdBy: null,
+        createdBy: 'admin-1',
       });
-      await expect(service.deleteTrack('track-busy')).rejects.toThrow(
-        ConflictException,
-      );
+      prisma.learningPath.findMany.mockResolvedValueOnce([]);
+      await expect(
+        service.deleteTrack('track-busy', {
+          userId: 'admin-1',
+          role: 'ADMIN',
+        }),
+      ).resolves.toMatchObject({ success: true, deletedStageCount: 0 });
 
       prisma.curriculumTrack.findUnique.mockResolvedValueOnce({
         id: 'track-cascade',
@@ -464,7 +482,7 @@ describe('LearningPathService', () => {
           userId: 'editor-1',
           role: 'MODERATOR',
         }),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toThrow(ForbiddenException);
 
       prisma.curriculumTrack.findUnique.mockResolvedValueOnce({
         id: 'track-enrolled',

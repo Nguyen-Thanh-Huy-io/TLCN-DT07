@@ -202,7 +202,7 @@ function TrackHeaderActions({
           <Trash2 size={13} />
         </button>
       )}
-      {isTrackOwner && !canDeleteTrack && isTrackArchived && enrolledCount > 0 && Boolean(onDeleteTrack) && (
+      {isTrackOwner && !canDeleteTrack && enrolledCount > 0 && Boolean(onDeleteTrack) && (
         <button
           type="button"
           disabled

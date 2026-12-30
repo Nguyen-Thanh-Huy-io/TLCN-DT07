@@ -168,8 +168,7 @@ export function LearningPathToolbar({
       : undefined;
   const canDeleteCurrent =
     isOwner &&
-    (effectiveCanArchive || currentPath.status === ContentStatus.DRAFT) &&
-    currentPath.status !== ContentStatus.PUBLISHED &&
+    (effectiveCanArchive || currentPath.status !== ContentStatus.PUBLISHED) &&
     enrolledCount === 0 &&
     Boolean(onDeletePath);
 

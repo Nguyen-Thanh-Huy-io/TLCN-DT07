@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, UserRole } from '@prisma/client';
 import { ACCESS_MESSAGES } from '../common/access/access.constant';
 import {
   CONTENT_REVIEW_EVENTS,
@@ -204,14 +204,8 @@ export class LearningPathService {
     assertCanManageOwnedRecord(existing.createdBy, actor, 'mạch tiến trình', {
       allowSuperAdminDelete: true,
     });
-    if (existing.status === ContentStatus.PUBLISHED) {
-      throw new ConflictException(
-        'Không thể xóa mạch tiến trình đang xuất bản. Hãy chuyển sang Lưu trữ trước.',
-      );
-    }
-
     const stages = await this.loadTrackStagesForDelete(id);
-    this.assertTrackStagesDeletable(stages, actor);
+    this.assertTrackStagesDeletable(existing.status, stages, actor);
 
     await this.prisma.$transaction(async (tx) => {
       if (stages.length > 0) {
@@ -248,6 +242,7 @@ export class LearningPathService {
   }
 
   private assertTrackStagesDeletable(
+    trackStatus: ContentStatus,
     stages: Array<{
       id: string;
       status: ContentStatus;
@@ -256,12 +251,12 @@ export class LearningPathService {
     }>,
     actor?: ContentActor,
   ): void {
-    const hasPublishedStage = stages.some(
-      (stage) => stage.status === ContentStatus.PUBLISHED,
-    );
-    if (hasPublishedStage) {
-      throw new ConflictException(
-        'Không thể xóa mạch tiến trình đang có chặng xuất bản. Hãy chuyển sang Lưu trữ trước.',
+    const hasPublished =
+      trackStatus === ContentStatus.PUBLISHED ||
+      stages.some((stage) => stage.status === ContentStatus.PUBLISHED);
+    if (hasPublished && actor?.role === UserRole.MODERATOR) {
+      throw new ForbiddenException(
+        'Biên tập viên không thể xóa mạch tiến trình đã xuất bản.',
       );
     }
 
@@ -780,9 +775,12 @@ export class LearningPathService {
     assertCanManageOwnedRecord(existing.createdBy, actor, 'lộ trình học', {
       allowSuperAdminDelete: true,
     });
-    if (existing.status === ContentStatus.PUBLISHED) {
-      throw new ConflictException(
-        'Không thể xóa lộ trình đang xuất bản. Hãy chuyển sang Lưu trữ trước.',
+    if (
+      existing.status === ContentStatus.PUBLISHED &&
+      actor?.role === UserRole.MODERATOR
+    ) {
+      throw new ForbiddenException(
+        'Biên tập viên không thể xóa lộ trình đã xuất bản.',
       );
     }
     const countFromInclude = (existing as { _count?: { enrollments?: number } })

@@ -3,6 +3,7 @@ import {
   ContentStatus,
   PostCommentStatus,
   PostType,
+  ReportActionTaken,
   UserRole,
 } from '@prisma/client';
 import { ROLE_GROUPS } from '../common/access/access.constant';
@@ -50,6 +51,7 @@ export function mapBlogPost(post: any) {
     coverImageUrl: post.coverImageUrl ?? null,
     contentBlocks: post.contentBlocks ?? [],
     status: post.status,
+    rejectionReason: post.rejectionReason ?? null,
     isFeatured: post.isFeatured ?? false,
     likeCount: post.likeCount ?? 0,
     commentCount: post.commentCount ?? 0,
@@ -325,4 +327,75 @@ export function assertCanSetBlogPublication(
       'Bài viết chuyên khảo phải được người duyệt xuất bản.',
     );
   }
+}
+
+export enum BlogModerationSource {
+  AI_SCAN = 'AI_SCAN',
+  REVIEWER = 'REVIEWER',
+}
+
+const AI_HIDDEN_ACTIONS = new Set<ReportActionTaken>([
+  ReportActionTaken.AUTO_HIDDEN,
+  ReportActionTaken.CONFIRMED_REMOVED,
+]);
+
+export interface AiScanReportSnapshot {
+  targetId: string;
+  actionTaken: ReportActionTaken;
+  aiReasons: unknown;
+}
+
+export interface PostModerationMeta {
+  aiAutoHidden: boolean;
+  moderationSource: BlogModerationSource | null;
+  moderationReason: string | null;
+}
+
+function normalizeOptionalText(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function extractAiViolationReason(aiReasons: unknown): string | null {
+  if (
+    !aiReasons ||
+    typeof aiReasons !== 'object' ||
+    Array.isArray(aiReasons) ||
+    !('violationReasonVi' in aiReasons)
+  ) {
+    return null;
+  }
+  return normalizeOptionalText(aiReasons.violationReasonVi);
+}
+
+export function resolvePostModerationMeta(
+  post: { status: ContentStatus; rejectionReason?: string | null },
+  latestAiReport?: AiScanReportSnapshot,
+): PostModerationMeta {
+  const reviewerReason = normalizeOptionalText(post.rejectionReason);
+  const aiAutoHidden =
+    post.status === ContentStatus.REJECTED &&
+    latestAiReport !== undefined &&
+    AI_HIDDEN_ACTIONS.has(latestAiReport.actionTaken);
+
+  if (reviewerReason) {
+    return {
+      aiAutoHidden,
+      moderationSource: BlogModerationSource.REVIEWER,
+      moderationReason: reviewerReason,
+    };
+  }
+  if (aiAutoHidden) {
+    return {
+      aiAutoHidden: true,
+      moderationSource: BlogModerationSource.AI_SCAN,
+      moderationReason: extractAiViolationReason(latestAiReport.aiReasons),
+    };
+  }
+  return {
+    aiAutoHidden: false,
+    moderationSource: null,
+    moderationReason: null,
+  };
 }

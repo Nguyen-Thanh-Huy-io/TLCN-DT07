@@ -21,6 +21,8 @@ import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
 import {
   CreateBlogPostDto,
+  DeleteBlogPostQueryDto,
+  ListBlogManageQueryDto,
   ListBlogPostsQueryDto,
   ListBlogReviewQueryDto,
   ReviewBlogPostDto,
@@ -68,12 +70,49 @@ export class BlogController {
     return this.blogService.listPostsForReview(query);
   }
 
+  @ApiOperation({
+    summary:
+      'Quản lý danh sách Blog chuyên khảo có phân trang (Admin/Superadmin)',
+  })
+  @ApiBearerAuth('JWT-auth')
+  @Get('manage')
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  listPostsForManagement(@Query() query: ListBlogManageQueryDto) {
+    return this.blogService.listPostsForManagement(query);
+  }
+
+  @ApiOperation({
+    summary:
+      'Tải bài viết theo ID để chỉnh sửa (tác giả hoặc Admin/Superadmin)',
+  })
+  @ApiBearerAuth('JWT-auth')
+  @Get('id/:id')
+  @UseGuards(AuthGuard)
+  getPostByIdForEdit(@Param('id') id: string, @Req() req: AuthedRequest) {
+    return this.blogService.getPostByIdForEdit(
+      id,
+      req.user.userId,
+      req.user.role,
+    );
+  }
+
   @ApiOperation({ summary: 'Bài viết tôi đã lưu' })
   @ApiBearerAuth('JWT-auth')
   @Get('bookmarks/me')
   @UseGuards(AuthGuard)
   listMyBookmarks(@Req() req: AuthedRequest) {
     return this.blogService.listMyBookmarks(req.user.userId);
+  }
+
+  @ApiOperation({
+    summary:
+      'Danh sách bài viết của chính tôi (mọi trạng thái, kèm lý do kiểm duyệt)',
+  })
+  @ApiBearerAuth('JWT-auth')
+  @Get('my-posts')
+  @UseGuards(AuthGuard)
+  listMyPosts(@Req() req: AuthedRequest) {
+    return this.blogService.listMyPosts(req.user.userId);
   }
 
   // ============================================================
@@ -209,8 +248,17 @@ export class BlogController {
   @ApiBearerAuth('JWT-auth')
   @Delete(':id')
   @UseGuards(AuthGuard)
-  deletePost(@Param('id') id: string, @Req() req: AuthedRequest) {
-    return this.blogService.deletePost(id, req.user.userId, req.user.role);
+  deletePost(
+    @Param('id') id: string,
+    @Query() query: DeleteBlogPostQueryDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.blogService.deletePost(
+      id,
+      req.user.userId,
+      req.user.role,
+      query?.reason,
+    );
   }
 
   // ============================================================

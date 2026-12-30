@@ -362,7 +362,7 @@ describe('BlogService — tương tác cộng đồng', () => {
       expect(prisma.blogPost.update).not.toHaveBeenCalled();
     });
 
-    it('xuất bản: ghi thời điểm xuất bản và báo tác giả', async () => {
+    it('xuất bản: ghi thời điểm xuất bản, xóa rejectionReason và báo tác giả', async () => {
       pendingPost();
 
       await service.reviewPost('post-1', { status: ContentStatus.PUBLISHED });
@@ -372,6 +372,7 @@ describe('BlogService — tương tác cộng đồng', () => {
           data: {
             status: ContentStatus.PUBLISHED,
             publishedAt: expect.any(Date),
+            rejectionReason: null,
           },
         }),
       );
@@ -384,16 +385,36 @@ describe('BlogService — tương tác cộng đồng', () => {
       );
     });
 
-    it('từ chối: báo tác giả kèm lý do; lỗi gửi thông báo không làm hỏng việc duyệt', async () => {
+    it('từ chối: lưu rejectionReason đã trim, báo tác giả kèm lý do; lỗi gửi thông báo không làm hỏng việc duyệt', async () => {
       pendingPost();
+      prisma.blogPost.update.mockResolvedValueOnce({
+        id: 'post-1',
+        authorId: AUTHOR,
+        title: 'Bài dài',
+        slug: 'bai-dai',
+        status: ContentStatus.REJECTED,
+        rejectionReason: 'Thiếu nguồn',
+      });
       notifications.notify.mockRejectedValueOnce(new Error('mất kết nối'));
 
       await expect(
         service.reviewPost('post-1', {
           status: ContentStatus.REJECTED,
-          rejectionReason: 'Thiếu nguồn',
+          rejectionReason: '  Thiếu nguồn  ',
         }),
-      ).resolves.toMatchObject({ id: 'post-1' });
+      ).resolves.toMatchObject({
+        id: 'post-1',
+        rejectionReason: 'Thiếu nguồn',
+      });
+      expect(prisma.blogPost.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            status: ContentStatus.REJECTED,
+            publishedAt: null,
+            rejectionReason: 'Thiếu nguồn',
+          },
+        }),
+      );
       expect(notifications.notify).toHaveBeenCalledWith(
         AUTHOR,
         NotificationType.CONTENT_REJECTED,

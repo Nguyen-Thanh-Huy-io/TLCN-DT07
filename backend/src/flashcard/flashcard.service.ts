@@ -197,10 +197,18 @@ export class FlashcardService {
       existingCards.map((c) => c.front.trim().toLowerCase()),
     );
 
+    const rawCards = Array.isArray(dto?.cards) ? dto.cards : [];
     const uniqueNewCards: CreateCardDto[] = [];
-    for (const card of dto.cards) {
+    for (const card of rawCards) {
+      if (
+        !card ||
+        typeof card.front !== 'string' ||
+        typeof card.back !== 'string'
+      ) {
+        continue;
+      }
       const key = card.front.trim().toLowerCase();
-      if (!key || seenFronts.has(key)) continue;
+      if (!key || !card.back.trim() || seenFronts.has(key)) continue;
       seenFronts.add(key);
       uniqueNewCards.push(card);
     }
@@ -233,7 +241,7 @@ export class FlashcardService {
     return {
       deckId,
       addedCount: uniqueNewCards.length,
-      skippedCount: dto.cards.length - uniqueNewCards.length,
+      skippedCount: rawCards.length - uniqueNewCards.length,
       totalCards: existingCards.length + uniqueNewCards.length,
     };
   }

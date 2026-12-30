@@ -10,6 +10,7 @@ import {
   assertCanModifyBlogPost,
   assertCanSetBlogPublication,
   assertWithinCommunityEditWindow,
+  BlogModerationSource,
   COMMUNITY_POST_EDIT_WINDOW_MS,
   computeCommunityContributionStats,
   ensureAuthUserExists,
@@ -18,6 +19,7 @@ import {
   mapBlogComment,
   mapBlogPost,
   orderBlogPosts,
+  resolvePostModerationMeta,
   sliceBlogPostsByCursor,
 } from './blog-mappers.util';
 
@@ -352,5 +354,25 @@ describe('blog-mappers.util', () => {
         UserRole.USER,
       ),
     ).not.toThrow();
+    expect(() =>
+      assertCanSetBlogPublication(
+        PostType.LONG_FORM,
+        { status: ContentStatus.ARCHIVED },
+        UserRole.USER,
+      ),
+    ).toThrow(ForbiddenException);
+  });
+
+  it('resolvePostModerationMeta trả REVIEWER reason cho bài ARCHIVED có lý do gỡ', () => {
+    expect(
+      resolvePostModerationMeta({
+        status: ContentStatus.ARCHIVED,
+        rejectionReason: 'Vi phạm tiêu chuẩn cộng đồng',
+      }),
+    ).toEqual({
+      aiAutoHidden: false,
+      moderationSource: BlogModerationSource.REVIEWER,
+      moderationReason: 'Vi phạm tiêu chuẩn cộng đồng',
+    });
   });
 });

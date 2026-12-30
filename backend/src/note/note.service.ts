@@ -195,7 +195,20 @@ export class NoteService {
       strategy.getTargetMeta(dto.targetId),
       this.contentVersionOf(dto.targetType, dto.targetId),
     ]);
-    const content = dto.content.trim();
+    const content = typeof dto.content === 'string' ? dto.content.trim() : '';
+    const highlightText =
+      typeof dto.highlightText === 'string'
+        ? dto.highlightText.trim() || null
+        : null;
+    const kind = dto.kind ?? (content ? NoteKind.NOTE : NoteKind.HIGHLIGHT);
+    if (
+      !content &&
+      !(Boolean(highlightText) && NOTE_KINDS_WITHOUT_CONTENT.includes(kind))
+    ) {
+      throw new BadRequestException(
+        'Loại ghi chú này (hoặc ghi chú không gắn đoạn nào) phải có nội dung',
+      );
+    }
 
     const note = await this.prisma.note.create({
       data: {
@@ -204,9 +217,9 @@ export class NoteService {
         userId: normalizedUserId ?? null,
         guestId: normalizedUserId ? null : (normalizedGuestId ?? null),
         title: dto.title?.trim() || meta?.title || 'Ghi chú học tập',
-        kind: dto.kind ?? (content ? NoteKind.NOTE : NoteKind.HIGHLIGHT),
+        kind,
         content,
-        highlightText: dto.highlightText?.trim() || null,
+        highlightText,
         anchor: dto.anchor
           ? this.anchorRegistry.normalize(dto.anchor)
           : undefined,

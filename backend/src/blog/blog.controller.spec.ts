@@ -91,7 +91,7 @@ describe('BlogController', () => {
     );
   });
 
-  it('should pass requester userId/role from the token to deletePost (ownership check lives in the service)', async () => {
+  it('should pass requester userId/role and optional reason to deletePost (ownership check lives in the service)', async () => {
     const deletePost = jest.fn().mockResolvedValue({
       success: true,
       id: TEST_POST_ID,
@@ -104,9 +104,30 @@ describe('BlogController', () => {
     const req = {
       user: { userId: 'user-1', role: 'USER' },
     } as unknown as TestAuthedRequest;
-    await controller.deletePost(TEST_POST_ID, req);
+    await controller.deletePost(TEST_POST_ID, {}, req);
 
-    expect(deletePost).toHaveBeenCalledWith(TEST_POST_ID, 'user-1', 'USER');
+    expect(deletePost).toHaveBeenCalledWith(
+      TEST_POST_ID,
+      'user-1',
+      'USER',
+      undefined,
+    );
+
+    const adminReq = {
+      user: { userId: 'admin-1', role: 'ADMIN' },
+    } as unknown as TestAuthedRequest;
+    await controller.deletePost(
+      TEST_POST_ID,
+      { reason: 'Nội dung vi phạm' },
+      adminReq,
+    );
+
+    expect(deletePost).toHaveBeenCalledWith(
+      TEST_POST_ID,
+      'admin-1',
+      'ADMIN',
+      'Nội dung vi phạm',
+    );
   });
 
   it('should pass authenticated userId from req.user to createComment, updateComment, deleteComment, and likeComment', async () => {

@@ -1,6 +1,7 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -22,6 +23,8 @@ import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
 
 @Injectable()
 export class BlogCommentService {
+  private readonly logger = new Logger(BlogCommentService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly blogGateway: BlogGateway,
@@ -310,8 +313,10 @@ export class BlogCommentService {
           `/blog/${post?.slug || postId}`,
         );
       }
-    } catch {
-      // Tránh gián đoạn phản hồi API bình luận nếu gửi thông báo lỗi
+    } catch (err) {
+      this.logger.warn(
+        `Không gửi được thông báo bình luận postId=${postId} authorId=${authorId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 }

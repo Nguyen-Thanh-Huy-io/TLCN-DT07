@@ -277,11 +277,23 @@ describe('Blog, Community & Author Follow E2E', () => {
         .set('Authorization', editor.auth);
       expect(editorDeleteUserPost.status).toBe(403);
 
-      // ADMIN (Reviewer) gỡ bài của USER -> 200
-      const reviewerDeleteUserPost = await http()
+      // ADMIN (Reviewer) thiếu lý do khi gỡ bài của USER -> 400
+      const reviewerDeleteNoReason = await http()
         .delete(`/posts/${userPostId}`)
         .set('Authorization', reviewer.auth);
+      expect(reviewerDeleteNoReason.status).toBe(400);
+
+      // ADMIN (Reviewer) gỡ mềm bài của USER kèm lý do -> 200 (archived: true)
+      const reviewerDeleteUserPost = await http()
+        .delete(`/posts/${userPostId}`)
+        .query({ reason: 'Vi phạm quy định cộng đồng' })
+        .set('Authorization', reviewer.auth);
       expect(reviewerDeleteUserPost.status).toBe(200);
+      expect(reviewerDeleteUserPost.body.data).toMatchObject({
+        success: true,
+        id: userPostId,
+        archived: true,
+      });
 
       // Tạo bài của SUPERADMIN -> ADMIN (Reviewer) không được phép gỡ (403)
       const superPostRes = await http()

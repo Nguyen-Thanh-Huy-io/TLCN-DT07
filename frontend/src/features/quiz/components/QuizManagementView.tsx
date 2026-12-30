@@ -2,31 +2,14 @@
 
 import React from 'react';
 import {
-  Search,
-  Plus,
-  Eye,
-  Edit3,
-  Trash2,
-  HelpCircle,
-  Layers,
-  Database,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  Tag,
+  Search, Plus, Eye, Edit3, Trash2, HelpCircle,
+  Layers, Database, CheckCircle2, AlertCircle, FileText, Tag,
 } from 'lucide-react';
 import { Badge, ConfirmDialog } from '@/components/common/CommonUi';
 import {
-  ALL_FILTER_VALUE,
-  QUIZ_SCOPE_META,
-  QuizScope,
-  QuizStatusEnum,
+  ALL_FILTER_VALUE, QUIZ_SCOPE_META, QUIZ_STATUS_META, QuizScope, QuizStatusEnum,
 } from '@/constants/enums';
-import {
-  CmsAction,
-  CmsResource,
-  useCmsAccess,
-} from '@/services/auth/use-cms-access';
+import { CmsAction, CmsResource, useCmsAccess } from '@/services/auth/use-cms-access';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import {
   DEFAULT_CREATOR_LABEL,
@@ -36,6 +19,7 @@ import {
 } from '../utils/practice-quiz.helper';
 import { useQuizManagementFacade } from '../facades/useQuizManagementFacade';
 import { QuizPreviewModal } from './QuizPreviewModal';
+import { QuizStatusActionButton } from './QuizStatusActionButton';
 import { StandaloneQuizEditorModal } from './StandaloneQuizEditorModal';
 import { TopicTreeFilterButton } from './TopicTreeFilterButton';
 
@@ -46,6 +30,7 @@ export function QuizManagementView() {
   const {
     quizzes, topics, selectedTopicId, setSelectedTopicId, loading, actionLoading,
     search, setSearch, filterStatus, setFilterStatus, filterScope, setFilterScope, stats,
+    handleChangeQuizStatus,
     previewQuiz, handleOpenQuizPreview, handleCloseQuizPreview,
     isEditorOpen, editingQuiz, handleOpenCreate, handleOpenEdit, handleCloseEditor,
     pendingDeleteQuizId, requestDeleteQuiz, confirmDeleteQuiz, cancelDeleteQuiz, handleSaveQuiz,
@@ -129,6 +114,7 @@ export function QuizManagementView() {
             <option value={ALL_FILTER_VALUE}>Tất cả trạng thái</option>
             <option value={QuizStatusEnum.ACTIVE}>Đang phát hành</option>
             <option value={QuizStatusEnum.DRAFT}>Bản nháp</option>
+            <option value={QuizStatusEnum.ARCHIVED}>Đã lưu trữ</option>
           </select>
 
           {/* Scope filter */}
@@ -282,18 +268,24 @@ export function QuizManagementView() {
 
                       {/* Cột 3: Câu hỏi & Nguồn */}
                       <td className="py-3.5 px-4 text-center">
-                        {hasQuestions ? (
-                          <div className="inline-flex flex-col items-center">
+                        <div className="inline-flex flex-col items-center">
+                          {hasQuestions ? (
                             <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 rounded-full text-xs font-bold">
                               {quiz.questionCount} câu
                             </span>
-                            <span className="text-[10px] text-slate-400 mt-0.5">
-                              Ngân hàng đề
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-amber-600 italic font-medium">Chưa có câu</span>
-                        )}
+                          ) : (
+                            <span className="text-xs text-amber-600 italic font-medium">Chưa có câu</span>
+                          )}
+                          <span
+                            className={`text-[10px] mt-0.5 ${
+                              (quiz.attemptsCount ?? 0) > 0
+                                ? 'text-slate-600 font-medium'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {quiz.attemptsCount ?? 0} lượt làm
+                          </span>
+                        </div>
                       </td>
 
                       {/* Cột 4: Điều kiện đạt */}
@@ -306,11 +298,9 @@ export function QuizManagementView() {
 
                       {/* Cột 5: Trạng thái */}
                       <td className="py-3.5 px-4 text-center">
-                        {quiz.status === QuizStatusEnum.ACTIVE ? (
-                          <Badge tone="ok">Đang hoạt động</Badge>
-                        ) : (
-                          <Badge tone="warn">Bản nháp</Badge>
-                        )}
+                        <Badge tone={QUIZ_STATUS_META[quiz.status].tone}>
+                          {QUIZ_STATUS_META[quiz.status].label}
+                        </Badge>
                       </td>
 
                       <td className="py-3.5 px-4 text-right">
@@ -323,6 +313,14 @@ export function QuizManagementView() {
                           >
                             <Eye size={15} />
                           </button>
+                          {canAuthorQuiz && (
+                            <QuizStatusActionButton
+                              quiz={quiz}
+                              canEdit={canEdit}
+                              disabled={actionLoading}
+                              onChangeStatus={(item, nextStatus) => void handleChangeQuizStatus(item, nextStatus)}
+                            />
+                          )}
                           {canAuthorQuiz && (
                             <button
                               type="button"

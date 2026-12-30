@@ -173,7 +173,7 @@ describe('Quiz & QuestionBank ownership UI', () => {
     expect(screen.getByTitle('Xóa đề thi')).not.toBeDisabled();
 
     const lockedButtons = screen.getAllByTitle(QUIZ_READONLY_TOOLTIP);
-    expect(lockedButtons).toHaveLength(2);
+    expect(lockedButtons).toHaveLength(3);
     lockedButtons.forEach((btn) => expect(btn).toBeDisabled());
   });
 
@@ -185,7 +185,7 @@ describe('Quiz & QuestionBank ownership UI', () => {
     expect(screen.getByTitle('Xóa đề thi')).not.toBeDisabled();
 
     const lockedForAdminOwn = screen.getAllByTitle(QUIZ_READONLY_TOOLTIP);
-    expect(lockedForAdminOwn).toHaveLength(2);
+    expect(lockedForAdminOwn).toHaveLength(3);
     lockedForAdminOwn.forEach((btn) => expect(btn).toBeDisabled());
   });
 
@@ -194,7 +194,7 @@ describe('Quiz & QuestionBank ownership UI', () => {
     render(<QuizManagementView />);
 
     const lockedButtons = screen.getAllByTitle(QUIZ_READONLY_TOOLTIP);
-    expect(lockedButtons).toHaveLength(4);
+    expect(lockedButtons).toHaveLength(6);
     lockedButtons.forEach((btn) => expect(btn).toBeDisabled());
   });
 

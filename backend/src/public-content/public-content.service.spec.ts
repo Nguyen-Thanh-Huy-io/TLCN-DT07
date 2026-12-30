@@ -1,5 +1,6 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { QuizStatus } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { ArticleAdjacencyService } from './article-adjacency.service';
 import { PublicContentService } from './public-content.service';
@@ -37,6 +38,7 @@ describe('PublicContentService — nộp bài quiz', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma.quiz.findUnique.mockResolvedValue({
+      status: QuizStatus.ACTIVE,
       quizQuestions: QUIZ_LINKS,
       passingScorePercent: 60,
     });
@@ -141,8 +143,24 @@ describe('PublicContentService — nộp bài quiz', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
+  it('đề không ở trạng thái ACTIVE → BadRequestException', async () => {
+    prisma.quiz.findUnique.mockResolvedValue({
+      status: QuizStatus.DRAFT,
+      quizQuestions: QUIZ_LINKS,
+      passingScorePercent: 60,
+    });
+
+    await expect(
+      service.submitQuizAttempt('quiz-1', {
+        timeSpentSeconds: 1,
+        answers: {},
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('câu định dạng cũ trong ngân hàng vẫn chấm được (trước đây cả đề trả 400)', async () => {
     prisma.quiz.findUnique.mockResolvedValue({
+      status: QuizStatus.ACTIVE,
       passingScorePercent: 60,
       quizQuestions: [
         bankLink('legacy', 'MULTIPLE_CHOICE', 'Ai chỉ huy khiêu chiến?', {

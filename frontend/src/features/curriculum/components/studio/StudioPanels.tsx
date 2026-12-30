@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Users } from 'lucide-react';
 import { ContentStatus, IconName } from '@/constants/enums';
 import { Icon } from '@/components/icons/Icon';
 import { LearningPathItem } from '@/services/entities/learner.service';
@@ -202,6 +202,16 @@ export function LearningPathToolbar({
 
           <div className="flex items-center gap-3 text-xs text-slate-600">
             <span className="font-semibold text-slate-800">{currentPath.chapters?.length || 0} chương</span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                enrolledCount > 0
+                  ? 'bg-slate-100 text-slate-700'
+                  : 'bg-slate-50 text-slate-400'
+              }`}
+            >
+              <Users size={11} aria-hidden="true" />
+              {enrolledCount} học viên
+            </span>
             {currentPath.description && (
               <>
                 <span className="text-slate-400">&bull;</span>

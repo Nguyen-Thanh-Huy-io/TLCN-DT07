@@ -15,7 +15,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { StandaloneQuizItem, CreateStandaloneQuizDto } from '@/services/entities/quiz.service';
-import { KeyboardKey, QUIZ_SCOPE_META, QuizScope } from '@/constants/enums';
+import { KeyboardKey, QUIZ_SCOPE_META, QuizScope, QuizStatusEnum } from '@/constants/enums';
 import { TopicItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
 import {
@@ -48,6 +48,89 @@ const TYPE_ICONS: Record<string, React.ComponentType<{ className?: string; size?
   [QuizQuestionType.MATCHING]: ArrowLeftRight,
   [QuizQuestionType.PASSAGE_GROUP]: FileQuestion,
 };
+
+type PersistedQuizStatus = Exclude<QuizStatusEnum, QuizStatusEnum.ALL>;
+
+function validateQuizDraftForm(input: {
+  title: string;
+  timeLimitMinutes: string | number;
+  passingScorePercent: string | number;
+  questionCount: number;
+  targetStatus: PersistedQuizStatus;
+}): { error: string } | { parsedTime: number; parsedPass: number } {
+  if (!input.title.trim()) {
+    return { error: 'Vui lòng nhập tiêu đề đề thi.' };
+  }
+  const parsedTime = Number(input.timeLimitMinutes);
+  if (!Number.isFinite(parsedTime) || parsedTime < 1 || parsedTime > 180) {
+    return { error: 'Thời gian làm bài phải nằm trong khoảng từ 1 đến 180 phút.' };
+  }
+  const parsedPass = Number(input.passingScorePercent);
+  if (!Number.isFinite(parsedPass) || parsedPass < 0 || parsedPass > 100) {
+    return { error: 'Điểm đạt chuẩn phải nằm trong khoảng từ 0% đến 100%.' };
+  }
+  if (input.targetStatus === QuizStatusEnum.ACTIVE && input.questionCount === 0) {
+    return {
+      error:
+        'Đề thi cần có ít nhất 1 câu hỏi để phát hành. Bạn có thể bấm "Lưu nháp" để lưu trước.',
+    };
+  }
+  return { parsedTime, parsedPass };
+}
+
+function QuizEditorFooterActions({
+  loading,
+  isEditingActive,
+  onCancel,
+  onSubmitStatus,
+}: {
+  loading: boolean;
+  isEditingActive: boolean;
+  onCancel: () => void;
+  onSubmitStatus: (status: PersistedQuizStatus) => void;
+}) {
+  return (
+    <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2.5">
+      <button
+        type="button"
+        onClick={onCancel}
+        disabled={loading}
+        className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition"
+      >
+        Hủy bỏ
+      </button>
+      {isEditingActive ? (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => onSubmitStatus(QuizStatusEnum.ACTIVE)}
+          className="px-5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
+        >
+          {loading ? 'Đang lưu đề thi...' : 'Lưu thay đổi'}
+        </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => onSubmitStatus(QuizStatusEnum.DRAFT)}
+            className="px-4 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 rounded-xl text-xs font-semibold transition disabled:opacity-50"
+          >
+            {loading ? 'Đang lưu...' : 'Lưu nháp'}
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => onSubmitStatus(QuizStatusEnum.ACTIVE)}
+            className="px-5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
+          >
+            {loading ? 'Đang phát hành...' : 'Phát hành đề thi'}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function StandaloneQuizEditorModal({
   isOpen,
@@ -168,21 +251,17 @@ export function StandaloneQuizEditorModal({
     setQuestions((prev) => prev.filter((q) => q.id !== id));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitWithStatus = async (targetStatus: PersistedQuizStatus) => {
     setFormError(null);
-    if (!title.trim()) {
-      setFormError('Vui lòng nhập tiêu đề đề thi.');
-      return;
-    }
-    const parsedTime = Number(timeLimitMinutes);
-    if (!Number.isFinite(parsedTime) || parsedTime < 1 || parsedTime > 180) {
-      setFormError('Thời gian làm bài phải nằm trong khoảng từ 1 đến 180 phút.');
-      return;
-    }
-    const parsedPass = Number(passingScorePercent);
-    if (!Number.isFinite(parsedPass) || parsedPass < 0 || parsedPass > 100) {
-      setFormError('Điểm đạt chuẩn phải nằm trong khoảng từ 0% đến 100%.');
+    const validated = validateQuizDraftForm({
+      title,
+      timeLimitMinutes,
+      passingScorePercent,
+      questionCount: questions.length,
+      targetStatus,
+    });
+    if ('error' in validated) {
+      setFormError(validated.error);
       return;
     }
 
@@ -190,11 +269,21 @@ export function StandaloneQuizEditorModal({
       title: title.trim(),
       description: description.trim() || undefined,
       scope,
+      status: targetStatus,
       topicIds,
-      timeLimitMinutes: parsedTime,
-      passingScorePercent: parsedPass,
+      timeLimitMinutes: validated.parsedTime,
+      passingScorePercent: validated.parsedPass,
       questionItems: questions.map((q, displayOrder) => ({ questionId: q.id, displayOrder })),
     });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const shouldPublish =
+      editingQuiz?.status === QuizStatusEnum.ACTIVE || questions.length > 0;
+    await submitWithStatus(
+      shouldPublish ? QuizStatusEnum.ACTIVE : QuizStatusEnum.DRAFT,
+    );
   };
 
   return (
@@ -466,23 +555,12 @@ export function StandaloneQuizEditorModal({
             </div>
 
             {/* Modal Actions */}
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={handleRequestClose}
-                disabled={loading}
-                className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition"
-              >
-                Hủy bỏ
-              </button>
-              <button
-                type="submit"
-                disabled={loading}
-                className="px-5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
-              >
-                {loading ? 'Đang lưu đề thi...' : editingQuiz ? 'Cập nhật đề thi' : 'Lưu & Phát hành đề thi'}
-              </button>
-            </div>
+            <QuizEditorFooterActions
+              loading={loading}
+              isEditingActive={editingQuiz?.status === QuizStatusEnum.ACTIVE}
+              onCancel={handleRequestClose}
+              onSubmitStatus={(status) => void submitWithStatus(status)}
+            />
           </form>
         </div>
       </div>

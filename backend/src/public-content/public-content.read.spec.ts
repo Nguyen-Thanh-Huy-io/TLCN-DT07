@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { ContentStatus, QuizScope } from '@prisma/client';
+import { ContentStatus, QuizScope, QuizStatus } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { PUBLIC_QUIZ_LIST_MAX_LIMIT } from '../quiz/quiz.constant';
 import {
@@ -864,6 +864,7 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
         expect.objectContaining({
           where: {
             scope: QuizScope.PRACTICE,
+            status: QuizStatus.ACTIVE,
             topics: { some: { id: 't-1', status: PUBLISHED } },
             quizQuestions: { some: {} },
           },

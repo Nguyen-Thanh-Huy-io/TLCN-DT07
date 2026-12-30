@@ -1,12 +1,17 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { UserRole } from '@prisma/client';
+import { ContentStatus, QuizStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import {
   DEFAULT_QUESTION_POINTS,
   DEFAULT_QUIZ_PASSING_SCORE_PERCENT,
   QuizListStatus,
 } from './quiz.constant';
+import { QUIZ_LIFECYCLE_MESSAGES } from './quiz-lifecycle.policy';
 import { QuizService } from './quiz.service';
 import { QuizQuestionType } from './types/quiz-question.types';
 
@@ -23,6 +28,7 @@ const storedQuiz = (overrides: object = {}) => ({
   id: 'quiz-1',
   title: null,
   description: null,
+  status: QuizStatus.DRAFT,
   passingScorePercent: null,
   timeLimitMinutes: null,
   createdBy: null,
@@ -30,6 +36,9 @@ const storedQuiz = (overrides: object = {}) => ({
   updatedAt: new Date(),
   topics: [],
   quizQuestions: [],
+  _count: { attempts: 0, quizQuestions: 0 },
+  stageExamPaths: [],
+  chapterQuizzes: [],
   ...overrides,
 });
 
@@ -77,7 +86,10 @@ describe('QuizService — đề thi theo chủ đề, câu hỏi lấy từ Ngâ
   describe('đọc đề', () => {
     it('câu hỏi dựng từ ngân hàng theo thứ tự trong đề, kèm điểm của đề', async () => {
       prisma.quiz.findUnique.mockResolvedValue(
-        storedQuiz({ quizQuestions: [link('q1', 0), link('q2', 1)] }),
+        storedQuiz({
+          status: QuizStatus.ACTIVE,
+          quizQuestions: [link('q1', 0), link('q2', 1)],
+        }),
       );
 
       const quiz = await service.findById('quiz-1');
@@ -166,7 +178,7 @@ describe('QuizService — đề thi theo chủ đề, câu hỏi lấy từ Ngâ
 
       expect(prisma.quiz.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { quizQuestions: { none: {} } },
+          where: { status: QuizStatus.DRAFT },
           skip: 10,
           take: 10,
         }),
@@ -367,6 +379,120 @@ describe('QuizService — đề thi theo chủ đề, câu hỏi lấy từ Ngâ
           where: {},
         }),
       );
+    });
+
+    it('vòng đời QuizStatus: chặn phát hành 0 câu, chặn về nháp khi có lượt làm/lộ trình, chặn lưu trữ khi gắn lộ trình PUBLISHED', async () => {
+      await expect(
+        service.createStandalone({
+          title: 'Đề rỗng',
+          status: QuizStatus.ACTIVE,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(QUIZ_LIFECYCLE_MESSAGES.PUBLISH_EMPTY),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          status: QuizStatus.ACTIVE,
+          _count: { attempts: 3, quizQuestions: 2 },
+        }),
+      );
+      await expect(
+        service.updateStandalone('quiz-1', { status: QuizStatus.DRAFT }),
+      ).rejects.toThrow(
+        new BadRequestException(QUIZ_LIFECYCLE_MESSAGES.DRAFT_HAS_ATTEMPTS),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          status: QuizStatus.ACTIVE,
+          _count: { attempts: 0, quizQuestions: 2 },
+          stageExamPaths: [
+            { title: 'Lộ trình Đại Việt', status: ContentStatus.PUBLISHED },
+          ],
+        }),
+      );
+      await expect(
+        service.updateStandalone('quiz-1', { status: QuizStatus.DRAFT }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          QUIZ_LIFECYCLE_MESSAGES.DRAFT_IN_PUBLISHED_PATH([
+            'Lộ trình Đại Việt',
+          ]),
+        ),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          status: QuizStatus.ACTIVE,
+          _count: { attempts: 1, quizQuestions: 2 },
+          chapterQuizzes: [
+            {
+              chapter: {
+                learningPath: {
+                  title: 'Chương Bạch Đằng',
+                  status: ContentStatus.PUBLISHED,
+                },
+              },
+            },
+          ],
+        }),
+      );
+      await expect(
+        service.updateStandalone('quiz-1', { status: QuizStatus.ARCHIVED }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          QUIZ_LIFECYCLE_MESSAGES.ARCHIVE_IN_PUBLISHED_PATH([
+            'Chương Bạch Đằng',
+          ]),
+        ),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          status: QuizStatus.ACTIVE,
+          _count: { attempts: 5, quizQuestions: 2 },
+        }),
+      );
+      await expect(
+        service.updateStandalone('quiz-1', { status: QuizStatus.ARCHIVED }),
+      ).resolves.toBeDefined();
+    });
+
+    it('chặn xóa khi gắn lộ trình hoặc đã có lượt làm bài (SUPERADMIN được xóa khẩn cấp nếu không gắn lộ trình)', async () => {
+      const superAdmin = { userId: 'sa-1', role: UserRole.SUPERADMIN };
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          createdBy: 'ed-1',
+          stageExamPaths: [{ title: 'Chặng 1', status: ContentStatus.DRAFT }],
+        }),
+      );
+      await expect(service.removeById('quiz-1', editor)).rejects.toThrow(
+        new BadRequestException(
+          QUIZ_LIFECYCLE_MESSAGES.DELETE_IN_CURRICULUM(['Chặng 1']),
+        ),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          createdBy: 'ed-1',
+          _count: { attempts: 2, quizQuestions: 2 },
+        }),
+      );
+      await expect(service.removeById('quiz-1', editor)).rejects.toThrow(
+        new BadRequestException(QUIZ_LIFECYCLE_MESSAGES.DELETE_HAS_ATTEMPTS),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          createdBy: 'ed-1',
+          _count: { attempts: 2, quizQuestions: 2 },
+        }),
+      );
+      prisma.quiz.delete.mockResolvedValueOnce({ id: 'quiz-1' });
+      await expect(
+        service.removeById('quiz-1', superAdmin),
+      ).resolves.toMatchObject({ success: true });
     });
 
     it('SUPERADMIN được xóa khẩn cấp đề của người khác nhưng vẫn bị chặn 403 khi sửa', async () => {

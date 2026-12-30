@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Pencil,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { ContentStatus } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
@@ -47,6 +48,7 @@ export function PathSequenceRow({
   readonly isLast?: boolean;
 }) {
   const { lessonCount } = countPathMetrics(path);
+  const enrolledCount = path._count?.enrollments ?? 0;
   const passScore =
     path.stageExamPassScore ??
     path.stageExamQuiz?.passingScorePercent ??
@@ -93,6 +95,16 @@ export function PathSequenceRow({
 
       <div className="hidden shrink-0 items-center gap-2 text-xs text-slate-400 tabular-nums md:flex">
         <span>{lessonCount} bài</span>
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+            enrolledCount > 0
+              ? 'bg-slate-100 text-slate-700'
+              : 'bg-slate-50 text-slate-400'
+          }`}
+        >
+          <Users size={11} aria-hidden="true" />
+          {enrolledCount} học viên
+        </span>
         {path.stageExamQuiz && (
           <>
             <span aria-hidden="true">·</span>

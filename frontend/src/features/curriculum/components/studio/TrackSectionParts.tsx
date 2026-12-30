@@ -12,6 +12,7 @@ import {
   Send,
   Trash2,
   Upload,
+  Users,
 } from 'lucide-react';
 import { ContentStatus } from '@/constants/enums';
 import {
@@ -356,6 +357,16 @@ export function TrackSection(props: TrackSectionProps) {
               <StatusPill status={track.status} />
               <span className="text-xs text-slate-400 tabular-nums">
                 {stages.length} chặng
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                  enrolledCount > 0
+                    ? 'bg-slate-100 text-slate-700'
+                    : 'bg-slate-50 text-slate-400'
+                }`}
+              >
+                <Users size={11} aria-hidden="true" />
+                {enrolledCount} học viên
               </span>
             </div>
             {track.description && (

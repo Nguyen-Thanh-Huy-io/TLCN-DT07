@@ -79,18 +79,18 @@ test.describe('CMS Gamification, Users RBAC 4-Tier & ContentRevision E2E', () =>
     await expect(page.locator('table').first()).toBeVisible({ timeout: 15000 });
     await expect(page.locator('body')).toContainText(E2E_SEED_ACCOUNTS.learnerUsername);
 
-    // 3. SUPERADMIN vào /articles thấy và bấm bật/tắt nút Ghim nổi bật (isFeatured)
-    await page.goto(E2eRoutes.CMS_ARTICLES, { waitUntil: 'domcontentloaded' });
+    // 3. SUPERADMIN vào /authors thấy và bấm bật/tắt nút Ghim nổi bật (isFeatured)
+    await page.goto(E2eRoutes.CMS_AUTHORS, { waitUntil: 'domcontentloaded' });
     const featureBtn = page
-      .locator('button[aria-label*="ghim nổi bật" i]')
+      .getByRole('button', { name: /Ghim nổi bật|Bỏ ghim|Bỏ nổi bật/i })
       .first();
     await expect(featureBtn).toBeVisible({ timeout: 15000 });
-    const beforeLabel = await featureBtn.getAttribute('aria-label');
+    const beforeText = (await featureBtn.innerText()).trim();
     await featureBtn.click();
     await page.waitForTimeout(500);
     // Khôi phục lại trạng thái cũ để giữ sạch DB E2E
-    const afterLabel = await featureBtn.getAttribute('aria-label');
-    if (afterLabel !== beforeLabel) {
+    const afterText = (await featureBtn.innerText()).trim();
+    if (afterText !== beforeText) {
       await featureBtn.click();
       await page.waitForTimeout(400);
     }
@@ -135,10 +135,10 @@ test.describe('CMS Gamification, Users RBAC 4-Tier & ContentRevision E2E', () =>
     });
 
     const revRow = page
-      .locator('tbody tr', { hasText: E2E_SEED_ACCOUNTS.articleTitle })
+      .locator('li', { hasText: E2E_SEED_ACCOUNTS.articleTitle })
       .first();
     await expect(revRow).toBeVisible({ timeout: 15000 });
-    await revRow.locator('button').first().click();
+    await revRow.getByRole('link', { name: /Xem & duyệt/i }).click();
 
     const openRejectBtn = page.getByTestId('review-open-reject');
     await expect(openRejectBtn).toBeVisible({ timeout: 10000 });

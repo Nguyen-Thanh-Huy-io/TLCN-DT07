@@ -326,20 +326,18 @@ function NativeInteractiveVideoView({
           </p>
         )}
 
-        {!videoError && (
-          <InteractiveVideoProgressBar
-            chapters={chapters}
-            checkpoints={checkpoints}
-            completedIds={completedIds}
-            currentTime={currentTime}
-            duration={duration}
-            endSeconds={block.endSeconds}
-            isFullscreen={isFullscreen}
-            canFullscreen={true}
-            onToggleFullscreen={toggleFullscreen}
-            onOpenCheckpoint={openCheckpoint}
-          />
-        )}
+        <InteractiveVideoProgressBar
+          chapters={chapters}
+          checkpoints={checkpoints}
+          completedIds={completedIds}
+          currentTime={currentTime}
+          duration={duration}
+          endSeconds={block.endSeconds}
+          isFullscreen={isFullscreen}
+          canFullscreen={true}
+          onToggleFullscreen={toggleFullscreen}
+          onOpenCheckpoint={openCheckpoint}
+        />
       </div>
 
       {panelOpen && hasSideContent && (

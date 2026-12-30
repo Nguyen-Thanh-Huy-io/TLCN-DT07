@@ -63,6 +63,17 @@ function ReviewLoadingState() {
   );
 }
 
+function resolveRevisionLabels(busy: boolean, canRestoreSnapshot: boolean, version: number) {
+  return {
+    approveLabel: busy ? 'Đang xử lý...' : 'Duyệt & áp dụng',
+    restoreLabel: !canRestoreSnapshot
+      ? undefined
+      : busy
+        ? 'Đang khôi phục...'
+        : `Khôi phục phiên bản v${version}`,
+  };
+}
+
 function RevisionDetailPage({ id }: { readonly id: string }) {
   const router = useRouter();
   const user = useAuthSession();
@@ -89,6 +100,7 @@ function RevisionDetailPage({ id }: { readonly id: string }) {
   const isOwn = Boolean(user?.id && rev.authorId === user.id);
   const canActOnProposal = Boolean(isReviewer && meta.isProposal && rev.status === RevisionStatus.PENDING);
   const canRestoreSnapshot = Boolean(isReviewer && !meta.isProposal);
+  const actionLabels = resolveRevisionLabels(busy, canRestoreSnapshot, rev.version);
 
   const runAction = async (action: () => Promise<unknown>, message: string) => {
     setBusy(true);
@@ -121,9 +133,9 @@ function RevisionDetailPage({ id }: { readonly id: string }) {
       isOwn={isOwn}
       rejectionReason={meta.rejectionReason}
       busy={busy}
-      approveLabel={busy ? 'Đang xử lý...' : 'Duyệt & áp dụng'}
+      approveLabel={actionLabels.approveLabel}
       showApprovalNote={canActOnProposal}
-      restoreLabel={canRestoreSnapshot ? (busy ? 'Đang khôi phục...' : `Khôi phục phiên bản v${rev.version}`) : undefined}
+      restoreLabel={actionLabels.restoreLabel}
       restoreDisabled={meta.diffCount === 0}
       onClose={() => router.push(APP_ROUTES.REVIEW)}
       onApprove={

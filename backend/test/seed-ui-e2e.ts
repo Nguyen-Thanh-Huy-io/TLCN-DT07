@@ -141,7 +141,7 @@ async function main(): Promise<void> {
 
     const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
-    const [learner, author] = await Promise.all([
+    const [learner, author, admin] = await Promise.all([
       seedUser(
         prisma,
         `${UI_PREFIX}learner`,
@@ -271,6 +271,7 @@ async function main(): Promise<void> {
         topicId: parentTopic.id,
         status: ContentStatus.PUBLISHED,
         displayOrder: 0,
+        authorId: admin.id,
       },
     });
 
@@ -282,6 +283,7 @@ async function main(): Promise<void> {
         topicId: topic.id,
         status: ContentStatus.PUBLISHED,
         displayOrder: 1,
+        authorId: admin.id,
         nodes: {
           create: [
             {
@@ -450,6 +452,7 @@ async function main(): Promise<void> {
         explanation: 'Hai Bà Trưng khởi nghĩa vào mùa xuân năm 40 SCN.',
         difficulty: DifficultyLevel.EASY,
         points: 10,
+        createdBy: admin.id,
         data: {
           options: [
             { id: 'opt_40', text: 'Năm 40 SCN', isCorrect: true },
@@ -466,6 +469,7 @@ async function main(): Promise<void> {
         description: 'Đề luyện tập tự động E2E',
         passingScorePercent: 50,
         timeLimitMinutes: 10,
+        createdBy: admin.id,
         topics: { connect: [{ id: topic.id }] },
         quizQuestions: {
           create: [
@@ -523,6 +527,7 @@ async function main(): Promise<void> {
         status: ContentStatus.PUBLISHED,
         isSequential: true,
         displayOrder: 1,
+        createdBy: admin.id,
         chapters: {
           create: [
             {

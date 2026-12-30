@@ -26,6 +26,7 @@ import {
   replaceCurrentUrlParams,
   saveRouteScroll,
 } from '@/utils/navigation-state.util';
+import { useArticleFilterCategories } from '../useArticleFilterCategories';
 import { extractErrorMessage } from '@/services/api';
 import {
   CmsAction,
@@ -35,7 +36,6 @@ import {
 import type { TagItem, TopicItem } from '@/types/models';
 import {
   ArticleApiService,
-  CategoryApiService,
   CONTENT_STATUS_LABELS,
   type ArticleItem,
   type CategoryItem,
@@ -351,7 +351,10 @@ export function ArticleList() {
     () => searchParams.get('featured') === '1',
   );
   const [togglingFeaturedId, setTogglingFeaturedId] = useState<string | null>(null);
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const categories = useArticleFilterCategories(categoryId, () => {
+    setCategoryId('');
+    setPage(1);
+  }, setError);
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isTopicModalOpen, setIsTopicModalOpen] = useState(false);
@@ -381,7 +384,6 @@ export function ArticleList() {
   };
 
   useEffect(() => {
-    CategoryApiService.list().then(setCategories).catch(() => setCategories([]));
     TopicApiService.getTopicTree().then(setTopics).catch(() => setTopics([]));
   }, []);
 

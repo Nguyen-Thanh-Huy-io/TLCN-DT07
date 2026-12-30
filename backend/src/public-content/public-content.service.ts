@@ -74,10 +74,11 @@ export class PublicContentService {
 
   async getCategoryBySlug(slug: string) {
     const category = await this.prisma.category.findUnique({
-      where: { slug },
+      where: { slug, isActive: true },
       include: {
         parent: { select: { id: true, name: true, slug: true } },
         children: {
+          where: { isActive: true },
           orderBy: { displayOrder: 'asc' },
           select: { id: true, name: true, slug: true, icon: true },
         },

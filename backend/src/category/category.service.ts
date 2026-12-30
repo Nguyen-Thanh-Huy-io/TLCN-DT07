@@ -4,6 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Category } from '@prisma/client';
+import { invalidateAllPublicCaches } from '../public-content/public-ttl-cache';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
@@ -73,24 +75,33 @@ export class CategoryService {
     return category;
   }
 
-  async create(dto: CreateCategoryDto) {
+  async create(dto: CreateCategoryDto): Promise<Category> {
     await this.assertParent(null, dto.parentId);
     const slug = dto.slug
       ? await this.assertSlugFree(dto.slug)
       : await this.slugService.generateUnique(dto.name, (s) =>
           this.slugExists(s),
         );
-    return this.prisma.category.create({ data: { ...dto, slug } });
+    const created = await this.prisma.category.create({
+      data: { ...dto, slug },
+    });
+    invalidateAllPublicCaches();
+    return created;
   }
 
-  async update(id: string, dto: UpdateCategoryDto) {
+  async update(id: string, dto: UpdateCategoryDto): Promise<Category> {
     await this.findOne(id);
     await this.assertParent(id, dto.parentId);
     if (dto.slug) await this.assertSlugFree(dto.slug, id);
-    return this.prisma.category.update({ where: { id }, data: dto });
+    const updated = await this.prisma.category.update({
+      where: { id },
+      data: dto,
+    });
+    invalidateAllPublicCaches();
+    return updated;
   }
 
-  async remove(id: string) {
+  async remove(id: string): Promise<{ success: boolean }> {
     const category = await this.findOne(id);
     const childrenCount = category.children?.length ?? 0;
     if (childrenCount > 0) {
@@ -104,6 +115,7 @@ export class CategoryService {
       );
     }
     await this.prisma.category.delete({ where: { id } });
+    invalidateAllPublicCaches();
     return { success: true };
   }
 

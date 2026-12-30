@@ -6,6 +6,10 @@ import {
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
+import {
+  PublicTtlCache,
+  PUBLIC_CACHE_KEYS,
+} from '../public-content/public-ttl-cache';
 import { CategoryService, resolveRootCategorySlug } from './category.service';
 
 interface FakeCategory {
@@ -55,6 +59,28 @@ describe('CategoryService', () => {
       ],
     }).compile();
     service = moduleRef.get(CategoryService);
+  });
+
+  it('refreshes public categories on hide, show, create and delete', async () => {
+    const cache = new PublicTtlCache({ shouldBypass: () => false });
+    const read = () => cache.getOrLoad(PUBLIC_CACHE_KEYS.CATEGORIES_ALL, load);
+    const load = jest.fn(async () => ['chau']);
+    await read();
+    await read();
+    expect(load).toHaveBeenCalledTimes(1);
+    await service.update('chau', { isActive: false });
+    await read();
+    await service.update('chau', { isActive: true });
+    await read();
+    await service.create({ name: 'Danh mục mới' });
+    await read();
+    await service.remove('chau');
+    await read();
+    expect(load).toHaveBeenCalledTimes(5);
+    expect(prisma.category.update).toHaveBeenCalledWith({
+      where: { id: 'chau' },
+      data: { isActive: false },
+    });
   });
 
   describe('create', () => {

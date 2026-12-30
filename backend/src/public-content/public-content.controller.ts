@@ -56,7 +56,7 @@ export class PublicContentController {
   ) {}
 
   @Get('categories')
-  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
+  @Header(CACHE_CONTROL_HEADER, 'no-store')
   @ApiOperation({ summary: 'Chuyên mục kèm số bài đã xuất bản' })
   getCategories() {
     return this.service.getCategories();

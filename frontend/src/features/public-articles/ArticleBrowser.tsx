@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo } from 'react';
+import { subscribeCategoryChanges } from '@/services/entities/category-changes';
+import { useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { GuidedTourButton } from '@/features/guided-tour/components/GuidedTourTrigger';
 import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import {
@@ -95,6 +97,9 @@ export function ArticleBrowser({
   topics,
   initialParams,
 }: ArticleBrowserProps) {
+  const router = useRouter();
+  useEffect(() => subscribeCategoryChanges(() => router.refresh()), [router]);
+
   const f = useArticleCatalogFacade({
     initialCatalog,
     categories,

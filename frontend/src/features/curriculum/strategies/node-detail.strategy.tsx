@@ -5,9 +5,9 @@ import {
   CurriculumTopicNode,
   CurriculumLessonNode,
 } from '@/types/models';
-import { Badge } from '@/components/common/CommonUi';
+import { ArchiveStatusButton, Badge } from '@/components/common/CommonUi';
 import { Icon } from '@/components/icons/Icon';
-import { IconName } from '@/constants/enums';
+import { ContentStatus, IconName } from '@/constants/enums';
 import {
   STATUS_LABEL_MAP,
   STATUS_TONE_MAP,
@@ -25,6 +25,8 @@ export interface DetailStrategyCallbacks {
   onSelectNode: (node: AnyCurriculumNode) => void;
   onEditNode: (node: AnyCurriculumNode) => void;
   onDeleteNode: (node: AnyCurriculumNode) => void;
+  onChangeTopicStatus?: (topic: CurriculumTopicNode, nextStatus: ContentStatus) => void;
+  topicArchiveBusy?: boolean;
   isReviewer?: boolean;
 }
 
@@ -136,9 +138,11 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
               {subTopics.map((sub) => {
                 const subStats = countRecursiveTopicStats(sub);
                 const subMeta =
-                  subStats.directSubTopics > 0
-                    ? `${subStats.directSubTopics} nhánh · ${subStats.totalLessons} bài`
-                    : `${subStats.totalLessons} bài`;
+                  subStats.totalLessons > 0
+                    ? `${subStats.totalLessons} bài`
+                    : subStats.directSubTopics > 0
+                      ? `${subStats.directSubTopics} nhánh`
+                      : '0 bài';
                 return (
                   <div
                     key={sub.id}
@@ -151,7 +155,7 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
                         {sub.name}
                       </span>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500">
+                    <span className="shrink-0 text-[11px] tabular-nums text-slate-400">
                       {subMeta}
                     </span>
                   </div>
@@ -196,7 +200,7 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
                   onClick={() => callbacks.onSelectNode(lesson)}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-slate-100 font-mono text-[11px] tabular-nums text-slate-600">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-slate-100 text-[11px] font-medium tabular-nums text-slate-600">
                       {idx + 1}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -232,10 +236,11 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
   }
 
   renderActionButtons(callbacks: DetailStrategyCallbacks): React.ReactNode {
-    const canDeleteTopic = callbacks.isReviewer !== false;
+    const canDeleteTopic =
+      callbacks.isReviewer !== false && this.topic.status !== ContentStatus.PUBLISHED;
 
     return (
-      <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
         <button
           type="button"
           className="primary-button !h-8 !px-3 !text-xs font-semibold"
@@ -244,6 +249,15 @@ export class TopicNodeDetailStrategy implements INodeDetailStrategy {
           <Icon name={IconName.EDIT} size={12} />
           <span>Sửa chủ đề</span>
         </button>
+        {callbacks.onChangeTopicStatus && (
+          <ArchiveStatusButton
+            status={this.topic.status}
+            isReviewer={callbacks.isReviewer !== false}
+            loading={callbacks.topicArchiveBusy}
+            onChangeStatus={(next) => callbacks.onChangeTopicStatus?.(this.topic, next)}
+            className="secondary-button !h-8 !px-3 !text-xs font-semibold"
+          />
+        )}
         {canDeleteTopic && (
           <button
             type="button"

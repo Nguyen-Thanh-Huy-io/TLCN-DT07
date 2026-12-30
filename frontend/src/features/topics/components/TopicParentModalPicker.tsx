@@ -17,6 +17,8 @@ export interface TopicParentModalPickerProps {
   rootLabel?: string;
   rootDescription?: string;
   maxDepth?: number | null;
+  disabledTopicIds?: ReadonlySet<string>;
+  disabledReasonText?: string;
 }
 
 interface TreePickerNode {
@@ -55,7 +57,13 @@ function collectDescendantTopicIds(topics: TopicItem[], rootId?: string): Set<st
   return descendants;
 }
 
-function buildTopicTreeNodes(topics: TopicItem[], descendantIds: Set<string>, maxDepth: number | null): TreePickerNode[] {
+function buildTopicTreeNodes(
+  topics: TopicItem[],
+  descendantIds: Set<string>,
+  maxDepth: number | null,
+  disabledTopicIds?: ReadonlySet<string>,
+  disabledReasonText?: string,
+): TreePickerNode[] {
   const childrenMap = new Map<string, TopicItem[]>();
   const rootTopics: TopicItem[] = [];
   for (const t of topics) {
@@ -69,13 +77,16 @@ function buildTopicTreeNodes(topics: TopicItem[], descendantIds: Set<string>, ma
   }
   const buildNode = (topic: TopicItem, depth: number, ancestorNames: string[]): TreePickerNode => {
     const isDescendant = descendantIds.has(topic.id);
+    const isExplicitlyDisabled = Boolean(disabledTopicIds?.has(topic.id));
     const isDepthExceeded = maxDepth !== null && maxDepth > 0 && depth >= maxDepth;
-    const isSelectable = !isDescendant && !isDepthExceeded;
+    const isSelectable = !isDescendant && !isExplicitlyDisabled && !isDepthExceeded;
     const disabledReason = isDescendant
       ? 'Không thể chọn chính chủ đề này hoặc chủ đề con của nó'
-      : isDepthExceeded
-        ? 'Đã đạt giới hạn độ sâu phân cấp tối đa'
-        : undefined;
+      : isExplicitlyDisabled
+        ? (disabledReasonText ?? 'Không thể chọn chủ đề này')
+        : isDepthExceeded
+          ? 'Đã đạt giới hạn độ sâu phân cấp tối đa'
+          : undefined;
     const currentPath = [...ancestorNames, topic.name];
     const rawChildren = childrenMap.get(topic.id) || [];
     return {
@@ -109,6 +120,8 @@ export function TopicParentModalPicker({
   rootLabel = 'Không gắn Chủ đề',
   rootDescription = 'Để trống chủ đề (nội dung không gắn vào chủ đề cụ thể)',
   maxDepth = null,
+  disabledTopicIds,
+  disabledReasonText,
 }: TopicParentModalPickerProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [tempSelectedId, setTempSelectedId] = useState<string | null>(selectedParentId);
@@ -127,7 +140,10 @@ export function TopicParentModalPicker({
   }, [isOpen, selectedParentId, topics]);
 
   const descendantIds = useMemo(() => collectDescendantTopicIds(topics, currentTopicId), [topics, currentTopicId]);
-  const treeNodes = useMemo(() => buildTopicTreeNodes(topics, descendantIds, maxDepth), [topics, descendantIds, maxDepth]);
+  const treeNodes = useMemo(
+    () => buildTopicTreeNodes(topics, descendantIds, maxDepth, disabledTopicIds, disabledReasonText),
+    [topics, descendantIds, maxDepth, disabledTopicIds, disabledReasonText],
+  );
 
   const selectedSummary = useMemo(() => {
     if (!tempSelectedId) {

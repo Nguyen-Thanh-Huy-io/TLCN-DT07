@@ -8,8 +8,9 @@ import { TopicApiService } from '@/services/entities/topic.service';
 import type { TopicItem } from '@/types/models';
 import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
 import { CurriculumSidePanel } from '@/components/common/CurriculumSidePanel';
-import { ConfirmDialog } from '@/components/common/CommonUi';
+import { ConfirmDeleteModal, ConfirmDialog } from '@/components/common/CommonUi';
 import { useSmartBack } from '@/hooks/useSmartBack';
+import { TopicDependentsModal } from './TopicDependentsModal';
 import { TopicParentModalPicker, flattenTopicTree } from './TopicParentModalPicker';
 import { TopicEditorHeader, TopicInspectorSidebar, PublishActionType } from './TopicEditorParts';
 import { TopicChildrenManager, TopicCoreFieldsCard, TopicHierarchyCard } from './TopicEditorFormParts';
@@ -25,10 +26,14 @@ export function TopicPicker({
   value,
   onChange,
   placeholder = 'Chưa gắn vào Chủ đề nào',
+  allowEmpty = false,
+  emptyDescription = 'Để trống chủ đề (bài viết độc lập)',
 }: {
   value: PickedTopic | null;
   onChange: (topic: PickedTopic | null) => void;
   placeholder?: string;
+  allowEmpty?: boolean;
+  emptyDescription?: string;
 }) {
   const [topics, setTopics] = useState<TopicItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -118,9 +123,9 @@ export function TopicPicker({
         selectedParentId={value?.id ?? null}
         title="Chọn Chủ đề"
         subtitle="Duyệt theo nhánh Chủ đề gốc › Chủ đề con hoặc tìm nhanh theo tên"
-        allowRootSelect
+        allowRootSelect={allowEmpty}
         rootLabel="Không gắn Chủ đề"
-        rootDescription="Để trống chủ đề (bài viết hoặc dòng thời gian độc lập)"
+        rootDescription={emptyDescription}
         maxDepth={null}
       />
     </>
@@ -138,6 +143,7 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
   const editor = useTopicEditor(topicId);
   const { form, isEditMode } = editor;
   const [isParentPickerOpen, setIsParentPickerOpen] = useState(false);
+  const [isAttachChildPickerOpen, setIsAttachChildPickerOpen] = useState(false);
   const [isCurriculumPreviewOpen, setIsCurriculumPreviewOpen] = useState(false);
 
   if (editor.loadingInitial) {
@@ -169,13 +175,13 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
         topicId={topicId}
         status={form.status}
         savingAction={editor.savingAction}
-        isCurriculumPreviewOpen={isCurriculumPreviewOpen}
-        onToggleCurriculumPreview={() => setIsCurriculumPreviewOpen((prev) => !prev)}
         onCancel={goBack}
         onAction={editor.handleAction}
         isReviewer={editor.isReviewer}
         archiveBusy={editor.actionLoading}
         onChangeArchiveStatus={(next) => void editor.changeArchiveStatus(next)}
+        deleteBusy={editor.actionLoading}
+        onOpenDelete={editor.openDeleteModal}
       />
 
       <form
@@ -207,11 +213,8 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
               <TopicChildrenManager
                 topicId={topicId}
                 childrenTopics={editor.childrenTopics}
-                availableCandidatesToAttach={editor.availableCandidatesToAttach}
-                selectedCandidateId={editor.selectedCandidateId}
-                onSelectCandidateId={editor.setSelectedCandidateId}
                 actionLoading={editor.actionLoading}
-                onAttachChild={editor.handleAttachChild}
+                onOpenAttachPicker={() => setIsAttachChildPickerOpen(true)}
                 onDetachChild={editor.handleDetachChild}
                 onQuickCreateChild={editor.handleQuickCreateChild}
                 onNavigateToCreate={() => router.push(`${APP_ROUTES.TOPICS.CREATE}?parentId=${topicId}`)}
@@ -229,13 +232,9 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
             onSelectDisplayOrder={editor.setDisplayOrder}
             parentBreadcrumbPath={editor.parentBreadcrumb.pathText}
             previewTimeline={editor.previewTimeline}
-            isSequential={form.isSequential}
-            onSequentialChange={editor.setIsSequential}
             coverImageUrl={form.coverImageUrl}
             onCoverImageChange={editor.setCoverImageUrl}
             actionLoading={editor.actionLoading}
-            topicName={form.name}
-            description={form.description}
             onOpenCurriculumPreview={() => setIsCurriculumPreviewOpen(true)}
           />
         </div>
@@ -249,6 +248,24 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
         selectedParentId={form.parentId || null}
         currentTopicId={topicId}
       />
+
+      {isEditMode && topicId && (
+        <TopicParentModalPicker
+          isOpen={isAttachChildPickerOpen}
+          onClose={() => setIsAttachChildPickerOpen(false)}
+          onSelect={(childId) => {
+            if (childId) void editor.handleAttachChild(childId);
+          }}
+          topics={editor.allTopics}
+          selectedParentId={null}
+          disabledTopicIds={editor.unavailableToAttachIds}
+          disabledReasonText="Đã là chính chủ đề này, chủ đề cấp trên hoặc chủ đề con trực tiếp"
+          title="Chọn chủ đề để gắn trực thuộc"
+          subtitle="Tìm hoặc duyệt cây để chọn chủ đề hiện có muốn chuyển vào dưới nhánh này"
+          allowRootSelect={false}
+          maxDepth={null}
+        />
+      )}
 
       <CurriculumSidePanel
         isOpen={isCurriculumPreviewOpen}
@@ -266,6 +283,25 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
         message={`Bạn có chắc chắn muốn tách chủ đề "${editor.pendingDetachChild?.name ?? ''}" ra khỏi chủ đề này không? Chủ đề này sẽ trở thành Chủ đề gốc độc lập.`}
         confirmLabel="Tách chủ đề"
         tone="danger"
+      />
+
+      <ConfirmDeleteModal
+        isOpen={editor.isDeleteModalOpen}
+        onClose={editor.closeDeleteModal}
+        onConfirm={() => void editor.confirmDeleteTopic()}
+        title={form.name}
+        itemTypeLabel="chủ đề"
+      />
+
+      <TopicDependentsModal
+        isOpen={editor.dependentsModal.isOpen}
+        action={editor.dependentsModal.action}
+        topicName={form.name}
+        dependents={editor.dependentsModal.dependents}
+        loading={editor.dependentsModal.loading}
+        error={editor.dependentsModal.error}
+        onClose={editor.closeDependentsModal}
+        onRetry={() => void editor.retryDependentsAction()}
       />
     </div>
   );

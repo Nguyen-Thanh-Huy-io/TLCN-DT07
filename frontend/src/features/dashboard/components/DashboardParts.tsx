@@ -10,6 +10,8 @@ import { STATUS_LABEL_MAP, STATUS_TONE_MAP } from '@/constants/ui-theme';
 import { REVIEW_TYPE_LABELS } from '@/features/review/components/ReviewHubView';
 import { extractErrorMessage } from '@/services/api';
 import { CmsAction, CmsResource, useCmsAccess } from '@/services/auth/use-cms-access';
+import { USER_ROLE } from '@/services/auth/public-auth.service';
+import type { RevisionContentType } from '@/services/entities/content-revision.service';
 import {
   DashboardActivityType,
   DashboardApiService,
@@ -17,7 +19,10 @@ import {
   ReviewQueueType,
   type ContentStat,
   type DashboardOverviewData,
+  type MyPendingItem,
+  type MyRejectedItem,
   type MyWork,
+  type MyWorkItemType,
   type RecentActivityItem,
   type ReviewCounts,
 } from '@/services/entities/dashboard.service';
@@ -59,39 +64,142 @@ export function ReviewQueueCard({ counts }: { counts: ReviewCounts }) {
 }
 
 // --- MyWorkCard ---
-const EDIT_ROUTE: Record<ReviewQueueType.ARTICLE | ReviewQueueType.LESSON, (id: string) => string> = {
-  [ReviewQueueType.ARTICLE]: APP_ROUTES.ARTICLES.DETAIL,
-  [ReviewQueueType.LESSON]: APP_ROUTES.LESSONS.DETAIL,
+enum MyWorkPanelTab {
+  PENDING = 'PENDING',
+  REJECTED = 'REJECTED',
+}
+
+const REVISION_TARGET_ROUTE: Record<RevisionContentType, (id: string) => string> = {
+  LESSON: APP_ROUTES.LESSONS.DETAIL,
+  ARTICLE: APP_ROUTES.ARTICLES.DETAIL,
+  TOPIC: APP_ROUTES.TOPICS.DETAIL,
+  TIMELINE: APP_ROUTES.TIMELINES.DETAIL,
+  LEARNING_PATH: (id) => `${APP_ROUTES.CURRICULUM}?pathId=${id}`,
+  CHAPTER: () => APP_ROUTES.CURRICULUM,
 };
+
+const TIMELINE_LABEL = 'Dòng thời gian';
+
+const MY_WORK_META: Record<MyWorkItemType, { label: string; route: (id: string) => string }> = {
+  [ReviewQueueType.REVISION]: { label: 'Bản sửa', route: () => APP_ROUTES.CMS },
+  [ReviewQueueType.ARTICLE]: { label: 'Bài viết', route: APP_ROUTES.ARTICLES.DETAIL },
+  [ReviewQueueType.LESSON]: { label: 'Bài học', route: APP_ROUTES.LESSONS.DETAIL },
+  [ReviewQueueType.LEARNING_PATH]: {
+    label: 'Lộ trình',
+    route: (id) => `${APP_ROUTES.CURRICULUM}?pathId=${id}`,
+  },
+  [ReviewQueueType.TIMELINE]: { label: TIMELINE_LABEL, route: APP_ROUTES.TIMELINES.DETAIL },
+};
+
+function resolveMyWorkHref(item: {
+  type: MyWorkItemType;
+  id: string;
+  contentType?: RevisionContentType;
+  contentId?: string;
+}): string {
+  if (item.type === ReviewQueueType.REVISION && item.contentType && item.contentId) {
+    return REVISION_TARGET_ROUTE[item.contentType](item.contentId);
+  }
+  return MY_WORK_META[item.type].route(item.id);
+}
+
+function MyWorkTypeBadge({ type }: { type: MyWorkItemType }) {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
+      {MY_WORK_META[type].label}
+    </span>
+  );
+}
+
+function MyWorkPendingList({ items }: { items: MyPendingItem[] }) {
+  if (items.length === 0) {
+    return <p className="mt-3 rounded-lg bg-slate-50 py-4 text-center text-xs text-slate-500">Không có mục nào đang chờ duyệt.</p>;
+  }
+  return (
+    <ul className="mt-3 divide-y divide-slate-100">
+      {items.map((item) => (
+        <li key={`${item.type}-${item.id}`} className="flex items-center justify-between gap-2 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <MyWorkTypeBadge type={item.type} />
+            <Link href={resolveMyWorkHref(item)} className="min-w-0 truncate text-sm font-semibold text-slate-900 hover:text-[#8B261E]">
+              {item.title}
+            </Link>
+          </div>
+          <span className="shrink-0 text-[11px] text-slate-400">
+            {new Date(item.updatedAt).toLocaleDateString('vi-VN')}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MyWorkRejectedList({ items }: { items: MyRejectedItem[] }) {
+  if (items.length === 0) {
+    return <p className="mt-3 rounded-lg bg-slate-50 py-4 text-center text-xs text-slate-500">Không có mục nào bị từ chối.</p>;
+  }
+  return (
+    <ul className="mt-3 divide-y divide-slate-100">
+      {items.map((item) => (
+        <li key={`${item.type}-${item.id}`} className="py-2">
+          <div className="flex items-center gap-2">
+            <MyWorkTypeBadge type={item.type} />
+            <Link href={resolveMyWorkHref(item)} className="min-w-0 truncate text-sm font-semibold text-slate-900 hover:text-[#8B261E]">
+              {item.title}
+            </Link>
+          </div>
+          <p className="mt-0.5 text-xs text-rose-700">{item.rejectionReason || 'Người duyệt chưa ghi lý do.'}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function resolveDefaultMyWorkTab(rejectedCount: number, pendingCount: number): MyWorkPanelTab | null {
+  if (rejectedCount > 0) return MyWorkPanelTab.REJECTED;
+  if (pendingCount > 0) return MyWorkPanelTab.PENDING;
+  return null;
+}
 
 /** Biên tập viên: bản nháp, bài đang chờ duyệt, bài bị từ chối cần sửa (kèm lý do). */
 export function MyWorkCard({ work }: { work: MyWork }) {
-  const stat = (icon: React.ReactNode, value: number, label: string, tone: string) => (
-    <div className={`rounded-lg px-3 py-2.5 ${tone}`}>
-      <div className="flex items-center gap-1.5 text-xs font-semibold">{icon} {label}</div>
-      <div className="mt-1 text-xl font-bold">{value}</div>
-    </div>
-  );
+  const pendingItems = work.pendingItems ?? [];
+  const defaultTab = resolveDefaultMyWorkTab(work.rejected.length, pendingItems.length);
+  const [selectedTab, setSelectedTab] = useState<MyWorkPanelTab | null>(null);
+  const activeTab = selectedTab ?? defaultTab;
+  const rejectedTone = work.rejectedCount ? 'bg-rose-50 text-rose-800' : 'bg-slate-50 text-slate-500';
+  const pendingActive = activeTab === MyWorkPanelTab.PENDING;
+  const rejectedActive = activeTab === MyWorkPanelTab.REJECTED;
+
   return (
     <div className={card}>
       <h3 className={sectionTitle}>Bài của bạn</h3>
       <div className="mt-3 grid grid-cols-3 gap-2">
-        {stat(<FileEdit size={13} />, work.drafts, 'Bản nháp', 'bg-slate-50 text-slate-700')}
-        {stat(<Hourglass size={13} />, work.pending, 'Chờ duyệt', 'bg-amber-50 text-amber-900')}
-        {stat(<AlertTriangle size={13} />, work.rejectedCount, 'Bị từ chối', work.rejectedCount ? 'bg-rose-50 text-rose-800' : 'bg-slate-50 text-slate-500')}
+        <div className="rounded-lg bg-slate-50 px-3 py-2.5 text-slate-700">
+          <div className="flex items-center gap-1.5 text-xs font-semibold"><FileEdit size={13} /> Bản nháp</div>
+          <div className="mt-1 text-xl font-bold">{work.drafts}</div>
+        </div>
+        <button
+          type="button"
+          aria-pressed={pendingActive}
+          onClick={() => setSelectedTab(MyWorkPanelTab.PENDING)}
+          className={`rounded-lg bg-amber-50 px-3 py-2.5 text-left text-amber-900 transition hover:brightness-95 cursor-pointer ${pendingActive ? 'ring-2 ring-amber-400' : ''}`}
+        >
+          <div className="flex items-center gap-1.5 text-xs font-semibold"><Hourglass size={13} /> Chờ duyệt</div>
+          <div className="mt-1 text-xl font-bold">{work.pending}</div>
+        </button>
+        <button
+          type="button"
+          aria-pressed={rejectedActive}
+          onClick={() => setSelectedTab(MyWorkPanelTab.REJECTED)}
+          className={`rounded-lg px-3 py-2.5 text-left transition hover:brightness-95 cursor-pointer ${rejectedTone} ${rejectedActive ? 'ring-2 ring-rose-400' : ''}`}
+        >
+          <div className="flex items-center gap-1.5 text-xs font-semibold"><AlertTriangle size={13} /> Cần sửa</div>
+          <div className="mt-1 text-xl font-bold">{work.rejectedCount}</div>
+        </button>
       </div>
-      {work.rejected.length > 0 && (
-        <ul className="mt-3 divide-y divide-slate-100">
-          {work.rejected.map((item) => (
-            <li key={`${item.type}-${item.id}`} className="py-2">
-              <Link href={EDIT_ROUTE[item.type](item.id)} className="text-sm font-semibold text-slate-900 hover:text-[#8B261E]">
-                {item.title}
-              </Link>
-              <p className="text-xs text-rose-700">{item.rejectionReason || 'Người duyệt chưa ghi lý do.'}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      {activeTab === MyWorkPanelTab.REJECTED && <MyWorkRejectedList items={work.rejected} />}
+      {activeTab === MyWorkPanelTab.PENDING && <MyWorkPendingList items={pendingItems} />}
     </div>
   );
 }
@@ -100,7 +208,7 @@ export function MyWorkCard({ work }: { work: MyWork }) {
 const CONTENT_META: Record<DashboardContentType, { label: string; route: string }> = {
   [DashboardContentType.ARTICLE]: { label: 'Bài viết', route: APP_ROUTES.ARTICLES.LIST },
   [DashboardContentType.LESSON]: { label: 'Bài học', route: APP_ROUTES.CURRICULUM },
-  [DashboardContentType.TIMELINE]: { label: 'Dòng thời gian', route: APP_ROUTES.TIMELINES.LIST },
+  [DashboardContentType.TIMELINE]: { label: TIMELINE_LABEL, route: APP_ROUTES.TIMELINES.LIST },
   [DashboardContentType.QUIZ]: { label: 'Đề thi', route: APP_ROUTES.QUIZZES },
 };
 
@@ -124,7 +232,7 @@ export function ContentStockCard({ stat }: { stat: ContentStat }) {
         <>
           <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-slate-100">
             {stat.total > 0 &&
-              STATUS_SEGMENTS.map(({ status, color }) => (
+              STATUS_SEGMENTS.filter(({ status }) => byStatus[status] > 0).map(({ status, color }) => (
                 <div key={status} className={color} style={{ width: `${(byStatus[status] / stat.total) * 100}%` }} />
               ))}
           </div>
@@ -147,24 +255,46 @@ export function ContentStockCard({ stat }: { stat: ContentStat }) {
 const ACTIVITY_META: Record<DashboardActivityType, { label: string; route: (id: string) => string }> = {
   [DashboardActivityType.ARTICLE]: { label: 'Bài viết', route: APP_ROUTES.ARTICLES.DETAIL },
   [DashboardActivityType.LESSON]: { label: 'Bài học', route: APP_ROUTES.LESSONS.DETAIL },
+  [DashboardActivityType.TIMELINE]: { label: TIMELINE_LABEL, route: APP_ROUTES.TIMELINES.DETAIL },
   [DashboardActivityType.TOPIC]: { label: 'Chủ đề', route: APP_ROUTES.TOPICS.DETAIL },
 };
 const ALL_ACTIVITY_TYPES = 'ALL';
 
-export function RecentActivityTable({ items }: { items: RecentActivityItem[] }) {
+export function RecentActivityTable({
+  items,
+  isReviewer = false,
+}: {
+  items: RecentActivityItem[];
+  isReviewer?: boolean;
+}) {
   const [filter, setFilter] = useState<DashboardActivityType | typeof ALL_ACTIVITY_TYPES>(ALL_ACTIVITY_TYPES);
-  const shown = filter === ALL_ACTIVITY_TYPES ? items : items.filter((i) => i.type === filter);
+  const visibleTypes = Object.values(DashboardActivityType).filter(
+    (type) => isReviewer || type !== DashboardActivityType.TOPIC,
+  );
+  const activeFilter =
+    !isReviewer && filter === DashboardActivityType.TOPIC ? ALL_ACTIVITY_TYPES : filter;
+  const scopedItems = isReviewer
+    ? items
+    : items.filter((i) => i.type !== DashboardActivityType.TOPIC);
+  const shown =
+    activeFilter === ALL_ACTIVITY_TYPES
+      ? scopedItems
+      : scopedItems.filter((i) => i.type === activeFilter);
   const chip = (active: boolean) =>
     `rounded-full px-2.5 py-1 text-xs font-semibold cursor-pointer ${active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`;
+
+  const heading = isReviewer
+    ? 'Cập nhật gần đây'
+    : 'Cập nhật gần đây của bạn';
 
   return (
     <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className={sectionTitle}>Cập nhật gần đây</h3>
-        <div className="flex gap-1.5">
-          <button type="button" onClick={() => setFilter(ALL_ACTIVITY_TYPES)} className={chip(filter === ALL_ACTIVITY_TYPES)}>Tất cả</button>
-          {Object.values(DashboardActivityType).map((type) => (
-            <button key={type} type="button" onClick={() => setFilter(type)} className={chip(filter === type)}>
+        <h3 className={sectionTitle}>{heading}</h3>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => setFilter(ALL_ACTIVITY_TYPES)} className={chip(activeFilter === ALL_ACTIVITY_TYPES)}>Tất cả</button>
+          {visibleTypes.map((type) => (
+            <button key={type} type="button" onClick={() => setFilter(type)} className={chip(activeFilter === type)}>
               {ACTIVITY_META[type].label}
             </button>
           ))}
@@ -180,7 +310,7 @@ export function RecentActivityTable({ items }: { items: RecentActivityItem[] }) 
                 <th className="py-2 pr-3">Nội dung</th>
                 <th className="py-2 pr-3">Loại</th>
                 <th className="py-2 pr-3">Trạng thái</th>
-                <th className="py-2 pr-3">Người tạo</th>
+                {isReviewer && <th className="py-2 pr-3">Người tạo</th>}
                 <th className="py-2">Cập nhật</th>
               </tr>
             </thead>
@@ -196,7 +326,9 @@ export function RecentActivityTable({ items }: { items: RecentActivityItem[] }) 
                   <td className="py-2.5 pr-3">
                     <Badge tone={STATUS_TONE_MAP[item.status]}>{STATUS_LABEL_MAP[item.status]}</Badge>
                   </td>
-                  <td className="py-2.5 pr-3 text-xs text-slate-600">{item.authorName}</td>
+                  {isReviewer && (
+                    <td className="py-2.5 pr-3 text-xs text-slate-600">{item.authorName}</td>
+                  )}
                   <td className="py-2.5 text-xs text-slate-500">{new Date(item.updatedAt).toLocaleDateString('vi-VN')}</td>
                 </tr>
               ))}
@@ -213,7 +345,7 @@ const QUICK_ACTIONS = [
   { label: 'Viết bài', href: APP_ROUTES.ARTICLES.CREATE, icon: PenLine, resource: CmsResource.ARTICLE },
   { label: 'Soạn bài học', href: APP_ROUTES.LESSONS.CREATE, icon: BookOpen, resource: CmsResource.LESSON },
   { label: 'Tạo đề thi', href: APP_ROUTES.QUIZZES, icon: ClipboardList, resource: CmsResource.QUIZ },
-  { label: 'Tạo dòng thời gian', href: APP_ROUTES.TIMELINES.CREATE, icon: GitCommitVertical, resource: CmsResource.TOPIC },
+  { label: 'Tạo dòng thời gian', href: APP_ROUTES.TIMELINES.CREATE, icon: GitCommitVertical, resource: CmsResource.TIMELINE },
 ];
 
 export function DashboardView() {
@@ -221,7 +353,15 @@ export function DashboardView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const access = useCmsAccess();
+  const isSuperAdmin = access.user?.role === USER_ROLE.SUPERADMIN;
+  const isReviewer =
+    access.user?.role === USER_ROLE.ADMIN ||
+    access.user?.role === USER_ROLE.SUPERADMIN;
   const canReview = access.can(CmsAction.READ, CmsResource.REVIEW_QUEUE);
+  const showPersonalRow = canReview || !isSuperAdmin;
+  const contentStockHeading = isReviewer
+    ? 'Kho nội dung xuất bản & chờ duyệt'
+    : 'Kho nội dung công khai';
   const visibleQuickActions = QUICK_ACTIONS.filter(({ resource }) =>
     access.can(CmsAction.CREATE, resource),
   );
@@ -277,13 +417,17 @@ export function DashboardView() {
         </button>
       </div>
 
-      <section className={`grid gap-4 ${canReview ? 'lg:grid-cols-2' : ''}`}>
-        {canReview && <ReviewQueueCard counts={data.reviewCounts} />}
-        <MyWorkCard work={data.myWork} />
-      </section>
+      {showPersonalRow && (
+        <section className={`grid gap-4 ${canReview && !isSuperAdmin ? 'lg:grid-cols-2' : ''}`}>
+          {canReview && <ReviewQueueCard counts={data.reviewCounts} />}
+          {!isSuperAdmin && <MyWorkCard work={data.myWork} />}
+        </section>
+      )}
 
       <section>
-        <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Kho nội dung</h2>
+        <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+          {contentStockHeading}
+        </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {data.contentStats.map((stat) => (
             <ContentStockCard key={stat.type} stat={stat} />
@@ -291,7 +435,7 @@ export function DashboardView() {
         </div>
       </section>
 
-      <RecentActivityTable items={data.recentActivities} />
+      <RecentActivityTable items={data.recentActivities} isReviewer={isReviewer} />
     </div>
   );
 }

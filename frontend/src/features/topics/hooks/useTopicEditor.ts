@@ -7,7 +7,13 @@ import { isReviewerRole } from '@/services/auth/public-auth.service';
 import { ContentStatus } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import type { TopicItem } from '@/types/models';
-import { TopicApiService } from '@/services/entities/topic.service';
+import {
+  TOPIC_DEPENDENT_ACTION,
+  TopicApiService,
+  isTopicHasDependentsError,
+  type TopicDependentAction,
+  type TopicDependentsResponse,
+} from '@/services/entities/topic.service';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
 import { useSmartBack } from '@/hooks/useSmartBack';
@@ -97,14 +103,12 @@ export function useTopicEditor(topicId?: string) {
   const [actionLoading, setActionLoading] = useState(false);
   const [allTopics, setAllTopics] = useState<TopicItem[]>([]);
   const [childrenTopics, setChildrenTopics] = useState<TopicItem[]>([]);
-  const [selectedCandidateId, setSelectedCandidateId] = useState('');
 
   const [name, setName] = useState('');
   const [coverImageUrl, setCoverImageUrl] = useState('');
   const [parentId, setParentId] = useState('');
   const [displayOrder, setDisplayOrder] = useState<number>(1);
   const [description, setDescription] = useState('');
-  const [isSequential, setIsSequential] = useState(false);
   const [status, setStatus] = useState<ContentStatus>(ContentStatus.PUBLISHED);
 
   const [pendingRevision, setPendingRevision] = useState<ContentRevisionItem | null>(null);
@@ -113,6 +117,20 @@ export function useTopicEditor(topicId?: string) {
   const [createdAt, setCreatedAt] = useState('');
   const [updatedAt, setUpdatedAt] = useState('');
   const [pendingDetachChild, setPendingDetachChild] = useState<{ id: string; name: string } | null>(null);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [dependentsModal, setDependentsModal] = useState<{
+    isOpen: boolean;
+    action: TopicDependentAction;
+    dependents: TopicDependentsResponse | null;
+    loading: boolean;
+    error: string | null;
+  }>({
+    isOpen: false,
+    action: TOPIC_DEPENDENT_ACTION.ARCHIVE,
+    dependents: null,
+    loading: false,
+    error: null,
+  });
 
   const fetchTopicDetail = useCallback(
     async (id: string) => {
@@ -128,7 +146,6 @@ export function useTopicEditor(topicId?: string) {
         setParentId(detail.parentId || '');
         setDisplayOrder(detail.displayOrder ?? 1);
         setDescription(detail.description || '');
-        setIsSequential(Boolean(detail.isSequential));
         setStatus(detail.status || ContentStatus.PUBLISHED);
         setCreatedAt(detail.createdAt || '');
         setUpdatedAt(detail.updatedAt || '');
@@ -201,10 +218,20 @@ export function useTopicEditor(topicId?: string) {
     return buildPreviewTimeline(siblings, currentName, displayOrder);
   }, [siblings, name, displayOrder, isEditMode]);
 
-  const availableCandidatesToAttach = useMemo(() => {
-    if (!isEditMode || !topicId) return [];
-    const childIds = new Set(childrenTopics.map((c) => c.id));
-    return allTopics.filter((t) => t.id !== topicId && t.parentId !== topicId && !childIds.has(t.id));
+  const unavailableToAttachIds = useMemo(() => {
+    const blocked = new Set<string>();
+    if (!isEditMode || !topicId) return blocked;
+    blocked.add(topicId);
+    for (const child of childrenTopics) {
+      blocked.add(child.id);
+    }
+    const byId = new Map(allTopics.map((t) => [t.id, t]));
+    let cur = byId.get(topicId)?.parentId ?? null;
+    while (cur && !blocked.has(cur)) {
+      blocked.add(cur);
+      cur = byId.get(cur)?.parentId ?? null;
+    }
+    return blocked;
   }, [allTopics, isEditMode, topicId, childrenTopics]);
 
   /** Lưu form với trạng thái đích; trả về true khi đã lưu thẳng (không thành bản sửa chờ duyệt). */
@@ -219,7 +246,6 @@ export function useTopicEditor(topicId?: string) {
       coverImageUrl: coverImageUrl.trim() || undefined,
       parentId: parentId || null,
       displayOrder: Number(displayOrder || 0),
-      isSequential,
       status: targetStatus,
     };
     try {
@@ -265,12 +291,128 @@ export function useTopicEditor(topicId?: string) {
     if (saved) goBack();
   };
 
+  const openDependentsForBlockedAction = async (
+    id: string,
+    action: TopicDependentAction,
+    fallbackError: unknown,
+    fallbackMessage: string,
+  ) => {
+    setDependentsModal({
+      isOpen: true,
+      action,
+      dependents: null,
+      loading: true,
+      error: null,
+    });
+    try {
+      const publishedOnly = action === TOPIC_DEPENDENT_ACTION.ARCHIVE;
+      const deps = await TopicApiService.getDependents(id, publishedOnly);
+      if (deps.total > 0) {
+        setDependentsModal((prev) => ({
+          ...prev,
+          dependents: deps,
+          loading: false,
+          error: null,
+        }));
+        return;
+      }
+      setDependentsModal((prev) => ({ ...prev, isOpen: false, loading: false }));
+      appToast.error('Thao tác bị chặn', extractErrorMessage(fallbackError, fallbackMessage));
+    } catch (fetchErr) {
+      setDependentsModal((prev) => ({
+        ...prev,
+        loading: false,
+        error: extractErrorMessage(fetchErr, 'Không thể tải danh sách mục phụ thuộc.'),
+      }));
+    }
+  };
+
+  const closeDependentsModal = () => {
+    setDependentsModal((prev) => ({ ...prev, isOpen: false }));
+  };
+
   /** Lưu trữ / khôi phục về nháp: ở lại trang và nạp lại trạng thái mới. */
   const changeArchiveStatus = async (next: ContentStatus) => {
+    if (!isEditMode || !topicId) return;
+    if (next !== ContentStatus.ARCHIVED) {
+      setActionLoading(true);
+      const saved = await saveWithStatus(next);
+      setActionLoading(false);
+      if (saved) setReloadKey((k) => k + 1);
+      return;
+    }
+
     setActionLoading(true);
-    const saved = await saveWithStatus(next);
-    setActionLoading(false);
-    if (saved) setReloadKey((k) => k + 1);
+    try {
+      const saved = await TopicApiService.updateTopic(topicId, {
+        name: name.trim(),
+        description: description.trim() || undefined,
+        coverImageUrl: coverImageUrl.trim() || undefined,
+        parentId: parentId || null,
+        displayOrder: Number(displayOrder || 0),
+        status: next,
+      });
+      if (isRevisionPending(saved)) {
+        setPendingRevision(saved.revision);
+        setRevisionNotice(saved.message);
+        appToast.success('Đã gửi bản sửa chờ duyệt', saved.message);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        appToast.success('Đã lưu trữ chủ đề', name.trim());
+        setReloadKey((k) => k + 1);
+      }
+    } catch (err) {
+      if (isTopicHasDependentsError(err)) {
+        await openDependentsForBlockedAction(
+          topicId,
+          TOPIC_DEPENDENT_ACTION.ARCHIVE,
+          err,
+          'Không thể lưu trữ chủ đề do còn mục phụ thuộc.',
+        );
+      } else {
+        appToast.error('Lưu trữ chủ đề thất bại', extractErrorMessage(err, 'Không thể lưu trữ chủ đề.'));
+      }
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openDeleteModal = () => setIsDeleteModalOpen(true);
+  const closeDeleteModal = () => setIsDeleteModalOpen(false);
+
+  const confirmDeleteTopic = async () => {
+    if (!isEditMode || !topicId) return;
+    setActionLoading(true);
+    try {
+      await TopicApiService.deleteTopic(topicId);
+      appToast.success('Đã xóa chủ đề', name.trim());
+      setIsDeleteModalOpen(false);
+      goBack();
+    } catch (err) {
+      setIsDeleteModalOpen(false);
+      if (isTopicHasDependentsError(err)) {
+        await openDependentsForBlockedAction(
+          topicId,
+          TOPIC_DEPENDENT_ACTION.DELETE,
+          err,
+          'Không thể xóa chủ đề do còn mục phụ thuộc.',
+        );
+      } else {
+        appToast.error('Xóa chủ đề thất bại', extractErrorMessage(err, 'Không thể xóa chủ đề.'));
+      }
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const retryDependentsAction = async () => {
+    const action = dependentsModal.action;
+    closeDependentsModal();
+    if (action === TOPIC_DEPENDENT_ACTION.ARCHIVE) {
+      await changeArchiveStatus(ContentStatus.ARCHIVED);
+      return;
+    }
+    await confirmDeleteTopic();
   };
 
   /** Chạy 1 thao tác trên chủ đề con rồi nạp lại chi tiết + danh sách chủ đề. */
@@ -290,13 +432,12 @@ export function useTopicEditor(topicId?: string) {
     }
   };
 
-  const handleAttachChild = async () => {
-    if (!selectedCandidateId) return;
-    const attached = await runChildAction(
-      (id) => TopicApiService.assignChildren(id, [selectedCandidateId]),
+  const handleAttachChild = async (candidateId: string) => {
+    if (!candidateId || unavailableToAttachIds.has(candidateId)) return;
+    await runChildAction(
+      (id) => TopicApiService.assignChildren(id, [candidateId]),
       'Không thể gắn chủ đề trực thuộc',
     );
-    if (attached) setSelectedCandidateId('');
   };
 
   const handleDetachChild = (childId: string, childName: string) => {
@@ -343,16 +484,13 @@ export function useTopicEditor(topicId?: string) {
     actionLoading,
     allTopics,
     childrenTopics,
-    selectedCandidateId,
-    setSelectedCandidateId,
-    availableCandidatesToAttach,
-    form: { name, description, coverImageUrl, parentId, displayOrder, isSequential, status, createdAt, updatedAt },
+    unavailableToAttachIds,
+    form: { name, description, coverImageUrl, parentId, displayOrder, status, createdAt, updatedAt },
     setName,
     setDescription,
     setCoverImageUrl,
     setParentId,
     setDisplayOrder,
-    setIsSequential,
     pendingRevision,
     revisionNotice,
     onRevisionChanged,
@@ -361,6 +499,13 @@ export function useTopicEditor(topicId?: string) {
     previewTimeline,
     handleAction,
     changeArchiveStatus,
+    isDeleteModalOpen,
+    openDeleteModal,
+    closeDeleteModal,
+    confirmDeleteTopic,
+    dependentsModal,
+    closeDependentsModal,
+    retryDependentsAction,
     handleAttachChild,
     handleDetachChild,
     pendingDetachChild,

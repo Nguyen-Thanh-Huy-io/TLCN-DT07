@@ -10,6 +10,7 @@ import type { TopicItem } from '@/types/models';
 
 const mockSearchParams = new URLSearchParams();
 const mockPush = vi.fn();
+const mockCan = vi.fn<(action: string) => boolean>(() => true);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -27,12 +28,12 @@ vi.mock('@/services/auth/use-cms-access', () => ({
     DELETE: 'DELETE',
     FEATURE: 'FEATURE',
     ARCHIVE: 'ARCHIVE',
+    REVIEW: 'REVIEW',
   },
-  CmsOwnershipScope: { MINE: 'MINE', ALL: 'ALL' },
   CmsResource: { ARTICLE: 'ARTICLE' },
   useCmsAccess: () => ({
-    can: () => true,
-    defaultScope: () => 'ALL',
+    can: mockCan,
+    defaultScope: () => 'MINE',
   }),
 }));
 
@@ -91,6 +92,7 @@ const MOCK_TOPIC_TREE: TopicItem[] = [
 describe('ArticleList topic filter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCan.mockReturnValue(true);
     mockSearchParams.delete('topicId');
     vi.mocked(CategoryApiService.list).mockResolvedValue([]);
     vi.mocked(TopicApiService.getTopicTree).mockResolvedValue(MOCK_TOPIC_TREE);
@@ -175,5 +177,30 @@ describe('ArticleList topic filter', () => {
     expect(
       await screen.findByText(/Chủ đề: Bắc Ninh/),
     ).toBeTruthy();
+  });
+
+  it('always loads mineOnly without scope toggle and hides redundant /authors toolbar link for reviewers (ADMIN)', async () => {
+    render(<ArticleList />);
+
+    await waitFor(() => {
+      expect(ArticleApiService.list).toHaveBeenCalledWith(
+        expect.objectContaining({ mineOnly: true }),
+      );
+    });
+    expect(screen.queryByRole('group', { name: 'Phạm vi bài viết' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Đội ngũ biên soạn/i })).toBeNull();
+  });
+
+  it('hides scope toggle and redundant /authors toolbar link for editors without REVIEW permission', async () => {
+    mockCan.mockImplementation((action: string) => action !== 'REVIEW');
+    render(<ArticleList />);
+
+    await waitFor(() => {
+      expect(ArticleApiService.list).toHaveBeenCalledWith(
+        expect.objectContaining({ mineOnly: true }),
+      );
+    });
+    expect(screen.queryByRole('group', { name: 'Phạm vi bài viết' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Đội ngũ biên soạn/i })).toBeNull();
   });
 });

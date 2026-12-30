@@ -6,7 +6,11 @@ import { FolderTree, Layers, Star, Tag, X } from 'lucide-react';
 import { Icon } from '@/components/icons/Icon';
 import { ContentStatus, IconName } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
-import { ActionMenu, ConfirmDeleteModal } from '@/components/common/CommonUi';
+import { ActionMenu, ArchiveStatusButton, ConfirmDeleteModal } from '@/components/common/CommonUi';
+import { CmsContentPreviewModal } from '@/features/revisions/CmsContentPreviewModal';
+import { PendingRevisionBadge } from '@/features/revisions/PendingRevisionBadge';
+import { usePendingRevisionMap } from '@/features/revisions/usePendingRevisionMap';
+import type { ContentRevisionItem } from '@/services/entities/content-revision.service';
 import { appToast } from '@/components/common/AppToastHost';
 import {
   TreeSelectModal,
@@ -25,7 +29,6 @@ import {
 import { extractErrorMessage } from '@/services/api';
 import {
   CmsAction,
-  CmsOwnershipScope,
   CmsResource,
   useCmsAccess,
 } from '@/services/auth/use-cms-access';
@@ -110,46 +113,10 @@ export function YearInput({
 const PAGE_SIZE = 20;
 const FILTER_BTN_ACTIVE = 'border-slate-800 bg-slate-900 text-white';
 const FILTER_BTN_IDLE = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
-const SCOPE_BTN_ACTIVE = 'bg-white text-slate-900 shadow-2xs';
-const SCOPE_BTN_IDLE = 'text-slate-600 hover:text-slate-900';
-
-function ArticleScopeToggle({
-  mineOnly,
-  onSelect,
-}: {
-  mineOnly: boolean;
-  onSelect: (scope: CmsOwnershipScope) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Phạm vi bài viết"
-      className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold"
-    >
-      <button
-        type="button"
-        onClick={() => onSelect(CmsOwnershipScope.MINE)}
-        className={`h-full rounded-md px-2.5 transition cursor-pointer ${
-          mineOnly ? SCOPE_BTN_ACTIVE : SCOPE_BTN_IDLE
-        }`}
-      >
-        Bài của tôi
-      </button>
-      <button
-        type="button"
-        onClick={() => onSelect(CmsOwnershipScope.ALL)}
-        className={`h-full rounded-md px-2.5 transition cursor-pointer ${
-          !mineOnly ? SCOPE_BTN_ACTIVE : SCOPE_BTN_IDLE
-        }`}
-      >
-        Tất cả hiển thị
-      </button>
-    </div>
-  );
-}
 
 interface ArticleTableRowProps {
   article: ArticleItem;
+  pendingRevision?: ContentRevisionItem;
   canFeature: boolean;
   canArchive: boolean;
   canEdit: boolean;
@@ -158,11 +125,14 @@ interface ArticleTableRowProps {
   togglingFeaturedId: string | null;
   onToggleFeatured: (article: ArticleItem) => void;
   onOpenDetail: (articleId: string) => void;
+  onPreview: (articleId: string) => void;
+  onChangeArchiveStatus: (article: ArticleItem, next: ContentStatus) => void;
   onDelete: (article: ArticleItem) => void;
 }
 
 function ArticleTableRow({
   article: a,
+  pendingRevision,
   canFeature,
   canArchive,
   canEdit,
@@ -171,14 +141,16 @@ function ArticleTableRow({
   togglingFeaturedId,
   onToggleFeatured,
   onOpenDetail,
+  onPreview,
+  onChangeArchiveStatus,
   onDelete,
 }: ArticleTableRowProps) {
   const openArticle = () => {
-    if (canEdit || canArchive) {
+    if (canEdit) {
       onOpenDetail(a.id);
       return;
     }
-    window.open(PUBLIC_ROUTES.ARTICLE(a.slug), '_blank');
+    onPreview(a.id);
   };
 
   return (
@@ -231,19 +203,35 @@ function ArticleTableRow({
         </div>
       </td>
       <td>
-        <StatusPill status={a.status} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusPill status={a.status} />
+          <PendingRevisionBadge
+            revision={pendingRevision}
+            editHref={APP_ROUTES.ARTICLES.DETAIL(a.id)}
+          />
+        </div>
       </td>
       <td className="text-xs text-slate-500">{new Date(a.updatedAt).toLocaleDateString('vi-VN')}</td>
       <td onClick={(e) => e.stopPropagation()}>
-        <ActionMenu
-          onEdit={canEdit ? () => onOpenDetail(a.id) : undefined}
-          onView={() =>
-            a.status === ContentStatus.PUBLISHED
-              ? window.open(PUBLIC_ROUTES.ARTICLE(a.slug), '_blank')
-              : onOpenDetail(a.id)
-          }
-          onDelete={canDelete ? () => onDelete(a) : undefined}
-        />
+        <div className="flex items-center justify-end gap-1.5">
+          {canArchive && !canEdit && (
+            <ArchiveStatusButton
+              status={a.status}
+              isReviewer={canArchive}
+              onChangeStatus={(next) => onChangeArchiveStatus(a, next)}
+              className="secondary-button !h-7 !px-2 !text-xs"
+            />
+          )}
+          <ActionMenu
+            onEdit={canEdit ? () => onOpenDetail(a.id) : undefined}
+            onView={() =>
+              a.status === ContentStatus.PUBLISHED && !canArchive
+                ? window.open(PUBLIC_ROUTES.ARTICLE(a.slug), '_blank')
+                : onPreview(a.id)
+            }
+            onDelete={canDelete ? () => onDelete(a) : undefined}
+          />
+        </div>
       </td>
     </tr>
   );
@@ -337,13 +325,6 @@ function ArticleTreeFilterButton({
   );
 }
 
-function readInitialScopeParam(rawScope: string | null): CmsOwnershipScope | null {
-  if (rawScope === CmsOwnershipScope.MINE || rawScope === CmsOwnershipScope.ALL) {
-    return rawScope;
-  }
-  return null;
-}
-
 /** Danh sách bài viết trong CMS: lọc chuyên mục / tag / trạng thái, tìm theo tiêu đề, phân trang server. */
 export function ArticleList() {
   const router = useRouter();
@@ -352,12 +333,8 @@ export function ArticleList() {
   const canCreate = access.can(CmsAction.CREATE, CmsResource.ARTICLE);
   const canFeature = access.can(CmsAction.FEATURE, CmsResource.ARTICLE);
   const canArchive = access.can(CmsAction.ARCHIVE, CmsResource.ARTICLE);
-  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(() =>
-    readInitialScopeParam(searchParams.get('scope')),
-  );
-  const mineOnly = canArchive
-    ? (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE
-    : true;
+  const mineOnly = canCreate;
+  const pendingRevisions = usePendingRevisionMap('ARTICLE');
   const [items, setItems] = useState<ArticleItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(() => readPositiveIntParam(searchParams, 'page', 1));
@@ -380,6 +357,7 @@ export function ArticleList() {
   const [isTopicModalOpen, setIsTopicModalOpen] = useState(false);
   const [isTagModalOpen, setIsTagModalOpen] = useState(false);
   const [deleting, setDeleting] = useState<ArticleItem | null>(null);
+  const [previewArticleId, setPreviewArticleId] = useState<string | null>(null);
 
   useRouteScrollRestoration(APP_ROUTES.ARTICLES.LIST, !loading);
 
@@ -391,12 +369,11 @@ export function ArticleList() {
         topicId,
         status,
         featured: featuredOnly ? '1' : '',
-        scope: scopeOverride ?? '',
         page,
       },
       { page: 1 },
     );
-  }, [search, categoryId, topicId, status, featuredOnly, scopeOverride, page]);
+  }, [search, categoryId, topicId, status, featuredOnly, page]);
 
   const navigateWithReturn = (targetHref: string) => {
     saveRouteScroll(APP_ROUTES.ARTICLES.LIST);
@@ -464,10 +441,6 @@ export function ArticleList() {
   };
   const handleTagChange = (nextTag: TagItem | null) => {
     setSelectedTag(nextTag);
-    setPage(1);
-  };
-  const handleScopeChange = (nextScope: CmsOwnershipScope) => {
-    setScopeOverride(nextScope);
     setPage(1);
   };
   const handleStatusChange = (nextStatus: ContentStatusValue | '') => {
@@ -578,9 +551,6 @@ export function ArticleList() {
             </button>
           )}
         </div>
-        {canArchive && (
-          <ArticleScopeToggle mineOnly={mineOnly} onSelect={handleScopeChange} />
-        )}
         <select value={status} onChange={(e) => handleStatusChange(e.target.value as ContentStatusValue | '')} className={selectClass}>
           <option value="">Mọi trạng thái</option>
           {Object.entries(CONTENT_STATUS_LABELS).map(([value, label]) => (
@@ -648,6 +618,7 @@ export function ArticleList() {
                 <ArticleTableRow
                   key={a.id}
                   article={a}
+                  pendingRevision={pendingRevisions.get(a.id)}
                   canFeature={canFeature}
                   canArchive={canArchive}
                   canEdit={access.can(CmsAction.EDIT, CmsResource.ARTICLE, a)}
@@ -656,6 +627,34 @@ export function ArticleList() {
                   togglingFeaturedId={togglingFeaturedId}
                   onToggleFeatured={(item) => void handleToggleFeatured(item)}
                   onOpenDetail={(id) => navigateWithReturn(APP_ROUTES.ARTICLES.DETAIL(id))}
+                  onPreview={setPreviewArticleId}
+                  onChangeArchiveStatus={(item, next) => {
+                    void (async () => {
+                      const isArchiving = next === ContentStatus.ARCHIVED;
+                      try {
+                        await appToast.promise(
+                          ArticleApiService.update(item.id, { status: next }),
+                          {
+                            loading: {
+                              title: isArchiving ? 'Đang lưu trữ...' : 'Đang khôi phục...',
+                              message: item.title,
+                            },
+                            success: {
+                              title: isArchiving ? 'Đã lưu trữ bài viết' : 'Đã khôi phục về nháp',
+                              message: item.title,
+                            },
+                            error: (err) => ({
+                              title: 'Cập nhật thất bại',
+                              message: extractErrorMessage(err, 'Không thể đổi trạng thái bài viết.'),
+                            }),
+                          },
+                        );
+                        void load();
+                      } catch (err) {
+                        setError(extractErrorMessage(err, 'Không thể đổi trạng thái bài viết.'));
+                      }
+                    })();
+                  }}
                   onDelete={setDeleting}
                 />
               ))
@@ -722,6 +721,16 @@ export function ArticleList() {
         onClose={() => setIsTagModalOpen(false)}
         selectedTag={selectedTag}
         onSelect={handleTagChange}
+      />
+
+      <CmsContentPreviewModal
+        isOpen={Boolean(previewArticleId)}
+        kind="ARTICLE"
+        contentId={previewArticleId}
+        onClose={() => setPreviewArticleId(null)}
+        onChanged={() => {
+          void load();
+        }}
       />
     </div>
   );

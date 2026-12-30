@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Info } from 'lucide-react';
 import { APP_ROUTES } from '@/constants/routes';
 import { CurriculumExplorer } from './CurriculumExplorer';
@@ -15,14 +16,44 @@ import { CurriculumTrackFormModal } from './studio/StudioModals';
 import { ManageChapterQuizzesModal } from './studio/ChapterQuizzesModal';
 import { ConfirmDeleteModal, ConfirmDialog } from '@/components/common/CommonUi';
 import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
-import { StudioTab, NoticeTone } from '@/constants/enums';
+import { CmsContentPreviewModal } from '@/features/revisions/CmsContentPreviewModal';
+import { StudioTab, NoticeTone, LearningPathType, ContentStatus } from '@/constants/enums';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isTaxonomyManagerRole } from '@/services/auth/public-auth.service';
+import { isTaxonomyManagerRole, USER_ROLE } from '@/services/auth/public-auth.service';
+import {
+  CmsAction,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
 import { useHisgoStudio } from './useHisgoStudio';
 
 export { StudioTab };
 
 type HisgoStudioState = ReturnType<typeof useHisgoStudio>;
+
+function SuperAdminStudioHeader() {
+  return (
+    <header className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Quản lý chương trình học
+        </h1>
+      </div>
+      <nav
+        aria-label="Phân vùng chương trình học"
+        className="flex items-center gap-6 overflow-x-auto border-b border-slate-200"
+      >
+        <span
+          id="btn-switch-tree"
+          aria-current="page"
+          className="inline-flex items-center gap-2 border-b-2 border-slate-900 pb-3 text-sm font-semibold text-slate-900 whitespace-nowrap"
+        >
+          Cây Chủ đề
+        </span>
+      </nav>
+    </header>
+  );
+}
 
 function StudioNoticeBanner({
   notice,
@@ -70,9 +101,15 @@ function FrameworkReadOnlyBanner() {
 function StudioCurriculumSection({
   studio,
   isReviewer,
+  canPublish,
+  currentUserId,
+  onPreviewLesson,
 }: {
   studio: HisgoStudioState;
   isReviewer: boolean;
+  canPublish: boolean;
+  currentUserId: string | null;
+  onPreviewLesson: (lessonId: string) => void;
 }) {
   const { currentPath } = studio;
 
@@ -83,13 +120,23 @@ function StudioCurriculumSection({
         tracks={studio.tracks}
         loading={studio.loading}
         onSelectPath={studio.selectPath}
-        onCreatePath={() => studio.setShowCreatePathModal(true)}
         onEditPath={(path) => studio.handleOpenEditPathModal(path)}
         onDeletePath={(path) => studio.handleDeletePath(path)}
         onCreateTrack={studio.handleOpenCreateTrackModal}
         onEditTrack={studio.handleOpenEditTrackModal}
         onDeleteTrack={studio.handleDeleteTrack}
+        onMoveTrack={studio.handleMoveTrack}
+        onMoveStage={studio.handleMoveStage}
         onCreateStageInTrack={studio.handleOpenCreateStageInTrack}
+        onArchiveTrack={studio.handleArchiveTrack}
+        onBatchTransitionTrack={(track, draftCount, draftLessonCount) =>
+          studio.handleBatchTransitionTrack(
+            track,
+            draftCount,
+            draftLessonCount,
+            canPublish ? ContentStatus.PUBLISHED : ContentStatus.PENDING_REVIEW,
+          )
+        }
         onCreateThematicPath={studio.handleOpenCreateThematicPath}
         canManageTracks={true}
         isReviewer={isReviewer}
@@ -106,30 +153,40 @@ function StudioCurriculumSection({
         onOpenCreateLesson={() => studio.router.push(APP_ROUTES.LESSONS.CREATE)}
         onChangePathStatus={studio.handleChangePathStatus}
         onDeletePath={() => studio.handleDeletePath()}
-        canPublish={isReviewer}
+        isOwner={studio.isCurrentPathOwner}
+        canPublish={canPublish}
+        canArchive={isReviewer}
         actionLoading={studio.actionLoading}
       />
 
-      <div className="mt-3">
-        <EditorRevisionBanner
-          type="LEARNING_PATH"
-          contentId={currentPath.id}
-          status={currentPath.status}
-          pending={studio.pathPending?.revision ?? null}
-          notice={studio.revisionNotice}
-          onChanged={(message) => {
-            studio.setRevisionNotice(message);
-            void studio.loadLearningPaths();
-            void studio.refreshPathPending();
-          }}
-        />
-      </div>
-
-      {studio.structureLocked && (
-        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-          Lộ trình đang <strong>xuất bản</strong>: tên, mô tả lộ trình và chương sửa được (thành bản sửa chờ duyệt);
-          thêm/bớt chương hoặc bài học do người duyệt thực hiện.
+      {studio.isCurrentPathOwner && (
+        <div className="mt-3">
+          <EditorRevisionBanner
+            type="LEARNING_PATH"
+            contentId={currentPath.id}
+            status={currentPath.status}
+            pending={studio.pathPending?.revision ?? null}
+            notice={studio.revisionNotice}
+            onChanged={(message) => {
+              studio.setRevisionNotice(message);
+              void studio.loadLearningPaths();
+              void studio.refreshPathPending();
+            }}
+          />
         </div>
+      )}
+
+      {!studio.isCurrentPathOwner ? (
+        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+          Lộ trình thuộc tác giả khác — bạn đang xem ở chế độ chỉ đọc.
+        </div>
+      ) : (
+        studio.structureLocked && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            Lộ trình đang <strong>xuất bản</strong>: tên, mô tả lộ trình và chương sửa được (thành bản sửa chờ duyệt);
+            thêm/bớt chương hoặc bài học do người duyệt thực hiện.
+          </div>
+        )
       )}
 
       <ChapterList
@@ -150,7 +207,19 @@ function StudioCurriculumSection({
         onCreateLessonInChapter={(chapter) =>
           studio.router.push(`${APP_ROUTES.LESSONS.CREATE}?chapterId=${encodeURIComponent(chapter.id)}`)
         }
-        onOpenLesson={(lessonId) => studio.router.push(`/lessons/create?id=${lessonId}`)}
+        onOpenLesson={(lessonId) => {
+          const matched = currentPath.chapters
+            .flatMap((ch) => ch.chapterLessons ?? [])
+            .find((cl) => cl.lessonId === lessonId)?.lesson;
+          const isLessonOwner = Boolean(
+            currentUserId && matched?.createdBy && matched.createdBy === currentUserId,
+          );
+          if (studio.isCurrentPathOwner && isLessonOwner) {
+            studio.router.push(`/lessons/create?id=${lessonId}`);
+            return;
+          }
+          onPreviewLesson(lessonId);
+        }}
         onDeleteChapter={studio.handleDeleteChapter}
         onRemoveLesson={studio.handleRemoveLessonFromChapter}
         onMoveLessonOrder={studio.handleMoveLessonOrder}
@@ -233,6 +302,8 @@ function StudioModalsSection({
   modalPrerequisitePaths: HisgoStudioState['learningPaths'];
 }) {
   const activeEditPath = studio.editingPath ?? studio.currentPath;
+  const isCreatingThematic = studio.newPathType === LearningPathType.THEMATIC;
+  const isEditingThematic = studio.editPathType === LearningPathType.THEMATIC;
   const trackHeading = studio.editingTrackId
     ? 'Sửa mạch tiến trình'
     : 'Tạo mạch tiến trình mới';
@@ -275,10 +346,14 @@ function StudioModalsSection({
 
       <LearningPathFormModal
         isOpen={studio.showCreatePathModal}
-        heading="Tạo Lộ trình học mới"
+        heading={isCreatingThematic ? 'Tạo chuyên đề mới' : 'Thêm chặng mới'}
         title={studio.newPathTitle}
         onTitleChange={studio.setNewPathTitle}
-        titlePlaceholder="Ví dụ: Lịch sử Việt Nam 1945 - 1975"
+        titlePlaceholder={
+          isCreatingThematic
+            ? 'Ví dụ: Nghệ thuật quân sự Việt Nam'
+            : 'Ví dụ: Lịch sử Việt Nam 1945 - 1975'
+        }
         description={studio.newPathDesc}
         onDescriptionChange={studio.setNewPathDesc}
         coverImageUrl={studio.newPathCover}
@@ -286,7 +361,6 @@ function StudioModalsSection({
         isSequential={studio.newPathSequential}
         onIsSequentialChange={studio.setNewPathSequential}
         pathType={studio.newPathType}
-        onPathTypeChange={studio.setNewPathType}
         trackId={studio.newPathTrackId}
         onTrackIdChange={studio.setNewPathTrackId}
         availableTracks={modalTracks}
@@ -300,7 +374,7 @@ function StudioModalsSection({
         availableQuizzes={studio.availableQuizzes}
         onClose={() => studio.setShowCreatePathModal(false)}
         onSubmit={studio.handleCreatePath}
-        submitLabel="Tạo lộ trình"
+        submitLabel={isCreatingThematic ? 'Tạo chuyên đề' : 'Thêm chặng'}
         submitLoadingLabel="Đang tạo..."
         loading={studio.actionLoading}
         submitId="btn-confirm-create-path"
@@ -309,7 +383,7 @@ function StudioModalsSection({
       <LearningPathFormModal
         isOpen={studio.showEditPathModal && Boolean(activeEditPath)}
         currentPathId={activeEditPath?.id}
-        heading="Sửa Lộ trình học"
+        heading={isEditingThematic ? 'Sửa chuyên đề' : 'Sửa chặng học'}
         title={studio.editPathTitle}
         onTitleChange={studio.setEditPathTitle}
         description={studio.editPathDesc}
@@ -319,7 +393,6 @@ function StudioModalsSection({
         isSequential={studio.editPathSequential}
         onIsSequentialChange={studio.setEditPathSequential}
         pathType={studio.editPathType}
-        onPathTypeChange={studio.setEditPathType}
         trackId={studio.editPathTrackId}
         onTrackIdChange={studio.setEditPathTrackId}
         availableTracks={modalTracks}
@@ -363,7 +436,7 @@ function StudioModalsSection({
         title={studio.pendingConfirm?.title ?? ''}
         message={studio.pendingConfirm?.message ?? ''}
         confirmLabel={studio.pendingConfirm?.confirmLabel}
-        tone="danger"
+        tone={studio.pendingConfirm?.tone ?? 'danger'}
       />
     </>
   );
@@ -376,15 +449,20 @@ function StudioModalsSection({
  */
 export function HisgoStudioView() {
   const sessionUser = useAuthSession();
+  const access = useCmsAccess();
   const isReviewer = Boolean(sessionUser && isTaxonomyManagerRole(sessionUser.role));
+  const canPublish = access.can(CmsAction.REVIEW, CmsResource.LESSON);
+  const isSuperAdmin = sessionUser?.role === USER_ROLE.SUPERADMIN;
   const currentUserId = sessionUser?.id ?? null;
   const showFrameworkReadOnlyBanner = Boolean(sessionUser && !isReviewer);
+  const [previewLessonId, setPreviewLessonId] = useState<string | null>(null);
   const studio = useHisgoStudio();
+  const effectiveTab = isSuperAdmin ? StudioTab.TOPIC_TREE : studio.activeTab;
 
-  const modalTracks = isReviewer
+  const modalTracks = isSuperAdmin
     ? studio.tracks
     : studio.tracks.filter((t) => Boolean(currentUserId && t.createdBy === currentUserId));
-  const modalPrerequisitePaths = isReviewer
+  const modalPrerequisitePaths = isSuperAdmin
     ? studio.learningPaths
     : studio.learningPaths.filter((p) => Boolean(currentUserId && p.createdBy === currentUserId));
 
@@ -397,26 +475,36 @@ export function HisgoStudioView() {
         />
       )}
 
-      <StudioHeader
-        activeTab={studio.activeTab}
-        onTabChange={studio.setActiveTab}
-        currentPath={studio.currentPath}
-      />
+      {isSuperAdmin ? (
+        <SuperAdminStudioHeader />
+      ) : (
+        <StudioHeader
+          activeTab={effectiveTab}
+          onTabChange={studio.setActiveTab}
+          currentPath={studio.currentPath}
+        />
+      )}
 
       {showFrameworkReadOnlyBanner &&
-        studio.activeTab === StudioTab.TOPIC_TREE && (
+        effectiveTab === StudioTab.TOPIC_TREE && (
           <FrameworkReadOnlyBanner />
         )}
 
-      {studio.activeTab === StudioTab.CURRICULUM && (
-        <StudioCurriculumSection studio={studio} isReviewer={isReviewer} />
+      {!isSuperAdmin && effectiveTab === StudioTab.CURRICULUM && (
+        <StudioCurriculumSection
+          studio={studio}
+          isReviewer={isReviewer}
+          canPublish={canPublish}
+          currentUserId={currentUserId}
+          onPreviewLesson={setPreviewLessonId}
+        />
       )}
 
-      {studio.activeTab === StudioTab.TOPIC_TREE && (
+      {effectiveTab === StudioTab.TOPIC_TREE && (
         <CurriculumExplorer isReviewer={isReviewer} />
       )}
 
-      {studio.activeTab === StudioTab.LESSON_LIBRARY && (
+      {!isSuperAdmin && effectiveTab === StudioTab.LESSON_LIBRARY && (
         <LessonLibraryPanel
           lessons={studio.filteredLibraryLessons}
           searchTerm={studio.librarySearchTerm}
@@ -433,6 +521,16 @@ export function HisgoStudioView() {
         studio={studio}
         modalTracks={modalTracks}
         modalPrerequisitePaths={modalPrerequisitePaths}
+      />
+
+      <CmsContentPreviewModal
+        isOpen={Boolean(previewLessonId)}
+        kind="LESSON"
+        contentId={previewLessonId}
+        onClose={() => setPreviewLessonId(null)}
+        onChanged={() => {
+          void studio.loadLearningPaths();
+        }}
       />
     </div>
   );

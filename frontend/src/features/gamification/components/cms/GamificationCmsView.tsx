@@ -175,7 +175,7 @@ export function GamificationCmsView() {
                 : CMS_TAB_INACTIVE_CLASS
             }`}
           >
-            <Award size={14} /> Quản lý Huy hiệu ({overview?.achievements.length ?? 0})
+            <Award size={14} /> Quản lý Huy hiệu
           </button>
           <button
             type="button"
@@ -186,7 +186,7 @@ export function GamificationCmsView() {
                 : CMS_TAB_INACTIVE_CLASS
             }`}
           >
-            <Layers size={14} /> Cấp bậc &amp; Điểm XP ({overview?.ranks?.length ?? 0})
+            <Layers size={14} /> Cấp bậc &amp; Điểm XP
           </button>
           <button
             type="button"
@@ -197,7 +197,7 @@ export function GamificationCmsView() {
                 : CMS_TAB_INACTIVE_CLASS
             }`}
           >
-            <Users size={14} /> Học viên tích cực ({learners.length})
+            <Users size={14} /> Học viên tích cực
           </button>
         </div>
 

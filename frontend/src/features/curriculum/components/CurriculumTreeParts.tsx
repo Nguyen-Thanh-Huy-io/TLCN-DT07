@@ -1,7 +1,9 @@
 'use client';
 
 import React from 'react';
-import { CurriculumTreeFilter } from '@/constants/enums';
+import { ContentStatus, CurriculumTreeFilter } from '@/constants/enums';
+import { APP_ROUTES } from '@/constants/routes';
+import { PendingRevisionBadge } from '@/features/revisions/PendingRevisionBadge';
 import { CurriculumNodeType, type AnyCurriculumNode, type CurriculumLessonNode, type CurriculumTopicNode } from '@/types/models';
 import { Icon } from '@/components/icons/Icon';
 import { IconName } from '@/constants/enums';
@@ -133,12 +135,29 @@ export function CurriculumTreeHeader({
         >
           Có bài học
         </button>
+        <button
+          type="button"
+          className={`rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            activeFilter === CurriculumTreeFilter.ARCHIVED
+              ? FILTER_BTN_ACTIVE
+              : FILTER_BTN_INACTIVE
+          }`}
+          onClick={() => {
+            setActiveFilter(CurriculumTreeFilter.ARCHIVED);
+            expandAll();
+          }}
+        >
+          Đã lưu trữ
+        </button>
       </div>
     </div>
   );
 }
 
-type TreeSelectionProps = Pick<CurriculumTreeProps, 'selectedNode' | 'onSelectNode' | 'onAddTopic' | 'onAddLesson' | 'isReviewer'>;
+type TreeSelectionProps = Pick<
+  CurriculumTreeProps,
+  'selectedNode' | 'onSelectNode' | 'onAddTopic' | 'onAddLesson' | 'isReviewer' | 'pendingRevisions'
+>;
 
 /** Từ cấp 3 (chuyên đề) trở xuống, nút "+" thêm bài học thay vì thêm chủ đề con. */
 const ADD_LESSON_FROM_DEPTH = 2;
@@ -158,13 +177,13 @@ function LessonTreeRow({ lesson, selectedNode, onSelectNode }: { lesson: Curricu
         <Icon name={IconName.BOOK} size={11} className={selected ? SELECTED_ICON_CLASS : MUTED_ICON_CLASS} />
         <span className="truncate text-[11px]" title={label}>{label}</span>
       </div>
-      {lesson.hasQuiz ? <span className="ml-1 font-mono text-[9px] text-slate-400">Quiz</span> : null}
+      {lesson.hasQuiz ? <span className="ml-1 text-[10px] text-slate-400">Quiz</span> : null}
     </div>
   );
 }
 
 function TopicTreeBranch({ topic, depth, facade, ...selection }: { topic: CurriculumTopicNode; depth: number; facade: CurriculumTreeFacade } & TreeSelectionProps) {
-  const { selectedNode, onSelectNode, onAddTopic, onAddLesson, isReviewer = true } = selection;
+  const { selectedNode, onSelectNode, onAddTopic, onAddLesson, isReviewer = true, pendingRevisions } = selection;
   const children = childTopicsOf(topic);
   const lessons = topic.lessons || [];
   const hasChildren = children.length > 0 || lessons.length > 0;
@@ -173,9 +192,12 @@ function TopicTreeBranch({ topic, depth, facade, ...selection }: { topic: Curric
   const isRoot = depth === 0;
   const addsLesson = depth >= ADD_LESSON_FROM_DEPTH;
   const stats = countRecursiveTopicStats(topic);
-  const countLabel = children.length > 0
-    ? `${children.length} nhánh · ${stats.totalLessons}${LESSON_COUNT_LABEL}`
-    : `${stats.totalLessons}${LESSON_COUNT_LABEL}`;
+  const countLabel =
+    stats.totalLessons > 0
+      ? `${stats.totalLessons}${LESSON_COUNT_LABEL}`
+      : children.length > 0
+        ? `${children.length} nhánh`
+        : `0${LESSON_COUNT_LABEL}`;
 
   return (
     <div className="topic-branch">
@@ -193,9 +215,23 @@ function TopicTreeBranch({ topic, depth, facade, ...selection }: { topic: Curric
           )}
           <Icon name={IconName.FOLDER} size={isRoot ? 14 : 12} className={selected ? SELECTED_ICON_CLASS : MUTED_ICON_CLASS} />
           <span className={`${isRoot ? 'text-xs' : 'text-[11.5px]'} truncate font-medium`} title={topic.name}>{topic.name}</span>
+          {topic.status === ContentStatus.ARCHIVED && (
+            <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800">
+              Lưu trữ
+            </span>
+          )}
+          {topic.status === ContentStatus.DRAFT && (
+            <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600">
+              Nháp
+            </span>
+          )}
+          <PendingRevisionBadge
+            revision={pendingRevisions?.get(topic.id)}
+            editHref={APP_ROUTES.TOPICS.DETAIL(topic.id)}
+          />
         </div>
         <div className="ml-2 flex items-center gap-1.5 shrink-0">
-          <span className="font-mono text-[10px] tabular-nums text-slate-400">{countLabel}</span>
+          <span className="text-[11px] tabular-nums text-slate-400">{countLabel}</span>
           {(isReviewer || addsLesson) && (
             <button
               type="button"
@@ -249,6 +285,7 @@ export function CurriculumTree({
   onAddTopic,
   onAddLesson,
   isReviewer = true,
+  pendingRevisions,
   framed = true,
 }: CurriculumTreeProps & { framed?: boolean }) {
   const facade = useCurriculumTree({ data });
@@ -266,6 +303,7 @@ export function CurriculumTree({
         onAddTopic={onAddTopic}
         onAddLesson={onAddLesson}
         isReviewer={isReviewer}
+        pendingRevisions={pendingRevisions}
       />
     </div>
   );

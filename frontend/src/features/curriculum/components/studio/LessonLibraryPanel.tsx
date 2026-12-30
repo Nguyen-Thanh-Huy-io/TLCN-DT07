@@ -2,16 +2,18 @@
 
 import React, { useMemo, useState } from 'react';
 import { CommonFilterOption, ContentStatus, IconName } from '@/constants/enums';
+import { APP_ROUTES } from '@/constants/routes';
 import { Icon } from '@/components/icons/Icon';
 import { StatusPill } from '@/features/articles/components/ArticleList';
 import {
   TablePaginationBar,
   paginateItems,
 } from '@/components/common/TablePaginationBar';
-import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import { CmsContentPreviewModal } from '@/features/revisions/CmsContentPreviewModal';
+import { PendingRevisionBadge } from '@/features/revisions/PendingRevisionBadge';
+import { usePendingRevisionMap } from '@/features/revisions/usePendingRevisionMap';
 import {
   CmsAction,
-  CmsOwnershipScope,
   CmsResource,
   useCmsAccess,
   type CmsAccessActor,
@@ -42,42 +44,6 @@ const LIBRARY_PAGE_SIZE_OPTIONS = [9, 18, 36] as const;
 const BTN_VIEW_MODE_BASE = 'w-7 h-7 flex items-center justify-center rounded-md transition cursor-pointer';
 const BTN_VIEW_MODE_ACTIVE = 'bg-white text-slate-900 shadow-2xs';
 const BTN_VIEW_MODE_INACTIVE = 'text-slate-500 hover:text-slate-800';
-const SCOPE_BTN_BASE = 'h-full rounded-md px-2.5 transition cursor-pointer';
-
-function LessonScopeToggle({
-  mineOnly,
-  onSelect,
-}: {
-  mineOnly: boolean;
-  onSelect: (scope: CmsOwnershipScope) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Phạm vi bài học"
-      className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold"
-    >
-      <button
-        type="button"
-        onClick={() => onSelect(CmsOwnershipScope.MINE)}
-        className={`${SCOPE_BTN_BASE} ${
-          mineOnly ? BTN_VIEW_MODE_ACTIVE : 'text-slate-600 hover:text-slate-900'
-        }`}
-      >
-        Bài của tôi
-      </button>
-      <button
-        type="button"
-        onClick={() => onSelect(CmsOwnershipScope.ALL)}
-        className={`${SCOPE_BTN_BASE} ${
-          !mineOnly ? BTN_VIEW_MODE_ACTIVE : 'text-slate-600 hover:text-slate-900'
-        }`}
-      >
-        Tất cả hiển thị
-      </button>
-    </div>
-  );
-}
 
 function LessonCardActions({
   lesson,
@@ -154,6 +120,55 @@ function LessonTagBadges({ tags }: { tags?: LessonItem['tags'] }) {
   );
 }
 
+function resolveEmptySubtitle(mineOnly: boolean): string {
+  if (!mineOnly) {
+    return 'Bắt đầu soạn bài học đầu tiên để xây dựng kho học liệu lịch sử.';
+  }
+  return 'Bắt đầu soạn bài học đầu tiên của bạn.';
+}
+
+function LessonLibraryEmptyState({
+  hasActiveFilter,
+  mineOnly,
+  canCreate,
+  onCreateLesson,
+}: {
+  hasActiveFilter: boolean;
+  mineOnly: boolean;
+  canCreate: boolean;
+  onCreateLesson: () => void;
+}) {
+  if (hasActiveFilter) {
+    return (
+      <div className="py-12 text-center text-xs font-medium text-slate-600">
+        Không tìm thấy bài học nào phù hợp với bộ lọc hiện tại.
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border-2 border-dashed border-slate-200 py-12 text-center">
+      <p className="text-sm font-semibold text-slate-800">
+        {mineOnly ? 'Bạn chưa soạn bài học nào' : 'Chưa có bài học nào'}
+      </p>
+      <p className="mt-1 text-xs text-slate-600">
+        {resolveEmptySubtitle(mineOnly)}
+      </p>
+      {canCreate && (
+        <div className="mt-4 flex justify-center">
+          <button
+            type="button"
+            onClick={onCreateLesson}
+            className="primary-button !h-8 !px-4 !text-xs font-bold"
+          >
+            <Icon name={IconName.PLUS} size={13} />
+            <span>Soạn bài học đầu tiên</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Tab "Thư viện bài học": danh sách mọi bài học độc lập, tìm kiếm + lọc trạng thái + phân trang chuẩn CMS. */
 export function LessonLibraryPanel({
   lessons,
@@ -168,15 +183,13 @@ export function LessonLibraryPanel({
 }: LessonLibraryPanelProps) {
   const access = useCmsAccess(actorOverride);
   const canCreate = access.can(CmsAction.CREATE, CmsResource.LESSON);
-  const canArchive = access.can(CmsAction.ARCHIVE, CmsResource.LESSON);
+  const pendingRevisions = usePendingRevisionMap('LESSON');
   const [viewMode, setViewMode] = useState<LibraryViewMode>(LibraryViewMode.GRID);
-  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_LIBRARY_PAGE_SIZE);
+  const [previewLessonId, setPreviewLessonId] = useState<string | null>(null);
 
-  const mineOnly = canArchive
-    ? (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE
-    : true;
+  const mineOnly = canCreate;
   const currentUserId = access.user?.id ?? null;
 
   const visibleLessons = useMemo(() => {
@@ -196,11 +209,7 @@ export function LessonLibraryPanel({
     access.can(CmsAction.DELETE, CmsResource.LESSON, lesson);
 
   const handleViewReadOnly = (lesson: LessonItem) => {
-    if (lesson.status === ContentStatus.PUBLISHED && !canArchive) {
-      window.open(PUBLIC_ROUTES.LESSON(lesson.slug), '_blank');
-      return;
-    }
-    onOpenLesson(lesson.id);
+    setPreviewLessonId(lesson.id);
   };
 
   return (
@@ -231,16 +240,6 @@ export function LessonLibraryPanel({
               <Icon name={IconName.SEARCH} size={13} />
             </span>
           </div>
-
-          {canArchive && (
-            <LessonScopeToggle
-              mineOnly={mineOnly}
-              onSelect={(scope) => {
-                setScopeOverride(scope);
-                setPage(1);
-              }}
-            />
-          )}
 
           <select
             value={statusFilter}
@@ -295,34 +294,12 @@ export function LessonLibraryPanel({
 
       <div className="p-5">
         {visibleLessons.length === 0 ? (
-          searchTerm.trim() || statusFilter !== CommonFilterOption.ALL ? (
-            <div className="py-12 text-center text-xs font-medium text-slate-600">
-              Không tìm thấy bài học nào phù hợp với bộ lọc hiện tại.
-            </div>
-          ) : (
-            <div className="rounded-xl border-2 border-dashed border-slate-200 py-12 text-center">
-              <p className="text-sm font-semibold text-slate-800">
-                {mineOnly ? 'Bạn chưa soạn bài học nào' : 'Chưa có bài học nào'}
-              </p>
-              <p className="mt-1 text-xs text-slate-600">
-                {mineOnly
-                  ? 'Bắt đầu soạn bài học đầu tiên của bạn hoặc chuyển sang "Tất cả hiển thị" để xem các bài đã xuất bản.'
-                  : 'Bắt đầu soạn bài học đầu tiên để xây dựng kho học liệu lịch sử.'}
-              </p>
-              {canCreate && (
-                <div className="mt-4 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={onCreateLesson}
-                    className="primary-button !h-8 !px-4 !text-xs font-bold"
-                  >
-                    <Icon name={IconName.PLUS} size={13} />
-                    <span>Soạn bài học đầu tiên</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )
+          <LessonLibraryEmptyState
+            hasActiveFilter={Boolean(searchTerm.trim() || statusFilter !== CommonFilterOption.ALL)}
+            mineOnly={mineOnly}
+            canCreate={canCreate}
+            onCreateLesson={onCreateLesson}
+          />
         ) : viewMode === LibraryViewMode.GRID ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {paginated.pageItems.map((lesson) => (
@@ -331,9 +308,15 @@ export function LessonLibraryPanel({
                 className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 transition-all hover:border-slate-300 hover:shadow-2xs"
               >
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <StatusPill status={lesson.status} />
-                    <span className="text-xs font-medium text-slate-500">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusPill status={lesson.status} />
+                      <PendingRevisionBadge
+                        revision={pendingRevisions.get(lesson.id)}
+                        editHref={APP_ROUTES.LESSONS.DETAIL(lesson.id)}
+                      />
+                    </div>
+                    <span className="shrink-0 text-xs font-medium text-slate-500">
                       {lesson.createdAt ? new Date(lesson.createdAt).toLocaleDateString('vi-VN') : ''}
                     </span>
                   </div>
@@ -401,7 +384,13 @@ export function LessonLibraryPanel({
                       </span>
                     </td>
                     <td className="px-3.5 py-2.5 align-top">
-                      <StatusPill status={lesson.status} />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusPill status={lesson.status} />
+                        <PendingRevisionBadge
+                          revision={pendingRevisions.get(lesson.id)}
+                          editHref={APP_ROUTES.LESSONS.DETAIL(lesson.id)}
+                        />
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-3.5 py-2.5 align-top font-mono text-slate-600">
                       {lesson.updatedAt ? new Date(lesson.updatedAt).toLocaleDateString('vi-VN') : '-'}
@@ -459,6 +448,13 @@ export function LessonLibraryPanel({
           setPageSize(next);
           setPage(1);
         }}
+      />
+
+      <CmsContentPreviewModal
+        isOpen={Boolean(previewLessonId)}
+        kind="LESSON"
+        contentId={previewLessonId}
+        onClose={() => setPreviewLessonId(null)}
       />
     </div>
   );

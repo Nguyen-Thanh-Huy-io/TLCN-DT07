@@ -71,7 +71,6 @@ export function ContentBlockEditor({
   // Focus Editor: mặc định đóng cột Thuộc tính phải để vùng viết bài thoáng rộng (~810px+);
   // biên tập viên bấm nút "Thuộc tính" bất kỳ lúc nào để mở panel tinh chỉnh sâu.
   const [showSidebar, setShowSidebar] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [isTocCollapsed, setIsTocCollapsed] = useState(false);
 
   useEffect(() => {
@@ -130,8 +129,6 @@ export function ContentBlockEditor({
   const isInspectorVisible =
     !readOnly &&
     showSidebar &&
-    !isFullscreen &&
-    activeTab !== EditorViewMode.SPLIT &&
     activeTab !== EditorViewMode.PREVIEW;
 
   const renderPreview = (compact: boolean = false) => (
@@ -174,8 +171,6 @@ export function ContentBlockEditor({
           <LessonEditorSubHeader
             activeTab={activeTab}
             onChangeTab={setActiveTab}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={() => setIsFullscreen((prev) => !prev)}
             showLeftToc={showLeftToc}
             onToggleLeftToc={() => setShowLeftToc((prev) => !prev)}
           />
@@ -183,12 +178,10 @@ export function ContentBlockEditor({
         </div>
       ) : (
         <div
-          className={`flex flex-col lg:flex-row gap-4 items-stretch transition-all ${
-            isFullscreen ? 'fixed inset-0 z-50 bg-slate-100 p-4' : ''
-          }`}
-          style={{ minHeight: isFullscreen ? '100vh' : 'calc(100vh - 150px)' }}
+          className="flex flex-col lg:flex-row gap-4 items-stretch transition-all"
+          style={{ minHeight: 'calc(100vh - 150px)' }}
         >
-          {showLeftToc && !isFullscreen && (
+          {showLeftToc && (
             <LessonLeftToolSidebar
               isCollapsed={isLeftSidebarCollapsed}
               onCollapse={() => setIsLeftSidebarCollapsed(true)}
@@ -213,8 +206,6 @@ export function ContentBlockEditor({
                 inline
                 activeTab={activeTab}
                 onChangeTab={setActiveTab}
-                isFullscreen={isFullscreen}
-                onToggleFullscreen={() => setIsFullscreen((prev) => !prev)}
                 showLeftToc={showLeftToc}
                 onToggleLeftToc={() => setShowLeftToc((prev) => !prev)}
                 showSidebar={showSidebar}
@@ -274,11 +265,7 @@ export function ContentBlockEditor({
             </div>
           </section>
 
-          {activeTab === EditorViewMode.SPLIT && (
-            <div className="flex-1 min-w-0 h-full">{renderPreview(true)}</div>
-          )}
-
-          {showSidebar && !isFullscreen && activeTab !== EditorViewMode.SPLIT && (
+          {showSidebar && (
             <LessonPropertiesPanel
               onClose={() => setShowSidebar(false)}
               onOpenInfoTab={onOpenInfoTab}

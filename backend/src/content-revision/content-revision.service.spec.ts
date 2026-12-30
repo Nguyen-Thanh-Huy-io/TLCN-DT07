@@ -232,4 +232,149 @@ describe('ContentRevisionService', () => {
       after: ['x', 'y'],
     });
   });
+
+  it('diffPayloads không báo diff giả khi metadata đều trống ({}, null, { customKey: "" })', () => {
+    expect(
+      diffPayloads('ARTICLE', { metadata: {} }, { metadata: null }),
+    ).toEqual([]);
+    expect(
+      diffPayloads(
+        'ARTICLE',
+        { metadata: {} },
+        { metadata: { customKey: '' } },
+      ),
+    ).toEqual([]);
+    expect(
+      diffPayloads(
+        'ARTICLE',
+        { metadata: { customKey: '', nested: { empty: null, arr: [] } } },
+        { metadata: null },
+      ),
+    ).toEqual([]);
+    expect(
+      diffPayloads(
+        'ARTICLE',
+        { metadata: { customKey: '' } },
+        { metadata: { dynasty: 'Nhà Trần' } },
+      ).map((c) => c.key),
+    ).toEqual(['metadata']);
+  });
+
+  it('detail() trả currentPayload và giải tên topicId không đổi cùng articleIds/articleId trong nodes của TIMELINE', async () => {
+    const timelinePayload = {
+      title: 'Dòng thời gian Trần',
+      topicId: 'topic-1',
+      nodes: [
+        {
+          id: 'node-1',
+          title: 'Bình Lệ Nguyên',
+          articleId: 'art-1',
+          articleIds: ['art-1', 'art-2'],
+        },
+      ],
+    };
+    const nextPayload = {
+      ...timelinePayload,
+      title: 'Dòng thời gian nhà Trần',
+      nodes: [
+        ...timelinePayload.nodes,
+        {
+          id: 'node-2',
+          title: 'Bạch Đằng 1288',
+          articleId: 'art-3',
+          articleIds: ['art-3'],
+        },
+      ],
+    };
+    const timelinePrisma = {
+      ...fakePrisma(),
+      topic: {
+        findMany: jest.fn(async () => [{ id: 'topic-1', name: 'Nhà Trần' }]),
+      },
+      article: {
+        findMany: jest.fn(async () => [
+          { id: 'art-1', title: 'Trận Bình Lệ Nguyên' },
+          { id: 'art-2', title: 'Hội nghị Bình Than' },
+          { id: 'art-3', title: 'Chiến thắng Bạch Đằng 1288' },
+        ]),
+      },
+    };
+    const timelineTarget = {
+      load: jest.fn(async () => ({ ...timelinePayload })),
+      title: (d: any) => d.title,
+      status: () => 'PUBLISHED',
+      toPayload: (d: any) => d,
+      apply: jest.fn(),
+      overlay: (d: any, p: any) => ({ ...d, ...p }),
+    };
+    const timelineService = new ContentRevisionService(
+      timelinePrisma as any,
+      { get: () => timelineTarget } as unknown as RevisionTargets,
+    );
+    const { revision } = await timelineService.propose(
+      'TIMELINE',
+      'tl-1',
+      nextPayload,
+      'editor',
+    );
+
+    const detail = await timelineService.detail(revision.id);
+
+    expect(detail.currentPayload).toEqual(timelinePayload);
+    expect(detail.labels).toEqual({
+      'topic-1': 'Nhà Trần',
+      'art-1': 'Trận Bình Lệ Nguyên',
+      'art-2': 'Hội nghị Bình Than',
+      'art-3': 'Chiến thắng Bạch Đằng 1288',
+    });
+    expect(timelinePrisma.topic.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['topic-1'] } },
+      select: { id: true, name: true },
+    });
+    expect(timelinePrisma.article.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['art-1', 'art-2', 'art-3'] } },
+      select: { id: true, title: true },
+    });
+  });
+
+  it('detail() giải tên learningPathId cho CHAPTER từ bản loaded kể cả khi payload không giữ learningPathId', async () => {
+    const chapterPrisma = {
+      ...fakePrisma(),
+      learningPath: {
+        findMany: jest.fn(async () => [
+          { id: 'lp-1', title: 'Lịch sử Việt Nam cận đại' },
+        ]),
+      },
+    };
+    const chapterTarget = {
+      load: jest.fn(async () => ({
+        title: 'Chương 1',
+        description: 'Mở đầu',
+        learningPathId: 'lp-1',
+      })),
+      title: (d: any) => d.title,
+      status: () => 'PUBLISHED',
+      toPayload: (d: any) => ({ title: d.title, description: d.description }),
+      apply: jest.fn(),
+      overlay: (d: any, p: any) => ({ ...d, ...p }),
+    };
+    const chapterService = new ContentRevisionService(
+      chapterPrisma as any,
+      { get: () => chapterTarget } as unknown as RevisionTargets,
+    );
+    const { revision } = await chapterService.propose(
+      'CHAPTER',
+      'ch-1',
+      { title: 'Chương 1 (sửa)' },
+      'editor',
+    );
+
+    const detail = await chapterService.detail(revision.id);
+
+    expect(detail.currentPayload).toEqual({
+      title: 'Chương 1',
+      description: 'Mở đầu',
+    });
+    expect(detail.labels).toEqual({ 'lp-1': 'Lịch sử Việt Nam cận đại' });
+  });
 });

@@ -66,6 +66,7 @@ describe('ReviewQueueService — hàng chờ duyệt gộp', () => {
         id: 'tl-1',
         title: 'Triều đại nhà Trần',
         updatedAt: day(2),
+        authorId: 'u-editor',
       },
     ]);
     prisma.blogPost.findMany.mockImplementation(({ where }) =>
@@ -117,13 +118,40 @@ describe('ReviewQueueService — hàng chờ duyệt gộp', () => {
   it('gộp việc mọi loại, chờ lâu nhất trước; báo cáo lấy tiêu đề bài, người báo cáo hoặc AI', async () => {
     const { items } = await service.getQueue();
 
-    expect(items.map((i) => [i.type, i.title, i.submitterName])).toEqual([
-      [ReviewQueueType.TIMELINE, 'Triều đại nhà Trần', '—'],
-      [ReviewQueueType.LESSON, 'Bạch Đằng 938', '—'],
-      [ReviewQueueType.REPORT, 'Bài cộng đồng X', 'AI kiểm duyệt'],
-      [ReviewQueueType.REVISION, 'Văn hoá nhà Trần', 'bien_tap_vien'],
-      [ReviewQueueType.REPORT, 'Bình luận bị báo cáo', 'Nguyễn Lan'],
-      [ReviewQueueType.LEARNING_PATH, 'Tiến trình Đại Việt', 'bien_tap_vien'],
+    expect(
+      items.map((i) => [i.type, i.title, i.submitterName, i.submitterId]),
+    ).toEqual([
+      [
+        ReviewQueueType.TIMELINE,
+        'Triều đại nhà Trần',
+        'bien_tap_vien',
+        'u-editor',
+      ],
+      [ReviewQueueType.LESSON, 'Bạch Đằng 938', '—', null],
+      [
+        ReviewQueueType.REPORT,
+        'Bài cộng đồng X',
+        'AI kiểm duyệt',
+        '__AI_SCAN__',
+      ],
+      [
+        ReviewQueueType.REVISION,
+        'Văn hoá nhà Trần',
+        'bien_tap_vien',
+        'u-editor',
+      ],
+      [
+        ReviewQueueType.REPORT,
+        'Bình luận bị báo cáo',
+        'Nguyễn Lan',
+        'u-learner',
+      ],
+      [
+        ReviewQueueType.LEARNING_PATH,
+        'Tiến trình Đại Việt',
+        'bien_tap_vien',
+        'u-editor',
+      ],
     ]);
   });
 });

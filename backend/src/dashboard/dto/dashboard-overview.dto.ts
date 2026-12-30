@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ContentStatus } from '@prisma/client';
 import {
+  REVISION_CONTENT_TYPES,
+  type RevisionContentType,
+} from '../../content-revision/content-revision.constant';
+import {
   DashboardContentType,
   RecentActivityType,
   ReviewQueueType,
@@ -27,31 +31,70 @@ export class ContentStatDto {
   byStatus: Record<ContentStatus, number> | null;
 }
 
+export type MyWorkItemType =
+  | ReviewQueueType.REVISION
+  | ReviewQueueType.ARTICLE
+  | ReviewQueueType.LESSON
+  | ReviewQueueType.LEARNING_PATH
+  | ReviewQueueType.TIMELINE;
+
+const MY_WORK_ITEM_TYPES: readonly MyWorkItemType[] = [
+  ReviewQueueType.REVISION,
+  ReviewQueueType.ARTICLE,
+  ReviewQueueType.LESSON,
+  ReviewQueueType.LEARNING_PATH,
+  ReviewQueueType.TIMELINE,
+];
+
+const REVISION_CONTENT_TYPE_VALUES = Object.values(REVISION_CONTENT_TYPES);
+
 export class MyRejectedItemDto {
   @ApiProperty() id: string;
-  @ApiProperty({ enum: [ReviewQueueType.ARTICLE, ReviewQueueType.LESSON] })
-  type: ReviewQueueType.ARTICLE | ReviewQueueType.LESSON;
+  @ApiProperty({ enum: MY_WORK_ITEM_TYPES })
+  type: MyWorkItemType;
   @ApiProperty() title: string;
   @ApiPropertyOptional() rejectionReason: string | null;
   @ApiProperty() updatedAt: Date;
+  @ApiPropertyOptional({ enum: REVISION_CONTENT_TYPE_VALUES })
+  contentType?: RevisionContentType;
+  @ApiPropertyOptional()
+  contentId?: string;
 }
 
-/** Việc của chính người đang đăng nhập (bài học + bài viết do họ tạo). */
+export class MyPendingItemDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ enum: MY_WORK_ITEM_TYPES })
+  type: MyWorkItemType;
+  @ApiProperty() title: string;
+  @ApiProperty() updatedAt: Date;
+  @ApiPropertyOptional({ enum: REVISION_CONTENT_TYPE_VALUES })
+  contentType?: RevisionContentType;
+  @ApiPropertyOptional()
+  contentId?: string;
+}
+
+/** Việc của chính người đang đăng nhập (bài viết, bài học, lộ trình, dòng thời gian do họ tạo). */
 export class MyWorkDto {
   @ApiProperty({ description: 'Bản nháp của tôi' })
   drafts: number;
 
-  @ApiProperty({ description: 'Bài của tôi đang chờ duyệt' })
+  @ApiProperty({ description: 'Nội dung của tôi đang chờ duyệt' })
   pending: number;
 
-  @ApiProperty({ description: 'Tổng số bài của tôi bị từ chối' })
+  @ApiProperty({ description: 'Tổng số nội dung của tôi bị từ chối' })
   rejectedCount: number;
 
   @ApiProperty({
     type: [MyRejectedItemDto],
-    description: 'Bài bị từ chối mới nhất, kèm lý do',
+    description: 'Nội dung bị từ chối mới nhất, kèm lý do',
   })
   rejected: MyRejectedItemDto[];
+
+  @ApiProperty({
+    type: [MyPendingItemDto],
+    description: 'Nội dung đang chờ duyệt mới nhất',
+  })
+  pendingItems: MyPendingItemDto[];
 }
 
 export class RecentActivityItemDto {

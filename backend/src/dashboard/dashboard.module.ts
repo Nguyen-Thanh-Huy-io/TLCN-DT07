@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthorContentDirectoryService } from './author-content-directory.service';
 import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
 import { ReviewQueueService } from './review-queue.service';
@@ -10,6 +11,7 @@ import { RedisService } from '../common/services/redis.service';
   providers: [
     DashboardService,
     ReviewQueueService,
+    AuthorContentDirectoryService,
     PrismaService,
     RedisService,
   ],

@@ -12,9 +12,10 @@ import { TopicController } from './topic.controller';
 import { TopicService } from './topic.service';
 
 describe('TopicController access control (M5)', () => {
-  it('protects GET /topics and GET /topics/:id with AuthGuard, RolesGuard, and STAFF roles', () => {
+  it('protects GET /topics, GET /topics/:id/dependents and GET /topics/:id with AuthGuard, RolesGuard, and STAFF roles', () => {
     for (const handler of [
       TopicController.prototype.findAll,
+      TopicController.prototype.getDependents,
       TopicController.prototype.findOne,
     ]) {
       expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([
@@ -25,6 +26,37 @@ describe('TopicController access control (M5)', () => {
         ROLE_GROUPS.STAFF,
       );
     }
+  });
+
+  it('forwards publishedOnly boolean flag on GET /topics/:id/dependents', async () => {
+    const getDependents = jest.fn().mockResolvedValue({
+      topicId: 'topic-1',
+      topicName: 'Chủ đề 1',
+      publishedOnly: true,
+      total: 0,
+      children: [],
+      lessons: [],
+      timelines: [],
+      articles: [],
+    });
+    const controller = new TopicController({
+      getDependents,
+    } as unknown as TopicService);
+
+    await controller.getDependents('topic-1', 'true');
+    expect(getDependents).toHaveBeenLastCalledWith('topic-1', {
+      publishedOnly: true,
+    });
+
+    await controller.getDependents('topic-1', 'false');
+    expect(getDependents).toHaveBeenLastCalledWith('topic-1', {
+      publishedOnly: false,
+    });
+
+    await controller.getDependents('topic-1', undefined);
+    expect(getDependents).toHaveBeenLastCalledWith('topic-1', {
+      publishedOnly: false,
+    });
   });
 
   it('uses OptionalAuthGuard on GET /topics/tree and enforces publishedOnly for non-staff callers', async () => {

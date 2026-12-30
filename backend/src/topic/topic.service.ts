@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../common/services/prisma.service';
 import { RedisService } from '../common/services/redis.service';
+import { invalidateAllPublicCaches } from '../public-content/public-ttl-cache';
 import { CustomLoggerService } from '../common/services/custom-logger.service';
 import { SlugService } from '../common/services/slug.service';
 import { PUBLIC_LANDING_CACHE_KEY } from '../common/constants/cache-keys.constant';
@@ -17,9 +18,34 @@ import { ReorderTopicItemDto } from './dto/reorder-topics.dto';
 import { Topic, ContentStatus, Prisma } from '@prisma/client';
 import {
   TOPIC_HIERARCHY_CONFIG,
+  TOPIC_ERROR_CODES,
   TOPIC_ERROR_MESSAGES,
   TOPIC_SUCCESS_MESSAGES,
 } from './topic.constant';
+
+export interface TopicDependentItem {
+  id: string;
+  title: string;
+  status: ContentStatus;
+}
+
+export interface TopicDependentsResult {
+  topicId: string;
+  topicName: string;
+  publishedOnly: boolean;
+  total: number;
+  children: TopicDependentItem[];
+  lessons: TopicDependentItem[];
+  timelines: TopicDependentItem[];
+  articles: TopicDependentItem[];
+}
+
+interface TopicDependentLists {
+  children: TopicDependentItem[];
+  lessons: TopicDependentItem[];
+  timelines: TopicDependentItem[];
+  articles: TopicDependentItem[];
+}
 
 export interface IPaginatedResult<T> {
   items: T[];
@@ -343,11 +369,153 @@ export class TopicService {
     return topic;
   }
 
+  private buildTopicUpdateData(
+    dto: UpdateTopicDto,
+    normalizedParentId: string | null | undefined,
+  ): Prisma.TopicUncheckedUpdateInput {
+    const data: Prisma.TopicUncheckedUpdateInput = {};
+    if (dto.eyebrow !== undefined) data.eyebrow = dto.eyebrow;
+    if (dto.icon !== undefined) data.icon = dto.icon;
+    if (dto.isFeatured !== undefined) data.isFeatured = dto.isFeatured;
+    if (dto.coverImageUrl !== undefined) data.coverImageUrl = dto.coverImageUrl;
+    if (dto.displayOrder !== undefined) data.displayOrder = dto.displayOrder;
+    if (dto.status !== undefined) data.status = dto.status;
+    if (normalizedParentId !== undefined) data.parentId = normalizedParentId;
+    if (dto.name !== undefined) data.name = dto.name.trim();
+    if (dto.description !== undefined) {
+      data.description = dto.description?.trim();
+    }
+    return data;
+  }
+
+  private async fetchDependentLists(
+    id: string,
+    publishedOnly: boolean,
+  ): Promise<TopicDependentLists> {
+    const statusFilter = publishedOnly
+      ? { status: ContentStatus.PUBLISHED }
+      : {};
+
+    const [childTopics, lessons, timelines, articles] = await Promise.all([
+      typeof this.prisma.topic?.findMany === 'function'
+        ? this.prisma.topic.findMany({
+            where: { parentId: id, ...statusFilter },
+            select: { id: true, name: true, status: true },
+            orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+          })
+        : Promise.resolve([]),
+      typeof this.prisma.lesson?.findMany === 'function'
+        ? this.prisma.lesson.findMany({
+            where: { topicId: id, ...statusFilter },
+            select: { id: true, title: true, status: true },
+            orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+          })
+        : Promise.resolve([]),
+      typeof this.prisma.timeline?.findMany === 'function'
+        ? this.prisma.timeline.findMany({
+            where: { topicId: id, ...statusFilter },
+            select: { id: true, title: true, status: true },
+            orderBy: PRIMARY_TIMELINE_ORDER_BY,
+          })
+        : Promise.resolve([]),
+      typeof this.prisma.article?.findMany === 'function'
+        ? this.prisma.article.findMany({
+            where: { topicId: id, ...statusFilter },
+            select: { id: true, title: true, status: true },
+            orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+          })
+        : Promise.resolve([]),
+    ]);
+
+    return {
+      children: childTopics.map((item) => ({
+        id: item.id,
+        title: item.name,
+        status: item.status,
+      })),
+      lessons: lessons.map((item) => ({
+        id: item.id,
+        title: item.title,
+        status: item.status,
+      })),
+      timelines: timelines.map((item) => ({
+        id: item.id,
+        title: item.title,
+        status: item.status,
+      })),
+      articles: articles.map((item) => ({
+        id: item.id,
+        title: item.title,
+        status: item.status,
+      })),
+    };
+  }
+
+  /**
+   * Lấy danh sách nội dung phụ thuộc (chủ đề con, bài học, dòng thời gian, bài viết) của một chủ đề
+   */
+  async getDependents(
+    id: string,
+    options?: { publishedOnly?: boolean },
+  ): Promise<TopicDependentsResult> {
+    const publishedOnly = options?.publishedOnly ?? false;
+    const topic = await this.prisma.topic.findUnique({
+      where: { id },
+      select: { id: true, name: true },
+    });
+    if (!topic) {
+      throw new NotFoundException(TOPIC_ERROR_MESSAGES.NOT_FOUND);
+    }
+
+    const lists = await this.fetchDependentLists(id, publishedOnly);
+    const total =
+      lists.children.length +
+      lists.lessons.length +
+      lists.timelines.length +
+      lists.articles.length;
+
+    return {
+      topicId: topic.id,
+      topicName: topic.name,
+      publishedOnly,
+      total,
+      ...lists,
+    };
+  }
+
+  private async assertNoPublishedDependentsBeforeArchive(
+    id: string,
+  ): Promise<void> {
+    const lists = await this.fetchDependentLists(id, true);
+    const parts: string[] = [];
+    if (lists.children.length > 0)
+      parts.push(`${lists.children.length} chủ đề con`);
+    if (lists.lessons.length > 0) parts.push(`${lists.lessons.length} bài học`);
+    if (lists.timelines.length > 0)
+      parts.push(`${lists.timelines.length} dòng thời gian`);
+    if (lists.articles.length > 0)
+      parts.push(`${lists.articles.length} bài viết`);
+
+    if (parts.length > 0) {
+      throw new ConflictException({
+        message: TOPIC_ERROR_MESSAGES.ARCHIVE_HAS_PUBLISHED_DEPENDENTS(parts),
+        code: TOPIC_ERROR_CODES.HAS_DEPENDENTS,
+      });
+    }
+  }
+
   /**
    * Cập nhật một chủ đề lịch sử
    */
   async update(id: string, updateTopicDto: UpdateTopicDto): Promise<Topic> {
     const existing = await this.findOne(id);
+
+    if (
+      updateTopicDto.status === ContentStatus.ARCHIVED &&
+      existing.status !== ContentStatus.ARCHIVED
+    ) {
+      await this.assertNoPublishedDependentsBeforeArchive(id);
+    }
 
     // Chuẩn hóa parentId: nếu là string rỗng hoặc null, set thành null để gỡ cha
     let normalizedParentId: string | null | undefined = undefined;
@@ -362,18 +530,7 @@ export class TopicService {
 
     const updated = await this.prisma.topic.update({
       where: { id },
-      data: {
-        ...updateTopicDto,
-        parentId:
-          normalizedParentId !== undefined
-            ? normalizedParentId
-            : updateTopicDto.parentId,
-        name: updateTopicDto.name ? updateTopicDto.name.trim() : undefined,
-        description:
-          updateTopicDto.description !== undefined
-            ? updateTopicDto.description?.trim()
-            : undefined,
-      },
+      data: this.buildTopicUpdateData(updateTopicDto, normalizedParentId),
       include: {
         parent: {
           select: {
@@ -514,19 +671,27 @@ export class TopicService {
    * Xóa một chủ đề lịch sử (Cascade xóa các chủ đề con theo cấu hình CSDL)
    */
   async remove(id: string): Promise<{ success: boolean; message: string }> {
-    await this.findOne(id);
+    const existing = await this.findOne(id);
+    if (existing.status === ContentStatus.PUBLISHED) {
+      throw new ConflictException(TOPIC_ERROR_MESSAGES.CANNOT_DELETE_PUBLISHED);
+    }
 
-    // Schema để Cascade cây con và SetNull bài học → xoá thẳng sẽ âm thầm mất cả nhánh.
-    const usage = await this.prisma.topic.findUnique({
-      where: { id },
-      select: { _count: { select: { children: true, lessons: true } } },
-    });
-    const children = usage?._count?.children ?? 0;
-    const lessons = usage?._count?.lessons ?? 0;
-    if (children > 0 || lessons > 0) {
-      throw new ConflictException(
-        TOPIC_ERROR_MESSAGES.HAS_DEPENDENTS(children, lessons),
-      );
+    // Schema để Cascade cây con và SetNull bài học/bài viết/timeline → xoá thẳng sẽ âm thầm mất dữ liệu.
+    const lists = await this.fetchDependentLists(id, false);
+    const children = lists.children.length;
+    const lessons = lists.lessons.length;
+    const timelines = lists.timelines.length;
+    const articles = lists.articles.length;
+    if (children > 0 || lessons > 0 || timelines > 0 || articles > 0) {
+      throw new ConflictException({
+        message: TOPIC_ERROR_MESSAGES.HAS_DEPENDENTS(
+          children,
+          lessons,
+          timelines,
+          articles,
+        ),
+        code: TOPIC_ERROR_CODES.HAS_DEPENDENTS,
+      });
     }
 
     await this.prisma.topic.delete({
@@ -593,6 +758,7 @@ export class TopicService {
    * Xóa cache liên quan
    */
   private async invalidateCache(id?: string): Promise<void> {
+    invalidateAllPublicCaches();
     try {
       if (id) {
         await this.redis.del(`topic:detail:${id}`);

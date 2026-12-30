@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../common/services/prisma.service';
-import { loadAuthorNames } from '../common/utils/author-names';
+import { loadAuthorNames, UNKNOWN_AUTHOR } from '../common/utils/author-names';
 import { ACCESS_MESSAGES } from '../common/access/access.constant';
 import {
   assertCanReadManagedContent,
@@ -15,6 +15,7 @@ import {
   type ContentActor,
 } from '../common/access/content-ownership.policy';
 import { RedisService } from '../common/services/redis.service';
+import { invalidateAllPublicCaches } from '../public-content/public-ttl-cache';
 import { TAG_CONFIG } from '../tag/tag.constant';
 import { CustomLoggerService } from '../common/services/custom-logger.service';
 import {
@@ -189,7 +190,15 @@ export class LessonService {
     });
 
     await this.invalidateCache();
-    if (lesson.status === ContentStatus.PUBLISHED) {
+    if (lesson.status === ContentStatus.PENDING_REVIEW) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
+        kind: ReviewedContentKind.LESSON,
+        contentId: lesson.id,
+        title: lesson.title,
+        authorId: lesson.createdBy,
+        linkUrl: '/review?tab=LESSON',
+      });
+    } else if (lesson.status === ContentStatus.PUBLISHED) {
       this.emitAuthorContentPublished(
         lesson.createdBy,
         lesson.title,
@@ -305,7 +314,10 @@ export class LessonService {
   /**
    * Lấy chi tiết bài học theo ID
    */
-  async findOne(id: string, actor?: ContentActor): Promise<LessonResponseDto> {
+  async findOne(
+    id: string,
+    actor?: ContentActor,
+  ): Promise<LessonResponseDto & { reviewerName: string | null }> {
     const lesson = await this.prisma.lesson.findUnique({
       where: { id },
       include: {
@@ -326,7 +338,42 @@ export class LessonService {
       actor,
     );
 
-    return this.formatLessonResponse(lesson);
+    const reviewerName = await this.resolveReviewerName(
+      lesson.id,
+      lesson.approvedBy,
+    );
+    return {
+      ...this.formatLessonResponse(lesson),
+      reviewerName,
+    };
+  }
+
+  private async resolveReviewerName(
+    contentId: string,
+    approvedBy?: string | null,
+  ): Promise<string | null> {
+    let reviewerId: string | null = approvedBy ?? null;
+    if (
+      !reviewerId &&
+      typeof this.prisma.contentRevision?.findFirst === 'function'
+    ) {
+      const latestRevision = await this.prisma.contentRevision.findFirst({
+        where: {
+          contentType: ReviewedContentKind.LESSON,
+          contentId,
+          reviewerId: { not: null },
+        },
+        orderBy: { reviewedAt: 'desc' },
+        select: { reviewerId: true },
+      });
+      reviewerId = latestRevision?.reviewerId ?? null;
+    }
+    if (!reviewerId || typeof this.prisma.authUser?.findMany !== 'function') {
+      return null;
+    }
+    const nameOf = await loadAuthorNames(this.prisma, [reviewerId]);
+    const resolved = nameOf(reviewerId);
+    return resolved === UNKNOWN_AUTHOR ? null : resolved;
   }
 
   /**
@@ -365,7 +412,6 @@ export class LessonService {
     id: string,
     dto: UpdateLessonDto,
     becomesPublished: boolean,
-    existingPublishedAt: Date | null | undefined,
   ): Promise<Prisma.LessonUpdateInput> {
     const data: Prisma.LessonUpdateInput = {};
 
@@ -392,8 +438,9 @@ export class LessonService {
     if (dto.status !== undefined) {
       data.status = dto.status;
     }
-    if (becomesPublished && !existingPublishedAt) {
+    if (becomesPublished) {
       data.publishedAt = new Date();
+      data.rejectionReason = null;
     }
 
     return { ...data, ...this.buildLessonMetaPatch(dto) };
@@ -434,12 +481,14 @@ export class LessonService {
     const becomesPublished =
       updateLessonDto.status === ContentStatus.PUBLISHED &&
       existing.status !== ContentStatus.PUBLISHED;
+    const becomesPendingReview =
+      updateLessonDto.status === ContentStatus.PENDING_REVIEW &&
+      existing.status !== ContentStatus.PENDING_REVIEW;
 
     const data = await this.buildLessonUpdateData(
       id,
       updateLessonDto,
       becomesPublished,
-      existing.publishedAt,
     );
 
     const updated = await this.prisma.lesson.update({
@@ -455,7 +504,15 @@ export class LessonService {
     });
 
     await this.invalidateCache();
-    if (becomesPublished) {
+    if (becomesPendingReview) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
+        kind: ReviewedContentKind.LESSON,
+        contentId: updated.id,
+        title: updated.title,
+        authorId: updated.createdBy,
+        linkUrl: '/review?tab=LESSON',
+      });
+    } else if (becomesPublished) {
       this.emitAuthorContentPublished(
         updated.createdBy,
         updated.title,
@@ -590,6 +647,7 @@ export class LessonService {
    * Làm mới bộ nhớ đệm danh sách bài học
    */
   private async invalidateCache(): Promise<void> {
+    invalidateAllPublicCaches();
     try {
       await this.redis.deleteByPattern(`${this.CACHE_PREFIX}:*`);
       // Danh sách Tag được cache kèm số bài học dùng tag.

@@ -50,7 +50,6 @@ describe('Topic E2E Integration Tests', () => {
         .send({
           name: `Khởi nghĩa Trưng Nữ Vương ${Date.now()}`,
           description: 'Cuộc khởi nghĩa đánh đuổi Thái thú Tô Định',
-          isSequential: true,
           displayOrder: 1,
           status: 'PUBLISHED',
         });
@@ -369,7 +368,18 @@ describe('Topic E2E Integration Tests', () => {
   });
 
   describe('8. DELETE /topics/:id - Xóa Topic', () => {
-    it('xóa thành công chủ đề', async () => {
+    it('chặn xóa chủ đề đang PUBLISHED (409), cho xóa sau khi chuyển sang ARCHIVED', async () => {
+      await request(app.getHttpServer())
+        .delete(`/topics/${createdTopicId}`)
+        .set('Authorization', admin.auth)
+        .expect(409);
+
+      await request(app.getHttpServer())
+        .patch(`/topics/${createdTopicId}`)
+        .set('Authorization', admin.auth)
+        .send({ status: 'ARCHIVED' })
+        .expect(200);
+
       const res = await request(app.getHttpServer())
         .delete(`/topics/${createdTopicId}`)
         .set('Authorization', admin.auth)

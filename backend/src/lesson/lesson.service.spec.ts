@@ -1,4 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewedContentKind,
+} from '../common/constants/content-review-events.constant';
 import { LessonService } from './lesson.service';
 import { PrismaService } from '../common/services/prisma.service';
 import { RedisService } from '../common/services/redis.service';
@@ -66,6 +71,10 @@ describe('LessonService', () => {
     error: jest.fn(),
   };
 
+  const mockEventEmitter = {
+    emit: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -73,6 +82,7 @@ describe('LessonService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: RedisService, useValue: mockRedisService },
         { provide: CustomLoggerService, useValue: mockCustomLogger },
+        { provide: EventEmitter2, useValue: mockEventEmitter },
       ],
     }).compile();
 
@@ -96,6 +106,34 @@ describe('LessonService', () => {
       expect(result.id).toBe('lesson-uuid-1');
       expect(result.estimatedReadMinutes).toBe(1);
       expect(mockPrismaService.lesson.create).toHaveBeenCalled();
+    });
+
+    it('tạo bài học ở trạng thái PENDING_REVIEW phát sự kiện SUBMITTED', async () => {
+      mockPrismaService.lesson.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.lesson.create.mockResolvedValueOnce({
+        ...mockLesson,
+        status: ContentStatus.PENDING_REVIEW,
+      });
+
+      await service.create(
+        {
+          title: 'Chiến thắng Bạch Đằng năm 938',
+          topicId: 'topic-uuid-1',
+          status: ContentStatus.PENDING_REVIEW,
+        },
+        'user-uuid-creator',
+      );
+
+      expect(mockEventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.SUBMITTED,
+        {
+          kind: ReviewedContentKind.LESSON,
+          contentId: 'lesson-uuid-1',
+          title: 'Chiến thắng Bạch Đằng năm 938',
+          authorId: 'user-uuid-creator',
+          linkUrl: '/review?tab=LESSON',
+        },
+      );
     });
   });
 
@@ -146,6 +184,76 @@ describe('LessonService', () => {
         }),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('findOne giải quyết reviewerName từ approvedBy và rơi về contentRevision khi thiếu', async () => {
+      const findFirst = jest
+        .fn()
+        .mockResolvedValueOnce({ reviewerId: 'rev-hist' });
+      const findMany = jest
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            id: 'admin-uuid-1',
+            username: 'admin_duyet',
+            role: UserRole.ADMIN,
+            userProfile: {
+              lastName: 'Nguyễn',
+              firstName: 'Duyệt',
+              avatarUrl: null,
+              bio: null,
+            },
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 'rev-hist',
+            username: 'hist_reviewer',
+            role: UserRole.ADMIN,
+            userProfile: null,
+          },
+        ]);
+      const moduleRef = await Test.createTestingModule({
+        providers: [
+          LessonService,
+          {
+            provide: PrismaService,
+            useValue: {
+              ...mockPrismaService,
+              contentRevision: { findFirst },
+              authUser: { ...mockPrismaService.authUser, findMany },
+            },
+          },
+          { provide: RedisService, useValue: mockRedisService },
+          { provide: CustomLoggerService, useValue: mockCustomLogger },
+          { provide: EventEmitter2, useValue: mockEventEmitter },
+        ],
+      }).compile();
+      const enriched = moduleRef.get(LessonService);
+
+      mockPrismaService.lesson.findUnique.mockResolvedValueOnce({
+        ...mockLesson,
+        approvedBy: 'admin-uuid-1',
+      });
+      const fromApprovedBy = await enriched.findOne('lesson-uuid-1');
+      expect(fromApprovedBy.reviewerName).toBe('Nguyễn Duyệt');
+      expect(findFirst).not.toHaveBeenCalled();
+
+      mockPrismaService.lesson.findUnique.mockResolvedValueOnce({
+        ...mockLesson,
+        approvedBy: null,
+      });
+      const fromRevision = await enriched.findOne('lesson-uuid-1');
+      expect(fromRevision.reviewerName).toBe('hist_reviewer');
+      expect(findFirst).toHaveBeenCalledWith({
+        where: {
+          contentType: ReviewedContentKind.LESSON,
+          contentId: 'lesson-uuid-1',
+          reviewerId: { not: null },
+        },
+        orderBy: { reviewedAt: 'desc' },
+        select: { reviewerId: true },
+      });
+    });
   });
 
   describe('update', () => {
@@ -175,6 +283,58 @@ describe('LessonService', () => {
       expect(mockPrismaService.lesson.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: { topic: { connect: { id: 'topic-uuid-2' } } },
+        }),
+      );
+    });
+
+    it('chuyển DRAFT -> PENDING_REVIEW phát sự kiện SUBMITTED', async () => {
+      mockPrismaService.lesson.findUnique.mockResolvedValueOnce(mockLesson);
+      mockPrismaService.lesson.update.mockResolvedValueOnce({
+        ...mockLesson,
+        status: ContentStatus.PENDING_REVIEW,
+      });
+
+      await service.update('lesson-uuid-1', {
+        status: ContentStatus.PENDING_REVIEW,
+      });
+
+      expect(mockEventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.SUBMITTED,
+        {
+          kind: ReviewedContentKind.LESSON,
+          contentId: 'lesson-uuid-1',
+          title: 'Chiến thắng Bạch Đằng năm 938',
+          authorId: 'user-uuid-creator',
+          linkUrl: '/review?tab=LESSON',
+        },
+      );
+    });
+
+    it('xuất bản trực tiếp (update -> PUBLISHED) luôn đặt publishedAt mới và xóa rejectionReason', async () => {
+      mockPrismaService.lesson.findUnique.mockResolvedValueOnce({
+        ...mockLesson,
+        status: ContentStatus.REJECTED,
+        rejectionReason: 'Thiếu nguồn',
+        publishedAt: new Date('2020-01-01T00:00:00.000Z'),
+      });
+      mockPrismaService.lesson.update.mockResolvedValueOnce({
+        ...mockLesson,
+        status: ContentStatus.PUBLISHED,
+        rejectionReason: null,
+      });
+
+      await service.update('lesson-uuid-1', {
+        status: ContentStatus.PUBLISHED,
+      });
+
+      expect(mockPrismaService.lesson.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'lesson-uuid-1' },
+          data: expect.objectContaining({
+            status: ContentStatus.PUBLISHED,
+            publishedAt: expect.any(Date),
+            rejectionReason: null,
+          }),
         }),
       );
     });

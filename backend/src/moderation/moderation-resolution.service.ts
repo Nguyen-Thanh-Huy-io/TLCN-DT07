@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   ContentStatus,
   NotificationType,
@@ -23,6 +23,8 @@ const PROTECTED_FROM_BAN = new Set<UserRole>([
 
 @Injectable()
 export class ModerationResolutionService {
+  private readonly logger = new Logger(ModerationResolutionService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationService: NotificationService,
@@ -178,8 +180,10 @@ export class ModerationResolutionService {
           `Sau khi rà soát, Ban quản trị HISGO đã khôi phục bài viết "${post.title}" của bạn lên dòng thời gian Cộng đồng.`,
           `/blog/${post.slug}`,
         );
-      } catch {
-        // ignore
+      } catch (err) {
+        this.logger.warn(
+          `Failed to notify author on post restore (postId=${post.id}, authorId=${post.authorId}): ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
   }
@@ -213,8 +217,10 @@ export class ModerationResolutionService {
           }`,
           '/cong-dong',
         );
-      } catch {
-        // ignore
+      } catch (err) {
+        this.logger.warn(
+          `Failed to notify author on post reject (postId=${post.id}, authorId=${post.authorId}): ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
   }

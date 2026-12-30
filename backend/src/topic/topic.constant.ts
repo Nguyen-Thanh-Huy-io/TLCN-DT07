@@ -22,6 +22,10 @@ export const TOPIC_HIERARCHY_CONFIG = {
   CACHE_TREE_PREFIX: 'topic:tree',
 } as const;
 
+export const TOPIC_ERROR_CODES = {
+  HAS_DEPENDENTS: 'TOPIC_HAS_DEPENDENTS',
+} as const;
+
 export const TOPIC_ERROR_MESSAGES = {
   NOT_FOUND: 'Chủ đề lịch sử không tồn tại',
   PARENT_NOT_FOUND: 'Chủ đề cha được chỉ định không tồn tại',
@@ -32,8 +36,17 @@ export const TOPIC_ERROR_MESSAGES = {
   CHILD_NOT_BELONG_TO_PARENT: 'Chủ đề con không thuộc về chủ đề cha này',
   CHILD_IDS_REQUIRED: 'Danh sách mã chủ đề con (childIds) không được để trống',
   REORDER_EMPTY: 'Danh sách sắp xếp lại thứ tự (items) không được để trống',
-  HAS_DEPENDENTS: (children: number, lessons: number) =>
-    `Không xoá được: chủ đề còn ${children} chủ đề con và ${lessons} bài học. Hãy chuyển hoặc xoá chúng trước.`,
+  CANNOT_DELETE_PUBLISHED:
+    'Không thể xóa chủ đề đang xuất bản. Hãy chuyển sang Lưu trữ hoặc Nháp trước.',
+  ARCHIVE_HAS_PUBLISHED_DEPENDENTS: (parts: string[]) =>
+    `Không thể lưu trữ chủ đề đang có ${parts.join(', ')} đang xuất bản. Hãy chuyển hoặc lưu trữ nội dung con trước.`,
+  HAS_DEPENDENTS: (
+    children: number,
+    lessons: number,
+    timelines = 0,
+    articles = 0,
+  ) =>
+    `Không xoá được: chủ đề còn ${children} chủ đề con, ${lessons} bài học, ${timelines} dòng thời gian và ${articles} bài viết. Hãy chuyển hoặc xoá chúng trước.`,
 } as const;
 
 export const TOPIC_SUCCESS_MESSAGES = {

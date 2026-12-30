@@ -207,7 +207,7 @@ export function ChapterList(props: ChapterListProps) {
                           title="Quản lý Đề kiểm tra chương"
                           className="px-2 py-0.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 rounded border border-amber-200 mr-1"
                         >
-                          Đề ({quizCount})
+                          Đề kiểm tra
                         </button>
                       )}
                       <button
@@ -221,7 +221,7 @@ export function ChapterList(props: ChapterListProps) {
                       <button
                         type="button"
                         onClick={() => onOpenAddLessons(chapter)}
-                        title="Thêm Lesson từ thư viện"
+                        title="Thêm bài học từ thư viện"
                         className="text-slate-600 hover:text-emerald-700 p-1"
                       >
                         <Icon name={IconName.PLUS} size={13} />
@@ -324,7 +324,7 @@ export function ChapterList(props: ChapterListProps) {
                       title="Chọn các bài học độc lập từ Thư viện gom vào chương này"
                     >
                       <Icon name={IconName.PLUS} size={12} />
-                      <span>Thêm Lesson từ thư viện</span>
+                      <span>Thêm bài học từ thư viện</span>
                     </button>
 
                     {onOpenManageQuizzes && (
@@ -334,7 +334,7 @@ export function ChapterList(props: ChapterListProps) {
                         className="secondary-button !h-8 !text-xs !px-3 font-semibold text-amber-800 bg-amber-50/80 border-amber-300 hover:bg-amber-100"
                         title="Gắn và cấu hình 1 hoặc nhiều đề kiểm tra cho chương này"
                       >
-                        <span>Đề kiểm tra ({quizCount})</span>
+                        <span>Đề kiểm tra</span>
                       </button>
                     )}
 

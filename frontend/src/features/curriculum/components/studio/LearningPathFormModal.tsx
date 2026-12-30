@@ -16,6 +16,7 @@ import {
   buildStageExamTreeNodes,
   buildTrackPickerNodes,
 } from './LearningPathPickers';
+import { collectUsedQuizzesInScope } from './curriculum-quiz-scope.util';
 import {
   CANCEL_BTN_CLASS,
   CHECKBOX_CLASS,
@@ -53,6 +54,7 @@ interface LearningPathFormModalProps {
   stageExamPassScore?: number;
   onStageExamPassScoreChange?: (value: number) => void;
   availableQuizzes?: StandaloneQuizItem[];
+  allPathsForQuizScope?: LearningPathItem[];
   isSequential?: boolean;
   onIsSequentialChange?: (value: boolean) => void;
   onClose: () => void;
@@ -63,6 +65,70 @@ interface LearningPathFormModalProps {
   submitId?: string;
 }
 
+interface StageExamFieldsProps {
+  stageExamQuizId: string;
+  onStageExamQuizIdChange: (value: string) => void;
+  stageExamPassScore?: number;
+  onStageExamPassScoreChange?: (value: number) => void;
+  availableQuizzes: StandaloneQuizItem[];
+  selectedExamLabel: string | null;
+  stageExamNodes: ReturnType<typeof buildStageExamTreeNodes>;
+}
+
+function StageExamFields({
+  stageExamQuizId,
+  onStageExamQuizIdChange,
+  stageExamPassScore,
+  onStageExamPassScoreChange,
+  availableQuizzes,
+  selectedExamLabel,
+  stageExamNodes,
+}: StageExamFieldsProps) {
+  return (
+    <div className="space-y-3">
+      <SingleTreePickerField
+        label="Bài kiểm tra cuối chặng (thi vượt cấp)"
+        placeholder="Không yêu cầu"
+        selectedId={stageExamQuizId || ''}
+        selectedLabel={selectedExamLabel}
+        modalTitle="Chọn bài kiểm tra cuối chặng"
+        modalSubtitle="Chọn đề kiểm tra cần vượt qua để hoàn thành hoặc vượt cấp chặng"
+        searchPlaceholder="Tìm nhanh tên đề kiểm tra..."
+        unitLabel="đề kiểm tra"
+        emptyText="Chưa có đề kiểm tra nào."
+        helperText="Mỗi đề chỉ gắn 1 lần trong cùng mạch để tránh tự động tính đạt chéo."
+        nodes={stageExamNodes}
+        onChange={(nextQuizId) => {
+          onStageExamQuizIdChange(nextQuizId);
+          if (nextQuizId && onStageExamPassScoreChange) {
+            const picked = availableQuizzes.find((q) => q.id === nextQuizId);
+            if (picked?.passingScorePercent != null) {
+              onStageExamPassScoreChange(picked.passingScorePercent);
+            }
+          }
+        }}
+      />
+      {stageExamQuizId && onStageExamPassScoreChange && (
+        <div>
+          <label className={FIELD_LABEL_CLASS}>Điểm đạt tối thiểu (%)</label>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={stageExamPassScore ?? DEFAULT_PASS_SCORE}
+            onChange={(e) =>
+              onStageExamPassScoreChange(
+                Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+              )
+            }
+            className="form-input !h-9 !w-32 !text-sm"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface LearningPathAdvancedFieldsProps {
   isChronological: boolean;
   prerequisitePathId?: string;
@@ -70,13 +136,6 @@ interface LearningPathAdvancedFieldsProps {
   availablePrerequisitePaths?: LearningPathItem[];
   selectedPrereqLabel: string | null;
   prerequisiteNodes: ReturnType<typeof buildPrerequisitePathTreeNodes>;
-  stageExamQuizId?: string;
-  onStageExamQuizIdChange?: (value: string) => void;
-  stageExamPassScore?: number;
-  onStageExamPassScoreChange?: (value: number) => void;
-  availableQuizzes?: StandaloneQuizItem[];
-  selectedExamLabel: string | null;
-  stageExamNodes: ReturnType<typeof buildStageExamTreeNodes>;
   isSequential?: boolean;
   onIsSequentialChange?: (value: boolean) => void;
   coverImageUrl?: string;
@@ -91,13 +150,6 @@ function LearningPathAdvancedFields({
   availablePrerequisitePaths,
   selectedPrereqLabel,
   prerequisiteNodes,
-  stageExamQuizId,
-  onStageExamQuizIdChange,
-  stageExamPassScore,
-  onStageExamPassScoreChange,
-  availableQuizzes,
-  selectedExamLabel,
-  stageExamNodes,
   isSequential,
   onIsSequentialChange,
   coverImageUrl,
@@ -123,53 +175,6 @@ function LearningPathAdvancedFields({
             onChange={onPrerequisitePathIdChange}
           />
         )}
-
-      {onStageExamQuizIdChange && availableQuizzes && (
-        <div className="space-y-3">
-          <SingleTreePickerField
-            label="Bài kiểm tra cuối chặng"
-            placeholder="Không yêu cầu"
-            selectedId={stageExamQuizId || ''}
-            selectedLabel={selectedExamLabel}
-            modalTitle="Chọn bài kiểm tra cuối chặng"
-            modalSubtitle="Chọn đề kiểm tra cần vượt qua để hoàn thành chặng"
-            searchPlaceholder="Tìm nhanh tên đề kiểm tra..."
-            unitLabel="đề kiểm tra"
-            emptyText="Chưa có đề kiểm tra nào."
-            nodes={stageExamNodes}
-            onChange={(nextQuizId) => {
-              onStageExamQuizIdChange(nextQuizId);
-              if (nextQuizId && onStageExamPassScoreChange) {
-                const picked = availableQuizzes.find(
-                  (q) => q.id === nextQuizId,
-                );
-                if (picked?.passingScorePercent != null) {
-                  onStageExamPassScoreChange(picked.passingScorePercent);
-                }
-              }
-            }}
-          />
-          {stageExamQuizId && onStageExamPassScoreChange && (
-            <div>
-              <label className={FIELD_LABEL_CLASS}>
-                Điểm đạt tối thiểu (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={stageExamPassScore ?? DEFAULT_PASS_SCORE}
-                onChange={(e) =>
-                  onStageExamPassScoreChange(
-                    Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                  )
-                }
-                className="form-input !h-9 !w-32 !text-sm"
-              />
-            </div>
-          )}
-        </div>
-      )}
 
       {onIsSequentialChange && (
         <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-700">
@@ -220,6 +225,7 @@ export function LearningPathFormModal({
   stageExamPassScore,
   onStageExamPassScoreChange,
   availableQuizzes,
+  allPathsForQuizScope,
   isSequential,
   onIsSequentialChange,
   onClose,
@@ -231,7 +237,6 @@ export function LearningPathFormModal({
 }: LearningPathFormModalProps) {
   const configuredAdvancedCount =
     Number(Boolean(prerequisitePathId)) +
-    Number(Boolean(stageExamQuizId)) +
     Number(Boolean(isSequential)) +
     Number(Boolean(coverImageUrl?.trim()));
   const [advancedOpen, setAdvancedOpen] = useState(
@@ -260,7 +265,18 @@ export function LearningPathFormModal({
         ?.title ?? null
     : null;
 
-  const stageExamNodes = buildStageExamTreeNodes(availableQuizzes ?? []);
+  const usedQuizLabels = collectUsedQuizzesInScope(
+    allPathsForQuizScope ?? availablePrerequisitePaths ?? [],
+    {
+      pathId: currentPathId,
+      trackId: trackId || null,
+      excludeStageExamPathId: currentPathId,
+    },
+  );
+  const stageExamNodes = buildStageExamTreeNodes(
+    availableQuizzes ?? [],
+    usedQuizLabels,
+  );
   const selectedExam = stageExamQuizId
     ? availableQuizzes?.find((q) => q.id === stageExamQuizId)
     : undefined;
@@ -272,7 +288,6 @@ export function LearningPathFormModal({
     (onPrerequisitePathIdChange &&
       availablePrerequisitePaths &&
       isChronological) ||
-      (onStageExamQuizIdChange && availableQuizzes) ||
       onIsSequentialChange ||
       onCoverImageUrlChange,
   );
@@ -345,6 +360,18 @@ export function LearningPathFormModal({
             />
           )}
 
+          {onStageExamQuizIdChange && availableQuizzes && (
+            <StageExamFields
+              stageExamQuizId={stageExamQuizId ?? ''}
+              onStageExamQuizIdChange={onStageExamQuizIdChange}
+              stageExamPassScore={stageExamPassScore}
+              onStageExamPassScoreChange={onStageExamPassScoreChange}
+              availableQuizzes={availableQuizzes}
+              selectedExamLabel={selectedExamLabel}
+              stageExamNodes={stageExamNodes}
+            />
+          )}
+
           {hasAdvancedSection && (
             <div className="rounded-xl border border-slate-200 bg-slate-50/50">
               <button
@@ -375,13 +402,6 @@ export function LearningPathFormModal({
                   availablePrerequisitePaths={availablePrerequisitePaths}
                   selectedPrereqLabel={selectedPrereqLabel}
                   prerequisiteNodes={prerequisiteNodes}
-                  stageExamQuizId={stageExamQuizId}
-                  onStageExamQuizIdChange={onStageExamQuizIdChange}
-                  stageExamPassScore={stageExamPassScore}
-                  onStageExamPassScoreChange={onStageExamPassScoreChange}
-                  availableQuizzes={availableQuizzes}
-                  selectedExamLabel={selectedExamLabel}
-                  stageExamNodes={stageExamNodes}
                   isSequential={isSequential}
                   onIsSequentialChange={onIsSequentialChange}
                   coverImageUrl={coverImageUrl}

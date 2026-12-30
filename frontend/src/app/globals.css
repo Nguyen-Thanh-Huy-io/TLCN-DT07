@@ -2,6 +2,8 @@
 @source not "../../coverage";
 @source not "../../test-results";
 @source not "../../playwright-report";
+@source not "../../.next-e2e";
+@source not "../../.next-e2e-32uc";
 @import "../features/lessons/styles/lesson-blocks.css";
 
 @theme {

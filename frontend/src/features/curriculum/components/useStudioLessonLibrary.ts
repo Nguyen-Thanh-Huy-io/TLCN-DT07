@@ -46,8 +46,48 @@ function applyReorderedChapterLessons(
   });
 }
 
+function registerChapterLessons(
+  map: Map<string, string>,
+  chapter: ChapterItem,
+  label: string,
+): void {
+  for (const cl of chapter.chapterLessons ?? []) {
+    if (!map.has(cl.lessonId)) {
+      map.set(cl.lessonId, label);
+    }
+  }
+}
+
+function collectUsedLessonsInScope(
+  learningPaths: LearningPathItem[],
+  currentPath: LearningPathItem | null,
+  excludeChapterId?: string,
+): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!currentPath) return map;
+
+  for (const ch of currentPath.chapters ?? []) {
+    if (ch.id === excludeChapterId) continue;
+    registerChapterLessons(map, ch, `chương: ${ch.title}`);
+  }
+
+  if (!currentPath.trackId) return map;
+
+  const siblingPaths = learningPaths.filter(
+    (path) => path.trackId === currentPath.trackId && path.id !== currentPath.id,
+  );
+  for (const path of siblingPaths) {
+    for (const ch of path.chapters ?? []) {
+      registerChapterLessons(map, ch, `chặng: ${path.title} · ${ch.title}`);
+    }
+  }
+
+  return map;
+}
+
 interface UseStudioLessonLibraryParams {
   currentPath: LearningPathItem | null;
+  learningPaths: LearningPathItem[];
   setLearningPaths: Dispatch<SetStateAction<LearningPathItem[]>>;
   setActionLoading: Dispatch<SetStateAction<boolean>>;
   loadLearningPaths: () => Promise<void>;
@@ -56,6 +96,7 @@ interface UseStudioLessonLibraryParams {
 
 export function useStudioLessonLibrary({
   currentPath,
+  learningPaths,
   setLearningPaths,
   setActionLoading,
   loadLearningPaths,
@@ -86,7 +127,10 @@ export function useStudioLessonLibrary({
 
   const loadLibraryLessons = useCallback(async () => {
     try {
-      const res = await LessonApiService.getLessons({ limit: 100 });
+      const res = await LessonApiService.getLessons({
+        limit: 100,
+        mineOnly: true,
+      });
       setLibraryLessons(res.items || []);
     } catch (err) {
       showError(err, 'Không tải được thư viện bài học.');
@@ -116,10 +160,30 @@ export function useStudioLessonLibrary({
     }
   };
 
+  const existingLessonIdsInTargetChapter = useMemo(() => {
+    return new Set(
+      (targetChapterForLessons?.chapterLessons || []).map((cl) => cl.lessonId),
+    );
+  }, [targetChapterForLessons]);
+
+  const otherChapterTitleByLessonId = useMemo(
+    () =>
+      collectUsedLessonsInScope(
+        learningPaths,
+        currentPath,
+        targetChapterForLessons?.id,
+      ),
+    [learningPaths, currentPath, targetChapterForLessons],
+  );
+
+  const pathChapterTitleByLessonId = useMemo(
+    () => collectUsedLessonsInScope(learningPaths, currentPath),
+    [learningPaths, currentPath],
+  );
+
   const handleOpenAddLessonsModal = (chapter: ChapterItem) => {
     setTargetChapterForLessons(chapter);
-    const existingIds = (chapter.chapterLessons || []).map((cl) => cl.lessonId);
-    setSelectedLessonIdsForChapter(existingIds);
+    setSelectedLessonIdsForChapter([]);
     setModalSearchTerm('');
     setQuickCreateTitle('');
     setShowAddLessonModal(true);
@@ -167,6 +231,12 @@ export function useStudioLessonLibrary({
   };
 
   const handleToggleSelectLessonInModal = (lessonId: string) => {
+    if (
+      existingLessonIdsInTargetChapter.has(lessonId) ||
+      otherChapterTitleByLessonId.has(lessonId)
+    ) {
+      return;
+    }
     setSelectedLessonIdsForChapter((prev) =>
       prev.includes(lessonId)
         ? prev.filter((id) => id !== lessonId)
@@ -185,18 +255,16 @@ export function useStudioLessonLibrary({
 
   const handleConfirmAddLessonsToChapter = async () => {
     if (!targetChapterForLessons) return;
+    if (selectedLessonIdsForChapter.length === 0) {
+      setShowAddLessonModal(false);
+      return;
+    }
     try {
       setActionLoading(true);
       await LearningPathApiService.addLessonsToChapter(
         targetChapterForLessons.id,
         selectedLessonIdsForChapter,
       );
-      if (selectedLessonIdsForChapter.length > 1) {
-        await LearningPathApiService.reorderChapterLessons(
-          targetChapterForLessons.id,
-          selectedLessonIdsForChapter,
-        );
-      }
       await loadLearningPaths();
       setShowAddLessonModal(false);
     } catch (err) {
@@ -324,5 +392,8 @@ export function useStudioLessonLibrary({
     handleDrop,
     filteredLibraryLessons,
     modalFilteredLessons,
+    existingLessonIdsInTargetChapter,
+    otherChapterTitleByLessonId,
+    pathChapterTitleByLessonId,
   };
 }

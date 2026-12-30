@@ -133,19 +133,27 @@ export function buildPrerequisitePathTreeNodes(
   return nodes;
 }
 
-function toQuizTreeNode(quiz: StandaloneQuizItem): TreeSelectNode {
+function toQuizTreeNode(
+  quiz: StandaloneQuizItem,
+  usedQuizLabels?: ReadonlyMap<string, string>,
+): TreeSelectNode {
   const count = quiz.questionCount ?? 0;
   const passScore = quiz.passingScorePercent ?? 70;
+  const usedLabel = usedQuizLabels?.get(quiz.id);
   return {
     id: quiz.id,
     label: `${quiz.title} (${count} câu · đạt ${passScore}%)`,
-    selectable: true,
+    selectable: !usedLabel,
+    ...(usedLabel
+      ? { disabled: true, hint: `Đã dùng ở ${usedLabel}` }
+      : {}),
   };
 }
 
 /** Dựng cây chọn Bài kiểm tra cuối chặng chia theo phạm vi đề (Chương trình / Luyện tập). */
 export function buildStageExamTreeNodes(
   quizzes: readonly StandaloneQuizItem[],
+  usedQuizLabels?: ReadonlyMap<string, string>,
 ): TreeSelectNode[] {
   const curriculumQuizzes = quizzes.filter(
     (q) => (q.scope ?? QuizScope.PRACTICE) === QuizScope.CURRICULUM,
@@ -160,7 +168,7 @@ export function buildStageExamTreeNodes(
       id: 'scope:curriculum',
       label: 'Đề kiểm tra chương trình học',
       selectable: false,
-      children: curriculumQuizzes.map(toQuizTreeNode),
+      children: curriculumQuizzes.map((q) => toQuizTreeNode(q, usedQuizLabels)),
     });
   }
   if (practiceQuizzes.length > 0) {
@@ -168,7 +176,7 @@ export function buildStageExamTreeNodes(
       id: 'scope:practice',
       label: 'Đề luyện tập',
       selectable: false,
-      children: practiceQuizzes.map(toQuizTreeNode),
+      children: practiceQuizzes.map((q) => toQuizTreeNode(q, usedQuizLabels)),
     });
   }
   return nodes;

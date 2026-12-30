@@ -12,6 +12,7 @@ const DISABLED_ARROW_CLASS = 'opacity-30 cursor-not-allowed';
 interface ChapterQuizSelectionEditorProps {
   availableQuizzes: StandaloneQuizItem[];
   selectedItems: ChapterQuizInputDto[];
+  usedQuizLabels?: ReadonlyMap<string, string>;
   onChange: (nextItems: ChapterQuizInputDto[]) => void;
 }
 
@@ -21,6 +22,7 @@ interface ChapterQuizSelectionEditorProps {
 export function ChapterQuizSelectionEditor({
   availableQuizzes,
   selectedItems,
+  usedQuizLabels,
   onChange,
 }: ChapterQuizSelectionEditorProps) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -215,29 +217,45 @@ export function ChapterQuizSelectionEditor({
         ) : (
           filteredQuizzes.map((quiz) => {
             const checked = selectedSet.has(quiz.id);
+            const usedLabel = !checked ? usedQuizLabels?.get(quiz.id) : undefined;
+            const isDisabled = Boolean(usedLabel);
             const scopeMeta = QUIZ_SCOPE_META[quiz.scope ?? QuizScope.PRACTICE];
             return (
               <label
                 key={quiz.id}
-                className={`flex items-center justify-between p-2 px-3 cursor-pointer hover:bg-slate-50 transition-colors ${
-                  checked ? 'bg-amber-50/60' : ''
+                className={`flex items-center justify-between gap-2 p-2 px-3 transition-colors ${
+                  isDisabled
+                    ? 'cursor-not-allowed bg-slate-50/80 opacity-70'
+                    : checked
+                      ? 'cursor-pointer bg-amber-50/60 hover:bg-amber-50'
+                      : 'cursor-pointer hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() => toggleQuiz(quiz)}
-                    className="h-4 w-4 rounded border-slate-300 text-amber-600 shrink-0"
+                    disabled={isDisabled}
+                    onChange={() => {
+                      if (!isDisabled) toggleQuiz(quiz);
+                    }}
+                    className="h-4 w-4 rounded border-slate-300 text-amber-600 shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
                   />
                   <span
                     className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold border ${scopeMeta.badgeClass}`}
                   >
                     {scopeMeta.shortLabel}
                   </span>
-                  <span className="truncate text-xs font-semibold text-slate-900">
-                    {quiz.title || 'Đề không tiêu đề'}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-semibold text-slate-900">
+                      {quiz.title || 'Đề không tiêu đề'}
+                    </span>
+                    {usedLabel && (
+                      <span className="mt-0.5 block truncate text-[11px] font-medium text-amber-700">
+                        Đã dùng ở {usedLabel}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <span className="shrink-0 text-[11px] text-slate-500 ml-2">
                   {quiz.questionCount ?? 0} câu · đạt{' '}
@@ -257,6 +275,7 @@ interface ManageChapterQuizzesModalProps {
   chapter: ChapterItem | null;
   availableQuizzes: StandaloneQuizItem[];
   selectedItems: ChapterQuizInputDto[];
+  usedQuizLabels?: ReadonlyMap<string, string>;
   onChangeSelectedItems: (items: ChapterQuizInputDto[]) => void;
   onClose: () => void;
   onConfirm: () => void;
@@ -268,6 +287,7 @@ export function ManageChapterQuizzesModal({
   chapter,
   availableQuizzes,
   selectedItems,
+  usedQuizLabels,
   onChangeSelectedItems,
   onClose,
   onConfirm,
@@ -304,6 +324,7 @@ export function ManageChapterQuizzesModal({
           <ChapterQuizSelectionEditor
             availableQuizzes={availableQuizzes}
             selectedItems={selectedItems}
+            usedQuizLabels={usedQuizLabels}
             onChange={onChangeSelectedItems}
           />
         </div>

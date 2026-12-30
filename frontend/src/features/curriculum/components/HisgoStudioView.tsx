@@ -14,6 +14,7 @@ import { LearningPathFormModal } from './studio/StudioModals';
 import { CreateChapterModal } from './studio/StudioModals';
 import { CurriculumTrackFormModal } from './studio/StudioModals';
 import { ManageChapterQuizzesModal } from './studio/ChapterQuizzesModal';
+import { collectUsedQuizzesInScope } from './studio/curriculum-quiz-scope.util';
 import { ConfirmDeleteModal, ConfirmDialog } from '@/components/common/CommonUi';
 import { EditorRevisionBanner } from '@/features/revisions/RevisionPanels';
 import { CmsContentPreviewModal } from '@/features/revisions/CmsContentPreviewModal';
@@ -237,6 +238,22 @@ function StudioCurriculumSection({
 }
 
 function StudioChapterModals({ studio }: { studio: HisgoStudioState }) {
+  const newChapterUsedQuizLabels = collectUsedQuizzesInScope(
+    studio.learningPaths,
+    {
+      pathId: studio.currentPath?.id,
+      trackId: studio.currentPath?.trackId,
+    },
+  );
+  const manageChapterUsedQuizLabels = collectUsedQuizzesInScope(
+    studio.learningPaths,
+    {
+      pathId: studio.currentPath?.id,
+      trackId: studio.currentPath?.trackId,
+      excludeChapterId: studio.targetChapterForQuizzes?.id,
+    },
+  );
+
   return (
     <>
       <LearningPathFormModal
@@ -270,11 +287,13 @@ function StudioChapterModals({ studio }: { studio: HisgoStudioState }) {
         onSearchChange={studio.setNewChapterSearchTerm}
         allLessons={studio.libraryLessons}
         filteredLessons={studio.newChapterFilteredLessons}
+        existingPathLessonTitleById={studio.pathChapterTitleByLessonId}
         selectedLessonIds={studio.newChapterSelectedLessonIds}
         onToggleLesson={studio.handleToggleLessonForNewChapter}
         onMoveSelectedLesson={studio.handleMoveNewChapterLessonOrder}
         availableQuizzes={studio.availableQuizzes}
         selectedQuizItems={studio.newChapterQuizItems}
+        usedQuizLabels={newChapterUsedQuizLabels}
         onChangeQuizItems={studio.setNewChapterQuizItems}
       />
 
@@ -283,6 +302,7 @@ function StudioChapterModals({ studio }: { studio: HisgoStudioState }) {
         chapter={studio.targetChapterForQuizzes}
         availableQuizzes={studio.availableQuizzes}
         selectedItems={studio.chapterQuizItemsDraft}
+        usedQuizLabels={manageChapterUsedQuizLabels}
         onChangeSelectedItems={studio.setChapterQuizItemsDraft}
         onClose={() => studio.setShowChapterQuizzesModal(false)}
         onConfirm={studio.handleConfirmChapterQuizzes}
@@ -337,6 +357,8 @@ function StudioModalsSection({
         searchTerm={studio.modalSearchTerm}
         onSearchChange={studio.setModalSearchTerm}
         filteredLessons={studio.modalFilteredLessons}
+        existingLessonIds={studio.existingLessonIdsInTargetChapter}
+        otherChapterTitleByLessonId={studio.otherChapterTitleByLessonId}
         selectedLessonIds={studio.selectedLessonIdsForChapter}
         onToggleLesson={studio.handleToggleSelectLessonInModal}
         onMoveSelectedLesson={studio.handleMoveSelectedLessonInModal}
@@ -372,6 +394,7 @@ function StudioModalsSection({
         stageExamPassScore={studio.newPathStageExamPassScore}
         onStageExamPassScoreChange={studio.setNewPathStageExamPassScore}
         availableQuizzes={studio.availableQuizzes}
+        allPathsForQuizScope={studio.learningPaths}
         onClose={() => studio.setShowCreatePathModal(false)}
         onSubmit={studio.handleCreatePath}
         submitLabel={isCreatingThematic ? 'Tạo chuyên đề' : 'Thêm chặng'}
@@ -404,6 +427,7 @@ function StudioModalsSection({
         stageExamPassScore={studio.editPathStageExamPassScore}
         onStageExamPassScoreChange={studio.setEditPathStageExamPassScore}
         availableQuizzes={studio.availableQuizzes}
+        allPathsForQuizScope={studio.learningPaths}
         onClose={() => studio.setShowEditPathModal(false)}
         onSubmit={studio.handleUpdatePath}
         submitLabel="Lưu thay đổi"

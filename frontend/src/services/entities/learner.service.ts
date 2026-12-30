@@ -611,7 +611,12 @@ export class LearningPathApiService {
   }
 
   static async reorderChapterLessons(chapterId: string, orderedLessonIds: string[]): Promise<void> {
-    await api.put(`/learning-paths/chapters/${chapterId}/lessons/reorder`, { orderedLessonIds });
+    await api.put(`/learning-paths/chapters/${chapterId}/lessons/reorder`, {
+      items: orderedLessonIds.map((lessonId, index) => ({
+        lessonId,
+        displayOrder: index + 1,
+      })),
+    });
   }
 
   static async setChapterQuizzes(

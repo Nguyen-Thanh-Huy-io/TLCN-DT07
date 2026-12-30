@@ -7,9 +7,11 @@ import {
   Param,
   Body,
   Query,
+  Req,
   HttpStatus,
   HttpCode,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import {
   ApiTags,
   ApiOperation,
@@ -25,6 +27,7 @@ import {
 import { QueryQuestionDto } from './dto/query-question.dto';
 import { RequirePolicy } from '../common/access/access.decorator';
 import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
+import { currentUser } from '../common/access/roles.guard';
 
 @ApiTags('Questions - Ngân hàng câu hỏi tập trung')
 @Controller('questions')
@@ -39,8 +42,8 @@ export class QuestionController {
     description:
       'Hỗ trợ lọc theo loại câu hỏi (type), độ khó (difficulty), từ khóa (search) và phân trang.',
   })
-  async findAll(@Query() query: QueryQuestionDto) {
-    return this.questionService.findAll(query);
+  async findAll(@Query() query: QueryQuestionDto, @Req() req: Request) {
+    return this.questionService.findAll(query, currentUser(req));
   }
 
   @Get(':id')
@@ -48,8 +51,8 @@ export class QuestionController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Lấy chi tiết một câu hỏi theo ID' })
   @ApiParam({ name: 'id', description: 'UUID câu hỏi', type: String })
-  async findOne(@Param('id') id: string) {
-    return this.questionService.findOne(id);
+  async findOne(@Param('id') id: string, @Req() req: Request) {
+    return this.questionService.findOne(id, currentUser(req));
   }
 
   @Post()
@@ -68,8 +71,8 @@ export class QuestionController {
     status: HttpStatus.BAD_REQUEST,
     description: 'Dữ liệu câu hỏi không hợp lệ',
   })
-  async create(@Body() dto: CreateQuestionDto) {
-    return this.questionService.create(dto);
+  async create(@Body() dto: CreateQuestionDto, @Req() req: Request) {
+    return this.questionService.create(dto, currentUser(req));
   }
 
   @Put(':id')
@@ -77,8 +80,12 @@ export class QuestionController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật câu hỏi trong Ngân hàng câu hỏi' })
   @ApiParam({ name: 'id', description: 'UUID câu hỏi', type: String })
-  async update(@Param('id') id: string, @Body() dto: UpdateQuestionDto) {
-    return this.questionService.update(id, dto);
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateQuestionDto,
+    @Req() req: Request,
+  ) {
+    return this.questionService.update(id, dto, currentUser(req));
   }
 
   @Delete(':id')
@@ -87,7 +94,7 @@ export class QuestionController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Xóa câu hỏi khỏi Ngân hàng câu hỏi' })
   @ApiParam({ name: 'id', description: 'UUID câu hỏi', type: String })
-  async remove(@Param('id') id: string) {
-    return this.questionService.remove(id);
+  async remove(@Param('id') id: string, @Req() req: Request) {
+    return this.questionService.remove(id, currentUser(req));
   }
 }

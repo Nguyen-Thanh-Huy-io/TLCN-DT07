@@ -166,7 +166,12 @@ export class PublicQuizService {
         quizQuestions: { some: {} },
       },
       orderBy: { updatedAt: 'desc' },
-      take: query.limit ?? PUBLIC_QUIZ_LIST_MAX_LIMIT,
+      take: Number.isFinite(Number(query.limit))
+        ? Math.min(
+            Math.max(1, Math.trunc(Number(query.limit))),
+            PUBLIC_QUIZ_LIST_MAX_LIMIT,
+          )
+        : PUBLIC_QUIZ_LIST_MAX_LIMIT,
       select: PUBLIC_QUIZ_SELECT,
     });
     return quizzes.map((quiz) => this.toPublicPracticeQuiz(quiz));
@@ -210,8 +215,19 @@ export class PublicQuizService {
     });
     if (!quiz) throw new NotFoundException('Không tìm thấy đề thi này');
 
+    const safeAnswers: Record<string, unknown> =
+      dto?.answers &&
+      typeof dto.answers === 'object' &&
+      !Array.isArray(dto.answers)
+        ? dto.answers
+        : {};
+    const rawTimeSpent = Number(dto?.timeSpentSeconds);
+    const safeTimeSpentSeconds = Number.isFinite(rawTimeSpent)
+      ? Math.min(Math.max(0, Math.trunc(rawTimeSpent)), 86_400)
+      : undefined;
+
     const questions = toQuizQuestions(quiz.quizQuestions);
-    const graded = gradeQuizAttempt(questions, dto.answers);
+    const graded = gradeQuizAttempt(questions, safeAnswers);
     const isPassed =
       graded.scorePercent >=
       (quiz.passingScorePercent ?? DEFAULT_QUIZ_PASSING_SCORE_PERCENT);
@@ -224,16 +240,16 @@ export class PublicQuizService {
         scorePercent: graded.scorePercent,
         correctCount: graded.correctCount,
         totalQuestions: graded.totalQuestions,
-        timeSpentSeconds: dto.timeSpentSeconds,
+        timeSpentSeconds: safeTimeSpentSeconds,
         isPassed,
         questionResults: {
           create: questions.map((q) => ({
             questionId: q.id,
             isCorrect: graded.results[q.id] ?? false,
             answer:
-              dto.answers[q.id] === undefined || dto.answers[q.id] === null
+              safeAnswers[q.id] === undefined || safeAnswers[q.id] === null
                 ? Prisma.DbNull
-                : (dto.answers[q.id] as Prisma.InputJsonValue),
+                : (safeAnswers[q.id] as Prisma.InputJsonValue),
           })),
         },
       },

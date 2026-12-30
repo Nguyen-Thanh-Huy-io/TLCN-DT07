@@ -5,6 +5,7 @@ import { PublicContentService } from './public-content.service';
 import { PublicArticleCatalogService } from './public-article-catalog.service';
 import { PublicRevisionHistoryService } from './public-revision-history.service';
 import { PublicHistoricalMapService } from './public-historical-map.service';
+import { PublicTimelineQueryService } from './public-timeline-query.service';
 
 describe('PublicContentController', () => {
   let controller: PublicContentController;
@@ -42,6 +43,12 @@ describe('PublicContentController', () => {
     checkQuickCheckAnswer: jest.fn(),
   };
 
+  const timelineQueryService = {
+    getTimelineNodes: jest.fn(),
+    searchTimelineNodes: jest.fn(),
+    compareTimelines: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PublicContentController],
@@ -52,6 +59,10 @@ describe('PublicContentController', () => {
         {
           provide: PublicHistoricalMapService,
           useValue: historicalMapService,
+        },
+        {
+          provide: PublicTimelineQueryService,
+          useValue: timelineQueryService,
         },
       ],
     })

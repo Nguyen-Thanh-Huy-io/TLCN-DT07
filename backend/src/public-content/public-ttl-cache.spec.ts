@@ -1,4 +1,5 @@
 import {
+  invalidateAllPublicCaches,
   PUBLIC_CACHE_CONTROL_HEADER,
   PUBLIC_CACHE_KEYS,
   PUBLIC_CACHE_TTL_MS,
@@ -151,5 +152,28 @@ describe('PublicTtlCache', () => {
     expect(loaderA).toHaveBeenCalledTimes(2);
     expect(loaderB).toHaveBeenCalledTimes(1);
     expect(loaderC).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears all registered caches via invalidateAllPublicCaches', async () => {
+    const cacheA = new PublicTtlCache({ shouldBypass: () => false });
+    const cacheB = new PublicTtlCache({ shouldBypass: () => false });
+    const loaderA = jest
+      .fn<Promise<string>, []>()
+      .mockResolvedValueOnce('a1')
+      .mockResolvedValueOnce('a2');
+    const loaderB = jest
+      .fn<Promise<string>, []>()
+      .mockResolvedValueOnce('b1')
+      .mockResolvedValueOnce('b2');
+
+    await expect(cacheA.getOrLoad('k', loaderA)).resolves.toBe('a1');
+    await expect(cacheB.getOrLoad('k', loaderB)).resolves.toBe('b1');
+
+    invalidateAllPublicCaches();
+
+    await expect(cacheA.getOrLoad('k', loaderA)).resolves.toBe('a2');
+    await expect(cacheB.getOrLoad('k', loaderB)).resolves.toBe('b2');
+    expect(loaderA).toHaveBeenCalledTimes(2);
+    expect(loaderB).toHaveBeenCalledTimes(2);
   });
 });

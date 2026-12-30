@@ -1113,40 +1113,60 @@ describe('MindmapAiService', () => {
   it.each([null, []])(
     'giữ ngữ cảnh khi nối nhánh và không bịa nguồn khi truy xuất trả %j',
     async (result) => {
+      const prevModel = config.gemini_model;
+      const prevRewriteModel = config.gemini_query_rewrite_model;
       config.google_cloud_rag_corpus = 'test-corpus';
-      const google = GoogleAiService.prototype;
-      jest.spyOn(google, 'isConfigured').mockReturnValue(true);
-      jest.spyOn(google, 'retrieveRagContexts').mockResolvedValue(result);
-      jest.spyOn(google, 'generateGroundedJson').mockResolvedValue(null);
-      jest.spyOn(google, 'generateJson').mockResolvedValue(null);
-      const preview = await service.generatePreview('user', {
-        applyMode: MindmapApplyMode.EXPAND_NODE,
-        selectedNodeId: 'focus',
-        prompt: 'Diễn biến',
-        existingGraph: {
-          nodes: [
-            { id: 'root', title: 'Đại Việt' },
-            { id: 'focus', title: 'Lam Sơn', note: 'Lê Lợi' },
-            { id: 'other', title: 'Nhà Trần' },
-          ],
-          edges: [{ id: 'edge', fromId: 'root', toId: 'focus' }],
-        },
-      });
-      expect(google.retrieveRagContexts).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: 'Diễn biến\nLam Sơn\nĐại Việt\nLê Lợi',
-        }),
-      );
-      expect(google.generateJson).toHaveBeenCalledTimes(1);
-      expect(google.generateJson).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userPrompt: expect.stringContaining('Lê Lợi'),
-        }),
-      );
-      expect(google.generateGroundedJson).not.toHaveBeenCalled();
-      expect(mockPrisma.article.findMany).not.toHaveBeenCalled();
-      expect(preview.provenance.usedRag).toBe(false);
-      expect(preview.graph.nodes.some((node) => node.articleRef)).toBe(false);
+      config.gemini_model = 'gemini-3.5-flash-lite';
+      config.gemini_query_rewrite_model = 'gemini-2.5-flash-lite';
+      try {
+        const google = GoogleAiService.prototype;
+        jest.spyOn(google, 'isConfigured').mockReturnValue(true);
+        jest.spyOn(google, 'retrieveRagContexts').mockResolvedValue(result);
+        jest.spyOn(google, 'generateGroundedJson').mockResolvedValue(null);
+        const rewriteSpy = jest
+          .spyOn(google, 'generateJson')
+          .mockResolvedValue(null);
+        const preview = await service.generatePreview('user', {
+          applyMode: MindmapApplyMode.EXPAND_NODE,
+          selectedNodeId: 'focus',
+          prompt: 'Diễn biến',
+          existingGraph: {
+            nodes: [
+              { id: 'root', title: 'Đại Việt' },
+              { id: 'focus', title: 'Lam Sơn', note: 'Lê Lợi' },
+              { id: 'other', title: 'Nhà Trần' },
+            ],
+            edges: [{ id: 'edge', fromId: 'root', toId: 'focus' }],
+          },
+        });
+        expect(google.retrieveRagContexts).toHaveBeenCalledWith(
+          expect.objectContaining({
+            query: 'Diễn biến\nLam Sơn\nĐại Việt\nLê Lợi',
+          }),
+        );
+        expect(rewriteSpy).toHaveBeenCalledTimes(2);
+        expect(rewriteSpy).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({
+            model: config.gemini_query_rewrite_model,
+            userPrompt: expect.stringContaining('Lê Lợi'),
+          }),
+        );
+        expect(rewriteSpy.mock.calls[1][0]).not.toHaveProperty('model');
+        expect(rewriteSpy).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            userPrompt: expect.stringContaining('Lê Lợi'),
+          }),
+        );
+        expect(google.generateGroundedJson).not.toHaveBeenCalled();
+        expect(mockPrisma.article.findMany).not.toHaveBeenCalled();
+        expect(preview.provenance.usedRag).toBe(false);
+        expect(preview.graph.nodes.some((node) => node.articleRef)).toBe(false);
+      } finally {
+        config.gemini_model = prevModel;
+        config.gemini_query_rewrite_model = prevRewriteModel;
+      }
     },
   );
 });

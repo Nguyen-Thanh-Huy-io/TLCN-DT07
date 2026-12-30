@@ -53,6 +53,10 @@ interface TopicRelationRow {
 }
 
 const PUBLISHED = ContentStatus.PUBLISHED;
+const PUBLISHED_TIMELINE_WHERE = {
+  status: PUBLISHED,
+  OR: [{ topicId: null }, { topic: { status: PUBLISHED } }],
+};
 export const MAX_PREVIEW_NODES_PER_TIMELINE = 15;
 export const MAX_TIMELINE_NODE_LIMIT = 100;
 const MAX_PREVIEW_QUERY_BATCH = 900;
@@ -292,7 +296,7 @@ export class PublicTimelineService {
   private async fetchTimelineSummaries(): Promise<PublicTimelineSummary[]> {
     const [timelines, yearRanges, territoryCounts] = await Promise.all([
       this.prisma.timeline.findMany({
-        where: { status: PUBLISHED },
+        where: PUBLISHED_TIMELINE_WHERE,
         orderBy: PRIMARY_TIMELINE_ORDER_BY,
         select: TIMELINE_SUMMARY_SELECT,
       }),
@@ -414,7 +418,7 @@ export class PublicTimelineService {
 
     const timelines = (await this.prisma.timeline.findMany({
       where: {
-        status: PUBLISHED,
+        ...PUBLISHED_TIMELINE_WHERE,
         ...(branchTopicIds ? { topicId: { in: branchTopicIds } } : {}),
       },
       orderBy: PRIMARY_TIMELINE_ORDER_BY,
@@ -485,7 +489,7 @@ export class PublicTimelineService {
 
   private async fetchTimelineBySlug(slug: string) {
     const timeline = await this.prisma.timeline.findFirst({
-      where: { slug, status: PUBLISHED },
+      where: { slug, ...PUBLISHED_TIMELINE_WHERE },
       omit: { mapTerritories: true },
       include: TIMELINE_INCLUDE,
     });

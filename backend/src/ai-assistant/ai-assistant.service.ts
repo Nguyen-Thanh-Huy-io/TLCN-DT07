@@ -689,7 +689,10 @@ export class AiAssistantService {
         mindmapCount,
         savedCount,
       };
-    } catch {
+    } catch (err) {
+      this.logger.warn(
+        `fetchUserStudySnapshot failed (userId=${userId}): ${err instanceof Error ? err.message : String(err)}`,
+      );
       return null;
     }
   }

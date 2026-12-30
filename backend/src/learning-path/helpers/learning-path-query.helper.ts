@@ -4,9 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ContentStatus, Prisma } from '@prisma/client';
+import { ACCESS_MESSAGES } from '../../common/access/access.constant';
 import {
+  canArchiveOwnedContent,
+  isArchiveStatusOnlyPatch,
   isReviewerActor,
   isSuperAdminActor,
+  resolveOwnerRoleForArchive,
   type ContentActor,
 } from '../../common/access/content-ownership.policy';
 import { PrismaService } from '../../common/services/prisma.service';
@@ -35,6 +39,7 @@ export const LEARNING_PATH_BASIC_INCLUDE = {
       description: true,
       displayOrder: true,
       status: true,
+      rejectionReason: true,
       createdBy: true,
     },
   },
@@ -80,6 +85,7 @@ export function buildLearningPathDetailInclude(publishedOnly: boolean) {
                 title: true,
                 slug: true,
                 status: true,
+                createdBy: true,
                 difficulty: true,
                 thumbnailUrl: true,
                 description: true,
@@ -93,6 +99,9 @@ export function buildLearningPathDetailInclude(publishedOnly: boolean) {
           },
         },
       },
+    },
+    _count: {
+      select: { enrollments: true },
     },
   };
 }
@@ -110,19 +119,66 @@ export function resolveContentActor(actorOrUserId?: ContentActor | string): {
   };
 }
 
+export interface ManageOwnedRecordOptions {
+  currentStatus?: ContentStatus;
+  dto?: unknown;
+  allowSuperAdminDelete?: boolean;
+  ownerRole?: string | null;
+}
+
 export function assertCanManageOwnedRecord(
   createdBy: string | null,
   actor?: ContentActor,
   resourceLabel = 'nội dung này',
+  options?: ManageOwnedRecordOptions,
 ): void {
-  if (!actor?.role || isSuperAdminActor(actor) || isReviewerActor(actor)) {
+  if (!actor?.role) {
     return;
   }
-  if (!actor.userId || createdBy !== actor.userId) {
-    throw new ForbiddenException(
-      `Bạn không có quyền thao tác trên ${resourceLabel} của tác giả khác.`,
-    );
+  const isArchiveToggle =
+    options?.currentStatus !== undefined &&
+    isArchiveStatusOnlyPatch('PATCH', options.dto, options.currentStatus);
+  if (isSuperAdminActor(actor)) {
+    if (options?.allowSuperAdminDelete || isArchiveToggle) {
+      return;
+    }
+    throw new ForbiddenException(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
   }
+  if (actor.userId && createdBy === actor.userId) {
+    return;
+  }
+  if (isReviewerActor(actor) && isArchiveToggle) {
+    if (canArchiveOwnedContent(actor, createdBy, options?.ownerRole)) {
+      return;
+    }
+    throw new ForbiddenException(ACCESS_MESSAGES.ARCHIVE_HIERARCHY_FORBIDDEN);
+  }
+  throw new ForbiddenException(
+    `Bạn không có quyền thao tác trên ${resourceLabel} của tác giả khác.`,
+  );
+}
+
+export async function assertCanManageOwnedRecordAsync(
+  prisma: PrismaService,
+  createdBy: string | null,
+  actor?: ContentActor,
+  resourceLabel = 'nội dung này',
+  options?: ManageOwnedRecordOptions,
+): Promise<void> {
+  if (!actor?.role) {
+    return;
+  }
+  const isArchiveToggle =
+    options?.currentStatus !== undefined &&
+    isArchiveStatusOnlyPatch('PATCH', options.dto, options.currentStatus);
+  const ownerRole =
+    isArchiveToggle && isReviewerActor(actor) && createdBy !== actor.userId
+      ? await resolveOwnerRoleForArchive(prisma, actor, createdBy)
+      : options?.ownerRole;
+  assertCanManageOwnedRecord(createdBy, actor, resourceLabel, {
+    ...options,
+    ownerRole,
+  });
 }
 
 export async function assertCanReferenceTrackAndPrerequisite(
@@ -131,7 +187,7 @@ export async function assertCanReferenceTrackAndPrerequisite(
   prerequisitePathId: string | null | undefined,
   actor?: ContentActor,
 ): Promise<void> {
-  if (!actor?.role || isSuperAdminActor(actor) || isReviewerActor(actor)) {
+  if (!actor?.role) {
     return;
   }
   if (trackId) {
@@ -185,26 +241,107 @@ export async function publishParentTrackIfDraft(
   trackId: string,
 ): Promise<void> {
   await tx.curriculumTrack.updateMany({
-    where: { id: trackId, status: ContentStatus.DRAFT },
-    data: { status: ContentStatus.PUBLISHED },
+    where: {
+      id: trackId,
+      status: {
+        in: [
+          ContentStatus.DRAFT,
+          ContentStatus.PENDING_REVIEW,
+          ContentStatus.REJECTED,
+        ],
+      },
+    },
+    data: { status: ContentStatus.PUBLISHED, rejectionReason: null },
   });
+}
+
+export interface PublishableLessonSnapshot {
+  id?: string;
+  title: string;
+  status: ContentStatus;
+  createdBy?: string | null;
 }
 
 export interface PublishablePathSnapshot {
   chapters: Array<{
     chapterLessons: Array<{
-      lesson: { title: string; status: ContentStatus };
+      lesson: PublishableLessonSnapshot;
     }>;
   }>;
+}
+
+export function collectStageLessons(
+  path: PublishablePathSnapshot,
+): PublishableLessonSnapshot[] {
+  return path.chapters.flatMap((ch) =>
+    ch.chapterLessons.map((cl) => cl.lesson),
+  );
+}
+
+export function collectOwnedDraftLessonIds(
+  stages: readonly PublishablePathSnapshot[],
+  actor?: ContentActor,
+): string[] {
+  const seen = new Set<string>();
+  for (const stage of stages) {
+    for (const lesson of collectStageLessons(stage)) {
+      const isResubmittable =
+        lesson.status === ContentStatus.DRAFT ||
+        lesson.status === ContentStatus.REJECTED;
+      if (!lesson.id || !isResubmittable) continue;
+      if (actor?.userId && lesson.createdBy !== actor.userId) continue;
+      seen.add(lesson.id);
+    }
+  }
+  return Array.from(seen);
+}
+
+/**
+ * Chặn gửi duyệt chặng/lộ trình khi còn bài học không thể tự kéo sang PENDING_REVIEW:
+ * chỉ chấp nhận PUBLISHED, PENDING_REVIEW, hoặc DRAFT/REJECTED do chính tác giả sở hữu.
+ */
+export function assertStageLessonsSubmittableForReview(
+  path: PublishablePathSnapshot,
+  actor?: ContentActor,
+): void {
+  const allLessons = assertPathHasLessons(
+    path,
+    'Lộ trình cần có ít nhất 1 bài học trước khi gửi duyệt.',
+  );
+  const blocked = allLessons.filter((lesson) => {
+    if (
+      lesson.status === ContentStatus.PUBLISHED ||
+      lesson.status === ContentStatus.PENDING_REVIEW
+    ) {
+      return false;
+    }
+    const isResubmittable =
+      lesson.status === ContentStatus.DRAFT ||
+      lesson.status === ContentStatus.REJECTED;
+    if (isResubmittable) {
+      return Boolean(actor?.userId && lesson.createdBy !== actor.userId);
+    }
+    return true;
+  });
+
+  if (blocked.length > 0) {
+    const titles = blocked
+      .slice(0, 5)
+      .map((l) => `"${l.title}" (${l.status})`)
+      .join(', ');
+    const suffix =
+      blocked.length > 5 ? ` và ${blocked.length - 5} bài khác` : '';
+    throw new BadRequestException(
+      `Không thể gửi duyệt vì còn ${blocked.length} bài học không thuộc quyền gửi duyệt hoặc đang lưu trữ: ${titles}${suffix}.`,
+    );
+  }
 }
 
 export function assertPathHasLessons(
   path: PublishablePathSnapshot,
   emptyMessage: string,
 ) {
-  const allLessons = path.chapters.flatMap((ch) =>
-    ch.chapterLessons.map((cl) => cl.lesson),
-  );
+  const allLessons = collectStageLessons(path);
   if (allLessons.length === 0) {
     throw new BadRequestException(emptyMessage);
   }
@@ -212,26 +349,43 @@ export function assertPathHasLessons(
 }
 
 /**
- * Bulk Publish Gate: chỉ cho xuất bản lộ trình khi có ít nhất 1 bài học
- * và 100% bài học trong mọi chương đều đã ở trạng thái PUBLISHED.
+ * Kiểm tra bài học khi duyệt theo lô: chấp nhận PUBLISHED hoặc PENDING_REVIEW (kèm 4-Eyes),
+ * chặn DRAFT/REJECTED/ARCHIVED. Trả về danh sách ID bài PENDING_REVIEW để xuất bản cùng transaction.
  */
-export function assertPathReadyToPublish(path: PublishablePathSnapshot): void {
+export function assertLessonsEligibleForBatchApprove(
+  path: PublishablePathSnapshot,
+  reviewerId?: string | null,
+): string[] {
   const allLessons = assertPathHasLessons(
     path,
     'Không thể xuất bản lộ trình chưa có bài học nào.',
   );
-  const unpublished = allLessons.filter(
-    (lesson) => lesson.status !== ContentStatus.PUBLISHED,
+  const blocking = allLessons.filter(
+    (lesson) =>
+      lesson.status !== ContentStatus.PUBLISHED &&
+      lesson.status !== ContentStatus.PENDING_REVIEW,
   );
-  if (unpublished.length > 0) {
-    const titles = unpublished
+  if (blocking.length > 0) {
+    const titles = blocking
       .slice(0, 5)
       .map((l) => `"${l.title}" (${l.status})`)
       .join(', ');
     const suffix =
-      unpublished.length > 5 ? ` và ${unpublished.length - 5} bài khác` : '';
+      blocking.length > 5 ? ` và ${blocking.length - 5} bài khác` : '';
     throw new BadRequestException(
-      `Không thể xuất bản lộ trình vì còn ${unpublished.length} bài học chưa được duyệt xuất bản: ${titles}${suffix}.`,
+      `Không thể duyệt lộ trình vì còn ${blocking.length} bài học chưa gửi duyệt: ${titles}${suffix}.`,
     );
   }
+
+  const pendingIds = new Set<string>();
+  for (const lesson of allLessons) {
+    if (lesson.status !== ContentStatus.PENDING_REVIEW) continue;
+    if (reviewerId && lesson.createdBy && lesson.createdBy === reviewerId) {
+      throw new ForbiddenException(
+        `Không thể tự duyệt bài học "${lesson.title}" do chính mình biên soạn trong lộ trình này.`,
+      );
+    }
+    if (lesson.id) pendingIds.add(lesson.id);
+  }
+  return Array.from(pendingIds);
 }

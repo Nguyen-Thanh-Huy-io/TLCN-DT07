@@ -3,37 +3,26 @@
 import React, { useRef, useState } from 'react';
 import {
   BookOpen,
-  ChevronDown,
-  ChevronRight,
   Clock,
-  Database,
   Film,
   HelpCircle,
   Link2,
   Loader2,
-  Lock,
-  Play,
-  Plus,
-  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { UploadApiService, extractErrorMessage } from '@/services/api';
-import { resolveBackendAssetUrl } from '@/constants/api-url';
+import { maskInternalUrlForInput, resolveBackendAssetUrl } from '@/constants/api-url';
 import { QuestionBankPickerSlot } from '@/components/common/CmsFeatureSlots';
 import {
   QuizQuestionType,
   createDefaultQuestion,
   generateQuizId,
-  type FillInBlankQuestion,
   type QuizQuestion,
-  type SingleChoiceQuestion,
-  type TrueFalseQuestion,
 } from '../../types/editor.types';
 import {
   VideoCheckpointKind,
   VideoSourceKind,
-  type LessonQuizQuestion,
   type VideoBlockData,
   type VideoCheckpointItem,
 } from '../../types/block-builder.types';
@@ -42,433 +31,11 @@ import { copyBankQuestion } from '../../utils/lesson-quiz.util';
 import {
   formatMediaTimestamp,
   isUploadedVideoBlock,
-  parseMediaTimestamp,
   sortVideoCheckpoints,
 } from '../../utils/interactive-media.strategy';
+import { VideoCheckpointAccordionRow } from './VideoCheckpointEditorParts';
 
 const VIDEO_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
-const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
-
-enum CheckpointModeValue {
-  SINGLE_CHOICE = 'SINGLE_CHOICE',
-  TRUE_FALSE = 'TRUE_FALSE',
-  FILL_IN_BLANK = 'FILL_IN_BLANK',
-  NOTE = 'NOTE',
-}
-
-function resolveCheckpointMode(item: VideoCheckpointItem): CheckpointModeValue {
-  if (item.kind === VideoCheckpointKind.NOTE) return CheckpointModeValue.NOTE;
-  const qType = item.question?.type;
-  if (qType === QuizQuestionType.TRUE_FALSE) return CheckpointModeValue.TRUE_FALSE;
-  if (qType === QuizQuestionType.FILL_IN_BLANK) return CheckpointModeValue.FILL_IN_BLANK;
-  return CheckpointModeValue.SINGLE_CHOICE;
-}
-
-function summarizeCheckpoint(item: VideoCheckpointItem): string {
-  if (item.kind === VideoCheckpointKind.NOTE) {
-    return item.noteTitle?.trim() || item.noteBody?.trim() || 'Chú giải chưa có nội dung';
-  }
-  return item.question?.prompt?.trim() || 'Câu hỏi chưa có nội dung';
-}
-
-function TimestampInput({
-  seconds,
-  onChangeSeconds,
-  ariaLabel,
-}: {
-  seconds: number;
-  onChangeSeconds: (next: number) => void;
-  ariaLabel: string;
-}) {
-  const [draft, setDraft] = useState(() => formatMediaTimestamp(seconds));
-
-  return (
-    <input
-      type="text"
-      value={draft}
-      aria-label={ariaLabel}
-      onClick={(e) => e.stopPropagation()}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        const parsed = parseMediaTimestamp(draft);
-        if (parsed !== null) {
-          onChangeSeconds(parsed);
-          setDraft(formatMediaTimestamp(parsed));
-        } else {
-          setDraft(formatMediaTimestamp(seconds));
-        }
-      }}
-      placeholder="MM:SS"
-      className="w-16 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-center font-mono text-xs font-bold text-slate-800 focus:border-amber-600 focus:outline-none"
-    />
-  );
-}
-
-/** Form soạn câu hỏi 1 tầng siêu gọn dành riêng cho mốc Video (không header lặp, không nút ▲▼ thừa). */
-function CompactVideoQuizForm({
-  question,
-  onChange,
-}: {
-  question: LessonQuizQuestion;
-  onChange: (next: LessonQuizQuestion) => void;
-}) {
-  if (question.type === QuizQuestionType.TRUE_FALSE) {
-    const tf = question as TrueFalseQuestion;
-    return (
-      <div className="space-y-2">
-        <textarea
-          rows={2}
-          value={tf.prompt ?? ''}
-          onChange={(e) => onChange({ ...tf, prompt: e.target.value })}
-          placeholder="Nhập nhận định Đúng / Sai..."
-          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
-        />
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-semibold text-slate-500">Đáp án đúng:</span>
-          {[true, false].map((val) => (
-            <button
-              key={String(val)}
-              type="button"
-              onClick={() => onChange({ ...tf, correctAnswer: val })}
-              className={`cursor-pointer rounded-lg border px-3 py-1 font-bold transition ${
-                Boolean(tf.correctAnswer) === val
-                  ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {val ? 'Đúng' : 'Sai'}
-            </button>
-          ))}
-        </div>
-        <input
-          type="text"
-          value={tf.explanation ?? ''}
-          onChange={(e) => onChange({ ...tf, explanation: e.target.value })}
-          placeholder="Giải thích ngắn sau khi trả lời (tùy chọn)..."
-          className="w-full rounded-lg border border-dashed border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-600 focus:border-amber-600 focus:outline-none"
-        />
-      </div>
-    );
-  }
-
-  if (question.type === QuizQuestionType.FILL_IN_BLANK) {
-    const fib = question as FillInBlankQuestion;
-    return (
-      <div className="space-y-2">
-        <textarea
-          rows={2}
-          value={fib.prompt ?? ''}
-          onChange={(e) => onChange({ ...fib, prompt: e.target.value })}
-          placeholder="Nhập câu hỏi điền khuyết (VD: Chiến thắng Bạch Đằng diễn ra năm ____)..."
-          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
-        />
-        <input
-          type="text"
-          value={(fib.acceptedAnswers || []).join(', ')}
-          onChange={(e) =>
-            onChange({
-              ...fib,
-              acceptedAnswers: e.target.value
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean),
-            })
-          }
-          placeholder="Đáp án chấp nhận (cách nhau bằng dấu phẩy, VD: 938, năm 938)"
-          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
-        />
-        <input
-          type="text"
-          value={fib.explanation ?? ''}
-          onChange={(e) => onChange({ ...fib, explanation: e.target.value })}
-          placeholder="Giải thích ngắn sau khi trả lời (tùy chọn)..."
-          className="w-full rounded-lg border border-dashed border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-600 focus:border-amber-600 focus:outline-none"
-        />
-      </div>
-    );
-  }
-
-  const sc = question as SingleChoiceQuestion;
-  const options = sc.options || [];
-
-  const selectCorrect = (optionId: string) => {
-    onChange({
-      ...sc,
-      options: options.map((opt) => ({ ...opt, isCorrect: opt.id === optionId })),
-    });
-  };
-
-  const updateOptionText = (optionId: string, text: string) => {
-    onChange({
-      ...sc,
-      options: options.map((opt) => (opt.id === optionId ? { ...opt, text } : opt)),
-    });
-  };
-
-  const addOption = () => {
-    if (options.length >= OPTION_LETTERS.length) return;
-    onChange({
-      ...sc,
-      options: [...options, { id: generateQuizId('opt'), text: '', isCorrect: false }],
-    });
-  };
-
-  const removeOption = (optionId: string) => {
-    if (options.length <= 2) return;
-    const remaining = options.filter((o) => o.id !== optionId);
-    if (!remaining.some((o) => Boolean(o.isCorrect)) && remaining[0]) {
-      remaining[0] = { ...remaining[0], isCorrect: true };
-    }
-    onChange({ ...sc, options: remaining });
-  };
-
-  return (
-    <div className="space-y-2">
-      <textarea
-        rows={2}
-        value={sc.prompt ?? ''}
-        onChange={(e) => onChange({ ...sc, prompt: e.target.value })}
-        placeholder="Câu hỏi trắc nghiệm 1 đáp án..."
-        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-900 focus:outline-none"
-      />
-      <div className="space-y-1.5">
-        {options.map((opt, i) => {
-          const isOptionCorrect = Boolean(opt.isCorrect);
-          return (
-            <div key={opt.id || `opt-${i}`} className="flex items-center gap-1.5">
-              <input
-                type="radio"
-                name={`vid-q-${sc.id}`}
-                checked={isOptionCorrect}
-                onChange={() => selectCorrect(opt.id)}
-                aria-label={`Chọn phương án ${OPTION_LETTERS[i] ?? i + 1} là đáp án đúng`}
-                className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-emerald-600"
-              />
-              <span className="w-4 shrink-0 text-[11px] font-bold text-slate-500">
-                {OPTION_LETTERS[i] ?? i + 1}.
-              </span>
-              <input
-                type="text"
-                value={opt.text ?? ''}
-                onChange={(e) => updateOptionText(opt.id, e.target.value)}
-                placeholder={`Nội dung phương án ${OPTION_LETTERS[i] ?? i + 1}...`}
-                className={`min-w-0 flex-1 rounded-lg border px-2.5 py-1 text-xs focus:outline-none ${
-                  isOptionCorrect
-                    ? 'border-emerald-300 bg-emerald-50/40 font-medium text-slate-900 focus:border-emerald-600'
-                    : 'border-slate-200 bg-white text-slate-800 focus:border-slate-900'
-                }`}
-              />
-              {options.length > 2 && (
-                <button
-                  type="button"
-                  onClick={() => removeOption(opt.id)}
-                  aria-label="Xóa phương án"
-                  className="cursor-pointer p-1 text-slate-400 hover:text-rose-600"
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {options.length < OPTION_LETTERS.length && (
-          <button
-            type="button"
-            onClick={addOption}
-            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
-          >
-            <Plus size={11} /> Thêm phương án
-          </button>
-        )}
-      </div>
-      <input
-        type="text"
-        value={sc.explanation ?? ''}
-        onChange={(e) => onChange({ ...sc, explanation: e.target.value })}
-        placeholder="Giải thích ngắn sau khi trả lời (tùy chọn)..."
-        className="w-full rounded-lg border border-dashed border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-600 focus:border-amber-600 focus:outline-none"
-      />
-    </div>
-  );
-}
-
-function VideoCheckpointAccordionRow({
-  item,
-  index,
-  isExpanded,
-  onToggleExpand,
-  onUpdate,
-  onRemove,
-  onSeekPreview,
-  onOpenBank,
-}: {
-  item: VideoCheckpointItem;
-  index: number;
-  isExpanded: boolean;
-  onToggleExpand: () => void;
-  onUpdate: (updates: Partial<VideoCheckpointItem>) => void;
-  onRemove: () => void;
-  onSeekPreview: (sec: number) => void;
-  onOpenBank: () => void;
-}) {
-  const modeValue = resolveCheckpointMode(item);
-  const activeQuestion =
-    item.question ?? createDefaultQuestion(QuizQuestionType.SINGLE_CHOICE);
-  const isQuiz = item.kind === VideoCheckpointKind.QUIZ;
-
-  const handleModeChange = (nextMode: CheckpointModeValue) => {
-    if (nextMode === CheckpointModeValue.NOTE) {
-      onUpdate({ kind: VideoCheckpointKind.NOTE });
-      return;
-    }
-    const targetType = nextMode as unknown as QuizQuestionType;
-    if (item.kind === VideoCheckpointKind.QUIZ && activeQuestion.type === targetType) return;
-    const fresh = createDefaultQuestion(targetType);
-    onUpdate({
-      kind: VideoCheckpointKind.QUIZ,
-      question: { ...fresh, prompt: activeQuestion.prompt },
-    });
-  };
-
-  return (
-    <div
-      data-testid={`video-checkpoint-editor-${index}`}
-      className={`rounded-xl border transition ${
-        isExpanded
-          ? 'border-amber-300 bg-[#FFFCF7] shadow-2xs'
-          : 'border-slate-200 bg-white hover:border-slate-300'
-      }`}
-    >
-      {/* Hàng tóm tắt 1 dòng */}
-      <div
-        onClick={onToggleExpand}
-        className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs"
-      >
-        <span className="text-slate-400">
-          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        </span>
-        <span className="shrink-0 rounded-md bg-stone-900 px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">
-          {formatMediaTimestamp(item.atSeconds)}
-        </span>
-        <span
-          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-            isQuiz ? 'bg-[#7A1F24]/10 text-[#7A1F24]' : 'bg-amber-100 text-amber-900'
-          }`}
-        >
-          {isQuiz ? 'Câu hỏi' : 'Chú giải'}
-        </span>
-        <span className="min-w-0 flex-1 truncate font-medium text-slate-700">
-          {summarizeCheckpoint(item)}
-        </span>
-        {isQuiz && item.requiredToContinue && (
-          <Lock size={12} className="shrink-0 text-amber-700" aria-label="Bắt buộc trả lời đúng" />
-        )}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSeekPreview(item.atSeconds);
-          }}
-          title="Tua video tới mốc này"
-          className="cursor-pointer rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
-        >
-          <Play size={12} />
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove();
-          }}
-          aria-label={`Xóa mốc ${index + 1}`}
-          className="cursor-pointer rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-        >
-          <Trash2 size={13} />
-        </button>
-      </div>
-
-      {/* Form chỉnh sửa 1 tầng khi bấm mở */}
-      {isExpanded && (
-        <div className="space-y-2.5 border-t border-amber-200/70 px-3 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <TimestampInput
-                key={`${item.id}-${item.atSeconds}`}
-                seconds={item.atSeconds}
-                ariaLabel={`Thời điểm mốc ${index + 1}`}
-                onChangeSeconds={(atSeconds) => onUpdate({ atSeconds })}
-              />
-              <select
-                aria-label={`Loại mốc ${index + 1}`}
-                value={modeValue}
-                onChange={(e) => handleModeChange(e.target.value as CheckpointModeValue)}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 focus:border-slate-900 focus:outline-none"
-              >
-                <option value={CheckpointModeValue.SINGLE_CHOICE}>Trắc nghiệm 1 đáp án</option>
-                <option value={CheckpointModeValue.TRUE_FALSE}>Đúng / Sai</option>
-                <option value={CheckpointModeValue.FILL_IN_BLANK}>Điền khuyết</option>
-                <option value={CheckpointModeValue.NOTE}>Thẻ chú giải sử liệu</option>
-              </select>
-              {isQuiz && (
-                <button
-                  type="button"
-                  onClick={onOpenBank}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  <Database size={12} /> Ngân hàng
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={onToggleExpand}
-              className="cursor-pointer rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-            >
-              Thu gọn
-            </button>
-          </div>
-
-          {isQuiz ? (
-            <>
-              <CompactVideoQuizForm
-                question={activeQuestion}
-                onChange={(nextQ) => onUpdate({ question: nextQ })}
-              />
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11.5px] font-semibold text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={Boolean(item.requiredToContinue)}
-                  onChange={(e) => onUpdate({ requiredToContinue: e.target.checked })}
-                  className="rounded border-slate-300 accent-[#7A1F24]"
-                />
-                <Lock size={12} className="text-amber-700" />
-                <span>Bắt buộc trả lời đúng để xem tiếp</span>
-              </label>
-            </>
-          ) : (
-            <div className="space-y-2">
-              <input
-                type="text"
-                value={item.noteTitle || ''}
-                onChange={(e) => onUpdate({ noteTitle: e.target.value })}
-                placeholder="Tiêu đề chú giải (VD: Vì sao Ngô Quyền chọn cửa sông Bạch Đằng?)"
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-slate-900 focus:outline-none"
-              />
-              <textarea
-                rows={2}
-                value={item.noteBody || ''}
-                onChange={(e) => onUpdate({ noteBody: e.target.value })}
-                placeholder="Nội dung giải thích ngắn hiển thị khi video dừng tại mốc này..."
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-slate-900 focus:outline-none"
-              />
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 export interface VideoBlockItemEditorProps {
   data: VideoBlockData;
@@ -562,7 +129,6 @@ export function VideoBlockItemEditor({ data, onChange, topicId }: VideoBlockItem
       data-testid="video-block-editor"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Hàng chọn nguồn video */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -634,18 +200,18 @@ export function VideoBlockItemEditor({ data, onChange, topicId }: VideoBlockItem
         <div className="space-y-1">
           <input
             type="text"
-            value={data.src || ''}
+            value={maskInternalUrlForInput(data.src)}
             onChange={(e) =>
               onChange({
                 src: e.target.value,
                 sourceType: VideoSourceKind.URL,
               })
             }
-            placeholder="Dán liên kết YouTube (youtube.com/watch?v=...) cho video nhúng thường..."
+            placeholder="Dán liên kết YouTube..."
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-slate-900 focus:outline-none"
           />
           <p className="text-[11px] text-slate-500">
-            Lưu ý: Mốc câu hỏi Popup, chú giải và cắt đoạn chỉ kích hoạt khi tải tệp video trực tiếp lên hệ thống.
+            Lưu ý: Mốc câu hỏi và chú giải chỉ hoạt động với video tải lên từ máy.
           </p>
         </div>
       )}
@@ -659,10 +225,10 @@ export function VideoBlockItemEditor({ data, onChange, topicId }: VideoBlockItem
         >
           <Film className="mx-auto mb-2 size-8 text-stone-400" />
           <p className="text-sm font-semibold text-stone-700">
-            Bấm để tải lên video tư liệu lịch sử (.MP4, .WEBM)
+            Tải lên video tư liệu (.MP4, .WEBM)
           </p>
           <p className="mt-1 text-xs text-stone-400">
-            Sau khi tải lên, bạn có thể dừng video tại bất kỳ giây nào để gắn câu hỏi hoặc chú giải
+            Có thể gắn câu hỏi hoặc chú giải tại từng mốc thời gian
           </p>
         </div>
       ) : isUploaded ? (
@@ -679,7 +245,6 @@ export function VideoBlockItemEditor({ data, onChange, topicId }: VideoBlockItem
             />
           </div>
 
-          {/* 1 dòng hành động duy nhất: gọn gàng, nhìn là hiểu ngay */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3 py-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700">
               <Clock size={14} className="text-[#7A1F24]" />
@@ -703,7 +268,6 @@ export function VideoBlockItemEditor({ data, onChange, topicId }: VideoBlockItem
             </div>
           </div>
 
-          {/* Danh sách mốc dạng Accordion 1 dòng */}
           {checkpoints.length > 0 && (
             <div className="space-y-1.5">
               {checkpoints.map((cp, idx) => (
@@ -752,7 +316,7 @@ export function VideoBlockItemEditor({ data, onChange, topicId }: VideoBlockItem
         type="text"
         value={data.caption || ''}
         onChange={(e) => onChange({ caption: e.target.value })}
-        placeholder="Nhập chú thích tư liệu video (hiển thị dưới khung video)..."
+        placeholder="Chú thích video (tùy chọn)"
         className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs italic text-stone-700 focus:border-stone-400 focus:outline-none"
       />
 

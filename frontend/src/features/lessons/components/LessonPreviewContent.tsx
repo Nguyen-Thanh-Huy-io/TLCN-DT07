@@ -26,8 +26,12 @@ interface LessonPreviewContentProps {
   isTocCollapsed: boolean;
   onToggleTocCollapsed: () => void;
   thumbnailUrl: string;
+  thumbnailCaption?: string;
   title: string;
   topicName?: string;
+  articleMeta?: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+  aliasesLine?: string;
+  summaryText?: string;
   difficulty: DifficultyLevel;
   wordCount: number;
   estimatedReadMinutes: number;
@@ -40,12 +44,47 @@ interface LessonPreviewContentProps {
   visualMediaItems: LessonMediaItem[];
   documentMediaItems: LessonMediaItem[];
   sourceReferenceNote: string;
+  sourceReferenceItems?: readonly string[];
   /** Nhãn badge xem trước — mặc định "Xem trước bài học", CMS Bài viết truyền "Xem trước bài viết". */
   previewBadgeLabel?: string;
   /** Ẩn dòng Độ khó khi dùng cho Bài viết bách khoa. */
   hideDifficulty?: boolean;
   /** Tiêu đề fallback khi chưa nhập tiêu đề. */
   emptyTitleFallback?: string;
+}
+
+function PreviewHeaderMetaRow({
+  articleMeta, previewBadgeLabel, topicName, hideDifficulty, difficulty, wordCount, estimatedReadMinutes,
+}: {
+  articleMeta?: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+  previewBadgeLabel: string; topicName?: string; hideDifficulty: boolean;
+  difficulty: DifficultyLevel; wordCount: number; estimatedReadMinutes: number;
+}) {
+  if (articleMeta && articleMeta.length > 0) {
+    return (
+      <div className="flex items-center gap-x-2 gap-y-1 mb-2 flex-wrap text-xs text-slate-600">
+        {articleMeta.map((item, idx) => (
+          <React.Fragment key={item.label}>
+            {idx > 0 && <span className="text-slate-400">•</span>}
+            <span><strong className="font-semibold text-slate-700">{item.label}:</strong> {item.value}</span>
+          </React.Fragment>
+        ))}
+        <span className="text-slate-400">•</span>
+        <span className="font-medium">{wordCount} từ · ~{estimatedReadMinutes} phút đọc</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2 mb-2 flex-wrap">
+      <Badge tone="blue">{previewBadgeLabel}</Badge>
+      <span className="text-xs text-slate-500 font-medium">Chủ đề: {topicName || 'Chưa gắn'}</span>
+      {!hideDifficulty && (
+        <><span className="text-xs text-slate-400">•</span><span className="text-xs text-slate-500">Độ khó: {DIFFICULTY_LABEL_MAP[difficulty]}</span></>
+      )}
+      <span className="text-xs text-slate-400">•</span><span className="text-xs text-slate-600 font-medium">{wordCount} từ</span>
+      <span className="text-xs text-slate-400">•</span><span className="text-xs text-slate-600 font-medium">~{estimatedReadMinutes} phút đọc</span>
+    </div>
+  );
 }
 
 /** Bản xem trước trực quan của bài học / bài viết (Mục lục đặt bên
@@ -56,8 +95,12 @@ export function LessonPreviewContent({
   isTocCollapsed,
   onToggleTocCollapsed,
   thumbnailUrl,
+  thumbnailCaption,
   title,
   topicName,
+  articleMeta,
+  aliasesLine,
+  summaryText,
   difficulty,
   wordCount,
   estimatedReadMinutes,
@@ -68,6 +111,7 @@ export function LessonPreviewContent({
   visualMediaItems,
   documentMediaItems,
   sourceReferenceNote,
+  sourceReferenceItems,
   previewBadgeLabel = 'Xem trước bài học',
   hideDifficulty = false,
   emptyTitleFallback = 'Chưa có tiêu đề bài học',
@@ -133,35 +177,47 @@ export function LessonPreviewContent({
         {/* CỘT CHÍNH (BÊN PHẢI MỤC LỤC): NỘI DUNG BÀI HỌC VÀ TƯ LIỆU */}
         <div className="flex-1 min-w-0 flex flex-col">
           {thumbnailUrl && (
-            <div className="mb-5 rounded-xl overflow-hidden border border-slate-200 shadow-xs relative max-h-72">
+            <figure className="mb-5 rounded-xl overflow-hidden border border-slate-200 shadow-xs relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={thumbnailUrl}
                 alt={title || 'Ảnh bìa bài học'}
                 className="w-full h-full object-cover max-h-72"
               />
-            </div>
+              {thumbnailCaption ? (
+                <figcaption className="border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-center text-xs italic text-slate-600">
+                  {thumbnailCaption}
+                </figcaption>
+              ) : null}
+            </figure>
           )}
 
           <div className="border-b border-slate-200 pb-4 mb-5">
-            <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <Badge tone="blue">{previewBadgeLabel}</Badge>
-              <span className="text-xs text-slate-500 font-medium">Chủ đề: {topicName || 'Chưa gắn'}</span>
-              {!hideDifficulty && (
-                <>
-                  <span className="text-xs text-slate-400">•</span>
-                  <span className="text-xs text-slate-500">Độ khó: {DIFFICULTY_LABEL_MAP[difficulty]}</span>
-                </>
-              )}
-              <span className="text-xs text-slate-400">•</span>
-              <span className="text-xs text-slate-600 font-medium">{wordCount} từ</span>
-              <span className="text-xs text-slate-400">•</span>
-              <span className="text-xs text-slate-600 font-medium">~{estimatedReadMinutes} phút đọc</span>
-            </div>
+            <PreviewHeaderMetaRow
+              articleMeta={articleMeta}
+              previewBadgeLabel={previewBadgeLabel}
+              topicName={topicName}
+              hideDifficulty={hideDifficulty}
+              difficulty={difficulty}
+              wordCount={wordCount}
+              estimatedReadMinutes={estimatedReadMinutes}
+            />
 
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight leading-snug">
               {title || emptyTitleFallback}
             </h1>
+
+            {aliasesLine ? (
+              <p className="mt-1 text-xs text-slate-500">
+                <span className="font-semibold text-slate-600">Tên gọi khác:</span> {aliasesLine}
+              </p>
+            ) : null}
+
+            {summaryText ? (
+              <p className="mt-2.5 border-l-2 border-amber-400 pl-3.5 text-sm italic leading-relaxed text-slate-600">
+                {summaryText}
+              </p>
+            ) : null}
 
             {selectedTags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2.5">
@@ -210,28 +266,15 @@ export function LessonPreviewContent({
               </h4>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {visualMediaItems.map((m, idx) => (
-                  <div
-                    key={idx}
-                    className="group relative border border-slate-200 rounded-md p-2 bg-slate-50 hover:bg-white transition-all"
-                  >
-                    <div className="text-[10px] font-semibold text-slate-600 uppercase mb-1">
-                      {m.type === MediaType.VIDEO ? 'Video tài liệu' : 'Hiện vật / Ảnh'}
-                    </div>
+                  <div key={idx} className="group relative border border-slate-200 rounded-md p-2 bg-slate-50 hover:bg-white transition-all">
+                    <div className="text-[10px] font-semibold text-slate-600 uppercase mb-1">{m.type === MediaType.VIDEO ? 'Video tài liệu' : 'Hiện vật / Ảnh'}</div>
                     {m.type === MediaType.IMAGE ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={m.url}
-                        alt={m.caption || ''}
-                        className="w-full h-24 object-cover rounded border border-slate-200"
-                      />
+                      <img src={m.url} alt={m.caption || ''} className="w-full h-24 object-cover rounded border border-slate-200" />
                     ) : (
-                      <div className="h-24 bg-slate-200 rounded flex items-center justify-center text-xs text-slate-600 font-medium">
-                        Video Player
-                      </div>
+                      <div className="h-24 bg-slate-200 rounded flex items-center justify-center text-xs text-slate-600 font-medium">Video Player</div>
                     )}
-                    <p className="mt-1.5 text-xs text-slate-700 line-clamp-2 leading-tight">
-                      {m.caption || 'Chưa có chú thích'}
-                    </p>
+                    <p className="mt-1.5 text-xs text-slate-700 line-clamp-2 leading-tight">{m.caption || 'Chưa có chú thích'}</p>
                   </div>
                 ))}
               </div>
@@ -248,32 +291,17 @@ export function LessonPreviewContent({
                   const safeHref = getSafeExternalHref(doc.url);
                   if (!safeHref) {
                     return (
-                      <div
-                        key={idx}
-                        className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70"
-                      >
+                      <div key={idx} className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70">
                         <span className="text-xl">📄</span>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-slate-800 truncate">
-                            {doc.caption || 'Tài liệu nghiên cứu'}
-                          </div>
-                        </div>
+                        <div className="min-w-0 flex-1 text-xs font-semibold text-slate-800 truncate">{doc.caption || 'Tài liệu nghiên cứu'}</div>
                       </div>
                     );
                   }
                   return (
-                    <a
-                      key={idx}
-                      href={safeHref}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-blue-50/50 hover:border-blue-200 transition group"
-                    >
+                    <a key={idx} href={safeHref} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-blue-50/50 hover:border-blue-200 transition group">
                       <span className="text-xl">📄</span>
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold text-slate-800 group-hover:text-blue-700 truncate">
-                          {doc.caption || 'Tài liệu nghiên cứu'}
-                        </div>
+                        <div className="text-xs font-semibold text-slate-800 group-hover:text-blue-700 truncate">{doc.caption || 'Tài liệu nghiên cứu'}</div>
                         <div className="text-[10px] text-slate-400 truncate">{safeHref}</div>
                       </div>
                       <span className="text-xs text-blue-600 font-medium shrink-0">Mở xem ↗</span>
@@ -286,7 +314,15 @@ export function LessonPreviewContent({
 
           <div className="mt-6 pt-3 border-t border-slate-100 text-xs text-slate-500 italic bg-slate-50 p-3 rounded-md border border-slate-200">
             <strong className="text-slate-800 not-italic">Nguồn tư liệu tham khảo: </strong>
-            <span>{sourceReferenceNote || 'Chưa cập nhật nguồn sử liệu'}</span>
+            {sourceReferenceItems && sourceReferenceItems.length > 0 ? (
+              <ul className="mt-1.5 mb-0 list-disc space-y-1 pl-4 not-italic text-slate-700">
+                {sourceReferenceItems.map((item, idx) => (
+                  <li key={`${item}-${idx}`}>{item}</li>
+                ))}
+              </ul>
+            ) : (
+              <span>{sourceReferenceNote || 'Chưa cập nhật nguồn sử liệu'}</span>
+            )}
           </div>
         </div>
       </div>

@@ -2,8 +2,8 @@
 
 import React, { useRef, useState } from 'react';
 import { Loader2, Trash2, Upload } from 'lucide-react';
-import { UploadApiService } from '@/services/api';
-import { extractErrorMessage } from '@/services/api';
+import { isInternalUploadUrl } from '@/constants/api-url';
+import { UploadApiService, extractErrorMessage } from '@/services/api';
 import {
   INSPECTOR_INPUT_CLS,
   INSPECTOR_SEG_BTN_ACTIVE,
@@ -19,7 +19,9 @@ import {
   CalloutMediaConfig,
   HeadingBlockData,
   LessonBlockItem,
+  MediaAssetKind,
 } from '../../../types/block-builder.types';
+import { UPLOADED_MEDIA_KIND_LABELS, UploadedFilePill } from '../ImageBlockEditorParts';
 import {
   CALLOUT_MEDIA_ALIGN_OPTIONS,
   resolveCalloutMediaAlignOption,
@@ -118,17 +120,24 @@ function CalloutMediaInspectorControls({
         </button>
       </div>
 
-      <input
-        type="text"
-        value={media?.src || ''}
-        onChange={(e) => {
-          const val = e.target.value;
-          onChangeMedia(val.trim() ? { ...media, align: currentAlign, src: val } : undefined);
-        }}
-        placeholder="Hoặc dán URL ảnh minh họa..."
-        aria-label="URL ảnh trong hộp"
-        className={INSPECTOR_INPUT_CLS}
-      />
+      {isInternalUploadUrl(media?.src) ? (
+        <UploadedFilePill
+          label={UPLOADED_MEDIA_KIND_LABELS[MediaAssetKind.IMAGE]}
+          className="py-1.5 text-[11px]"
+        />
+      ) : (
+        <input
+          type="text"
+          value={media?.src || ''}
+          onChange={(e) => {
+            const val = e.target.value;
+            onChangeMedia(val.trim() ? { ...media, align: currentAlign, src: val } : undefined);
+          }}
+          placeholder="Hoặc dán URL ảnh minh họa..."
+          aria-label="URL ảnh trong hộp"
+          className={INSPECTOR_INPUT_CLS}
+        />
+      )}
 
       {uploadError && <p className="text-[11px] text-rose-600 font-medium">{uploadError}</p>}
 

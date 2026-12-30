@@ -1,6 +1,7 @@
 'use client';
 
 import { RefObject, useEffect } from 'react';
+import { enhanceHorizontalStrips } from './horizontal-strip-enhancer';
 
 const YOUTUBE_ID = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=|shorts\/)|youtu\.be\/)([\w-]{11})/;
 const MISSING_THUMB_WIDTH = 120;
@@ -115,7 +116,7 @@ export function useLessonMedia(container: RefObject<HTMLElement | null>, html: s
     }
 
     const swap = (img: HTMLImageElement) => img.replaceWith(brokenImageNotice(img.alt));
-    const cleanups: Array<() => void> = [];
+    const cleanups: Array<() => void> = [enhanceHorizontalStrips(root)];
     for (const img of Array.from(root.querySelectorAll('img'))) {
       if (img.closest('.lesson-yt')) continue;
       if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) {

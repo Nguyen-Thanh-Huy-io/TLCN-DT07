@@ -345,17 +345,19 @@ export function QuizBlockEditor({ data, onChange, topicId }: QuizBlockEditorProp
           Khối chưa có câu hỏi nào.
         </p>
       )}
-      {questions.map((question, index) => (
-        <QuizQuestionCard
-          key={question.id}
-          index={index}
-          total={questions.length}
-          question={question}
-          onChange={(updates) => updateQuestion(index, updates)}
-          onRemove={() => saveQuestions(questions.filter((_, i) => i !== index))}
-          onMove={(direction) => moveQuestion(index, direction)}
-        />
-      ))}
+      {questions
+        .filter((q): q is QuizQuestion => Boolean(q && typeof q === 'object'))
+        .map((question, index) => (
+          <QuizQuestionCard
+            key={question.id || `q-${index}`}
+            index={index}
+            total={questions.length}
+            question={question}
+            onChange={(updates) => updateQuestion(index, updates)}
+            onRemove={() => saveQuestions(questions.filter((_, i) => i !== index))}
+            onMove={(direction) => moveQuestion(index, direction)}
+          />
+        ))}
 
       {notice && <p className="text-xs font-medium text-amber-800">{notice}</p>}
 

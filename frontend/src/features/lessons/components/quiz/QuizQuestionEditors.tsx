@@ -14,7 +14,10 @@ import {
   SingleChoiceQuestion,
   TrueFalseQuestion,
   generateQuizId,
+  getQuizQuestionTypeMeta,
+  normalizeQuizQuestionType,
 } from '../../types/editor.types';
+import { coerceQuizQuestionForType } from '@/types/quiz.types';
 import { PassageGroupSubQuestionsEditor } from '@/features/quiz/components/PassageGroupSubQuestionsEditor';
 import {
   CollapsibleExplanationField,
@@ -460,7 +463,7 @@ interface QuizQuestionCardProps {
  * badge màu theo dạng câu hỏi, ▲▼ đổi thứ tự, ✕ xóa, bấm header để thu gọn/mở rộng. */
 export function QuizQuestionCard({ index, total, question, onChange, onRemove, onMove }: QuizQuestionCardProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const meta = QUIZ_QUESTION_TYPE_META[question.type];
+  const meta = getQuizQuestionTypeMeta(question?.type);
 
   return (
     <div className="border border-slate-200 rounded-xl bg-white overflow-hidden" data-testid={`quiz-question-${index}`}>
@@ -478,7 +481,7 @@ export function QuizQuestionCard({ index, total, question, onChange, onRemove, o
             {meta.shortLabel}
           </span>
           <span className="text-xs font-semibold text-slate-800 truncate">
-            {question.prompt || 'Câu hỏi chưa có nội dung'}
+            {question?.prompt || 'Câu hỏi chưa có nội dung'}
           </span>
         </div>
 
@@ -550,22 +553,29 @@ function PassageGroupEditor({
 }
 
 function renderEditor(question: QuizQuestion, onChange: (updates: Partial<QuizQuestion>) => void) {
-  switch (question.type) {
+  const normalizedType = normalizeQuizQuestionType(question?.type);
+  if (!normalizedType) {
+    return (
+      <p className="text-xs italic text-slate-500">
+        Dạng câu hỏi chưa hỗ trợ chỉnh sửa trực tiếp.
+      </p>
+    );
+  }
+  const coerced = coerceQuizQuestionForType(question, normalizedType);
+  switch (coerced.type) {
     case QuizQuestionType.SINGLE_CHOICE:
-      return <SingleChoiceEditor data={question} onChange={onChange} />;
+      return <SingleChoiceEditor data={coerced} onChange={onChange} />;
     case QuizQuestionType.MULTIPLE_CHOICE:
-      return <MultipleChoiceEditor data={question} onChange={onChange} />;
+      return <MultipleChoiceEditor data={coerced} onChange={onChange} />;
     case QuizQuestionType.TRUE_FALSE:
-      return <TrueFalseEditor data={question} onChange={onChange} />;
+      return <TrueFalseEditor data={coerced} onChange={onChange} />;
     case QuizQuestionType.ORDERING:
-      return <OrderingEditor data={question} onChange={onChange} />;
+      return <OrderingEditor data={coerced} onChange={onChange} />;
     case QuizQuestionType.MATCHING:
-      return <MatchingEditor data={question} onChange={onChange} />;
+      return <MatchingEditor data={coerced} onChange={onChange} />;
     case QuizQuestionType.FILL_IN_BLANK:
-      return <FillInBlankEditor data={question} onChange={onChange} />;
+      return <FillInBlankEditor data={coerced} onChange={onChange} />;
     case QuizQuestionType.PASSAGE_GROUP:
-      return <PassageGroupEditor data={question} onChange={onChange} />;
-    default:
-      return null;
+      return <PassageGroupEditor data={coerced} onChange={onChange} />;
   }
 }

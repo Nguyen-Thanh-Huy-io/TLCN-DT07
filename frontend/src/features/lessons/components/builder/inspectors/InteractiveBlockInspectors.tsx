@@ -291,7 +291,7 @@ const GALLERY_LAYOUT_DESCRIPTION: Record<GalleryLayoutKind, string> = {
   [MediaDisplayLayout.CAROUSEL]:
     'Hiển thị 1 tư liệu kèm bộ đếm 1/N, nút phóng to và chú thích ngay bên dưới — gọn nhất trong cột hẹp.',
   [MediaDisplayLayout.STRIP]:
-    'Trộn tự do nhiều Ảnh, Video, Âm thanh hoặc Tài liệu PDF thành dải cuộn ngang kèm chú thích và Lightbox.',
+    'Hiển thị lần lượt từng tư liệu đơn kèm nút Trái/Phải, chấm chỉ mục và Lightbox phóng to (không thanh cuộn ngang).',
   [MediaDisplayLayout.GRID]:
     'Xếp đều các tư liệu dạng lưới nhiều cột để học sinh quan sát song song kèm chú thích.',
 };

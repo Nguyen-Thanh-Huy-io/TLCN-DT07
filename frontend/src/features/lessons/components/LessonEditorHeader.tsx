@@ -6,13 +6,14 @@ import { ConfirmDialog } from '@/components/common/CommonUi';
 import { useSmartBack } from '@/hooks/useSmartBack';
 import { DifficultyLevel, IconName, ContentStatus } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
-import { AutoSaveState, EditorViewMode, LessonEditorMainTab, LessonHeaderMetaFormProps } from '../types/editor.types';
+import { AutoSaveState, EditorViewMode, LessonEditorMainTab } from '../types/editor.types';
 import { LessonHeaderActions } from './LessonHeaderActions';
 
 interface LessonEditorHeaderProps {
   lessonId: string | null;
   status: ContentStatus;
   isReviewer: boolean;
+  canPublish?: boolean;
   canEdit?: boolean;
   saving: boolean;
   autoSaveState: AutoSaveState;
@@ -50,6 +51,7 @@ export function LessonEditorHeader({
   lessonId,
   status,
   isReviewer,
+  canPublish = false,
   canEdit = true,
   saving,
   autoSaveState,
@@ -148,6 +150,7 @@ export function LessonEditorHeader({
         lessonId={lessonId}
         status={status}
         isReviewer={isReviewer}
+        canPublish={canPublish}
         canEdit={canEdit}
         saving={saving}
         autoSaveState={autoSaveState}
@@ -263,8 +266,6 @@ const SUBHEADER_TOGGLE_BTN_ACTIVE = 'bg-blue-100 text-blue-700 font-bold';
 interface LessonEditorSubHeaderProps {
   activeTab: EditorViewMode;
   onChangeTab: (tab: EditorViewMode) => void;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
   showLeftToc: boolean;
   onToggleLeftToc: () => void;
   showSidebar?: boolean;
@@ -272,13 +273,10 @@ interface LessonEditorSubHeaderProps {
   inline?: boolean;
 }
 
-/** Sub-header: chuyển chế độ xem Soạn thảo/Chia đôi/Xem trước + nút ẩn/hiện
- * cột "Khối nội dung" bên trái, "Thuộc tính" bên phải + Toàn màn hình. */
+/** Sub-header: chuyển chế độ xem Soạn thảo/Xem trước + nút ẩn/hiện cột "Khối" bên trái và "Thuộc tính" bên phải. */
 export function LessonEditorSubHeader({
   activeTab,
   onChangeTab,
-  isFullscreen,
-  onToggleFullscreen,
   showLeftToc,
   onToggleLeftToc,
   showSidebar = false,
@@ -307,17 +305,6 @@ export function LessonEditorSubHeader({
         </button>
         <button
           type="button"
-          className={`hidden lg:flex px-2.5 py-1.5 rounded-md transition items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-            activeTab === EditorViewMode.SPLIT ? ACTIVE_TAB_CLASS : INACTIVE_TAB_CLASS
-          }`}
-          onClick={() => onChangeTab(EditorViewMode.SPLIT)}
-          title="Soạn thảo bên trái, xem kết quả bên phải"
-        >
-          <Icon name={IconName.GRID} size={14} />
-          <span>Chia đôi</span>
-        </button>
-        <button
-          type="button"
           className={`px-2.5 py-1.5 rounded-md transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === EditorViewMode.PREVIEW ? ACTIVE_TAB_CLASS : INACTIVE_TAB_CLASS
           }`}
@@ -330,7 +317,7 @@ export function LessonEditorSubHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {!isFullscreen && activeTab !== EditorViewMode.PREVIEW && (
+        {activeTab !== EditorViewMode.PREVIEW && (
           <button
             type="button"
             onClick={onToggleLeftToc}
@@ -344,7 +331,7 @@ export function LessonEditorSubHeader({
           </button>
         )}
 
-        {!isFullscreen && activeTab === EditorViewMode.EDIT && onToggleSidebar && (
+        {activeTab === EditorViewMode.EDIT && onToggleSidebar && (
           <button
             type="button"
             onClick={onToggleSidebar}
@@ -358,102 +345,7 @@ export function LessonEditorSubHeader({
             <span>Thuộc tính</span>
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={onToggleFullscreen}
-          className={`${SUBHEADER_TOGGLE_BTN_BASE} whitespace-nowrap ${
-            isFullscreen ? SUBHEADER_TOGGLE_BTN_ACTIVE : ''
-          }`}
-          title={isFullscreen ? 'Thu nhỏ giao diện' : 'Mở rộng soạn thảo toàn màn hình'}
-        >
-          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            {isFullscreen ? (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 14h6m0 0v6m0-6L3 21m17-7h-6m0 0v6m0-6l7 7M10 4v6m0 0H4m6 0L3 3m11 7h6m-6 0V4m0 6l7-7" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-            )}
-          </svg>
-          <span className="hidden sm:inline">{isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</span>
-        </button>
-
-        {/* Nút "Thuộc tính" đã bỏ ở đây vì trùng với nút ở header trên (cùng điều khiển showSidebar). */}
       </div>
     </div>
   );
 }
-
-// --- Merged from LessonHeaderMetaForm.tsx ---
-export const LessonHeaderMetaForm: React.FC<LessonHeaderMetaFormProps> = ({
-  data,
-  onChange,
-  topics,
-  disabled = false,
-  className = '',
-}) => {
-  const maxDescLength = 200;
-  const currentDescLength = (data.shortDescription || data.description || '').length;
-  const currentTopic = topics?.find((t) => t.id === data.topicId);
-
-  return (
-    <div
-      data-testid="lesson-header-meta-form"
-      className={`space-y-3 font-sans ${className}`}
-    >
-      {/* 1. Nhãn phân nhóm / Chủ đề bài học */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-md border border-amber-200/70">
-            {currentTopic ? `Chủ đề: ${currentTopic.name}` : 'BÀI HỌC LỊCH SỬ'}
-          </span>
-          {currentTopic?.periodName && (
-            <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">
-              • {currentTopic.periodName}
-            </span>
-          )}
-        </div>
-
-        <span
-          data-testid="desc-counter"
-          className={`text-[11px] font-mono ${
-            currentDescLength > maxDescLength ? 'text-rose-600 font-bold' : 'text-slate-400'
-          }`}
-        >
-          {currentDescLength}/{maxDescLength} ký tự
-        </span>
-      </div>
-
-      {/* 2. Tiêu đề bài học - Dạng headline biên tập thoáng đãng, sang trọng */}
-      <div className="relative group">
-        <input
-          id="input-lesson-title"
-          data-testid="input-lesson-title"
-          type="text"
-          disabled={disabled}
-          value={data.title}
-          onChange={(e) => onChange('title', e.target.value)}
-          placeholder="Nhập tiêu đề bài học (Ví dụ: Chiến dịch Điện Biên Phủ năm 1954)..."
-          className="w-full text-2xl sm:text-3xl lg:text-4xl font-serif font-bold text-slate-900 border-b border-transparent hover:border-slate-200 focus:border-amber-500 pb-1.5 focus:outline-none transition-colors bg-transparent placeholder:text-slate-300 placeholder:font-serif leading-tight"
-        />
-      </div>
-
-      {/* 3. Mô tả ngắn (Giới thiệu & xem trước) */}
-      <div className="relative">
-        <textarea
-          id="textarea-short-desc"
-          data-testid="textarea-short-desc"
-          rows={2}
-          disabled={disabled}
-          value={data.description || data.shortDescription || data.summary || ''}
-          onChange={(e) => {
-            onChange('shortDescription', e.target.value);
-            onChange('description', e.target.value);
-            onChange('summary', e.target.value);
-          }}
-          placeholder="Tóm tắt ngắn gọn bối cảnh và ý nghĩa bài học dùng hiển thị ở thẻ tìm kiếm & danh mục xem trước..."
-          className="w-full text-sm sm:text-base text-slate-600 font-medium p-1 border-b border-transparent hover:border-slate-200 focus:border-amber-400 focus:outline-none transition-colors bg-transparent placeholder:text-slate-400 resize-none leading-relaxed"
-        />
-      </div>
-    </div>
-  );
-};

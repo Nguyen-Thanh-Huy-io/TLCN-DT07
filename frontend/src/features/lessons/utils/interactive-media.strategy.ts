@@ -1,3 +1,4 @@
+import { MediaType } from '@/constants/enums';
 import { UploadApiService } from '@/services/api';
 import { LessonBlockType } from '../types/editor.types';
 import {
@@ -14,6 +15,8 @@ import {
   type MapBlockData,
   type MediaGalleryItem,
   type QuizBlockData,
+  type TimelineBlockData,
+  type TimelineNode,
   type VideoBlockData,
   type VideoChapterItem,
   type VideoCheckpointItem,
@@ -43,6 +46,11 @@ const UPLOADED_ASSET_HINT_RE =
 export function isExternalEmbedVideoUrl(src?: string | null): boolean {
   if (!src?.trim()) return false;
   return EXTERNAL_EMBED_VIDEO_RE.test(src.trim());
+}
+
+/** Khối Video cần gắn React Island khi là tệp tải lên hoặc link nhúng nền tảng ngoài (YouTube/Vimeo) hợp lệ. */
+export function isInteractiveVideoBlock(block: Pick<VideoBlockData, 'src' | 'sourceType'>): boolean {
+  return isUploadedVideoBlock(block) || isExternalEmbedVideoUrl(block.src);
 }
 
 /** Khối Video được coi là tệp tải lên khi `sourceType === UPLOAD` hoặc URL là tệp video trực tiếp (không phải YouTube/Vimeo). */
@@ -299,8 +307,76 @@ export function clearCompletedVideoCheckpoints(scopeKey: string, blockId: string
   }
 }
 
+export interface TimelineRenderableMediaItem {
+  type: MediaAssetKind.IMAGE | MediaAssetKind.VIDEO | MediaAssetKind.AUDIO;
+  url: string;
+  caption?: string;
+}
+
+const DIRECT_TIMELINE_VIDEO_RE = /\.(mp4|webm|ogg)(\?.*)?$/i;
+
+/** Kiểm tra URL video có phải tệp video trực tiếp (.mp4/.webm/.ogg) hay không. */
+export function isDirectTimelineVideoFile(url: string): boolean {
+  return DIRECT_TIMELINE_VIDEO_RE.test(url.trim());
+}
+
+/** Tạo ID ổn định cho React Island video nhúng trong mốc Dòng thời gian. */
+export function buildTimelineVideoIslandId(
+  blockId: string,
+  nodeIdx: number,
+  mediaIdx: number,
+): string {
+  return `${blockId}__tl_${nodeIdx}_${mediaIdx}`;
+}
+
+/** Chuẩn hóa danh sách tư liệu của 1 mốc Dòng thời gian theo đúng thứ tự hiển thị. */
+export function collectTimelineMediaItems(n: TimelineNode): TimelineRenderableMediaItem[] {
+  const items: TimelineRenderableMediaItem[] = [];
+  if (Array.isArray(n.mediaList)) {
+    for (const m of n.mediaList) {
+      if (!m?.url?.trim()) continue;
+      const mediaType =
+        m.type === MediaType.VIDEO
+          ? MediaAssetKind.VIDEO
+          : m.type === MediaAssetKind.AUDIO
+            ? MediaAssetKind.AUDIO
+            : MediaAssetKind.IMAGE;
+      items.push({ type: mediaType, url: m.url.trim(), caption: m.caption });
+    }
+  }
+  const thumb = n.thumbnailUrl?.trim();
+  if (thumb && !items.some((i) => i.type === MediaAssetKind.IMAGE && i.url === thumb)) {
+    items.unshift({ type: MediaAssetKind.IMAGE, url: thumb, caption: n.mediaCaption });
+  }
+  return items;
+}
+
+function collectTimelineVideoIslands(
+  block: TimelineBlockData,
+  result: InteractiveBlockItem[],
+): void {
+  if (block.displayConfig?.showImage === false) return;
+  const rawNodes = Array.isArray(block.nodes) ? block.nodes : [];
+  rawNodes.forEach((node, origNodeIdx) => {
+    const mediaItems = collectTimelineMediaItems(node);
+    mediaItems.forEach((item, mediaIdx) => {
+      if (item.type !== MediaAssetKind.VIDEO) return;
+      if (isDirectTimelineVideoFile(item.url)) return;
+      if (!isExternalEmbedVideoUrl(item.url)) return;
+      result.push({
+        id: buildTimelineVideoIslandId(block.id, origNodeIdx, mediaIdx),
+        type: LessonBlockType.VIDEO,
+        sourceType: VideoSourceKind.URL,
+        src: item.url,
+        caption: '',
+      });
+    });
+  });
+}
+
 /**
- * Thu thập mọi khối cần gắn React Portal Island (`QUIZ`, `VIDEO` tải lên, `IMAGE` tương tác),
+ * Thu thập mọi khối cần gắn React Portal Island (`QUIZ`, `VIDEO` tải lên / nhúng,
+ * `IMAGE` tương tác, và video nhúng bên trong mốc `TIMELINE`),
  * kể cả các khối nằm lồng bên trong cột của `SECTION_ROW`.
  * Trả về mảng JSON tuần tự hoá được qua ranh giới Server ➔ Client Component của Next.js.
  */
@@ -310,7 +386,7 @@ export function collectInteractiveBlocks(blocks: readonly LessonBlockItem[]): In
     for (const block of items) {
       if (block.type === LessonBlockType.QUIZ) {
         result.push(block);
-      } else if (block.type === LessonBlockType.VIDEO && isUploadedVideoBlock(block)) {
+      } else if (block.type === LessonBlockType.VIDEO && isInteractiveVideoBlock(block)) {
         result.push(block);
       } else if (block.type === LessonBlockType.IMAGE && isUploadedOrInteractiveImageBlock(block)) {
         result.push(block);
@@ -323,6 +399,8 @@ export function collectInteractiveBlocks(blocks: readonly LessonBlockItem[]): In
         result.push(block);
       } else if (block.type === LessonBlockType.MAP) {
         result.push(block);
+      } else if (block.type === LessonBlockType.TIMELINE) {
+        collectTimelineVideoIslands(block, result);
       } else if (block.type === LessonBlockType.SECTION_ROW) {
         block.columns.forEach((col) => visit(col.blocks));
       }

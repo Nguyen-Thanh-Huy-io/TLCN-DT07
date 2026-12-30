@@ -32,7 +32,7 @@ export function useSmartBack(
     if (
       typeof window !== 'undefined' &&
       window.history.length > 1 &&
-      document.referrer.startsWith(window.location.origin)
+      (!document.referrer || document.referrer.startsWith(window.location.origin))
     ) {
       router.back();
       return;

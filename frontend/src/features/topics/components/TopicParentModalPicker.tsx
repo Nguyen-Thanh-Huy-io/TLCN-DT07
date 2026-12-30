@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { TopicItem } from '@/types/models';
 import { Icon } from '@/components/icons/Icon';
-import { IconName } from '@/constants/enums';
+import { ContentStatus, IconName } from '@/constants/enums';
 
 export interface TopicParentModalPickerProps {
   isOpen: boolean;
@@ -19,6 +19,8 @@ export interface TopicParentModalPickerProps {
   maxDepth?: number | null;
   disabledTopicIds?: ReadonlySet<string>;
   disabledReasonText?: string;
+  /** Mặc định chỉ cho chọn chủ đề đã xuất bản (giữ lại chủ đề đang gắn sẵn để người dùng thấy mà đổi). */
+  publishedOnly?: boolean;
 }
 
 interface TreePickerNode {
@@ -57,12 +59,29 @@ function collectDescendantTopicIds(topics: TopicItem[], rootId?: string): Set<st
   return descendants;
 }
 
+function filterPublishedTopics(topics: TopicItem[], selectedParentId: string | null): TopicItem[] {
+  const byId = new Map(topics.map((t) => [t.id, t]));
+  const kept = new Set<string>();
+  for (const t of topics) {
+    if (!t.status || t.status === ContentStatus.PUBLISHED || t.id === selectedParentId) {
+      let cur: TopicItem | undefined = t;
+      while (cur && !kept.has(cur.id)) {
+        kept.add(cur.id);
+        cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+      }
+    }
+  }
+  return topics.filter((t) => kept.has(t.id));
+}
+
 function buildTopicTreeNodes(
   topics: TopicItem[],
   descendantIds: Set<string>,
   maxDepth: number | null,
   disabledTopicIds?: ReadonlySet<string>,
   disabledReasonText?: string,
+  publishedOnly = true,
+  selectedParentId: string | null = null,
 ): TreePickerNode[] {
   const childrenMap = new Map<string, TopicItem[]>();
   const rootTopics: TopicItem[] = [];
@@ -79,14 +98,18 @@ function buildTopicTreeNodes(
     const isDescendant = descendantIds.has(topic.id);
     const isExplicitlyDisabled = Boolean(disabledTopicIds?.has(topic.id));
     const isDepthExceeded = maxDepth !== null && maxDepth > 0 && depth >= maxDepth;
-    const isSelectable = !isDescendant && !isExplicitlyDisabled && !isDepthExceeded;
+    const isUnpublished =
+      publishedOnly && Boolean(topic.status) && topic.status !== ContentStatus.PUBLISHED && topic.id !== selectedParentId;
+    const isSelectable = !isDescendant && !isExplicitlyDisabled && !isDepthExceeded && !isUnpublished;
     const disabledReason = isDescendant
       ? 'Không thể chọn chính chủ đề này hoặc chủ đề con của nó'
       : isExplicitlyDisabled
         ? (disabledReasonText ?? 'Không thể chọn chủ đề này')
-        : isDepthExceeded
-          ? 'Đã đạt giới hạn độ sâu phân cấp tối đa'
-          : undefined;
+        : isUnpublished
+          ? 'Chủ đề chưa xuất bản'
+          : isDepthExceeded
+            ? 'Đã đạt giới hạn độ sâu phân cấp tối đa'
+            : undefined;
     const currentPath = [...ancestorNames, topic.name];
     const rawChildren = childrenMap.get(topic.id) || [];
     return {
@@ -122,6 +145,7 @@ export function TopicParentModalPicker({
   maxDepth = null,
   disabledTopicIds,
   disabledReasonText,
+  publishedOnly = true,
 }: TopicParentModalPickerProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [tempSelectedId, setTempSelectedId] = useState<string | null>(selectedParentId);
@@ -139,10 +163,14 @@ export function TopicParentModalPicker({
     });
   }, [isOpen, selectedParentId, topics]);
 
-  const descendantIds = useMemo(() => collectDescendantTopicIds(topics, currentTopicId), [topics, currentTopicId]);
+  const visibleTopics = useMemo(
+    () => (publishedOnly ? filterPublishedTopics(topics, selectedParentId) : topics),
+    [publishedOnly, topics, selectedParentId],
+  );
+  const descendantIds = useMemo(() => collectDescendantTopicIds(visibleTopics, currentTopicId), [visibleTopics, currentTopicId]);
   const treeNodes = useMemo(
-    () => buildTopicTreeNodes(topics, descendantIds, maxDepth, disabledTopicIds, disabledReasonText),
-    [topics, descendantIds, maxDepth, disabledTopicIds, disabledReasonText],
+    () => buildTopicTreeNodes(visibleTopics, descendantIds, maxDepth, disabledTopicIds, disabledReasonText, publishedOnly, selectedParentId),
+    [visibleTopics, descendantIds, maxDepth, disabledTopicIds, disabledReasonText, publishedOnly, selectedParentId],
   );
 
   const selectedSummary = useMemo(() => {
@@ -353,7 +381,14 @@ function TreeNodeItem({ node, tempSelectedId, onSelectId, expandedMap, onToggleE
           <Icon name={IconName.FOLDER} size={14} className={`mt-0.5 shrink-0 ${iconStyle}`} />
 
           <div className="min-w-0 flex-1">
-            <div className="truncate font-semibold" title={node.topic.name}>{node.topic.name}</div>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="truncate font-semibold" title={node.topic.name}>{node.topic.name}</span>
+              {node.topic.status && node.topic.status !== ContentStatus.PUBLISHED && (
+                <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                  {node.topic.status === ContentStatus.ARCHIVED ? 'Đã lưu trữ' : 'Bản nháp'}
+                </span>
+              )}
+            </div>
             {showBreadcrumb && node.depth > 0 && <div className="mt-0.5 truncate text-[11px] font-normal text-slate-500">{node.breadcrumbPath}</div>}
           </div>
         </div>

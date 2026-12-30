@@ -110,10 +110,6 @@ function filterNodes(nodes: TocNode[], query: string): TocNode[] {
   return nodes.map((n) => matchesQuery(n, q)).filter((n): n is TocNode => n !== null);
 }
 
-function countDescendants(node: TocNode): number {
-  return (node.children ?? []).length;
-}
-
 function TocNodeRow({
   node,
   depth,
@@ -154,11 +150,7 @@ function TocNodeRow({
         >
           <span className="sk-tree-text">
             <strong>{node.title}</strong>
-            <small>
-              {node.subtitle ? `${node.subtitle} · ` : ''}
-              {node.count} mục
-              {hasChildren ? ` · ${countDescendants(node)} chủ đề con` : ''}
-            </small>
+            {node.subtitle ? <small>{node.subtitle}</small> : null}
           </span>
         </button>
         {hasChildren && (

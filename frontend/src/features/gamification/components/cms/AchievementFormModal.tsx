@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Award, ImagePlus, Loader2, Trash2, X } from 'lucide-react';
+import { Award, CheckCircle2, ImagePlus, Loader2, Trash2, X } from 'lucide-react';
+import { isInternalUploadUrl } from '@/constants/api-url';
 import { extractErrorMessage } from '@/services/api';
 import { UploadApiService } from '@/services/api';
 import {
@@ -191,13 +192,20 @@ export function AchievementFormModal({
                 {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
                 Tải ảnh lên
               </button>
-              <input
-                type="text"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="Hoặc dán URL ảnh huy hiệu…"
-                className="min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#8B261E]"
-              />
+              {isInternalUploadUrl(imageUrl) ? (
+                <div className="flex min-w-[180px] flex-1 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs font-semibold text-emerald-900">
+                  <CheckCircle2 size={14} className="shrink-0 text-emerald-600" aria-hidden="true" />
+                  <span className="truncate">Đã tải ảnh huy hiệu lên</span>
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="Hoặc dán URL ảnh huy hiệu…"
+                  className="min-w-[180px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#8B261E]"
+                />
+              )}
             </div>
 
             <div>

@@ -65,10 +65,14 @@ export function resolveBackendAssetUrl(value?: string | null): string {
 
 const UPLOADS_PATH_PREFIX = '/uploads/';
 const LOCAL_UPLOAD_URL_REGEX = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/uploads\//i;
+const R2_UPLOAD_URL_REGEX = /^https?:\/\/[^/]+\.(?:r2\.dev|r2\.cloudflarestorage\.com)\/(?:[^/]+\/)*uploads\//i;
+const CLOUD_UPLOAD_URL_REGEX = /^https?:\/\/(?:res\.cloudinary\.com|storage\.googleapis\.com)\/[^?#]*\/hisgo\/uploads\//i;
+const HISGO_UPLOAD_PATH_REGEX = /^https?:\/\/[^/]+\/hisgo\/uploads\//i;
 
 /**
  * Kiểm tra đường dẫn có phải tệp tải lên nội bộ (`/uploads/...`, `localhost:5000/uploads/...`,
- * hoặc `${API_BASE_URL}/uploads/...`) để ẩn URL thô khỏi các ô nhập liệu người dùng.
+ * `${API_BASE_URL}/uploads/...`, Cloudflare R2, Cloudinary hoặc GCS `/hisgo/uploads/...`)
+ * để ẩn URL thô khỏi các ô nhập liệu người dùng.
  */
 export function isInternalUploadUrl(value?: string | null): boolean {
   if (!value) return false;
@@ -77,6 +81,9 @@ export function isInternalUploadUrl(value?: string | null): boolean {
   return (
     trimmed.startsWith(UPLOADS_PATH_PREFIX) ||
     LOCAL_UPLOAD_URL_REGEX.test(trimmed) ||
+    R2_UPLOAD_URL_REGEX.test(trimmed) ||
+    CLOUD_UPLOAD_URL_REGEX.test(trimmed) ||
+    HISGO_UPLOAD_PATH_REGEX.test(trimmed) ||
     trimmed.startsWith(`${API_BASE_URL}${UPLOADS_PATH_PREFIX}`)
   );
 }

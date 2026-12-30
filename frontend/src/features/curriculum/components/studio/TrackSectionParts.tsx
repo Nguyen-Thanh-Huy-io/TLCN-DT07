@@ -149,7 +149,15 @@ function TrackHeaderActions({
             className={TRACK_BATCH_BTN_CLASS}
           >
             {canPublish ? <Upload size={12} /> : <Send size={12} />}
-            <span>{canPublish ? 'Xuất bản mạch' : 'Gửi duyệt'}</span>
+            <span>
+              {track.status === ContentStatus.PUBLISHED
+                ? canPublish
+                  ? `Xuất bản ${ownedSubmittableCount} chặng`
+                  : `Gửi duyệt ${ownedSubmittableCount} chặng`
+                : canPublish
+                  ? 'Xuất bản mạch'
+                  : 'Gửi duyệt'}
+            </span>
           </button>
         )}
       {isTrackOwner && !isTrackArchived && onCreateStageInTrack && (

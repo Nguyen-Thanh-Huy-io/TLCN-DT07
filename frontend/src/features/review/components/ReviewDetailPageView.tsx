@@ -277,10 +277,10 @@ function BlogReviewDetailPage({ id }: { readonly id: string }) {
   };
 
   return (
-    <div className="min-w-0 rounded-2xl border border-[#E5D9C5] bg-[#FAF6EE] shadow-2xs">
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-[#E5D9C5] bg-[#FAF6EE]/95 px-5 py-3 backdrop-blur-sm">
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-2xs">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-slate-200 bg-white/95 px-5 py-3 backdrop-blur-sm">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="shrink-0 border-r border-[#DFD2BC] pr-3">
+          <div className="shrink-0 border-r border-slate-200 pr-3">
             <SmartBackButton fallbackHref={APP_ROUTES.REVIEW} />
           </div>
           <div className="min-w-0">
@@ -288,11 +288,11 @@ function BlogReviewDetailPage({ id }: { readonly id: string }) {
               <span className="rounded-md bg-violet-100 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-violet-800">
                 Duyệt bài Blog
               </span>
-              <span className="rounded-full border border-[#DFD2BC] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#5C4E3C]">
+              <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
                 {STATUS_LABEL_MAP[post.status] ?? post.status}
               </span>
             </div>
-            <p className="mt-0.5 truncate text-sm font-bold text-[#1F2A2B]">{post.title}</p>
+            <p className="mt-0.5 truncate text-sm font-bold text-slate-900">{post.title}</p>
           </div>
         </div>
       </header>
@@ -311,7 +311,7 @@ function BlogReviewDetailPage({ id }: { readonly id: string }) {
         />
       </div>
 
-      <footer className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-[#E5D9C5] bg-white/95 px-5 py-3.5 backdrop-blur-sm">
+      <footer className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border-t border-slate-200 bg-white/95 px-5 py-3.5 backdrop-blur-sm">
         {isPending ? (
           <>
             <p className="text-xs text-slate-500">Kiểm tra nội dung, trích dẫn và hình ảnh trước khi xuất bản.</p>

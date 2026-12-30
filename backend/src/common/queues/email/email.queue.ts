@@ -111,7 +111,11 @@ export class EmailQueueService {
           emailStatus: EmailStatus.sent,
         },
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        this.logger.warn(
+          `Không cập nhật được trạng thái emailHistory authId=${authId} type=${emailType}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
   }
 
   async sendVerificationEmail(

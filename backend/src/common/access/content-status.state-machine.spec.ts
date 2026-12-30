@@ -52,14 +52,37 @@ describe('ContentStatusStateMachine', () => {
     ).toThrow(ForbiddenException);
   });
 
-  it('siết chặt Editorial (lesson, article): chặn đặt PUBLISHED/REJECTED trực tiếp ngoài endpoint Review', () => {
-    for (const model of ['lesson', 'article'] as const) {
+  it('cho phép Reviewer (ADMIN/SUPERADMIN) đặt PUBLISHED trực tiếp từ null, DRAFT, REJECTED trên Editorial models nhưng vẫn chặn REJECTED ngoài endpoint Review', () => {
+    for (const model of [
+      'lesson',
+      'article',
+      'learningPath',
+      'timeline',
+    ] as const) {
+      for (const from of [
+        null,
+        ContentStatus.DRAFT,
+        ContentStatus.REJECTED,
+        ContentStatus.PENDING_REVIEW,
+      ] as const) {
+        expect(() =>
+          assertContentStatusTransition({
+            model,
+            from,
+            to: ContentStatus.PUBLISHED,
+            isReviewer: true,
+            viaReviewEndpoint: false,
+          }),
+        ).not.toThrow();
+      }
+
       expect(() =>
         assertContentStatusTransition({
           model,
-          from: ContentStatus.DRAFT,
-          to: ContentStatus.PUBLISHED,
+          from: ContentStatus.PENDING_REVIEW,
+          to: ContentStatus.REJECTED,
           isReviewer: true,
+          viaReviewEndpoint: false,
         }),
       ).toThrow(ForbiddenException);
 
@@ -67,11 +90,11 @@ describe('ContentStatusStateMachine', () => {
         assertContentStatusTransition({
           model,
           from: ContentStatus.PENDING_REVIEW,
-          to: ContentStatus.PUBLISHED,
+          to: ContentStatus.REJECTED,
           isReviewer: true,
-          viaReviewEndpoint: false,
+          viaReviewEndpoint: true,
         }),
-      ).toThrow(ForbiddenException);
+      ).not.toThrow();
 
       expect(() =>
         assertContentStatusTransition({
@@ -86,12 +109,7 @@ describe('ContentStatusStateMachine', () => {
   });
 
   it('cho phép Reviewer chuyển thẳng DRAFT → PUBLISHED với Structural models', () => {
-    for (const model of [
-      'topic',
-      'timeline',
-      'learningPath',
-      'chapter',
-    ] as const) {
+    for (const model of ['topic', 'chapter'] as const) {
       expect(() =>
         assertContentStatusTransition({
           model,

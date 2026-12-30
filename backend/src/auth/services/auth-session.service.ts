@@ -216,7 +216,11 @@ export class AuthSessionService {
     let decoded: { userId: string; jti?: string };
     try {
       decoded = this.authUtilsService.verifyRefreshToken(refreshToken);
-    } catch {
+    } catch (error) {
+      this.customLogger.warn(
+        `Refresh token verification failed during logout for user ${userId}: ${error instanceof Error ? error.message : String(error)}`,
+        `${LOG_CONTEXT}.logout`,
+      );
       return { message: 'Logged out successfully' };
     }
 
@@ -271,7 +275,11 @@ export class AuthSessionService {
         throw new Error('Missing JTI in token');
       }
       decoded = { userId: payload.userId, jti: payload.jti };
-    } catch {
+    } catch (error) {
+      this.customLogger.warn(
+        `Invalid or expired refresh token: ${error instanceof Error ? error.message : String(error)}`,
+        `${LOG_CONTEXT}.decodeVerifiedRefreshToken`,
+      );
       throw AppError.unauthorized('Invalid or expired refresh token');
     }
 

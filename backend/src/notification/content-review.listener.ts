@@ -1,11 +1,12 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { NotificationType } from '@prisma/client';
+import { NotificationType, UserRole } from '@prisma/client';
 import {
   CONTENT_REVIEW_EVENTS,
   ReviewDecision,
   ReviewedContentKind,
   type ContentReviewedPayload,
+  type ContentSubmittedPayload,
 } from '../common/constants/content-review-events.constant';
 import { EmailQueueService } from '../common/queues/email/email.queue';
 import { PrismaService } from '../common/services/prisma.service';
@@ -16,6 +17,8 @@ const CONTENT_KIND_LABELS: Record<ReviewedContentKind, string> = {
   [ReviewedContentKind.ARTICLE]: 'Bài viết',
   [ReviewedContentKind.TIMELINE]: 'Dòng thời gian',
   [ReviewedContentKind.REVISION]: 'Bản đề xuất chỉnh sửa',
+  [ReviewedContentKind.LEARNING_PATH]: 'Lộ trình học',
+  [ReviewedContentKind.CURRICULUM_TRACK]: 'Mạch tiến trình',
 };
 
 function formatReviewCopy(payload: ContentReviewedPayload) {
@@ -69,6 +72,41 @@ export class ContentReviewListener {
       message,
       payload.linkUrl,
     );
+  }
+
+  @OnEvent(CONTENT_REVIEW_EVENTS.SUBMITTED, { async: true })
+  async handleContentSubmitted(
+    payload: ContentSubmittedPayload,
+  ): Promise<void> {
+    const kindLabel = CONTENT_KIND_LABELS[payload.kind] ?? 'Nội dung';
+    const detailSuffix = payload.detail ? ` (${payload.detail})` : '';
+    const title = `${kindLabel} mới chờ kiểm duyệt`;
+    const message = `"${payload.title}"${detailSuffix} vừa được gửi duyệt.`;
+
+    try {
+      const reviewers = await this.prisma.authUser.findMany({
+        where: {
+          role: UserRole.ADMIN,
+          ...(payload.authorId ? { id: { not: payload.authorId } } : {}),
+        },
+        select: { id: true },
+      });
+      await Promise.all(
+        reviewers.map((reviewer) =>
+          this.dispatchInAppNotice(
+            reviewer.id,
+            NotificationType.OFFICIAL_REPLY,
+            title,
+            message,
+            payload.linkUrl,
+          ),
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không tìm được người duyệt cho ${payload.kind} ${payload.contentId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async dispatchInAppNotice(

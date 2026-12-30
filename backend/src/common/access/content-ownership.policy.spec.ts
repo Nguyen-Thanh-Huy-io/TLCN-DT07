@@ -5,6 +5,7 @@ import {
   assertCanReadManagedContent,
   assertCanWriteManagedContent,
   buildManagedContentVisibilityWhere,
+  canArchiveOwnedContent,
   isArchiveStatusOnlyPatch,
   isOwnershipEnforcedModel,
 } from './content-ownership.policy';
@@ -89,7 +90,7 @@ describe('ContentOwnershipPolicy', () => {
       ).toThrow(ForbiddenException);
     });
 
-    it('cho phép Reviewer lưu trữ (PUBLISHED → ARCHIVED) hoặc khôi phục (ARCHIVED → DRAFT) thuần trạng thái', () => {
+    it('cho phép Reviewer lưu trữ (PUBLISHED → ARCHIVED) hoặc khôi phục (ARCHIVED → DRAFT) thuần trạng thái trên bài của MODERATOR/USER/legacy và chặn trên bài của ADMIN/SUPERADMIN khác', () => {
       expect(
         isArchiveStatusOnlyPatch(
           'PATCH',
@@ -97,20 +98,77 @@ describe('ContentOwnershipPolicy', () => {
           ContentStatus.PUBLISHED,
         ),
       ).toBe(true);
+      expect(
+        canArchiveOwnedContent(OTHER_REVIEWER, OWNER_ID, UserRole.MODERATOR),
+      ).toBe(true);
+      expect(
+        canArchiveOwnedContent(OTHER_REVIEWER, OWNER_ID, UserRole.USER),
+      ).toBe(true);
+      expect(canArchiveOwnedContent(OTHER_REVIEWER, null, null)).toBe(true);
+      expect(
+        canArchiveOwnedContent(
+          OTHER_REVIEWER,
+          OTHER_REVIEWER.userId,
+          UserRole.ADMIN,
+        ),
+      ).toBe(true);
+      expect(
+        canArchiveOwnedContent(OTHER_REVIEWER, 'admin-2', UserRole.ADMIN),
+      ).toBe(false);
+      expect(
+        canArchiveOwnedContent(
+          OTHER_REVIEWER,
+          SUPERADMIN.userId,
+          UserRole.SUPERADMIN,
+        ),
+      ).toBe(false);
+      expect(
+        canArchiveOwnedContent(SUPERADMIN, 'admin-2', UserRole.ADMIN),
+      ).toBe(true);
       expect(() =>
         assertCanWriteManagedContent(
           { status: ContentStatus.PUBLISHED, createdBy: OWNER_ID },
           OTHER_REVIEWER,
-          { method: 'PATCH', body: { status: ContentStatus.ARCHIVED } },
+          {
+            method: 'PATCH',
+            body: { status: ContentStatus.ARCHIVED },
+            ownerRole: UserRole.MODERATOR,
+          },
         ),
       ).not.toThrow();
       expect(() =>
         assertCanWriteManagedContent(
           { status: ContentStatus.ARCHIVED, createdBy: OWNER_ID },
           OTHER_REVIEWER,
-          { method: 'PATCH', body: { status: ContentStatus.DRAFT } },
+          {
+            method: 'PATCH',
+            body: { status: ContentStatus.DRAFT },
+            ownerRole: UserRole.MODERATOR,
+          },
         ),
       ).not.toThrow();
+      expect(() =>
+        assertCanWriteManagedContent(
+          { status: ContentStatus.PUBLISHED, createdBy: 'admin-2' },
+          OTHER_REVIEWER,
+          {
+            method: 'PATCH',
+            body: { status: ContentStatus.ARCHIVED },
+            ownerRole: UserRole.ADMIN,
+          },
+        ),
+      ).toThrow(ForbiddenException);
+      expect(() =>
+        assertCanWriteManagedContent(
+          { status: ContentStatus.PUBLISHED, createdBy: SUPERADMIN.userId },
+          OTHER_REVIEWER,
+          {
+            method: 'PATCH',
+            body: { status: ContentStatus.ARCHIVED },
+            ownerRole: UserRole.SUPERADMIN,
+          },
+        ),
+      ).toThrow(ForbiddenException);
       // Kèm sửa tiêu đề khi lưu trữ vẫn bị chặn
       expect(() =>
         assertCanWriteManagedContent(
@@ -119,6 +177,7 @@ describe('ContentOwnershipPolicy', () => {
           {
             method: 'PATCH',
             body: { status: ContentStatus.ARCHIVED, title: 'Đổi tên' },
+            ownerRole: UserRole.MODERATOR,
           },
         ),
       ).toThrow(ForbiddenException);

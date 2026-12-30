@@ -22,7 +22,9 @@ import {
 import {
   assertCanCreateManagedContent,
   assertCanWriteManagedContent,
+  isArchiveStatusOnlyPatch,
   isOwnershipEnforcedModel,
+  resolveOwnerRoleForArchive,
   type OwnedContentRecord,
 } from './content-ownership.policy';
 import { currentUser } from './roles.guard';
@@ -109,9 +111,15 @@ export class ContentWriteGuard implements CanActivate {
 
     // Cách ly quyền sở hữu tác giả cho Lesson/Article trước khi tạo bản sửa chờ duyệt (PROPOSE).
     if (currentRecord && isOwnershipEnforcedModel(resource?.model)) {
+      const ownerRole = await this.resolveArchiveOwnerRole(
+        currentRecord,
+        user,
+        request,
+      );
       assertCanWriteManagedContent(currentRecord, user, {
         method: request.method,
         body: request.body,
+        ownerRole,
       });
     }
 
@@ -134,6 +142,29 @@ export class ContentWriteGuard implements CanActivate {
       throw new ForbiddenException(ACCESS_MESSAGES.EDITOR_LOCKED);
     }
     return true;
+  }
+
+  private async resolveArchiveOwnerRole(
+    currentRecord: OwnedContentRecord,
+    user: { userId?: string; role: string },
+    request: Request,
+  ): Promise<string | null> {
+    if (
+      !currentRecord.createdBy ||
+      currentRecord.createdBy === user.userId ||
+      !isArchiveStatusOnlyPatch(
+        request.method,
+        request.body,
+        currentRecord.status,
+      )
+    ) {
+      return null;
+    }
+    return resolveOwnerRoleForArchive(
+      this.prisma,
+      user,
+      currentRecord.createdBy,
+    );
   }
 
   private handleVersionedDirective(
@@ -178,6 +209,10 @@ export class ContentWriteGuard implements CanActivate {
       timeline: () => this.prisma.timeline.findUnique(statusWhere),
       topic: () => this.prisma.topic.findUnique(statusWhere),
       learningPath: () => this.prisma.learningPath.findUnique(statusWhere),
+      curriculumTrack: () =>
+        typeof this.prisma.curriculumTrack?.findUnique === 'function'
+          ? this.prisma.curriculumTrack.findUnique(statusWhere)
+          : Promise.resolve(null),
       chapter: () => this.prisma.chapter.findUnique(statusWhere),
     };
     const row = await finders[model]();

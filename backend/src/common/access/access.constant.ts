@@ -44,6 +44,8 @@ export const ACCESS_MESSAGES = {
     'Nội dung đang lưu trữ chỉ khôi phục được về bản nháp, rồi mới gửi duyệt / xuất bản lại.',
   NOT_CONTENT_OWNER:
     'Chỉ tác giả tạo nội dung mới được chỉnh sửa hoặc xóa bài này.',
+  ARCHIVE_HIERARCHY_FORBIDDEN:
+    'Bạn chỉ được lưu trữ hoặc khôi phục nội dung của chính mình, của Biên tập viên (MODERATOR) hoặc người dùng.',
   SUPERADMIN_NO_EDITORIAL_WRITE:
     'Tài khoản Quản trị hệ thống không trực tiếp tạo hoặc chỉnh sửa nội dung biên tập — chỉ Quản lý nội dung và Biên tập viên thực hiện.',
   PRIVATE_DRAFT_FORBIDDEN:

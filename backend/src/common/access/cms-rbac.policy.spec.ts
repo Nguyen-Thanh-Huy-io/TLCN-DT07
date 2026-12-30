@@ -25,10 +25,11 @@ describe('CMS_RBAC_POLICY (Single Source of Truth)', () => {
     }
   });
 
-  it('Bài viết, Bài học, Quiz & Câu hỏi: chỉ Biên tập viên & Quản lý nội dung được tạo/sửa (SuperAdmin bị tách bạch)', () => {
+  it('Bài viết, Bài học, Dòng thời gian, Quiz & Câu hỏi: chỉ Biên tập viên & Quản lý nội dung được tạo/sửa (SuperAdmin bị tách bạch)', () => {
     for (const resource of [
       CmsResource.ARTICLE,
       CmsResource.LESSON,
+      CmsResource.TIMELINE,
       CmsResource.QUIZ,
       CmsResource.QUESTION,
     ]) {

@@ -12,6 +12,7 @@ export enum VertexAuthSource {
 export interface GenerateAiJsonOptions {
   systemPrompt: string;
   userPrompt: string;
+  model?: string;
   temperature?: number;
   maxOutputTokens?: number;
   timeoutMs?: number;

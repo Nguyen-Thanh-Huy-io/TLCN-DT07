@@ -36,6 +36,7 @@ interface AppConfig {
   google_cloud_service_account_json: string;
   gemini_api_key: string;
   gemini_model: string;
+  gemini_query_rewrite_model: string;
   // Vertex AI RAG Engine
   google_cloud_rag_location: string;
   google_cloud_rag_corpus: string;
@@ -89,6 +90,9 @@ const config: AppConfig = {
     process.env.GOOGLE_CLOUD_AI_MODEL ||
     process.env.GEMINI_MODEL ||
     'gemini-3.5-flash-lite'
+  ).trim(),
+  gemini_query_rewrite_model: (
+    process.env.GEMINI_QUERY_REWRITE_MODEL || 'gemini-2.5-flash-lite'
   ).trim(),
   // Vertex AI RAG Engine
   google_cloud_rag_location: (

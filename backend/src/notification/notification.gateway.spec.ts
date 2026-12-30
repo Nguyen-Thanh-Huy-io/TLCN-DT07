@@ -67,6 +67,7 @@ describe('NotificationGateway (H5)', () => {
 
     expect(socket.disconnect).not.toHaveBeenCalled();
     expect(socket.data).toEqual({ userId: 'u1' });
+    expect(socket.join).toHaveBeenCalledWith('user:u1');
   });
 
   it('xác thực handshake token từ Authorization Bearer header', async () => {
@@ -141,6 +142,33 @@ describe('NotificationGateway (H5)', () => {
     await gateway.handleJoinUserRoom(unauthSocket as unknown as Socket);
     expect(unauthSocket.join).not.toHaveBeenCalled();
     expect(unauthSocket.disconnect).toHaveBeenCalledWith(true);
+  });
+
+  it('không đá văng socket khi client bắn join-user-room lúc handleConnection đang chờ xác thực JWT', async () => {
+    const token = signToken({ userId: 'u1', role: 'USER', tokenVersion: 1 });
+    let resolveRedis!: (value: null) => void;
+    mockRedis.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRedis = resolve;
+        }),
+    );
+
+    const socket = createSocket({
+      handshake: { auth: { token }, headers: {} },
+    });
+
+    const connectPromise = gateway.handleConnection(
+      socket as unknown as Socket,
+    );
+    const joinPromise = gateway.handleJoinUserRoom(socket as unknown as Socket);
+
+    resolveRedis(null);
+    await Promise.all([connectPromise, joinPromise]);
+
+    expect(socket.disconnect).not.toHaveBeenCalled();
+    expect(socket.data).toEqual({ userId: 'u1' });
+    expect(socket.join).toHaveBeenCalledWith('user:u1');
   });
 
   it('phát notification:new tới đúng phòng người nhận và an toàn khi server chưa khởi tạo', () => {

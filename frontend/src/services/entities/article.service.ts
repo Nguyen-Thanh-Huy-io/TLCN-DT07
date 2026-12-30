@@ -1,3 +1,4 @@
+import { notifyCategoryChange } from './category-changes';
 import api, { parsePaginatedResponse, type PaginatedResult } from '../api';
 import type { RevisionPendingResponse } from './content-revision.service';
 import type { ArticleMetadata } from '../public/public-content.service';
@@ -147,12 +148,17 @@ export const CategoryApiService = {
     return Array.isArray(data) ? data : [];
   },
   async create(payload: Partial<CategoryItem>): Promise<CategoryItem> {
-    return unwrap(await api.post('/categories', payload));
+    const created = unwrap<CategoryItem>(await api.post('/categories', payload));
+    notifyCategoryChange();
+    return created;
   },
   async update(id: string, payload: Partial<CategoryItem>): Promise<CategoryItem> {
-    return unwrap(await api.patch(`/categories/${id}`, payload));
+    const updated = unwrap<CategoryItem>(await api.patch(`/categories/${id}`, payload));
+    notifyCategoryChange();
+    return updated;
   },
   async remove(id: string): Promise<void> {
     await api.delete(`/categories/${id}`);
+    notifyCategoryChange();
   },
 };

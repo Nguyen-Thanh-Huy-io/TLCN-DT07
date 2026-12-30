@@ -93,6 +93,14 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
           },
         }),
       );
+      expect(prisma.category.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { slug: 'nhan-vat', isActive: true },
+          include: expect.objectContaining({
+            children: expect.objectContaining({ where: { isActive: true } }),
+          }),
+        }),
+      );
       expect(result.articles[0]).toMatchObject({ id: 'a1', dateLabel: '938' });
     });
 

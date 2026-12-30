@@ -59,7 +59,10 @@ export default async function BaiVietArchivePage({
     tags: tag?.trim() ? [tag.trim()] : undefined,
   });
 
-  const remountKey = [categorySlug ?? '', topicSlug ?? '', tag ?? ''].join(':');
+  const remountKey = [
+    categorySlug ?? '', topicSlug ?? '', tag ?? '',
+    categories.map((category) => category.id).join(','),
+  ].join(':');
 
   return (
     <main>

@@ -94,6 +94,7 @@ export function invalidateAllPublicCaches(): void {
 
 export class PublicTtlCache {
   private readonly store = new Map<string, CacheEntry<unknown>>();
+  private generation = 0;
   private readonly ttlMs: number;
   private readonly maxEntries: number;
   private readonly shouldBypass: () => boolean;
@@ -119,12 +120,15 @@ export class PublicTtlCache {
       this.store.delete(key);
     }
 
+    const generation = this.generation;
     const value = await loader();
-    this.set(key, value, now);
+    // A write may have invalidated the cache while this read was in flight.
+    if (generation === this.generation) this.set(key, value, now);
     return value;
   }
 
   clear(): void {
+    this.generation++;
     this.store.clear();
   }
 

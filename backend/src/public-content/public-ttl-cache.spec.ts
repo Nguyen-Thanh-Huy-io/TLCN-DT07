@@ -154,6 +154,19 @@ describe('PublicTtlCache', () => {
     expect(loaderC).toHaveBeenCalledTimes(1);
   });
 
+  it('does not reinsert an old read after invalidation', async () => {
+    const cache = new PublicTtlCache({ shouldBypass: () => false });
+    const stale = cache.getOrLoad(
+      PUBLIC_CACHE_KEYS.CATEGORIES_ALL,
+      async () => 'old',
+    );
+    cache.clear();
+    await stale;
+    await expect(
+      cache.getOrLoad(PUBLIC_CACHE_KEYS.CATEGORIES_ALL, async () => 'new'),
+    ).resolves.toBe('new');
+  });
+
   it('clears all registered caches via invalidateAllPublicCaches', async () => {
     const cacheA = new PublicTtlCache({ shouldBypass: () => false });
     const cacheB = new PublicTtlCache({ shouldBypass: () => false });

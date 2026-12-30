@@ -1,3 +1,4 @@
+import { subscribeCategoryChanges } from '@/services/entities/category-changes';
 import type { LucideIcon } from 'lucide-react';
 import {
   BookOpen,
@@ -83,31 +84,6 @@ export interface ResolvedExploreCategory {
   articleCount?: number;
 }
 
-/**
- * Biến in-memory cache để giảm tải gọi API khi người dùng chuyển trang
- */
-let cachedCategories: PublicCategory[] | null = null;
-let categoryFetchPromise: Promise<PublicCategory[]> | null = null;
-
-async function getCachedOrFetchCategories(): Promise<PublicCategory[]> {
-  if (cachedCategories) return cachedCategories;
-  if (!categoryFetchPromise) {
-    categoryFetchPromise = fetchCategories()
-      .then((data) => {
-        cachedCategories = data;
-        return data;
-      })
-      .catch((err) => {
-        console.warn('Không thể tải chuyên mục từ database cho navigation:', err);
-        return [];
-      })
-      .finally(() => {
-        categoryFetchPromise = null;
-      });
-  }
-  return categoryFetchPromise;
-}
-
 export function mapCategoriesToResolvedExplore(
   categories: PublicCategory[],
 ): ResolvedExploreCategory[] {
@@ -136,44 +112,27 @@ export function useNavigationCategories(
   categories: ResolvedExploreCategory[];
   loading: boolean;
 } {
-  const shouldInitialLoad =
-    (!initialCategories || initialCategories.length === 0) &&
-    (!cachedCategories || cachedCategories.length === 0);
-
-  const [categories, setCategories] = useState<ResolvedExploreCategory[]>(() => {
-    if (initialCategories && initialCategories.length > 0) {
-      return mapCategoriesToResolvedExplore(initialCategories);
-    }
-    return [];
-  });
-  const [loading, setLoading] = useState(shouldInitialLoad);
+  const [categories, setCategories] = useState(() =>
+    mapCategoriesToResolvedExplore(initialCategories ?? []),
+  );
+  const [loading, setLoading] = useState(!initialCategories?.length);
 
   useEffect(() => {
-    let isMounted = true;
-    if (initialCategories && initialCategories.length > 0) {
-      cachedCategories = initialCategories;
-      return;
-    }
-    if (cachedCategories && cachedCategories.length > 0) {
-      const resolvedFromCache = mapCategoriesToResolvedExplore(cachedCategories);
-      void Promise.resolve().then(() => {
-        if (isMounted) setCategories(resolvedFromCache);
-      });
-      return;
-    }
-
-    void getCachedOrFetchCategories().then((data) => {
-      if (!isMounted) return;
-      if (data && data.length > 0) {
-        setCategories(mapCategoriesToResolvedExplore(data));
-      }
+    let revision = 0;
+    const refresh = async () => {
+      const request = ++revision;
+      const data = await fetchCategories();
+      if (request !== revision) return;
+      setCategories(mapCategoriesToResolvedExplore(data));
       setLoading(false);
-    });
-
-    return () => {
-      isMounted = false;
     };
-  }, [initialCategories]);
+    const unsubscribe = subscribeCategoryChanges(refresh);
+    void refresh();
+    return () => {
+      revision++;
+      unsubscribe();
+    };
+  }, []);
 
   return { categories, loading };
 }

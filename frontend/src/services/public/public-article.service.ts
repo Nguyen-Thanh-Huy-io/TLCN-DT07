@@ -180,7 +180,7 @@ export async function fetchPublicArticleClient(
   return payload as PublicArticleDetail;
 }
 
-export const fetchCategories = () => getPublicList<PublicCategory>(PUBLIC_API_PATHS.CATEGORIES);
+export const fetchCategories = () => getPublicList<PublicCategory>(PUBLIC_API_PATHS.CATEGORIES, { skipNextCache: true });
 
 export function fetchArticles(params: {
   category?: string;

@@ -283,4 +283,5 @@ export interface PublicArticleLibraryItemDto {
   linkedEventsCount: number;
   linkedFigureNames: string[];
   linkedLocationNames: string[];
+  isFeatured?: boolean;
 }

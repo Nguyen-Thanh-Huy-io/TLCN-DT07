@@ -10,7 +10,7 @@ import { TopicItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
 import { CollapsibleExplanationField } from '@/components/common/EmojiPickerButton';
 import { MatchingPairsValue } from '@/components/common/MatchingPairsEditor';
-import { OptionItemState, QuestionDifficulty, createDefaultMatchingPairs, createDefaultOptions, createDefaultOrderingItems, createDefaultPassageSubQuestions, validateQuestionForm, buildQuestionData, parseInitialQuestionState } from './question-modal.helper';
+import { DEFAULT_QUESTION_POINTS, OptionItemState, QuestionDifficulty, createDefaultMatchingPairs, createDefaultOptions, createDefaultOrderingItems, createDefaultPassageSubQuestions, validateQuestionForm, buildQuestionData, parseInitialQuestionState } from './question-modal.helper';
 import { QuestionTypeCardSelector, QuestionCategorySection, TopicCategoryModalPicker, QuestionAnswersSection, QuestionModalHeader, QuestionModalFooter } from './QuestionBankModalParts';
 import { QuestionTopicMode } from '../utils/practice-quiz.helper';
 
@@ -37,7 +37,6 @@ export function QuestionBankModal({
   const [prompt, setPrompt] = useState('');
   const [explanation, setExplanation] = useState('');
   const [difficulty, setDifficulty] = useState<QuestionDifficulty>('MEDIUM');
-  const [points, setPoints] = useState<number>(1);
   const [topicIds, setTopicIds] = useState<string[]>([]);
   const [topicsList, setTopicsList] = useState<TopicItem[]>([]);
   const [isTopicModalOpen, setIsTopicModalOpen] = useState(false);
@@ -81,7 +80,6 @@ export function QuestionBankModal({
       setPrompt(parsed.prompt);
       setExplanation(parsed.explanation);
       setDifficulty(parsed.difficulty);
-      setPoints(parsed.points);
       setTopicIds(initialQuestion ? parsed.topicIds : (defaultTopicIds ?? []));
       setCorrectAnswer(parsed.correctAnswer);
       setOrderingItems(parsed.orderingItems);
@@ -200,12 +198,17 @@ export function QuestionBankModal({
         subQuestions
       );
 
+      const preservedPoints =
+        initialQuestion?.points && initialQuestion.points > 0
+          ? initialQuestion.points
+          : DEFAULT_QUESTION_POINTS;
+
       const payload: CreateQuestionPayload = {
         type,
         prompt: prompt.trim(),
         explanation: explanation.trim() || undefined,
         difficulty,
-        points: Number(points) > 0 ? Number(points) : 1,
+        points: preservedPoints,
         topicIds,
         data: questionData,
       };
@@ -277,8 +280,6 @@ export function QuestionBankModal({
             </div>
 
             <QuestionCategorySection
-              points={points}
-              onChangePoints={setPoints}
               topicIds={topicIds}
               topicsList={topicsList}
               onOpenTopicModal={() => setIsTopicModalOpen(true)}

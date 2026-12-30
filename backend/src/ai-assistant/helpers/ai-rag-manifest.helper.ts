@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { Logger } from '@nestjs/common';
 import { RagGroundingChunk } from '../../common/services/google-ai.service';
 import {
   AI_ASSISTANT_LIMITS,
@@ -129,11 +130,16 @@ function extractSlugLookupKey(rawPath: string): string | null {
   return slug ? `${bucket}:${slug}` : null;
 }
 
+const logger = new Logger('AiRagManifestHelper');
+
 function safeReadJson<T>(filePath: string): T | null {
   try {
     if (!fs.existsSync(filePath)) return null;
     return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
-  } catch {
+  } catch (err) {
+    logger.warn(
+      `Failed to read RAG manifest JSON (${filePath}): ${err instanceof Error ? err.message : String(err)}`,
+    );
     return null;
   }
 }

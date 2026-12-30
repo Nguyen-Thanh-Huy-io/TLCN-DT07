@@ -26,17 +26,25 @@ import { RevisionTargets, pickFields } from './revision-targets';
 
 type Payload = Record<string, unknown>;
 
-/** So sánh giá trị theo nội dung (thứ tự khóa trong object không quan trọng). */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value) as unknown;
+  return proto === Object.prototype || proto === null;
+}
+
+/** So sánh giá trị theo nội dung (thứ tự khóa không quan trọng; object rỗng quy về 'null'). */
 function stable(value: unknown): string {
   if (value === undefined || value === null || value === '') return 'null';
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
-  if (typeof value === 'object') {
-    const obj = value as Record<string, unknown>;
-    return `{${Object.keys(obj)
-      .filter((k) => obj[k] !== undefined)
+  if (isPlainObject(value)) {
+    const entries = Object.keys(value)
       .sort()
-      .map((k) => `${JSON.stringify(k)}:${stable(obj[k])}`)
-      .join(',')}}`;
+      .map((k) => [k, stable(value[k])] as const)
+      .filter(([, v]) => v !== 'null' && v !== '[]');
+    if (entries.length === 0) return 'null';
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${v}`).join(',')}}`;
   }
   return JSON.stringify(value);
 }
@@ -294,17 +302,27 @@ export class ContentRevisionService {
     const revision = await this.findRevision(id);
     const type = this.assertType(revision.contentType);
     const target = this.targets.get(type);
-    const current = target.toPayload(await target.load(revision.contentId));
+    const loaded = await target.load(revision.contentId);
+    const current = target.toPayload(loaded);
     const payload = revision.payload as Payload;
     // before = nội dung đang hiện, after = bản sửa (hoặc phiên bản cũ: thấy khôi phục sẽ đổi gì).
     // Bản sửa có bản gốc: chỉ hiện trường biên tập viên đã đổi (đúng phần sẽ được áp dụng).
     const changes =
       this.proposalChanges(type, revision, current) ??
       diffPayloads(type, current, payload);
+    const labelPayloads: Payload[] = [current, payload];
+    if (
+      type === REVISION_CONTENT_TYPES.CHAPTER &&
+      typeof loaded.learningPathId === 'string' &&
+      loaded.learningPathId
+    ) {
+      labelPayloads.push({ learningPathId: loaded.learningPathId });
+    }
     return {
       revision: await this.withPeople(revision),
+      currentPayload: current,
       changes,
-      labels: await this.resolveLabels(changes),
+      labels: await this.resolveLabels(changes, type, labelPayloads),
     };
   }
 
@@ -317,56 +335,149 @@ export class ContentRevisionService {
     }
   }
 
-  private collectChangeRefIds(
+  private collectTimelineNodeArticleIds(set: Set<string>, nodes: unknown) {
+    if (!Array.isArray(nodes)) return;
+    for (const node of nodes) {
+      if (!node || typeof node !== 'object') continue;
+      const rec = node as Record<string, unknown>;
+      this.addSideValuesToSet(set, rec.articleIds);
+      this.addSideValuesToSet(set, rec.articleId);
+    }
+  }
+
+  private isBasicRefKey(
+    ref: string | undefined,
+  ): ref is 'topic' | 'category' | 'tag' {
+    return ref === 'topic' || ref === 'category' || ref === 'tag';
+  }
+
+  private collectPayloadFieldRefIds(
+    ids: Record<'topic' | 'category' | 'tag', Set<string>>,
+    type: RevisionContentType,
+    payloads: Payload[],
+  ) {
+    for (const field of REVISION_FIELDS[type]) {
+      if (
+        (field.kind !== 'ref' && field.kind !== 'refs') ||
+        !this.isBasicRefKey(field.ref)
+      ) {
+        continue;
+      }
+      const refSet = ids[field.ref];
+      for (const p of payloads) {
+        this.addSideValuesToSet(refSet, p[field.key]);
+      }
+    }
+  }
+
+  private collectRefIds(
     changes: RevisionChange[],
-  ): Record<'topic' | 'category' | 'tag', Set<string>> {
-    const ids: Record<'topic' | 'category' | 'tag', Set<string>> = {
-      topic: new Set(),
-      category: new Set(),
-      tag: new Set(),
+    type: RevisionContentType,
+    payloads: Payload[],
+  ) {
+    const ids = {
+      topic: new Set<string>(),
+      category: new Set<string>(),
+      tag: new Set<string>(),
+      learningPath: new Set<string>(),
+      article: new Set<string>(),
     };
     for (const c of changes) {
-      if ((c.kind !== 'ref' && c.kind !== 'refs') || !c.ref) continue;
-      const refKey = c.ref;
-      if (refKey === 'topic' || refKey === 'category' || refKey === 'tag') {
-        const refSet = ids[refKey];
-        this.addSideValuesToSet(refSet, c.before);
-        this.addSideValuesToSet(refSet, c.after);
+      if (
+        (c.kind !== 'ref' && c.kind !== 'refs') ||
+        !this.isBasicRefKey(c.ref)
+      ) {
+        continue;
+      }
+      const refSet = ids[c.ref];
+      this.addSideValuesToSet(refSet, c.before);
+      this.addSideValuesToSet(refSet, c.after);
+    }
+    this.collectPayloadFieldRefIds(ids, type, payloads);
+    if (type === REVISION_CONTENT_TYPES.CHAPTER) {
+      for (const p of payloads) {
+        this.addSideValuesToSet(ids.learningPath, p.learningPathId);
+      }
+    }
+    if (type === REVISION_CONTENT_TYPES.TIMELINE) {
+      for (const p of payloads) {
+        this.collectTimelineNodeArticleIds(ids.article, p.nodes);
       }
     }
     return ids;
   }
 
   /**
-   * Tên hiển thị cho id / mã xuất hiện trong phần so sánh: giai đoạn, chủ đề, thực thể, sự kiện,
-   * giá trị danh mục (loại sự kiện, vai trò...), loại thực thể, nhãn trường thông tin riêng.
+   * Tên hiển thị cho id / mã xuất hiện trong chi tiết bản sửa: chủ đề, chuyên mục, tag,
+   * lộ trình học (cho chương) và bài viết gắn với các mốc của dòng thời gian.
    */
   private async resolveLabels(
     changes: RevisionChange[],
+    type: RevisionContentType,
+    payloads: Payload[],
   ): Promise<Record<string, string>> {
-    const ids = this.collectChangeRefIds(changes);
-    const find = (
+    const ids = this.collectRefIds(changes, type, payloads);
+    const runLookup = <T extends { id: string }>(
       set: Set<string>,
-      query: (where: {
-        id: { in: string[] };
-      }) => Promise<{ id: string; name: string }[]>,
-    ) => (set.size ? query({ id: { in: [...set] } }) : Promise.resolve([]));
-    const rows = await Promise.all([
-      find(ids.topic, (where) =>
-        this.prisma.topic.findMany({ where, select: { id: true, name: true } }),
-      ),
-      find(ids.category, (where) =>
-        this.prisma.category.findMany({
-          where,
-          select: { id: true, name: true },
-        }),
-      ),
-      find(ids.tag, (where) =>
-        this.prisma.tag.findMany({ where, select: { id: true, name: true } }),
-      ),
-    ]);
+      hasFn: boolean,
+      query: (where: { id: { in: string[] } }) => Promise<T[]>,
+    ): Promise<T[]> =>
+      set.size && hasFn ? query({ id: { in: [...set] } }) : Promise.resolve([]);
+    const [topics, categories, tags, learningPaths, articles] =
+      await Promise.all([
+        runLookup(
+          ids.topic,
+          typeof this.prisma.topic?.findMany === 'function',
+          (where) =>
+            this.prisma.topic.findMany({
+              where,
+              select: { id: true, name: true },
+            }),
+        ),
+        runLookup(
+          ids.category,
+          typeof this.prisma.category?.findMany === 'function',
+          (where) =>
+            this.prisma.category.findMany({
+              where,
+              select: { id: true, name: true },
+            }),
+        ),
+        runLookup(
+          ids.tag,
+          typeof this.prisma.tag?.findMany === 'function',
+          (where) =>
+            this.prisma.tag.findMany({
+              where,
+              select: { id: true, name: true },
+            }),
+        ),
+        runLookup(
+          ids.learningPath,
+          typeof this.prisma.learningPath?.findMany === 'function',
+          (where) =>
+            this.prisma.learningPath.findMany({
+              where,
+              select: { id: true, title: true },
+            }),
+        ),
+        runLookup(
+          ids.article,
+          typeof this.prisma.article?.findMany === 'function',
+          (where) =>
+            this.prisma.article.findMany({
+              where,
+              select: { id: true, title: true },
+            }),
+        ),
+      ]);
     const labels: Record<string, string> = {};
-    for (const row of rows.flat()) labels[row.id] = row.name;
+    for (const row of [...topics, ...categories, ...tags]) {
+      labels[row.id] = row.name;
+    }
+    for (const row of [...learningPaths, ...articles]) {
+      labels[row.id] = row.title;
+    }
     return labels;
   }
 

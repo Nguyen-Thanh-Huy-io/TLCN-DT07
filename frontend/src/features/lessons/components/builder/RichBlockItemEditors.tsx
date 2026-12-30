@@ -14,7 +14,7 @@ import {
   UserSquare2,
   X,
 } from 'lucide-react';
-import { resolveBackendAssetUrl } from '@/constants/api-url';
+import { isInternalUploadUrl, resolveBackendAssetUrl } from '@/constants/api-url';
 import { extractErrorMessage } from '@/services/api';
 import { CompactRichTextField } from './CompactRichTextField';
 import {
@@ -32,7 +32,11 @@ import {
   resolveMediaAssetKind,
   uploadMediaAssetFile,
 } from '../../utils/interactive-media.strategy';
-import { ImageInteractiveStudio } from './ImageBlockEditorParts';
+import {
+  ImageInteractiveStudio,
+  UPLOADED_MEDIA_KIND_LABELS,
+  UploadedFilePill,
+} from './ImageBlockEditorParts';
 import { MediaGalleryBlockEditor } from './MediaGalleryBlockEditor';
 import { ArticleApiService, ArticleItem } from '@/services/entities/article.service';
 import { dateLabelOf } from '@/utils/common';
@@ -188,7 +192,9 @@ function SingleMediaPreview({
       <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
         <div className="flex items-center gap-3 text-xs font-semibold text-stone-700">
           <FileText className="w-5 h-5 text-[#7A1F24] shrink-0" />
-          <span className="truncate flex-1">{data.fileName || data.src}</span>
+          <span className="truncate flex-1">
+            {data.fileName || (isInternalUploadUrl(data.src) ? 'Tài liệu đã tải lên' : data.src)}
+          </span>
           {isEmbed && (
             <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
               Nhúng xem trực tiếp
@@ -314,23 +320,29 @@ export function ImageBlockItemEditor({ data, onChange }: ImageBlockItemEditorPro
           )}
         </button>
 
-        <div className="relative flex-1">
-          <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
-          <input
-            type="text"
-            value={data.src || ''}
-            onChange={(e) => {
-              const nextUrl = e.target.value;
-              onChange({
-                src: nextUrl,
-                sourceType: ImageSourceKind.URL,
-                mediaKind: nextUrl.trim() ? detectMediaAssetKind(nextUrl) : MediaAssetKind.IMAGE,
-              });
-            }}
-            placeholder="Hoặc dán URL..."
-            className="w-full text-sm pl-9 pr-3 py-2 border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 bg-white"
+        {data.src && (data.sourceType === ImageSourceKind.UPLOAD || isInternalUploadUrl(data.src)) ? (
+          <UploadedFilePill
+            label={data.fileName?.trim() || UPLOADED_MEDIA_KIND_LABELS[mediaKind]}
           />
-        </div>
+        ) : (
+          <div className="relative flex-1">
+            <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
+            <input
+              type="text"
+              value={data.src || ''}
+              onChange={(e) => {
+                const nextUrl = e.target.value;
+                onChange({
+                  src: nextUrl,
+                  sourceType: ImageSourceKind.URL,
+                  mediaKind: nextUrl.trim() ? detectMediaAssetKind(nextUrl) : MediaAssetKind.IMAGE,
+                });
+              }}
+              placeholder="Hoặc dán URL..."
+              className="w-full text-sm pl-9 pr-3 py-2 border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 bg-white"
+            />
+          </div>
+        )}
 
         {data.src && (
           <button

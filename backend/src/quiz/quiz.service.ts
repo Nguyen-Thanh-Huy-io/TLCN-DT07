@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, QuizScope } from '@prisma/client';
+import { ContentStatus, Prisma, QuizScope, QuizStatus } from '@prisma/client';
+import type { ContentActor } from '../common/access/content-ownership.policy';
 import { PrismaService } from '../common/services/prisma.service';
 import {
   CreateStandaloneQuizDto,
@@ -14,15 +15,64 @@ import {
   QuizListStatus,
 } from './quiz.constant';
 import {
+  assertCanDeleteQuizByLifecycle,
+  assertCanTransitionQuizStatus,
+} from './quiz-lifecycle.policy';
+import {
   QUIZ_QUESTIONS_INCLUDE,
   QuizQuestionWithPoints,
   toQuizQuestions,
 } from './quiz-question.mapper';
+import {
+  assertCanDeleteQuizAsset,
+  assertCanMutateQuizAsset,
+  assertCanReadQuizAsset,
+  buildQuizOwnerWhere,
+  resolveCreatorNameMap,
+} from './quiz-ownership.util';
 
 const QUIZ_DETAIL_INCLUDE = {
   topics: { select: { id: true, name: true, slug: true } },
+  _count: { select: { attempts: true } },
   ...QUIZ_QUESTIONS_INCLUDE,
 } satisfies Prisma.QuizInclude;
+
+const QUIZ_LIFECYCLE_INCLUDE = {
+  _count: { select: { attempts: true, quizQuestions: true } },
+  stageExamPaths: { select: { title: true, status: true } },
+  chapterQuizzes: {
+    select: {
+      chapter: {
+        select: {
+          learningPath: { select: { title: true, status: true } },
+        },
+      },
+    },
+  },
+} satisfies Prisma.QuizInclude;
+
+type QuizLifecycleSnapshot = Prisma.QuizGetPayload<{
+  include: typeof QUIZ_LIFECYCLE_INCLUDE;
+}>;
+
+function collectCurriculumTitles(
+  quiz: Pick<QuizLifecycleSnapshot, 'stageExamPaths' | 'chapterQuizzes'>,
+  onlyPublished: boolean,
+): string[] {
+  const titles = new Set<string>();
+  for (const path of quiz.stageExamPaths ?? []) {
+    if (!onlyPublished || path.status === ContentStatus.PUBLISHED) {
+      titles.add(path.title);
+    }
+  }
+  for (const link of quiz.chapterQuizzes ?? []) {
+    const path = link.chapter?.learningPath;
+    if (path && (!onlyPublished || path.status === ContentStatus.PUBLISHED)) {
+      titles.add(path.title);
+    }
+  }
+  return Array.from(titles);
+}
 
 type QuizWithDetail = Prisma.QuizGetPayload<{
   include: typeof QUIZ_DETAIL_INCLUDE;
@@ -64,12 +114,15 @@ export class QuizService {
   }
 
   /** Đề kèm câu hỏi dựng từ ngân hàng (`questions` là mảng câu hỏi theo thứ tự trong đề). */
-  private toQuizResponse(quiz: QuizWithDetail) {
-    const { quizQuestions, ...rest } = quiz;
+  private toQuizResponse(quiz: QuizWithDetail, creatorName: string | null) {
+    const { quizQuestions, _count, ...rest } = quiz;
     const questions: QuizQuestionWithPoints[] = toQuizQuestions(quizQuestions);
     const topicNames = quiz.topics.map((t) => t.name);
     return {
       ...rest,
+      createdBy: quiz.createdBy ?? null,
+      creatorName,
+      attemptsCount: _count?.attempts ?? 0,
       title:
         quiz.title ||
         (topicNames.length > 0
@@ -83,24 +136,38 @@ export class QuizService {
         quiz.passingScorePercent ?? DEFAULT_QUIZ_PASSING_SCORE_PERCENT,
       questions,
       questionCount: questions.length,
-      status:
-        questions.length > 0 ? QuizListStatus.ACTIVE : QuizListStatus.DRAFT,
+      status: quiz.status,
     };
   }
 
   /** Danh sách đề cho CMS (tìm kiếm, lọc chủ đề / trạng thái / phạm vi, phân trang) */
-  async findAll(query: QueryQuizDto) {
-    const { search, topicId, status, scope, page = 1, limit = 20 } = query;
-    const keyword = search?.trim();
+  async findAll(query: QueryQuizDto, actor?: ContentActor) {
+    const safeQuery = query ?? {};
+    const { search, topicId, status, scope } = safeQuery;
+    const rawLimit = Number(safeQuery.limit);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(Math.max(1, Math.trunc(rawLimit)), 100)
+      : 20;
+    const maxSafePage = Math.max(
+      1,
+      Math.floor(Number.MAX_SAFE_INTEGER / limit),
+    );
+    const rawPage = Number(safeQuery.page);
+    const page = Number.isFinite(rawPage)
+      ? Math.min(Math.max(1, Math.trunc(rawPage)), maxSafePage)
+      : 1;
+    const keyword = typeof search === 'string' ? search.trim() : '';
 
     const where: Prisma.QuizWhereInput = {
+      ...buildQuizOwnerWhere(actor),
       ...(topicId ? { topics: { some: { id: topicId } } } : {}),
       ...(scope ? { scope } : {}),
       ...(status === QuizListStatus.ACTIVE
-        ? { quizQuestions: { some: {} } }
+        ? { status: QuizStatus.ACTIVE }
         : {}),
-      ...(status === QuizListStatus.DRAFT
-        ? { quizQuestions: { none: {} } }
+      ...(status === QuizListStatus.DRAFT ? { status: QuizStatus.DRAFT } : {}),
+      ...(status === QuizListStatus.ARCHIVED
+        ? { status: QuizStatus.ARCHIVED }
         : {}),
       ...(keyword
         ? {
@@ -128,8 +195,15 @@ export class QuizService {
       this.prisma.quiz.count({ where }),
     ]);
 
+    const creatorNameOf = await resolveCreatorNameMap(
+      this.prisma,
+      rawItems.map((quiz) => quiz.createdBy),
+    );
+
     return {
-      items: rawItems.map((quiz) => this.toQuizResponse(quiz)),
+      items: rawItems.map((quiz) =>
+        this.toQuizResponse(quiz, creatorNameOf(quiz.createdBy)),
+      ),
       total,
       page,
       limit,
@@ -138,7 +212,7 @@ export class QuizService {
   }
 
   /** Lấy chi tiết đề thi theo ID */
-  async findById(id: string) {
+  async findById(id: string, actor?: ContentActor) {
     const quiz = await this.prisma.quiz.findUnique({
       where: { id },
       include: QUIZ_DETAIL_INCLUDE,
@@ -146,26 +220,40 @@ export class QuizService {
     if (!quiz) {
       throw new NotFoundException(`Không tìm thấy đề Quiz với ID "${id}"`);
     }
-    return this.toQuizResponse(quiz);
+    assertCanReadQuizAsset(quiz.createdBy, actor);
+    const creatorNameOf = await resolveCreatorNameMap(this.prisma, [
+      quiz.createdBy,
+    ]);
+    return this.toQuizResponse(quiz, creatorNameOf(quiz.createdBy));
   }
 
   /** Tạo đề: gắn các Chủ đề và chọn câu hỏi từ Ngân hàng */
-  async createStandalone(dto: CreateStandaloneQuizDto) {
+  async createStandalone(dto: CreateStandaloneQuizDto, actor?: ContentActor) {
     const topicIds = Array.from(new Set((dto.topicIds || []).filter(Boolean)));
     const links = this.buildQuizQuestionLinks(
       dto.questionIds,
       dto.questionItems,
     );
+    const nextStatus =
+      dto.status ?? (links.length > 0 ? QuizStatus.ACTIVE : QuizStatus.DRAFT);
+    assertCanTransitionQuizStatus(nextStatus, {
+      currentStatus: QuizStatus.DRAFT,
+      questionCount: links.length,
+      attemptsCount: 0,
+      publishedCurriculumTitles: [],
+    });
 
     const created = await this.prisma.quiz.create({
       data: {
         title: dto.title,
         description: dto.description,
         scope: dto.scope ?? QuizScope.PRACTICE,
+        status: nextStatus,
         timeLimitMinutes:
           dto.timeLimitMinutes ?? DEFAULT_QUIZ_TIME_LIMIT_MINUTES,
         passingScorePercent:
           dto.passingScorePercent ?? DEFAULT_QUIZ_PASSING_SCORE_PERCENT,
+        createdBy: actor?.userId ?? null,
         ...(topicIds.length > 0
           ? { topics: { connect: topicIds.map((id) => ({ id })) } }
           : {}),
@@ -177,11 +265,19 @@ export class QuizService {
   }
 
   /** Cập nhật đề; gửi `questionIds` / `questionItems` thì thay toàn bộ câu hỏi của đề */
-  async updateStandalone(id: string, dto: UpdateStandaloneQuizDto) {
-    const existing = await this.prisma.quiz.findUnique({ where: { id } });
+  async updateStandalone(
+    id: string,
+    dto: UpdateStandaloneQuizDto,
+    actor?: ContentActor,
+  ) {
+    const existing = await this.prisma.quiz.findUnique({
+      where: { id },
+      include: QUIZ_LIFECYCLE_INCLUDE,
+    });
     if (!existing) {
       throw new NotFoundException(`Không tìm thấy đề Quiz với ID "${id}"`);
     }
+    assertCanMutateQuizAsset(existing.createdBy, actor);
 
     const topicIds =
       dto.topicIds !== undefined
@@ -193,6 +289,17 @@ export class QuizService {
       dto.questionIds,
       dto.questionItems,
     );
+    const nextQuestionCount = replacesQuestions
+      ? links.length
+      : (existing._count?.quizQuestions ?? 0);
+    const nextStatus = dto.status ?? existing.status;
+
+    assertCanTransitionQuizStatus(nextStatus, {
+      currentStatus: existing.status,
+      questionCount: nextQuestionCount,
+      attemptsCount: existing._count?.attempts ?? 0,
+      publishedCurriculumTitles: collectCurriculumTitles(existing, true),
+    });
 
     await this.prisma.$transaction(async (tx) => {
       if (replacesQuestions) {
@@ -209,6 +316,7 @@ export class QuizService {
           title: dto.title,
           description: dto.description,
           ...(dto.scope !== undefined ? { scope: dto.scope } : {}),
+          ...(dto.status !== undefined ? { status: nextStatus } : {}),
           timeLimitMinutes: dto.timeLimitMinutes,
           passingScorePercent: dto.passingScorePercent,
           ...(topicIds !== undefined
@@ -221,11 +329,20 @@ export class QuizService {
   }
 
   /** Xóa đề theo ID (câu hỏi vẫn ở lại Ngân hàng) */
-  async removeById(id: string) {
-    const existing = await this.prisma.quiz.findUnique({ where: { id } });
+  async removeById(id: string, actor?: ContentActor) {
+    const existing = await this.prisma.quiz.findUnique({
+      where: { id },
+      include: QUIZ_LIFECYCLE_INCLUDE,
+    });
     if (!existing) {
       throw new NotFoundException(`Không tìm thấy đề Quiz với ID "${id}"`);
     }
+    assertCanDeleteQuizAsset(existing.createdBy, actor);
+    assertCanDeleteQuizByLifecycle({
+      attemptsCount: existing._count?.attempts ?? 0,
+      curriculumTitles: collectCurriculumTitles(existing, false),
+      actorRole: actor?.role ?? undefined,
+    });
     await this.prisma.quiz.delete({ where: { id } });
     return { success: true, message: 'Đã xóa đề Quiz thành công.' };
   }

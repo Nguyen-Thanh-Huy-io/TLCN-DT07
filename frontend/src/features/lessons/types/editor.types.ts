@@ -93,7 +93,6 @@ export enum LessonEditorMainTab {
 /** Chế độ hiển thị của trình soạn thảo */
 export enum EditorViewMode {
   EDIT = 'EDIT',
-  SPLIT = 'SPLIT',
   PREVIEW = 'PREVIEW',
 }
 
@@ -112,12 +111,6 @@ export interface TocItem {
   children?: TocItem[];
 }
 
-export interface TopicOption {
-  id: string;
-  name: string;
-  periodName?: string;
-}
-
 export interface LessonHeaderMetaData {
   title: string;
   slug?: string;
@@ -128,15 +121,6 @@ export interface LessonHeaderMetaData {
   thumbnailUrl: string;
   difficulty?: DifficultyLevel;
   tags: string[];
-}
-
-export interface LessonHeaderMetaFormProps {
-  data: LessonHeaderMetaData;
-  onChange: <K extends keyof LessonHeaderMetaData>(field: K, value: LessonHeaderMetaData[K]) => void;
-  topics?: TopicOption[];
-  onOpenTopicPicker?: () => void;
-  disabled?: boolean;
-  className?: string;
 }
 
 export enum LessonBlockType {
@@ -176,6 +160,8 @@ export interface BlockPaletteItem {
 export {
   QuizQuestionType,
   QUIZ_QUESTION_TYPE_META,
+  getQuizQuestionTypeMeta,
+  normalizeQuizQuestionType,
   generateQuizId,
   createDefaultQuestion,
   type MultipleChoiceOption,

@@ -286,7 +286,8 @@ export function PageHeader({ pathname }: { pathname: string }) {
     cleanPath === APP_ROUTES.TOPICS.CREATE ||
     cleanPath.startsWith('/topics/') ||
     cleanPath === APP_ROUTES.ARTICLES.CREATE ||
-    cleanPath.startsWith('/articles/')
+    cleanPath.startsWith('/articles/') ||
+    cleanPath.startsWith(`${APP_ROUTES.REVIEW}/`)
   ) {
     return null;
   }

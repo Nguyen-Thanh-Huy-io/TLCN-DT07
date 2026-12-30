@@ -6,12 +6,15 @@ export enum CmsResource {
   CATEGORY = 'CATEGORY',
   TAG = 'TAG',
   TOPIC = 'TOPIC',
+  TIMELINE = 'TIMELINE',
   ARTICLE = 'ARTICLE',
   LESSON = 'LESSON',
   QUIZ = 'QUIZ',
   QUESTION = 'QUESTION',
   REVIEW_QUEUE = 'REVIEW_QUEUE',
+  BLOG = 'BLOG',
   GAMIFICATION = 'GAMIFICATION',
+  AUTHOR_DIRECTORY = 'AUTHOR_DIRECTORY',
 }
 
 export enum CmsAction {
@@ -36,6 +39,7 @@ export interface CmsAccessActor {
 
 export interface CmsAccessSubject {
   createdBy?: string | null;
+  createdByRole?: string | null;
 }
 
 const ROLE_STAFF: readonly string[] = [
@@ -52,6 +56,7 @@ const ROLE_SUPERADMIN: readonly string[] = [USER_ROLE.SUPERADMIN];
 const OWNERSHIP_SCOPED_RESOURCES: ReadonlySet<CmsResource> = new Set([
   CmsResource.ARTICLE,
   CmsResource.LESSON,
+  CmsResource.TIMELINE,
 ]);
 
 /**
@@ -71,21 +76,29 @@ export const CMS_RBAC_POLICY: Record<
   },
   [CmsResource.CATEGORY]: {
     [CmsAction.READ]: ROLE_STAFF,
-    [CmsAction.CREATE]: ROLE_TAXONOMY,
-    [CmsAction.EDIT]: ROLE_TAXONOMY,
-    [CmsAction.DELETE]: ROLE_TAXONOMY,
+    [CmsAction.CREATE]: ROLE_REVIEWERS,
+    [CmsAction.EDIT]: ROLE_REVIEWERS,
+    [CmsAction.DELETE]: ROLE_REVIEWERS,
   },
   [CmsResource.TAG]: {
     [CmsAction.READ]: ROLE_STAFF,
-    [CmsAction.CREATE]: ROLE_TAXONOMY,
-    [CmsAction.EDIT]: ROLE_TAXONOMY,
-    [CmsAction.DELETE]: ROLE_TAXONOMY,
+    [CmsAction.CREATE]: ROLE_REVIEWERS,
+    [CmsAction.EDIT]: ROLE_REVIEWERS,
+    [CmsAction.DELETE]: ROLE_REVIEWERS,
   },
   [CmsResource.TOPIC]: {
     [CmsAction.READ]: ROLE_STAFF,
-    [CmsAction.CREATE]: ROLE_STAFF,
-    [CmsAction.EDIT]: ROLE_STAFF,
+    [CmsAction.CREATE]: ROLE_REVIEWERS,
+    [CmsAction.EDIT]: ROLE_REVIEWERS,
+    [CmsAction.DELETE]: ROLE_REVIEWERS,
+  },
+  [CmsResource.TIMELINE]: {
+    [CmsAction.READ]: ROLE_STAFF,
+    [CmsAction.CREATE]: ROLE_AUTHORS,
+    [CmsAction.EDIT]: ROLE_AUTHORS,
     [CmsAction.DELETE]: ROLE_STAFF,
+    [CmsAction.ARCHIVE]: ROLE_TAXONOMY,
+    [CmsAction.REVIEW]: ROLE_REVIEWERS,
   },
   [CmsResource.ARTICLE]: {
     [CmsAction.READ]: ROLE_STAFF,
@@ -120,9 +133,18 @@ export const CMS_RBAC_POLICY: Record<
     [CmsAction.READ]: ROLE_REVIEWERS,
     [CmsAction.REVIEW]: ROLE_REVIEWERS,
   },
+  [CmsResource.BLOG]: {
+    [CmsAction.READ]: ROLE_TAXONOMY,
+    [CmsAction.EDIT]: ROLE_TAXONOMY,
+    [CmsAction.DELETE]: ROLE_TAXONOMY,
+    [CmsAction.FEATURE]: ROLE_TAXONOMY,
+  },
   [CmsResource.GAMIFICATION]: {
     [CmsAction.READ]: ROLE_TAXONOMY,
     [CmsAction.EDIT]: ROLE_TAXONOMY,
+  },
+  [CmsResource.AUTHOR_DIRECTORY]: {
+    [CmsAction.READ]: ROLE_TAXONOMY,
   },
 };
 
@@ -132,6 +154,10 @@ export const CMS_PAGE_POLICY: Partial<
 > = {
   [NavigationPageKey.REVIEW]: {
     resource: CmsResource.REVIEW_QUEUE,
+    action: CmsAction.READ,
+  },
+  [NavigationPageKey.BLOGS]: {
+    resource: CmsResource.BLOG,
     action: CmsAction.READ,
   },
   [NavigationPageKey.BLOG_REVIEW]: {
@@ -148,6 +174,26 @@ export const CMS_PAGE_POLICY: Partial<
   },
   [NavigationPageKey.TAGS]: {
     resource: CmsResource.TAG,
+    action: CmsAction.CREATE,
+  },
+  [NavigationPageKey.AUTHORS]: {
+    resource: CmsResource.AUTHOR_DIRECTORY,
+    action: CmsAction.READ,
+  },
+  [NavigationPageKey.ARTICLES]: {
+    resource: CmsResource.ARTICLE,
+    action: CmsAction.CREATE,
+  },
+  [NavigationPageKey.TIMELINES]: {
+    resource: CmsResource.TIMELINE,
+    action: CmsAction.CREATE,
+  },
+  [NavigationPageKey.CURRICULUM]: {
+    resource: CmsResource.LESSON,
+    action: CmsAction.CREATE,
+  },
+  [NavigationPageKey.QUIZZES]: {
+    resource: CmsResource.QUIZ,
     action: CmsAction.CREATE,
   },
   [NavigationPageKey.USERS]: {
@@ -194,6 +240,19 @@ export function canCmsAccess(
     return !isOwner(actor, subject);
   }
 
+  if (action === CmsAction.ARCHIVE && subject?.createdBy) {
+    const isPeerOrHigherAdmin =
+      subject.createdByRole === USER_ROLE.ADMIN ||
+      subject.createdByRole === USER_ROLE.SUPERADMIN;
+    if (
+      role === USER_ROLE.ADMIN &&
+      !isOwner(actor, subject) &&
+      isPeerOrHigherAdmin
+    ) {
+      return false;
+    }
+  }
+
   if (!OWNERSHIP_SCOPED_RESOURCES.has(resource) || !subject) {
     return true;
   }
@@ -234,6 +293,7 @@ export function getDefaultOwnershipScope(
 const RESOURCE_VI_LABELS: Partial<Record<CmsResource, string>> = {
   [CmsResource.ARTICLE]: 'bài viết',
   [CmsResource.LESSON]: 'bài học',
+  [CmsResource.TIMELINE]: 'dòng thời gian',
 };
 
 export function getReadOnlyBannerMessage(

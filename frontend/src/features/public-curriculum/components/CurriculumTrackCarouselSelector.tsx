@@ -2,8 +2,20 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import { KeyboardKey } from '@/constants/enums';
+import { ContentStatus, KeyboardKey } from '@/constants/enums';
+import {
+  ARCHIVED_PATH_BADGE_LABEL,
+  isPathOrTrackArchived,
+} from '../facades/usePublicCurriculumFacade';
 import type { CurriculumTrackGroup } from '../utils/curriculum-track.util';
+
+function isTrackArchived(track: CurriculumTrackGroup): boolean {
+  return (
+    track.paths.length > 0 &&
+    (track.paths[0]?.track?.status === ContentStatus.ARCHIVED ||
+      track.paths.every((p) => isPathOrTrackArchived(p)))
+  );
+}
 
 const SCROLL_STEP_PX = 320;
 
@@ -69,13 +81,20 @@ function TrackProgramCard({
       }`}
     >
       <div>
-        <p
-          className={`truncate text-[11px] font-semibold ${
-            isSelected ? 'text-[#E7C77E]' : 'text-[#7A6855]'
-          }`}
-        >
-          {groupLabel}
-        </p>
+        <div className="flex items-center justify-between gap-1.5">
+          <p
+            className={`truncate text-[11px] font-semibold ${
+              isSelected ? 'text-[#E7C77E]' : 'text-[#7A6855]'
+            }`}
+          >
+            {groupLabel}
+          </p>
+          {isTrackArchived(track) && (
+            <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800 whitespace-nowrap">
+              {ARCHIVED_PATH_BADGE_LABEL}
+            </span>
+          )}
+        </div>
         <h3
           className={`mt-1 line-clamp-2 font-[family-name:var(--font-heading)] text-[14.5px] leading-snug font-bold ${
             isSelected ? 'text-[#FFF8EC]' : 'text-[#2D1A10] group-hover:text-[#7A1F24]'
@@ -291,9 +310,16 @@ export function CurriculumTrackCarouselSelector({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-[#6E5D4C]">Đang học</p>
-          <h2 className="mt-0.5 truncate font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#2D1A10] sm:text-xl">
-            {activeTrack.title}
-          </h2>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+            <h2 className="truncate font-[family-name:var(--font-heading)] text-lg font-extrabold text-[#2D1A10] sm:text-xl">
+              {activeTrack.title}
+            </h2>
+            {isTrackArchived(activeTrack) && (
+              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 whitespace-nowrap">
+                {ARCHIVED_PATH_BADGE_LABEL}
+              </span>
+            )}
+          </div>
         </div>
 
         <button

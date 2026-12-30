@@ -3,7 +3,7 @@ import { KeyboardKey } from '@/constants/enums';
 import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from '@/components/icons/Icon';
 import { IconName } from '@/constants/enums';
-import { resolveBackendAssetUrl } from '@/constants/api-url';
+import { maskInternalUrlForInput, resolveBackendAssetUrl } from '@/constants/api-url';
 import { UploadApiService } from '@/services/api';
 import { extractErrorMessage } from '@/services/api';
 
@@ -44,7 +44,7 @@ export function TopicCoverImagePicker({
 }: TopicCoverImagePickerProps) {
   const [activeTab, setActiveTab] = useState<CoverImageTab>(CoverImageTab.UPLOAD);
   const [isUploading, setIsUploading] = useState(false);
-  const [inputUrl, setInputUrl] = useState(value || '');
+  const [inputUrl, setInputUrl] = useState(() => maskInternalUrlForInput(value));
   const [isReplacing, setIsReplacing] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -70,7 +70,7 @@ export function TopicCoverImagePicker({
   // Đồng bộ inputUrl khi prop value thay đổi từ ngoài
   useEffect(() => {
     void Promise.resolve().then(() => {
-      setInputUrl(resolvedValue);
+      setInputUrl(maskInternalUrlForInput(resolvedValue));
     });
   }, [resolvedValue]);
 

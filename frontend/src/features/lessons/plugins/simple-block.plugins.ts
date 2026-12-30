@@ -1,21 +1,19 @@
 import { LessonBlockType, createDefaultQuestion, QuizQuestionType } from '../types/editor.types';
 import {
-  CharacterBlockData, ComparisonTableBlockData, DividerBlockData, DocumentDisplayMode,
-  FaqBlockData,
+  CharacterBlockData, ComparisonTableBlockData, DividerBlockData, FaqBlockData,
   HeadingBlockData, ImageBlockData, LessonBlockItem, MapBlockData, MapDisplayMode, MapTilePreset, MediaAssetKind, QuizBlockData,
-  QuoteBlockData, ResourceLinkBlockData,
-  RowGapSize, RowLayoutMode, RowLayoutPresetId, RowSectionBlockData, RowVerticalAlign, TextBlockData,
+  QuoteBlockData, ResourceLinkBlockData, RowGapSize, RowLayoutMode, RowLayoutPresetId, RowSectionBlockData, RowVerticalAlign, TextBlockData,
   VideoBlockData,
 } from '../types/block-builder.types';
-import {
-  FAQ_DEFAULT_TITLE,
-  FAQ_INITIAL_VISIBLE_DEFAULT,
-} from '../constants/lesson.constants';
-import {
-  INTERACTIVE_FAQ_PLACEHOLDER_ATTR,
-  getValidFaqItems,
-} from '../utils/faq-block.strategy';
+import { FAQ_DEFAULT_TITLE, FAQ_INITIAL_VISIBLE_DEFAULT } from '../constants/lesson.constants';
+import { INTERACTIVE_FAQ_PLACEHOLDER_ATTR, getValidFaqItems } from '../utils/faq-block.strategy';
 import { BlockPlugin, BlockWidth, escapeHtml, renderSafeRichTextHtml, safeUrl, normalizeVideoEmbedUrl, renderCollapsibleDetail } from './block-plugin.registry';
+import {
+  VIDEO_FALLBACK_PLACEHOLDER_TEXT,
+  compileMediaGalleryFallbackHtml,
+  compileSingleNonImageHtml,
+  isPublicExternalMediaUrl,
+} from './media-block-html.util';
 import { SAMPLE_REMOTE_LINKS } from '@/constants/routes';
 import { RowLayoutStrategy, createBlockUUID } from '../strategies/row-layout.strategy';
 import { getInitials, sanitizeRichHtml } from '@/utils/common';
@@ -30,8 +28,6 @@ import {
 import {
   INTERACTIVE_IMAGE_PLACEHOLDER_ATTR,
   INTERACTIVE_VIDEO_PLACEHOLDER_ATTR,
-  getValidMediaGalleryItems,
-  isExternalEmbedVideoUrl,
   isMediaGalleryBlock,
   isUploadedOrInteractiveImageBlock,
   isUploadedVideoBlock,
@@ -196,45 +192,6 @@ export const headingBlockPlugin: BlockPlugin<HeadingBlockData> = {
     return `<${tag} class="hisgo-heading">${escapeHtml(block.text)}</${tag}>`;
   },
 };
-
-function compileSingleNonImageHtml(block: ImageBlockData, kind: MediaAssetKind): string {
-  const safeCaption = escapeHtml(block.caption || block.fileName || '');
-  const src = safeUrl(block.src);
-  if (kind === MediaAssetKind.AUDIO) {
-    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><figure class="hisgo-media-audio"><audio controls preload="metadata" src="${src}"></audio>${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}</figure></div>`;
-  }
-  if (kind === MediaAssetKind.DOCUMENT) {
-    const label = safeCaption || 'Tài liệu đính kèm';
-    const embedHtml =
-      block.documentDisplayMode === DocumentDisplayMode.EMBED
-        ? `<iframe src="${src}" title="${label}" class="hisgo-media-document-embed" style="width:100%;height:520px;border:0;border-radius:10px;margin-top:10px;"></iframe>`
-        : '';
-    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><div class="hisgo-media-document"><a href="${src}" target="_blank" rel="noopener noreferrer">${label}</a>${embedHtml}</div></div>`;
-  }
-  if (isExternalEmbedVideoUrl(block.src)) {
-    const embedUrl = normalizeVideoEmbedUrl(block.src);
-    if (!embedUrl) return '';
-    return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><div class="hisgo-video-wrap"><iframe src="${safeUrl(embedUrl)}" class="hisgo-video-iframe" allowfullscreen></iframe></div></div>`;
-  }
-  return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><figure class="hisgo-video-figure"><video controls preload="metadata" src="${src}" class="hisgo-video-native"></video>${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}</figure></div>`;
-}
-
-function compileMediaGalleryFallbackHtml(block: ImageBlockData): string {
-  const items = getValidMediaGalleryItems(block);
-  if (items.length === 0) return '';
-  const heading = block.galleryTitle?.trim()
-    ? `<h4 class="hisgo-media-gallery-title">${escapeHtml(block.galleryTitle.trim())}</h4>`
-    : '';
-  const thumbs = items
-    .map((item) => {
-      if (item.kind === MediaAssetKind.IMAGE) {
-        return `<img src="${safeUrl(item.url)}" alt="${escapeHtml(item.caption || item.title || '')}" class="hisgo-media-gallery-thumb" />`;
-      }
-      return `<a href="${safeUrl(item.url)}" target="_blank" rel="noopener noreferrer" class="hisgo-media-gallery-link">${escapeHtml(item.title || item.caption || item.fileName || item.kind)}</a>`;
-    })
-    .join('');
-  return `<div ${INTERACTIVE_IMAGE_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-image-host"><div class="hisgo-media-gallery-fallback">${heading}<div class="hisgo-media-gallery-strip">${thumbs}</div></div></div>`;
-}
 
 // --- image-block.plugin.ts ---
 export const imageBlockPlugin: BlockPlugin<ImageBlockData> = {
@@ -461,21 +418,24 @@ export const videoBlockPlugin: BlockPlugin<VideoBlockData> = {
   }),
   toHtml: (block: VideoBlockData): string => {
     if (!block.src?.trim()) return '';
+    const safeCaption = escapeHtml(block.caption);
     if (isUploadedVideoBlock(block)) {
-      const safeCaption = escapeHtml(block.caption);
+      const mediaHtml = isPublicExternalMediaUrl(block.src)
+        ? `<video controls preload="metadata" src="${safeUrl(block.src)}" class="hisgo-video-native"></video>`
+        : `<span class="hisgo-video-fallback-label">${VIDEO_FALLBACK_PLACEHOLDER_TEXT}</span>`;
       return `<div ${INTERACTIVE_VIDEO_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-video-host">
         <figure class="hisgo-video-figure">
-          <video controls preload="metadata" src="${safeUrl(block.src)}" class="hisgo-video-native"></video>
+          ${mediaHtml}
           ${safeCaption ? `<figcaption class="hisgo-image-caption">${safeCaption}</figcaption>` : ''}
         </figure>
       </div>`;
     }
     const embedUrl = normalizeVideoEmbedUrl(block.src);
     if (!embedUrl) return '';
-    return `
-      <div class="hisgo-video-wrap">
-        <iframe src="${safeUrl(embedUrl)}" class="hisgo-video-iframe" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
-      </div>`;
+    const fallbackHtml = isPublicExternalMediaUrl(block.src)
+      ? `<a href="${safeUrl(block.src)}" target="_blank" rel="noopener noreferrer" class="hisgo-video-fallback-link">${safeCaption || 'Mở video tư liệu'}</a>`
+      : `<span class="hisgo-video-fallback-label">${VIDEO_FALLBACK_PLACEHOLDER_TEXT}</span>`;
+    return `<div ${INTERACTIVE_VIDEO_PLACEHOLDER_ATTR}="${escapeHtml(block.id)}" class="hisgo-interactive-video-host">${fallbackHtml}</div>`;
   },
 };
 

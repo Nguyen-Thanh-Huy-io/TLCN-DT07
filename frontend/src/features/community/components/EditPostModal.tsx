@@ -1,30 +1,59 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Loader2, Pencil, Plus, X } from 'lucide-react';
+import { Loader2, Pencil, Plus, Send, X } from 'lucide-react';
+import { ContentStatus } from '@/constants/enums';
 import { extractErrorMessage } from '@/services/api';
 import { appToast } from '@/components/common/AppToastHost';
-import { CommunityApi, type CommunityPost } from '../api';
+import { CommunityApi, CommunityPostType, type CommunityPost } from '../api';
 import { extractCommunityContent } from '../community-content.util';
 
 const MAX_EDIT_TAGS = 5;
 const ENTER_KEY = 'Enter';
 
+export type EditableCommunityPost = CommunityPost & {
+  postType?: CommunityPostType | 'QUICK_POST' | 'LONG_FORM';
+};
+
 export interface EditPostModalProps {
   readonly isOpen: boolean;
-  readonly post: CommunityPost;
+  readonly post: EditableCommunityPost;
+  readonly resubmitStatus?: ContentStatus;
   readonly onClose: () => void;
   readonly onSaved: (updated: CommunityPost) => void;
 }
 
+function getSaveButtonLabel(saving: boolean, resubmitStatus?: ContentStatus): string {
+  if (saving) return 'Đang lưu...';
+  if (resubmitStatus === ContentStatus.PENDING_REVIEW) return 'Gửi duyệt';
+  if (resubmitStatus === ContentStatus.PUBLISHED) return 'Đăng lại';
+  return 'Lưu thay đổi';
+}
+
+function getFooterHint(isLongForm: boolean, resubmitStatus?: ContentStatus): string {
+  if (resubmitStatus === ContentStatus.PENDING_REVIEW) {
+    return 'Sau khi lưu, bài Blog sẽ được gửi tới Người duyệt.';
+  }
+  if (resubmitStatus === ContentStatus.PUBLISHED) {
+    return 'Sau khi lưu, bài viết sẽ được đăng lại để AI Sentinel quét.';
+  }
+  if (isLongForm) {
+    return 'Các khối nội dung chi tiết của bài Blog được giữ nguyên.';
+  }
+  return 'Chỉ chỉnh sửa được trong vòng 24 giờ kể từ lúc đăng.';
+}
+
 function EditPostModalBody({
   post,
+  resubmitStatus,
   onClose,
   onSaved,
 }: Omit<EditPostModalProps, 'isOpen'>) {
+  const isLongForm = post.postType === CommunityPostType.LONG_FORM;
   const parsed = extractCommunityContent(post);
-  const initialContent =
-    parsed.paragraphs.length > 0
+  const initialContent = isLongForm
+    ? post.excerpt || ''
+    : parsed.paragraphs.length > 0
       ? parsed.paragraphs.join('\n\n')
       : post.excerpt || '';
 
@@ -75,9 +104,16 @@ function EditPostModalBody({
         tags,
         period: period.trim() || null,
         existingPost: post,
+        status: resubmitStatus,
       });
+      const successTitle =
+        resubmitStatus === ContentStatus.PENDING_REVIEW
+          ? 'Đã gửi duyệt bài viết'
+          : resubmitStatus === ContentStatus.PUBLISHED
+            ? 'Đã đăng lại bài viết'
+            : 'Đã cập nhật bài viết';
       appToast.success(
-        'Đã cập nhật bài viết',
+        successTitle,
         `Thay đổi cho "${updated.title}" đã được lưu lại.`,
       );
       onSaved(updated);
@@ -144,12 +180,18 @@ function EditPostModalBody({
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-bold text-[#3D2E22]">Nội dung *</span>
+            <span className="text-xs font-bold text-[#3D2E22]">
+              {isLongForm ? 'Tóm tắt bài Blog *' : 'Nội dung *'}
+            </span>
             <textarea
-              rows={6}
+              rows={isLongForm ? 4 : 6}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="Chia sẻ phân tích, tư liệu hoặc câu hỏi sử học của bạn..."
+              placeholder={
+                isLongForm
+                  ? 'Nhập đoạn tóm tắt ngắn cho bài Blog chuyên khảo...'
+                  : 'Chia sẻ phân tích, tư liệu hoặc câu hỏi sử học của bạn...'
+              }
               className="w-full resize-y rounded-lg border border-[#D8C8AA] bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#2A2018] outline-none focus:border-[#7A1F24] focus:ring-2 focus:ring-[#7A1F24]/15"
             />
           </label>
@@ -223,7 +265,7 @@ function EditPostModalBody({
 
         <div className="flex items-center justify-between gap-2 border-t border-[#E5DAC4] bg-white px-5 py-3">
           <span className="text-[11px] text-[#6E5D4B]">
-            Chỉ chỉnh sửa được trong vòng 24 giờ kể từ lúc đăng.
+            {getFooterHint(isLongForm, resubmitStatus)}
           </span>
           <div className="flex items-center gap-2">
           <button
@@ -239,8 +281,14 @@ function EditPostModalBody({
             disabled={saving}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#7A1F24] px-4 text-xs font-bold text-white shadow-xs transition hover:bg-[#5E161A] disabled:opacity-50 cursor-pointer"
           >
-            {saving ? <Loader2 size={13} className="animate-spin" /> : <Pencil size={13} />}
-            <span>{saving ? 'Đang lưu...' : 'Lưu thay đổi'}</span>
+            {saving ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : resubmitStatus ? (
+              <Send size={13} />
+            ) : (
+              <Pencil size={13} />
+            )}
+            <span>{getSaveButtonLabel(saving, resubmitStatus)}</span>
           </button>
           </div>
         </div>

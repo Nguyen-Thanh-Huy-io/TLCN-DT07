@@ -12,7 +12,7 @@ import { LessonItem } from '@/types/models';
 import { LearningPathItem } from '@/services/entities/learner.service';
 import type { QuizBlockData, ResourceLinkBlockData } from '@/features/lessons/types/block-builder.types';
 import type { InteractiveBlockItem } from '@/features/lessons/utils/interactive-media.strategy';
-import { useInteractiveBlockIslands } from '../hub/LessonQuizIslands';
+import { useInteractiveBlockIslands, useLessonMedia } from '../hub/LessonQuizIslands';
 import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotations';
 import { HubLessonGate } from '../hub/HubReaderParts';
 import { X, ExternalLink, BookOpen, CheckCircle2, Clock3, ArrowRight, ChevronLeft, ArrowLeft, PenLine } from 'lucide-react';
@@ -350,6 +350,7 @@ export function LessonReaderArticle({
     resolvedInteractive,
     lessonId ? `lesson:${lessonId}` : 'lesson',
   );
+  useLessonMedia(contentRef, compiledHtml);
   const annotationTooltip = useLessonAnnotations(contentRef, compiledHtml);
   return (
     <article className="lh-lesson-article rounded-2xl border border-lh-line bg-lh-surface p-6 md:p-9 transition-colors duration-200">

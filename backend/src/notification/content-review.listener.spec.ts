@@ -12,6 +12,9 @@ describe('ContentReviewListener', () => {
         findUnique: jest
           .fn()
           .mockResolvedValue(authorEmail ? { email: authorEmail } : null),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'admin-2' }, { id: 'admin-3' }]),
       },
     };
     const notificationService = {
@@ -95,5 +98,56 @@ describe('ContentReviewListener', () => {
 
     expect(notificationService.notify).not.toHaveBeenCalled();
     expect(emailQueueService.sendContentReviewEmail).not.toHaveBeenCalled();
+  });
+
+  it('gửi thông báo In-App cho các ADMIN khác tác giả khi gửi duyệt Lộ trình / Mạch', async () => {
+    const { prisma, notificationService, listener } = buildFixture();
+
+    await listener.handleContentSubmitted({
+      kind: ReviewedContentKind.CURRICULUM_TRACK,
+      contentId: 'track-1',
+      title: 'Tiến trình 2',
+      authorId: 'admin-1',
+      linkUrl: '/review?tab=LEARNING_PATH',
+      detail: '2 chặng',
+    });
+
+    expect(prisma.authUser.findMany).toHaveBeenCalledWith({
+      where: {
+        role: 'ADMIN',
+        id: { not: 'admin-1' },
+      },
+      select: { id: true },
+    });
+    expect(notificationService.notify).toHaveBeenCalledTimes(2);
+    expect(notificationService.notify).toHaveBeenCalledWith(
+      'admin-2',
+      NotificationType.OFFICIAL_REPLY,
+      'Mạch tiến trình mới chờ kiểm duyệt',
+      '"Tiến trình 2" (2 chặng) vừa được gửi duyệt.',
+      '/review?tab=LEARNING_PATH',
+    );
+  });
+
+  it('gửi thông báo duyệt Lộ trình học cho tác giả', async () => {
+    const { notificationService, listener } = buildFixture();
+
+    await listener.handleContentReviewed({
+      kind: ReviewedContentKind.LEARNING_PATH,
+      decision: ReviewDecision.APPROVED,
+      contentId: 'path-1',
+      title: 'Chặng 1',
+      authorId: 'editor-1',
+      reviewerId: 'admin-1',
+      linkUrl: '/curriculum?pathId=path-1',
+    });
+
+    expect(notificationService.notify).toHaveBeenCalledWith(
+      'editor-1',
+      NotificationType.CONTENT_APPROVED,
+      'Lộ trình học của bạn đã được duyệt',
+      '"Chặng 1" đã được phê duyệt và xuất bản trên hệ thống.',
+      '/curriculum?pathId=path-1',
+    );
   });
 });

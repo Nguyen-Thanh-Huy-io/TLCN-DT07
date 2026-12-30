@@ -31,6 +31,7 @@ export enum E2eRoutes {
   CMS_QUIZZES = '/quizzes',
   CMS_QUESTIONS_LEGACY = '/questions',
   CMS_REVIEW = '/review',
+  CMS_AUTHORS = '/authors',
   CMS_GAMIFICATION = '/gamification',
   CMS_MODERATION_LEGACY = '/moderation',
   CMS_BLOG_REVIEW_LEGACY = '/blog-review',

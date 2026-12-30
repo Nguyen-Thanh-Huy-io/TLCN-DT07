@@ -6,9 +6,9 @@ import { IconName, KeyboardKey } from '@/constants/enums';
 import type { TopicItem } from '@/types/models';
 import type { ParentBreadcrumb } from '../hooks/useTopicEditor';
 
-const CARD_CLS = 'bg-white border border-slate-200 rounded-xl p-5 shadow-xs';
+const CARD_CLS = 'bg-white border border-slate-200 rounded-xl p-5';
 const STEPPER_BTN_CLS =
-  'px-2.5 py-1 text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition font-bold text-xs cursor-pointer select-none';
+  'px-2.5 py-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition font-bold text-xs cursor-pointer select-none';
 
 export interface TopicCoreFieldsCardProps {
   name: string;
@@ -21,8 +21,8 @@ export interface TopicCoreFieldsCardProps {
 export function TopicCoreFieldsCard({ name, description, onNameChange, onDescriptionChange }: TopicCoreFieldsCardProps) {
   return (
     <div className={CARD_CLS}>
-      <h2 className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-4 flex items-center gap-2">
-        <span>01. Nội dung cốt lõi</span>
+      <h2 className="text-sm font-semibold text-slate-900 mb-4">
+        Thông tin chủ đề
       </h2>
 
       <div className="space-y-4">
@@ -35,18 +35,18 @@ export function TopicCoreFieldsCard({ name, description, onNameChange, onDescrip
             onChange={(e) => onNameChange(e.target.value)}
             placeholder="Ví dụ: Lịch sử Châu Âu: Thời kỳ Khai sáng và Cách mạng"
             required
-            className="w-full text-base font-medium px-3.5 py-2.5 bg-slate-50/50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-400 transition"
+            className="w-full text-sm font-medium px-3.5 py-2.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 transition"
           />
         </label>
 
         <label className="block">
-          <span className="text-xs font-medium text-slate-700 block mb-1">Mô tả bối cảnh & Mục tiêu học tập</span>
+          <span className="text-xs font-medium text-slate-700 block mb-1">Mô tả</span>
           <textarea
             rows={4}
             value={description}
             onChange={(e) => onDescriptionChange(e.target.value)}
-            placeholder="Nhập bối cảnh lịch sử, ý nghĩa và phạm vi kiến thức chính của chủ đề này..."
-            className="w-full text-xs px-3.5 py-2.5 bg-slate-50/50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-400 transition leading-relaxed"
+            placeholder="Bối cảnh lịch sử, phạm vi kiến thức chính của chủ đề..."
+            className="w-full text-xs px-3.5 py-2.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 transition leading-relaxed"
           />
         </label>
       </div>
@@ -77,39 +77,37 @@ export function TopicHierarchyCard({
   return (
     <div className={`${CARD_CLS} space-y-4`}>
       <div className="border-b border-slate-100 pb-3">
-        <h2 className="text-xs font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-2">
-          <span>02. Phân cấp & Thứ tự học tập</span>
+        <h2 className="text-sm font-semibold text-slate-900">
+          Phân cấp & thứ tự
         </h2>
-        <p className="text-xs text-slate-500 mt-0.5">Xác định chủ đề cấp trên và vị trí xuất hiện trên lộ trình học</p>
+        <p className="text-xs text-slate-500 mt-0.5">Chọn chủ đề cấp trên và vị trí hiển thị trong nhánh</p>
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="text-slate-500 text-xs font-medium shrink-0">Trực thuộc:</span>
-          <span
-            className={`text-[10px] px-2 py-0.5 rounded font-mono font-semibold border shrink-0 ${breadcrumb.levelBadgeBg}`}
-          >
-            {breadcrumb.levelName}
-          </span>
-          <span className="text-xs font-bold text-slate-900 truncate" title={breadcrumb.pathText}>
+          <span className="text-xs font-semibold text-slate-900 truncate" title={breadcrumb.pathText}>
             {hasParent ? breadcrumb.pathText : rootLabel}
+          </span>
+          <span className="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0">
+            {breadcrumb.levelName}
           </span>
         </div>
 
         <button
           type="button"
           onClick={onOpenParentPicker}
-          className="shrink-0 text-xs font-medium text-blue-600 hover:text-blue-700 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer self-start sm:self-auto shadow-2xs"
+          className="shrink-0 whitespace-nowrap text-xs font-semibold text-slate-700 hover:bg-slate-50 bg-white border border-slate-200 px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
         >
-          <Icon name={IconName.FOLDER} size={14} />
-          <span>{hasParent ? 'Đổi vị trí phân cấp' : 'Chọn chủ đề cấp trên'}</span>
+          <Icon name={IconName.FOLDER} size={14} className="text-slate-500" />
+          <span>{hasParent ? 'Đổi vị trí' : 'Chọn chủ đề cấp trên'}</span>
         </button>
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
         <div className="flex items-center gap-3 flex-wrap">
           <span className="text-xs font-medium text-slate-600 shrink-0">Thứ tự hiển thị:</span>
-          <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs">
+          <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden bg-white">
             <button
               type="button"
               onClick={() => onDisplayOrderChange(Math.max(1, Number(displayOrder || 1) - 1))}
@@ -123,7 +121,7 @@ export function TopicHierarchyCard({
               min={1}
               value={displayOrder}
               onChange={(e) => onDisplayOrderChange(Math.max(1, Number(e.target.value)))}
-              className="w-12 text-center font-mono text-xs font-bold py-1 border-none focus:outline-none bg-transparent text-blue-700"
+              className="w-12 text-center font-mono text-xs font-bold py-1 border-none focus:outline-none bg-transparent text-slate-900 tabular-nums"
             />
             <button
               type="button"
@@ -135,7 +133,7 @@ export function TopicHierarchyCard({
             </button>
           </div>
 
-          <span className="text-xs text-slate-600 font-medium">{orderExplanation}</span>
+          <span className="text-xs text-slate-500">{orderExplanation}</span>
         </div>
       </div>
     </div>
@@ -145,11 +143,8 @@ export function TopicHierarchyCard({
 export interface TopicChildrenManagerProps {
   topicId: string;
   childrenTopics: TopicItem[];
-  availableCandidatesToAttach: TopicItem[];
-  selectedCandidateId: string;
-  onSelectCandidateId: (id: string) => void;
   actionLoading: boolean;
-  onAttachChild: () => void;
+  onOpenAttachPicker: () => void;
   onDetachChild: (id: string, name: string) => void;
   onQuickCreateChild: (name: string) => Promise<void>;
   onNavigateToCreate: () => void;
@@ -158,11 +153,8 @@ export interface TopicChildrenManagerProps {
 
 export function TopicChildrenManager({
   childrenTopics,
-  availableCandidatesToAttach,
-  selectedCandidateId,
-  onSelectCandidateId,
   actionLoading,
-  onAttachChild,
+  onOpenAttachPicker,
   onDetachChild,
   onQuickCreateChild,
   onNavigateToCreate,
@@ -189,48 +181,45 @@ export function TopicChildrenManager({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="text-xs font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-2">
-            <span>03. Chủ đề trực thuộc</span>
-            <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-              {childrenTopics.length} chủ đề trực thuộc
-            </span>
+    <div className="bg-white border border-slate-200 rounded-xl p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Chủ đề trực thuộc ({childrenTopics.length})
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Các phân mục trực thuộc chủ đề này trong cấu trúc cây tri thức
+            Các nhánh con nằm trực tiếp dưới chủ đề này
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setIsQuickChildOpen((prev) => !prev)}
-            className={`text-xs font-medium flex items-center gap-1 px-2.5 py-1.5 rounded-md border transition cursor-pointer ${
+            className={`whitespace-nowrap text-xs font-semibold flex items-center gap-1 px-3 py-1.5 rounded-lg border transition cursor-pointer ${
               isQuickChildOpen
-                ? 'bg-slate-200 text-slate-800 border-slate-300'
-                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'
             }`}
           >
-            <span>{isQuickChildOpen ? '✕ Đóng' : '+ Tạo nhanh chủ đề trực thuộc'}</span>
+            <span>{isQuickChildOpen ? 'Đóng' : '+ Tạo nhanh'}</span>
           </button>
           <button
             type="button"
             onClick={onNavigateToCreate}
-            className="text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-md border border-slate-200 transition cursor-pointer"
-            title="Mở toàn màn hình để tùy biến sâu"
+            className="whitespace-nowrap text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 transition cursor-pointer"
+            title="Mở trang tạo đầy đủ"
           >
-            <span>Chi tiết ↗</span>
+            <span>Mở trang tạo ↗</span>
           </button>
         </div>
       </div>
 
-      {/* Thanh Tạo Nhanh Chủ Đề Trực Thuộc Tại Chỗ */}
+      {/* Thanh tạo nhanh chủ đề trực thuộc */}
       {isQuickChildOpen && (
-        <div className="mb-4 p-3 bg-emerald-50/60 border border-emerald-200 rounded-lg animate-in fade-in duration-150">
-          <div className="text-[11px] font-bold text-emerald-900 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-            <span>⚡ Tạo nhanh chủ đề trực thuộc:</span>
+        <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+          <div className="text-xs font-medium text-slate-700 mb-2">
+            Tên chủ đề trực thuộc mới
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
@@ -241,9 +230,9 @@ export function TopicChildrenManager({
               placeholder="Nhập tên chủ đề trực thuộc..."
               autoFocus
               disabled={quickCreating}
-              className="flex-1 text-xs px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-600 shadow-2xs"
+              className="min-w-0 flex-1 text-xs px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-500"
             />
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -259,7 +248,7 @@ export function TopicChildrenManager({
                 type="button"
                 onClick={handleQuickCreate}
                 disabled={quickCreating || !quickChildName.trim()}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg shadow-2xs transition cursor-pointer"
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition cursor-pointer whitespace-nowrap"
               >
                 {quickCreating ? 'Đang tạo...' : 'Tạo ngay'}
               </button>
@@ -280,7 +269,7 @@ export function TopicChildrenManager({
                 <Icon name={IconName.FOLDER} size={15} className="text-slate-400 shrink-0" />
                 <span className="font-medium text-slate-900 truncate">{child.name}</span>
                 {child._count?.lessons !== undefined && (
-                  <span className="text-[10px] text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded shrink-0">
+                  <span className="text-[10px] text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded shrink-0 tabular-nums">
                     {child._count.lessons} bài học
                   </span>
                 )}
@@ -289,7 +278,7 @@ export function TopicChildrenManager({
                 <button
                   type="button"
                   onClick={() => onNavigateToEditChild(child.id)}
-                  className="text-[11px] text-blue-600 hover:text-blue-800 px-2 py-1 rounded hover:bg-white transition"
+                  className="text-[11px] font-medium text-slate-700 hover:text-slate-900 px-2 py-1 rounded hover:bg-white transition cursor-pointer"
                 >
                   Xem / Sửa
                 </button>
@@ -297,7 +286,7 @@ export function TopicChildrenManager({
                   type="button"
                   onClick={() => onDetachChild(child.id, child.name)}
                   disabled={actionLoading}
-                  className="text-[11px] text-rose-600 hover:text-rose-800 px-2 py-1 rounded hover:bg-rose-50 transition"
+                  className="text-[11px] font-medium text-rose-600 hover:text-rose-800 px-2 py-1 rounded hover:bg-rose-50 transition cursor-pointer"
                   title="Tách chủ đề này ra thành chủ đề gốc độc lập"
                 >
                   Tách ra
@@ -308,42 +297,24 @@ export function TopicChildrenManager({
         </div>
       ) : (
         <div className="text-xs text-slate-500 bg-slate-50/50 border border-dashed border-slate-200 rounded-lg p-5 text-center mb-4">
-          Chủ đề này chưa có phân mục trực thuộc nào.
+          Chưa có chủ đề trực thuộc nào.
         </div>
       )}
 
-      {/* Gắn thêm chủ đề hiện có */}
-      <div className="pt-3 border-t border-slate-100">
-        <span className="text-xs font-medium text-slate-700 block mb-2">
-          Gắn thêm một chủ đề hiện có vào chủ đề này:
+      {/* Gắn thêm chủ đề hiện có qua hộp thoại cây có tìm kiếm */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+        <span className="text-xs text-slate-500">
+          Chuyển một chủ đề khác vào làm nhánh con của chủ đề này
         </span>
-        <div className="flex gap-2">
-          <select
-            value={selectedCandidateId}
-            onChange={(e) => onSelectCandidateId(e.target.value)}
-            disabled={actionLoading || availableCandidatesToAttach.length === 0}
-            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex-1 focus:bg-white focus:outline-none"
-          >
-            <option value="">
-              {availableCandidatesToAttach.length > 0
-                ? '-- Chọn chủ đề cần gắn trực thuộc --'
-                : '-- Không có chủ đề khả dụng để gán --'}
-            </option>
-            {availableCandidatesToAttach.map((cand) => (
-              <option key={cand.id} value={cand.id}>
-                {cand.name} {cand.parent ? `(Đang thuộc: ${cand.parent.name})` : '(Chủ đề gốc)'}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={onAttachChild}
-            disabled={!selectedCandidateId || actionLoading}
-            className="btn-secondary text-xs px-3.5 py-2 whitespace-nowrap"
-          >
-            {actionLoading ? 'Đang gắn...' : 'Gắn vào chủ đề này'}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenAttachPicker}
+          disabled={actionLoading}
+          className="inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+        >
+          <Icon name={IconName.FOLDER} size={13} className="text-slate-500" />
+          <span>{actionLoading ? 'Đang gắn...' : 'Chọn chủ đề để gắn'}</span>
+        </button>
       </div>
     </div>
   );

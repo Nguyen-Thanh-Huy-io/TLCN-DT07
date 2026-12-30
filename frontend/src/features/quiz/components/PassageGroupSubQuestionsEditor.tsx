@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
-import { BookText, CheckCircle2, CircleDot, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { BookText, CheckCircle2, ChevronDown, CircleDot, Plus, Trash2 } from 'lucide-react';
+import { KeyboardKey } from '@/constants/enums';
 import {
   generateQuizId,
   QuizQuestionType,
@@ -41,6 +42,80 @@ function createSubQuestion(
   };
 }
 
+function AddSubQuestionDropdown({
+  onPick,
+}: {
+  onPick: (subType: QuizQuestionType.SINGLE_CHOICE | QuizQuestionType.TRUE_FALSE) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === KeyboardKey.ESCAPE) setOpen(false);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const handleSelect = (subType: QuizQuestionType.SINGLE_CHOICE | QuizQuestionType.TRUE_FALSE) => {
+    onPick(subType);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={menuRef} className="relative inline-block">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 shadow-2xs transition hover:bg-amber-50 cursor-pointer"
+      >
+        <Plus size={13} />
+        <span>Thêm câu hỏi</span>
+        <ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute left-0 top-full z-20 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => handleSelect(QuizQuestionType.SINGLE_CHOICE)}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+          >
+            <CircleDot size={14} className="shrink-0 text-blue-600" />
+            <span>Trắc nghiệm 1 đáp án</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => handleSelect(QuizQuestionType.TRUE_FALSE)}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
+          >
+            <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+            <span>Đúng / Sai</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PassageGroupSubQuestionsEditor({
   passageSource,
   subQuestions,
@@ -62,7 +137,6 @@ export function PassageGroupSubQuestionsEditor({
   };
 
   const removeSub = (subId: string) => {
-    if (subQuestions.length <= 1) return;
     onChangeSubQuestions(subQuestions.filter((s) => s.id !== subId));
   };
 
@@ -92,46 +166,19 @@ export function PassageGroupSubQuestionsEditor({
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/70 pt-3">
-        <div>
-          <h4 className="text-xs font-bold text-slate-800">
-            Danh sách câu hỏi con bên dưới đoạn tư liệu ({subQuestions.length} câu)
-          </h4>
-          <p className="text-[11px] text-slate-500">
-            Mỗi câu con đúng sẽ được cộng điểm tương ứng (chấm từng phần).
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              onChangeSubQuestions([
-                ...subQuestions,
-                createSubQuestion(QuizQuestionType.SINGLE_CHOICE),
-              ])
-            }
-            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100 cursor-pointer"
-          >
-            <Plus size={12} /> + Câu trắc nghiệm
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onChangeSubQuestions([
-                ...subQuestions,
-                createSubQuestion(QuizQuestionType.TRUE_FALSE),
-              ])
-            }
-            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
-          >
-            <Plus size={12} /> + Mệnh đề Đúng/Sai
-          </button>
-        </div>
+      <div className="border-t border-amber-200/70 pt-3">
+        <h4 className="text-xs font-bold text-slate-800">
+          Câu hỏi con ({subQuestions.length})
+        </h4>
       </div>
 
-      <div className="space-y-3">
-        {subQuestions.map((sub, idx) => {
-          const letter = String.fromCharCode(97 + idx);
+      {subQuestions.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-amber-300/80 bg-white/70 px-4 py-4 text-center text-xs text-slate-500">
+          Chưa có câu hỏi con nào.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {subQuestions.map((sub, idx) => {
           const isSingle = sub.type === QuizQuestionType.SINGLE_CHOICE;
           return (
             <div
@@ -141,7 +188,7 @@ export function PassageGroupSubQuestionsEditor({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
-                    Ý {letter})
+                    Câu {idx + 1}
                   </span>
                   <span
                     className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-bold ${
@@ -176,9 +223,8 @@ export function PassageGroupSubQuestionsEditor({
                   </button>
                   <button
                     type="button"
-                    disabled={subQuestions.length <= 1}
                     onClick={() => removeSub(sub.id)}
-                    className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 cursor-pointer"
+                    className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                     title="Xóa câu con"
                   >
                     <Trash2 size={13} />
@@ -200,54 +246,73 @@ export function PassageGroupSubQuestionsEditor({
 
               {sub.type === QuizQuestionType.SINGLE_CHOICE ? (
                 <div className="space-y-2">
-                  {sub.options.map((opt, optIdx) => (
-                    <div key={opt.id} className="flex items-center gap-2">
-                      <input
-                        type="radio"
-                        name={`sub-correct-${sub.id}`}
-                        checked={opt.isCorrect}
-                        onChange={() =>
-                          updateSubOptions(
-                            sub.id,
-                            sub.options.map((o) => ({ ...o, isCorrect: o.id === opt.id })),
-                          )
-                        }
-                        className="h-3.5 w-3.5 text-emerald-600 cursor-pointer"
-                        title="Chọn làm đáp án đúng"
-                      />
-                      <span className="w-5 text-xs font-bold text-slate-500">
-                        {String.fromCharCode(65 + optIdx)}.
-                      </span>
-                      <input
-                        type="text"
-                        value={opt.text}
-                        onChange={(e) =>
-                          updateSubOptions(
-                            sub.id,
-                            sub.options.map((o) =>
-                              o.id === opt.id ? { ...o, text: e.target.value } : o,
-                            ),
-                          )
-                        }
-                        placeholder={`Phương án ${String.fromCharCode(65 + optIdx)}...`}
-                        className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-red-600"
-                      />
-                      {sub.options.length > 2 && (
+                  {sub.options.map((opt, optIdx) => {
+                    const isSelected = Boolean(opt.isCorrect);
+                    return (
+                      <div
+                        key={opt.id}
+                        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                          isSelected
+                            ? 'border-emerald-400 bg-emerald-50/70'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <span
+                          className={`w-5 shrink-0 text-xs font-bold ${
+                            isSelected ? 'text-emerald-800' : 'text-slate-500'
+                          }`}
+                        >
+                          {String.fromCharCode(65 + optIdx)}.
+                        </span>
+                        <input
+                          type="text"
+                          value={opt.text}
+                          onChange={(e) =>
+                            updateSubOptions(
+                              sub.id,
+                              sub.options.map((o) =>
+                                o.id === opt.id ? { ...o, text: e.target.value } : o,
+                              ),
+                            )
+                          }
+                          placeholder={`Phương án ${String.fromCharCode(65 + optIdx)}...`}
+                          className="min-w-0 flex-1 border-0 bg-transparent py-0.5 text-xs text-slate-800 focus:outline-none"
+                        />
                         <button
                           type="button"
-                          onClick={() => {
-                            const next = sub.options.filter((o) => o.id !== opt.id);
-                            if (!next.some((o) => o.isCorrect)) next[0].isCorrect = true;
-                            updateSubOptions(sub.id, next);
-                          }}
-                          className="rounded p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                          title="Xóa phương án"
+                          aria-pressed={isSelected}
+                          onClick={() =>
+                            updateSubOptions(
+                              sub.id,
+                              sub.options.map((o) => ({ ...o, isCorrect: o.id === opt.id })),
+                            )
+                          }
+                          className={`shrink-0 rounded-md border px-2 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'border-emerald-600 bg-emerald-600 text-white'
+                              : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
+                          }`}
+                          title={isSelected ? 'Đáp án đúng' : 'Chọn làm đáp án đúng'}
                         >
-                          ✕
+                          {isSelected ? '✓ Đúng' : 'Chọn'}
                         </button>
-                      )}
-                    </div>
-                  ))}
+                        {sub.options.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = sub.options.filter((o) => o.id !== opt.id);
+                              if (!next.some((o) => o.isCorrect)) next[0].isCorrect = true;
+                              updateSubOptions(sub.id, next);
+                            }}
+                            className="shrink-0 rounded p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                            title="Xóa phương án"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                   <button
                     type="button"
                     onClick={() =>
@@ -293,6 +358,13 @@ export function PassageGroupSubQuestionsEditor({
             </div>
           );
         })}
+        </div>
+      )}
+
+      <div className="pt-1">
+        <AddSubQuestionDropdown
+          onPick={(subType) => onChangeSubQuestions([...subQuestions, createSubQuestion(subType)])}
+        />
       </div>
     </div>
   );

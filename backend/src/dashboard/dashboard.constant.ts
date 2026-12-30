@@ -24,9 +24,9 @@ export enum RecentActivityType {
   LESSON = 'LESSON',
   TOPIC = 'TOPIC',
   ARTICLE = 'ARTICLE',
+  TIMELINE = 'TIMELINE',
 }
 
 /** Số việc tối đa mỗi loại trả về trong danh sách gộp (số đếm vẫn là tổng thật). */
 export const REVIEW_QUEUE_ITEMS_PER_TYPE = 50;
 export const RECENT_ACTIVITY_LIMIT = 8;
-export const MY_REJECTED_LIMIT = 5;

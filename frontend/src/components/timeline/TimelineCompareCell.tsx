@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import { Bookmark, BookOpen, Plus, Sparkles } from 'lucide-react';
@@ -8,8 +8,9 @@ import {
   COMPARE_EVENTS_STEP_PER_CELL,
   COMPARE_INITIAL_EVENTS_PER_CELL,
   CompareCellDisplayKind,
+  mapCompareItemToDetailPayload,
   resolveCompareCellDisplayKind,
-  type CompareEntry,
+  type CompareCellEntry,
 } from './timeline-compare.util';
 
 const ACTIVATION_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
@@ -17,20 +18,18 @@ const ACTIVATION_KEYS: ReadonlySet<string> = new Set(['Enter', ' ']);
 export interface TimelineCompareCellProps {
   readonly side: 'left' | 'right';
   readonly sideLabel: string;
-  readonly entries: readonly CompareEntry[];
+  readonly entries: readonly CompareCellEntry[];
   readonly saved: readonly string[];
   readonly onDetail: (payload: TimelineDetailPayload) => void;
   readonly onSave: (eventId: string) => void;
 }
 
-function resolveAttachedCount(entry: CompareEntry): number {
-  const attached = entry.event.relatedArticles?.length ?? 0;
-  if (attached > 0) return attached;
-  return entry.event.slug ? 1 : 0;
+function resolveAttachedCount(entry: CompareCellEntry): number {
+  return entry.item.primaryArticleSlug ? 1 : 0;
 }
 
-function resolveBadgeDateLabel(entry: CompareEntry): string {
-  return entry.event.spanLabel ?? entry.event.dateLabel;
+function resolveBadgeDateLabel(entry: CompareCellEntry): string {
+  return entry.item.dateLabel;
 }
 
 function SingleDetailCard({
@@ -41,7 +40,7 @@ function SingleDetailCard({
   onSave,
 }: {
   side: 'left' | 'right';
-  entry: CompareEntry;
+  entry: CompareCellEntry;
   isSaved: boolean;
   onDetail: (payload: TimelineDetailPayload) => void;
   onSave: (eventId: string) => void;
@@ -51,20 +50,20 @@ function SingleDetailCard({
   return (
     <article
       className={`sk-cmp-detail-card is-${side} ${entry.matchesOppositeDate ? 'is-date-match' : ''}`}
-      onClick={() => onDetail({ event: entry.event, node: entry.node })}
+      onClick={() => onDetail(mapCompareItemToDetailPayload(entry.item))}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (ACTIVATION_KEYS.has(e.key)) {
           e.preventDefault();
-          onDetail({ event: entry.event, node: entry.node });
+          onDetail(mapCompareItemToDetailPayload(entry.item));
         }
       }}
     >
       <div className="sk-cmp-detail-top">
-        {entry.event.imageUrl && (
+        {entry.item.imageUrl && (
           <div className="sk-cmp-detail-thumb">
-            <RemoteImage src={entry.event.imageUrl} alt={entry.event.title} loading="lazy" />
+            <RemoteImage src={entry.item.imageUrl} alt={entry.item.title} loading="lazy" />
           </div>
         )}
         <div className="sk-cmp-detail-head">
@@ -81,22 +80,22 @@ function SingleDetailCard({
               aria-label={isSaved ? 'Bỏ lưu dấu mốc' : 'Lưu dấu mốc'}
               onClick={(e) => {
                 e.stopPropagation();
-                onSave(entry.event.id);
+                onSave(entry.item.id);
               }}
             >
               <Bookmark size={13} fill={isSaved ? 'currentColor' : 'none'} />
             </button>
           </div>
-          <h4 className="sk-cmp-detail-title">{entry.event.title}</h4>
+          <h4 className="sk-cmp-detail-title">{entry.item.title}</h4>
         </div>
       </div>
 
-      {entry.event.summary && (
-        <p className="sk-cmp-detail-summary">{entry.event.summary}</p>
+      {entry.item.description && (
+        <p className="sk-cmp-detail-summary">{entry.item.description}</p>
       )}
 
       <div className="sk-cmp-detail-foot">
-        <span className="sk-cmp-cat">{entry.event.category}</span>
+        <span className="sk-cmp-cat">{(entry.item.topicName ?? entry.item.timelineTitle)}</span>
         {attachedCount > 0 && (
           <span className="sk-cmp-attached">
             <BookOpen size={11} /> {attachedCount} bài viết
@@ -136,7 +135,7 @@ export function TimelineCompareCell({
         <SingleDetailCard
           side={side}
           entry={single}
-          isSaved={saved.includes(single.event.id)}
+          isSaved={saved.includes(single.item.id)}
           onDetail={onDetail}
           onSave={onSave}
         />
@@ -155,19 +154,19 @@ export function TimelineCompareCell({
       </span>
       <ul className="sk-cmp-list">
         {visibleEntries.map((entry) => {
-          const isSaved = saved.includes(entry.event.id);
+          const isSaved = saved.includes(entry.item.id);
           const attachedCount = resolveAttachedCount(entry);
           return (
-            <li key={entry.event.id}>
+            <li key={entry.item.id}>
               <div
                 className={`sk-cmp-list-item is-${side} ${entry.matchesOppositeDate ? 'is-date-match' : ''}`}
                 role="button"
                 tabIndex={0}
-                onClick={() => onDetail({ event: entry.event, node: entry.node })}
+                onClick={() => onDetail(mapCompareItemToDetailPayload(entry.item))}
                 onKeyDown={(e) => {
                   if (ACTIVATION_KEYS.has(e.key)) {
                     e.preventDefault();
-                    onDetail({ event: entry.event, node: entry.node });
+                    onDetail(mapCompareItemToDetailPayload(entry.item));
                   }
                 }}
               >
@@ -175,14 +174,14 @@ export function TimelineCompareCell({
                   <div className="sk-cmp-meta-row">
                     <span className="sk-cmp-date-inline">{resolveBadgeDateLabel(entry)}</span>
                     <span className="sk-cmp-dot">·</span>
-                    <span className="sk-cmp-cat-inline">{entry.event.category}</span>
+                    <span className="sk-cmp-cat-inline">{(entry.item.topicName ?? entry.item.timelineTitle)}</span>
                     {entry.matchesOppositeDate && (
                       <span className="sk-cmp-match-badge">
                         <Sparkles size={10} /> Trùng thời điểm
                       </span>
                     )}
                   </div>
-                  <strong className="sk-cmp-list-title">{entry.event.title}</strong>
+                  <strong className="sk-cmp-list-title">{entry.item.title}</strong>
                   {attachedCount > 0 && (
                     <span className="sk-cmp-list-attached">
                       <BookOpen size={11} /> {attachedCount} bài viết
@@ -195,7 +194,7 @@ export function TimelineCompareCell({
                   aria-label={isSaved ? 'Bỏ lưu dấu mốc' : 'Lưu dấu mốc'}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onSave(entry.event.id);
+                    onSave(entry.item.id);
                   }}
                 >
                   <Bookmark size={13} fill={isSaved ? 'currentColor' : 'none'} />

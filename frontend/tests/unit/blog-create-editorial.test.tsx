@@ -1,17 +1,29 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ContentStatus, UserRole } from '@/constants/enums';
 import { LessonBlockType } from '@/features/lessons/types/editor.types';
 import { renderBlogBlocksToHtml } from '@/features/blog/utils/blog-block.strategy';
 import {
   BLOG_CREATE_DRAFT_STORAGE_KEY,
   clearBlogCreateDraft,
   computeBlogReadingMetricsFromHtml,
-  countFilledHistoricalMeta,
   readBlogCreateDraft,
   writeBlogCreateDraft,
 } from '@/features/blog/utils/blog-create.util';
 import { BlogCreatePage } from '@/features/blog/components/BlogCreatePage';
+
+const mockPush = vi.fn();
+const mockUseAuthSession = vi.fn();
+const mockBlogCreate = vi.fn();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: vi.fn(),
+  }),
+  usePathname: () => '/blog/create',
+}));
 
 vi.mock('next/link', () => ({
   default: ({
@@ -75,12 +87,14 @@ vi.mock('@/features/lessons/components/TipTapContent', () => ({
 }));
 
 vi.mock('@/services/auth/use-auth-session', () => ({
-  useAuthSession: () => ({ id: 'user-1', username: 'hisgo-writer' }),
+  useAuthSession: () => mockUseAuthSession(),
 }));
 
 vi.mock('@/services/entities/dashboard.service', () => ({
   BlogApiService: {
-    create: vi.fn().mockResolvedValue({ id: 'post-1', slug: 'test-post' }),
+    create: (...args: unknown[]) => mockBlogCreate(...args),
+    update: vi.fn().mockResolvedValue({ id: 'post-1', slug: 'test-post' }),
+    getForEdit: vi.fn(),
   },
 }));
 
@@ -120,30 +134,11 @@ describe('blog-create.util & renderBlogBlocksToHtml (CMS basic blocks)', () => {
     expect(metrics.readingMinutes).toBe(1);
   });
 
-  it('đếm đúng số trường thông tin lịch sử đã điền', () => {
-    expect(
-      countFilledHistoricalMeta({
-        period: 'Nhà Lê sơ',
-        events: '   ',
-        characters: 'Lê Lợi, Nguyễn Trãi',
-        locations: '',
-        entities: '',
-        historicalContext: 'Kháng chiến chống Minh',
-      }),
-    ).toBe(3);
-  });
-
   it('lưu, đọc và xóa bản nháp CMS LessonBlockItem[] trong localStorage', () => {
     writeBlogCreateDraft({
       title: 'Ký ức Thăng Long',
       excerpt: 'Một chiều thu lịch sử',
       tags: ['thang-long'],
-      period: 'Nhà Lý',
-      events: '',
-      characters: '',
-      locations: '',
-      entities: '',
-      historicalContext: '',
       blocks: [
         {
           id: 'cms-text-1',
@@ -187,10 +182,13 @@ describe('blog-create.util & renderBlogBlocksToHtml (CMS basic blocks)', () => {
 describe('BlogCreatePage (CMS Basic Blocks + Right Property Inspector)', () => {
   beforeEach(() => {
     cleanup();
+    vi.clearAllMocks();
     window.localStorage.clear();
+    mockBlogCreate.mockResolvedValue({ id: 'post-1', slug: 'test-post' });
+    mockUseAuthSession.mockReturnValue({ id: 'user-1', username: 'hisgo-writer', role: UserRole.USER });
   });
 
-  it('tái sử dụng bảng khối cơ bản CMS, ẩn khối nâng cao bài học và hiển thị BlockPropertyInspector', () => {
+  it('tái sử dụng bảng khối cơ bản CMS, ẩn khối nâng cao bài học và hiển thị nút Gửi duyệt / Lưu nháp cho user thường', () => {
     render(<BlogCreatePage />);
 
     expect(screen.queryByText(/Mục tiêu bài viết/i)).toBeNull();
@@ -200,7 +198,9 @@ describe('BlogCreatePage (CMS Basic Blocks + Right Property Inspector)', () => {
     expect(screen.getByLabelText('Tiêu đề bài viết')).toBeInTheDocument();
     expect(screen.getByLabelText('Tóm tắt ngắn')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Xem trước/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Đăng bài/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Lưu nháp/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Gửi duyệt$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Đăng bài$/i })).toBeNull();
 
     // CMS BlockBuilderCanvas + Left Palette chỉ chứa khối cơ bản
     expect(screen.getByTestId('block-builder-canvas')).toBeInTheDocument();
@@ -224,7 +224,7 @@ describe('BlogCreatePage (CMS Basic Blocks + Right Property Inspector)', () => {
     expect(screen.getByText(/Hiển thị trên di động/i)).toBeInTheDocument();
   });
 
-  it('thêm khối cơ bản CMS từ bảng bên trái và chuyển tab Thông tin bài để thêm tag + tham khảo', () => {
+  it('thêm khối cơ bản CMS từ bảng bên trái, đã bỏ accordion Thông tin lịch sử và chỉ còn tag + tham khảo', () => {
     render(<BlogCreatePage />);
 
     // Thêm khối Trích dẫn từ Left Sidebar
@@ -239,8 +239,8 @@ describe('BlogCreatePage (CMS Basic Blocks + Right Property Inspector)', () => {
     fireEvent.keyDown(tagInput, { key: 'Enter' });
     expect(screen.getByText('#thang-long')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Thông tin lịch sử/i }));
-    expect(screen.getByLabelText('Thời kỳ')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thông tin lịch sử/i })).toBeNull();
+    expect(screen.queryByLabelText('Thời kỳ')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Tài liệu tham khảo/i }));
     fireEvent.click(screen.getByRole('button', { name: /Thêm nguồn tham khảo/i }));
@@ -250,6 +250,28 @@ describe('BlogCreatePage (CMS Basic Blocks + Right Property Inspector)', () => {
     expect(screen.queryByText('Nguồn 1')).toBeNull();
   });
 
+  it('hiển thị nút "Đăng bài" cho Admin và lưu bản nháp DRAFT khi bấm "Lưu nháp"', async () => {
+    mockUseAuthSession.mockReturnValue({ id: 'admin-1', username: 'admin-hisgo', role: UserRole.ADMIN });
+    render(<BlogCreatePage />);
+
+    expect(screen.getByRole('button', { name: /^Đăng bài$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Gửi duyệt$/i })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Tiêu đề bài viết'), { target: { value: 'Bản nháp sông Bạch Đằng' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu nháp/i }));
+
+    await waitFor(() => {
+      expect(mockBlogCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Bản nháp sông Bạch Đằng',
+          status: ContentStatus.DRAFT,
+          postType: 'LONG_FORM',
+        }),
+      );
+    });
+    expect(mockPush).toHaveBeenCalledWith('/cong-dong/thanh-vien/admin-hisgo?tab=manage');
+  });
+
   it('khôi phục bản nháp CMS từ localStorage và Xóa nháp hoàn toàn', async () => {
     window.localStorage.setItem(
       BLOG_CREATE_DRAFT_STORAGE_KEY,
@@ -257,12 +279,6 @@ describe('BlogCreatePage (CMS Basic Blocks + Right Property Inspector)', () => {
         title: 'Bản nháp CMS đã lưu',
         excerpt: 'Đoạn mở đầu đã lưu',
         tags: ['nhap-cu'],
-        period: 'Nhà Nguyễn',
-        events: '',
-        characters: '',
-        locations: '',
-        entities: '',
-        historicalContext: '',
         blocks: [
           { id: 'cms-restored-1', type: LessonBlockType.HEADING, level: 2, text: 'Mục đã lưu' },
         ],

@@ -9,6 +9,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { ContentStatus } from '@prisma/client';
+import { ReviewLearningPathDecision } from './create-learning-path.dto';
 
 export class CreateCurriculumTrackDto {
   @ApiProperty({
@@ -48,3 +49,28 @@ export class CreateCurriculumTrackDto {
 export class UpdateCurriculumTrackDto extends PartialType(
   CreateCurriculumTrackDto,
 ) {}
+
+export enum BatchTrackTargetStatus {
+  PENDING_REVIEW = 'PENDING_REVIEW',
+  PUBLISHED = 'PUBLISHED',
+}
+
+export class BatchTrackStagesStatusDto {
+  @ApiProperty({ enum: BatchTrackTargetStatus })
+  @IsEnum(BatchTrackTargetStatus)
+  targetStatus: BatchTrackTargetStatus;
+}
+
+export class ReviewCurriculumTrackDto {
+  @ApiProperty({ enum: ReviewLearningPathDecision })
+  @IsEnum(ReviewLearningPathDecision)
+  decision: ReviewLearningPathDecision;
+
+  @ApiPropertyOptional({
+    description: 'Lý do từ chối (bắt buộc khi decision = REJECT)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+}

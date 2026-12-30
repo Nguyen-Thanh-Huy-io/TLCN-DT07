@@ -13,9 +13,13 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import { ContentStatus } from '@/constants/enums';
+import { APP_ROUTES } from '@/constants/routes';
+import type { ContentRevisionItem } from '@/services/entities/content-revision.service';
 import type { TimelineItem } from '@/services/entities/topic.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { StatusPill } from '@/features/articles/components/ArticleList';
+import { PendingRevisionBadge } from '@/features/revisions/PendingRevisionBadge';
 import {
   TimelineRowKind,
   type TimelineVisibleRow,
@@ -36,7 +40,9 @@ const ICON_BTN_CLASS =
 
 export interface TimelineTreeRowProps {
   readonly row: TimelineVisibleRow;
+  readonly pendingRevision?: ContentRevisionItem;
   readonly isReviewer?: boolean;
+  readonly canCreate?: boolean;
   readonly currentUserId?: string | null;
   readonly isSuperAdmin?: boolean;
   readonly onToggleCollapse: (nodeId: string) => void;
@@ -146,6 +152,7 @@ function renderStatusCell(
   tl: TimelineItem | null,
   directNodeCount: number,
   isCollapsed: boolean,
+  pendingRevision?: ContentRevisionItem,
 ) {
   if (!tl) {
     return (
@@ -157,6 +164,10 @@ function renderStatusCell(
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <StatusPill status={tl.status} />
+      <PendingRevisionBadge
+        revision={pendingRevision}
+        editHref={APP_ROUTES.TIMELINES.DETAIL(tl.id)}
+      />
       {directNodeCount === 0 && (
         <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
           Chưa có mốc
@@ -217,22 +228,28 @@ function formatTimelineAuthorLabel(tl: TimelineItem | null): string | null {
   return name ? `Người tạo: ${name}` : null;
 }
 
+function formatTimelineRejectionNote(tl: TimelineItem | null): string | null {
+  if (!tl || tl.status !== ContentStatus.REJECTED || !tl.rejectionReason) {
+    return null;
+  }
+  return tl.rejectionReason;
+}
+
 function canEditTimelineRow(
   tl: TimelineItem | null,
-  isReviewer: boolean,
+  canCreate: boolean,
   currentUserId: string | null | undefined,
-  isSuperAdmin: boolean,
 ): boolean {
   if (!tl) return false;
-  return Boolean(
-    isSuperAdmin || (isReviewer && currentUserId && tl.authorId === currentUserId),
-  );
+  return Boolean(canCreate && currentUserId && tl.authorId === currentUserId);
 }
 
 /** Một dòng trong bảng cây N tầng quản lý dòng thời gian CMS. */
 export function TimelineTreeRow({
   row,
+  pendingRevision,
   isReviewer = true,
+  canCreate,
   currentUserId = null,
   isSuperAdmin = false,
   onToggleCollapse,
@@ -247,7 +264,12 @@ export function TimelineTreeRow({
   const directNodeCount = tl ? tl._count?.nodes ?? 0 : row.nodeCount;
   const rowBgClass = getRowBgClass(tl === null, row.isCollapsible);
   const authorLabel = formatTimelineAuthorLabel(tl);
-  const canEditRow = canEditTimelineRow(tl, isReviewer, currentUserId, isSuperAdmin);
+  const rejectionNote = formatTimelineRejectionNote(tl);
+  const effectiveCanCreate = canCreate ?? isReviewer;
+  const canEditRow = canEditTimelineRow(tl, effectiveCanCreate, currentUserId);
+  const canDeleteRow = Boolean(
+    tl && tl.status !== ContentStatus.PUBLISHED && (isSuperAdmin || canEditRow),
+  );
 
   const handleRowClick = () => {
     if (tl) {
@@ -328,6 +350,14 @@ export function TimelineTreeRow({
                 {authorLabel}
               </p>
             )}
+            {rejectionNote && (
+              <p
+                title={`Cần sửa: ${rejectionNote}`}
+                className="mt-0.5 line-clamp-1 text-[11px] font-medium text-rose-700"
+              >
+                Cần sửa: {rejectionNote}
+              </p>
+            )}
           </div>
         </div>
       </td>
@@ -349,7 +379,7 @@ export function TimelineTreeRow({
       </td>
 
       <td className="px-4 py-3">
-        {renderStatusCell(tl, directNodeCount, row.isCollapsed)}
+        {renderStatusCell(tl, directNodeCount, row.isCollapsed, pendingRevision)}
       </td>
 
       <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-800">
@@ -358,7 +388,7 @@ export function TimelineTreeRow({
 
       <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-end gap-1.5">
-          {isReviewer && renderCreateAction(row, onCreateUnderTopic)}
+          {effectiveCanCreate && renderCreateAction(row, onCreateUnderTopic)}
           {tl && publicHref && (
             <>
               <button
@@ -379,7 +409,7 @@ export function TimelineTreeRow({
               >
                 {canEditRow ? <Pencil size={14} /> : <Eye size={14} />}
               </button>
-              {canEditRow && (
+              {canDeleteRow && (
                 <button
                   type="button"
                   title="Xoá dòng thời gian"

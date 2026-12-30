@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
+  BookOpen,
   ShieldCheck,
   CheckCircle2,
   XCircle,
@@ -14,7 +15,11 @@ import {
   Flag,
 } from 'lucide-react';
 import { formatExamTime } from '../utils/practice-quiz.helper';
-import { QUIZ_QUESTION_TYPE_META, type QuizQuestion } from '@/features/lessons/types/editor.types';
+import {
+  QUIZ_QUESTION_TYPE_META,
+  QuizQuestionType,
+  type QuizQuestion,
+} from '@/features/lessons/types/editor.types';
 import { QuestionBody } from '@/features/public-curriculum/components/hub/HubLessonQuiz';
 import type { UserQuizAnswer } from '@/features/public-curriculum/strategies/public-curriculum.strategies';
 import { sanitizeRichHtml } from '@/utils/common';
@@ -30,7 +35,6 @@ export {
 } from './PracticeQuizCatalogParts';
 
 export {
-  ExamQuestionFilter,
   ExamReturnBanner,
   PracticeExamSidebar,
   PracticeExamDialog,
@@ -134,6 +138,7 @@ interface PracticeQuestionCardProps {
   /** Mục lục câu hỏi cuộn tới phần tử có id này. */
   domId: string;
   index: number;
+  startNumber?: number;
   answer: UserQuizAnswer | undefined;
   submitted: boolean;
   /** Kết quả đúng/sai do server chấm; chưa nộp bài thì undefined. */
@@ -148,6 +153,7 @@ export function PracticeQuestionCard({
   question,
   domId,
   index,
+  startNumber,
   answer,
   submitted,
   isCorrect,
@@ -156,6 +162,8 @@ export function PracticeQuestionCard({
   setAnswer,
   moveOrderingItem,
 }: PracticeQuestionCardProps) {
+  const isPassage = question.type === QuizQuestionType.PASSAGE_GROUP;
+  const displayNumber = startNumber ?? index + 1;
   const cardBorderClass =
     flagged && !submitted
       ? 'border-amber-300/90 bg-amber-50/20 hover:border-amber-400'
@@ -165,12 +173,21 @@ export function PracticeQuestionCard({
     <div id={domId} className={`p-5 rounded-xl border transition-colors ${cardBorderClass}`}>
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-lg bg-[#8B261E] text-white flex items-center justify-center text-xs font-bold">
-            {index + 1}
-          </span>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-            {QUIZ_QUESTION_TYPE_META[question.type]?.label ?? question.type}
-          </span>
+          {isPassage ? (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-900">
+              <BookOpen size={14} className="shrink-0 text-amber-700" />
+              <span>Đọc hiểu tư liệu chung</span>
+            </span>
+          ) : (
+            <>
+              <span className="w-7 h-7 rounded-lg bg-[#8B261E] text-white flex items-center justify-center text-xs font-bold">
+                {displayNumber}
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                {QUIZ_QUESTION_TYPE_META[question.type]?.label ?? question.type}
+              </span>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {!submitted && onToggleFlag && (
@@ -217,6 +234,7 @@ export function PracticeQuestionCard({
         question={question}
         answer={answer}
         submitted={submitted}
+        startNumber={startNumber}
         setAnswer={setAnswer}
         moveOrderingItem={moveOrderingItem}
       />

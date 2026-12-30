@@ -169,7 +169,7 @@ export function escapeMarkerText(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function buildPinSvgHtml(
+export function buildPinSvgHtml(
   kind: MapPinKind,
   color: string,
   isActive: boolean,
@@ -182,6 +182,7 @@ function buildPinSvgHtml(
   const safeLabel = labelText ? escapeMarkerText(labelText) : '';
   const trimmedEmoji = emoji?.trim() || '';
   const activeClass = isActive ? ' hisgo-map-pin-teardrop--active' : '';
+  const emojiActiveClass = isActive ? ' hisgo-map-pin-emoji--active' : '';
   const pendingClass = isPendingRoute ? ' hisgo-map-pin--pending-route' : '';
   const labelSideClass = flipLabelLeft ? ' hisgo-map-pin-label--left' : '';
   const labelHtml = safeLabel
@@ -192,8 +193,11 @@ function buildPinSvgHtml(
       ? `<span class="hisgo-map-pin-step">${stepNumber}</span>`
       : '';
   const innerContent = trimmedEmoji
-    ? `<circle cx="15" cy="14.5" r="9" fill="#FFFFFF" fill-opacity="0.92"/><text x="15" y="14.8" text-anchor="middle" dominant-baseline="central" font-size="12.5">${escapeMarkerText(trimmedEmoji)}</text>`
+    ? '<circle cx="15" cy="14.5" r="9" fill="#FFFFFF" fill-opacity="0.95"/>'
     : getMapPinInnerIconSvg(kind);
+  const emojiHtml = trimmedEmoji
+    ? `<span class="hisgo-map-pin-emoji${emojiActiveClass}" aria-hidden="true">${escapeMarkerText(trimmedEmoji)}</span>`
+    : '';
   const safeColor = sanitizeHexColor(color);
   return [
     `<div class="hisgo-map-pin-wrap${pendingClass}">`,
@@ -201,6 +205,7 @@ function buildPinSvgHtml(
     `<path d="M15 1.5C7.82 1.5 2 7.32 2 14.5C2 23.4 13.1 34.4 14.35 35.6C14.72 35.95 15.28 35.95 15.65 35.6C16.9 34.4 28 23.4 28 14.5C28 7.32 22.18 1.5 15 1.5Z" fill="${safeColor}" stroke="#FFFFFF" stroke-width="2"/>`,
     innerContent,
     '</svg>',
+    emojiHtml,
     stepHtml,
     labelHtml,
     '</div>',

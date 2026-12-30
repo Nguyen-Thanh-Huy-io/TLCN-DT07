@@ -144,16 +144,7 @@ export function ChapterList(props: ChapterListProps) {
         <div className="py-12 text-center border-2 border-dashed border-slate-200 rounded-xl">
           <p className="text-sm font-semibold text-slate-800">Chưa có chương nào trong lộ trình này</p>
           {!isReadOnly && (
-            <>
-              <p className="text-xs text-slate-600 mt-1">Nhấn &quot;Thêm Chương&quot; để bắt đầu xây dựng cấu trúc bài giảng.</p>
-              <button
-                type="button"
-                onClick={onOpenCreateChapter}
-                className="primary-button !h-8 !text-xs !px-4 mt-4 font-bold"
-              >
-                + Thêm chương đầu tiên
-              </button>
-            </>
+            <p className="text-xs text-slate-600 mt-1">Nhấn &quot;Thêm Chương&quot; để bắt đầu xây dựng cấu trúc bài giảng.</p>
           )}
         </div>
       ) : viewMode === ChapterViewMode.LIST ? (

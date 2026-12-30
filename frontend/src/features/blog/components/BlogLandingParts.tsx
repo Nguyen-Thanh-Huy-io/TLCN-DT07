@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Eye,
   Pause,
   Play,
@@ -17,27 +18,42 @@ import {
 // === BlogComposerBar.tsx ===
 export function BlogComposerBar({ className = '' }: { className?: string }) {
   const currentUser = useAuthSession();
-  const name = currentUser?.displayName?.trim() || currentUser?.username?.trim() || 'Bạn';
+  const displayName = currentUser?.displayName?.trim() || '';
+  const avatarName = displayName || currentUser?.username?.trim() || 'Bạn';
+  const promptText = displayName
+    ? `Chia sẻ góc nhìn lịch sử của bạn, ${displayName}...`
+    : 'Chia sẻ góc nhìn lịch sử của bạn...';
+  const myPostsHref = currentUser?.username
+    ? `/cong-dong/thanh-vien/${encodeURIComponent(currentUser.username)}?tab=manage`
+    : null;
 
   return (
     <div
-      className={`rounded-[28px] border border-[#d8d0c5] bg-[#f4efe9] p-2.5 shadow-[0_12px_28px_rgba(32,29,20,0.06)] ${className}`}
+      className={`flex min-h-[56px] items-center gap-3 rounded-2xl border border-[#d8d0c5] bg-[#fffdf9] px-3.5 py-2 shadow-[0_6px_18px_rgba(32,29,20,0.04)] transition-colors hover:border-[#b9804b] ${className}`}
     >
-      <div className="flex items-center gap-3">
-        <UserAvatar
-          src={currentUser?.avatarUrl}
-          name={name}
-          className="h-11 w-11 text-sm font-bold shadow-inner"
-          fallbackClassName="bg-gradient-to-br from-[#f3e2c8] to-[#d0d9d2] text-[#2a352f]"
-        />
+      <UserAvatar
+        src={currentUser?.avatarUrl}
+        name={avatarName}
+        className="h-9 w-9 shrink-0 text-xs font-bold"
+        fallbackClassName="bg-[#f3e2c8] text-[#7A1F24]"
+      />
 
+      <Link
+        href="/blog/create"
+        className="flex min-w-0 flex-1 items-center text-left text-sm text-[#6a6b69] transition-colors hover:text-[#1f2a2b] sm:text-[15px]"
+      >
+        <span className="truncate">{promptText}</span>
+      </Link>
+
+      {myPostsHref ? (
         <Link
-          href="/blog/create"
-          className="flex min-h-[44px] flex-1 items-center rounded-full border border-[#ddd2c5] bg-[#f7f2ea] px-4 py-2.5 text-left text-sm text-[#6a6b69] transition hover:border-[#b9804b] hover:text-[#2d352f] sm:text-base"
+          href={myPostsHref}
+          className="inline-flex shrink-0 items-center gap-1.5 border-l border-[#e3d6be] pl-3 text-xs font-semibold whitespace-nowrap text-[#7A1F24] transition-colors hover:text-[#5E161A] hover:underline sm:text-[13px]"
         >
-          What&apos;s on your mind, {name}?
+          <ClipboardList size={15} className="shrink-0" />
+          <span>Bài viết của tôi</span>
         </Link>
-      </div>
+      ) : null}
     </div>
   );
 }

@@ -19,17 +19,17 @@ export const URL_QUERY_SCOPE = "scope";
 export const URL_QUERY_FOCUS = "focus";
 export const REALM_LOAD_ERROR_MESSAGE =
   "Không thể tải dữ liệu nhánh lịch sử này. Vui lòng thử lại.";
-export const BACKGROUND_HYDRATION_TIMEOUT_MS = 1500;
-export const BACKGROUND_HYDRATION_FALLBACK_MS = 150;
+export const INITIAL_SSR_NODE_LIMIT = 5;
+export const TIMELINE_NODES_PAGE_SIZE = 10;
+export const TIMELINE_SEARCH_PAGE_SIZE = 24;
+export const TIMELINE_SEARCH_DEBOUNCE_MS = 300;
+export const TIMELINE_NODES_ERROR_MESSAGE =
+  "Không thể tải thêm mốc. Vui lòng thử lại.";
+export const TIMELINE_SEARCH_ERROR_MESSAGE =
+  "Không thể tìm kiếm mốc lúc này. Vui lòng thử lại.";
 
 export const TOC_ERA_PREFIX = "era:";
 export const TOC_SUB_PREFIX = "sub:";
-
-export type IdleCallbackHandle = number;
-export type IdleWindow = Window & {
-  requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => IdleCallbackHandle;
-  cancelIdleCallback?: (handle: IdleCallbackHandle) => void;
-};
 
 export interface TimelineRealmApiResponse {
   readonly eras: Era[];
@@ -73,6 +73,34 @@ export function mergeLoadedEras(
     next.set(era.id, era);
   }
   return next;
+}
+
+function appendToSubEra(sub: SubEra, slug: string, incoming: TimeNode[], total: number): SubEra {
+  const alternates = sub.alternateTimelines?.map((alt) => appendToSubEra(alt, slug, incoming, total));
+  const base = alternates ? { ...sub, alternateTimelines: alternates } : sub;
+  if (sub.slug !== slug) return base;
+  const known = new Set(sub.timeNodes.map((n) => n.id));
+  const fresh = incoming.filter((n) => !known.has(n.id));
+  return {
+    ...base,
+    timeNodes: [...sub.timeNodes, ...fresh],
+    totalItemCount: Math.max(sub.totalItemCount ?? 0, total),
+  };
+}
+
+/** Gộp mốc tải theo yêu cầu vào đúng SubEra (và bản timeline anh em) mà không tải lại realm. */
+export function appendNodesToEra(
+  era: Era,
+  timelineSlug: string,
+  incoming: TimeNode[],
+  total: number,
+): Era {
+  const apply = (subs: SubEra[]) => subs.map((s) => appendToSubEra(s, timelineSlug, incoming, total));
+  return {
+    ...era,
+    subEras: apply(era.subEras),
+    ...(era.tocSubEras ? { tocSubEras: apply(era.tocSubEras) } : {}),
+  };
 }
 
 export function buildOrderedRootEras(
@@ -461,15 +489,11 @@ export function computeInitialFocusedTocId(
 export function getBlockingRealmState(
   isCompareMode: boolean,
   hasRealmSwitch: boolean,
-  allRealmsLoaded: boolean,
   activeRealm: Era | null,
   realmLoadError: string | null,
 ) {
-  const isWaitingCompareRealms = isCompareMode && !allRealmsLoaded;
   const isWaitingActiveRealm = hasRealmSwitch && !isCompareMode && !activeRealm;
-  const isBlockingRealmError =
-    Boolean(realmLoadError) && (isWaitingCompareRealms || isWaitingActiveRealm);
-  const isBlockingRealmLoading =
-    !isBlockingRealmError && (isWaitingCompareRealms || isWaitingActiveRealm);
+  const isBlockingRealmError = Boolean(realmLoadError) && isWaitingActiveRealm;
+  const isBlockingRealmLoading = !isBlockingRealmError && isWaitingActiveRealm;
   return { isBlockingRealmError, isBlockingRealmLoading };
 }

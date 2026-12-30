@@ -150,6 +150,27 @@ export function getCanonicalMimeType(ext: string): string {
     : DEFAULT_MIME_TYPE;
 }
 
+export function decodeUploadOriginalName(raw?: string): string {
+  if (typeof raw !== 'string' || !raw) {
+    return '';
+  }
+  let hasHighByte = false;
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code > 0xff) {
+      return raw;
+    }
+    if (code > 0x7f) {
+      hasHighByte = true;
+    }
+  }
+  if (!hasHighByte) {
+    return raw;
+  }
+  const decoded = Buffer.from(raw, 'latin1').toString('utf8');
+  return decoded.includes('\uFFFD') ? raw : decoded;
+}
+
 function readFileHeader(file: Express.Multer.File): Buffer | null {
   if (file.buffer) {
     return file.buffer.subarray(0, MAGIC_HEADER_SAMPLE_BYTES);
@@ -344,7 +365,7 @@ export class UploadService {
       return {
         success: true,
         filename: objectKey,
-        originalName: file.originalname,
+        originalName: decodeUploadOriginalName(file.originalname),
         size: file.size,
         url: `${r2.publicUrl}/${objectKey}`,
       };
@@ -377,7 +398,7 @@ export class UploadService {
     return {
       success: true,
       filename,
-      originalName: file.originalname,
+      originalName: decodeUploadOriginalName(file.originalname),
       size: file.size,
       url: this.buildLocalUploadUrl(req, filename),
     };
@@ -436,7 +457,7 @@ export class UploadService {
           result.public_id ||
           file.filename ||
           generateStoredFilename(filenamePrefix, file.originalname),
-        originalName: file.originalname,
+        originalName: decodeUploadOriginalName(file.originalname),
         size: file.size,
         url: result.secure_url || result.url,
       };

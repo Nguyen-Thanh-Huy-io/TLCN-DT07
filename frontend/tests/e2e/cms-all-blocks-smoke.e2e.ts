@@ -107,19 +107,19 @@ test.describe('CMS All Blocks Comprehensive Audit (Zero Console Errors)', () => 
     await cp0.getByRole('radio', { name: /phương án C/i }).click();
     await cp0.locator('textarea').first().fill('Chiến thắng Bạch Đằng diễn ra năm nào?');
 
-    // Chuyển qua lại các loại mốc trong dropdown: Đúng/Sai -> Điền khuyết -> Chú giải -> Trắc nghiệm
-    const modeSelect = cp0.getByLabel('Loại mốc 1');
-    await modeSelect.selectOption('TRUE_FALSE');
+    // Chuyển qua lại các loại mốc trong nhóm pill: Đúng/Sai -> Điền khuyết -> Chú giải -> Trắc nghiệm
+    const modeGroup = cp0.getByRole('group', { name: 'Loại mốc 1' });
+    await modeGroup.getByRole('button', { name: 'Đúng / Sai', exact: true }).click();
     await cp0.getByRole('button', { name: 'Sai', exact: true }).click();
-    await modeSelect.selectOption('FILL_IN_BLANK');
-    await cp0.getByPlaceholder(/Đáp án chấp nhận/i).fill('938, năm 938');
-    await modeSelect.selectOption('NOTE');
+    await modeGroup.getByRole('button', { name: 'Điền khuyết', exact: true }).click();
+    await cp0.getByPlaceholder(/Đáp án đúng/i).fill('938, năm 938');
+    await modeGroup.getByRole('button', { name: 'Thẻ chú giải sử liệu', exact: true }).click();
     await cp0.getByPlaceholder(/Tiêu đề chú giải/i).fill('Chiến thuật cọc ngầm');
-    await modeSelect.selectOption('SINGLE_CHOICE');
+    await modeGroup.getByRole('button', { name: 'Trắc nghiệm 1 đáp án', exact: true }).click();
 
     // Thu gọn rồi mở lại Accordion
     await cp0.getByRole('button', { name: 'Thu gọn', exact: true }).click();
-    await expect(cp0.getByLabel('Loại mốc 1')).toHaveCount(0);
+    await expect(modeGroup).toHaveCount(0);
 
     // Kiểm tra Cột Thuộc tính cho Video (Cắt đoạn & Mục lục)
     const videoInspector = page.getByTestId('video-inspector-panel');

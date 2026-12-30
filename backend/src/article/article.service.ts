@@ -26,7 +26,7 @@ import {
   type ContentActor,
 } from '../common/access/content-ownership.policy';
 import { PrismaService } from '../common/services/prisma.service';
-import { loadAuthorNames } from '../common/utils/author-names';
+import { loadAuthorNames, UNKNOWN_AUTHOR } from '../common/utils/author-names';
 import { SlugService } from '../common/services/slug.service';
 import { RedisService } from '../common/services/redis.service';
 import { TAG_CONFIG } from '../tag/tag.constant';
@@ -226,10 +226,42 @@ export class ArticleService {
       actor,
     );
     const { timelineNodeLinks, ...rest } = row;
-    return present({
-      ...rest,
-      timelineNodes: (timelineNodeLinks ?? []).map((link) => link.node),
-    });
+    const reviewerName = await this.resolveReviewerName(row.id, row.approvedBy);
+    return {
+      ...present({
+        ...rest,
+        timelineNodes: (timelineNodeLinks ?? []).map((link) => link.node),
+      }),
+      reviewerName,
+    };
+  }
+
+  private async resolveReviewerName(
+    contentId: string,
+    approvedBy?: string | null,
+  ): Promise<string | null> {
+    let reviewerId: string | null = approvedBy ?? null;
+    if (
+      !reviewerId &&
+      typeof this.prisma.contentRevision?.findFirst === 'function'
+    ) {
+      const latestRevision = await this.prisma.contentRevision.findFirst({
+        where: {
+          contentType: ReviewedContentKind.ARTICLE,
+          contentId,
+          reviewerId: { not: null },
+        },
+        orderBy: { reviewedAt: 'desc' },
+        select: { reviewerId: true },
+      });
+      reviewerId = latestRevision?.reviewerId ?? null;
+    }
+    if (!reviewerId || typeof this.prisma.authUser?.findMany !== 'function') {
+      return null;
+    }
+    const nameOf = await loadAuthorNames(this.prisma, [reviewerId]);
+    const resolved = nameOf(reviewerId);
+    return resolved === UNKNOWN_AUTHOR ? null : resolved;
   }
 
   private isSuperAdmin(role?: string): boolean {
@@ -263,7 +295,15 @@ export class ArticleService {
       },
     });
     if (tagIds?.length) await this.clearTagCache();
-    if (created.status === ContentStatus.PUBLISHED) {
+    if (created.status === ContentStatus.PENDING_REVIEW) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
+        kind: ReviewedContentKind.ARTICLE,
+        contentId: created.id,
+        title: created.title,
+        authorId: created.createdBy,
+        linkUrl: '/review?tab=ARTICLE',
+      });
+    } else if (created.status === ContentStatus.PUBLISHED) {
       this.emitAuthorContentPublished(
         created.createdBy,
         created.title,
@@ -297,6 +337,9 @@ export class ArticleService {
     const becomesPublished =
       data.status === ContentStatus.PUBLISHED &&
       current.status !== ContentStatus.PUBLISHED;
+    const becomesPendingReview =
+      data.status === ContentStatus.PENDING_REVIEW &&
+      current.status !== ContentStatus.PENDING_REVIEW;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const saved = await tx.article.update({
@@ -312,7 +355,9 @@ export class ArticleService {
           ...(metadata !== undefined
             ? { metadata: toArticleMetadataJson(metadata) }
             : {}),
-          ...(becomesPublished ? { publishedAt: new Date() } : {}),
+          ...(becomesPublished
+            ? { publishedAt: new Date(), rejectionReason: null }
+            : {}),
         },
       });
       if (tagIds !== undefined) {
@@ -329,7 +374,15 @@ export class ArticleService {
       return saved;
     });
     if (tagIds !== undefined) await this.clearTagCache();
-    if (becomesPublished && updated) {
+    if (becomesPendingReview && updated) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
+        kind: ReviewedContentKind.ARTICLE,
+        contentId: updated.id,
+        title: updated.title,
+        authorId: updated.createdBy,
+        linkUrl: '/review?tab=ARTICLE',
+      });
+    } else if (becomesPublished && updated) {
       this.emitAuthorContentPublished(
         updated.createdBy,
         updated.title,

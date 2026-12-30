@@ -4,7 +4,7 @@ import {
   ResourceLinkBlockData,
   RowSectionBlockData,
 } from '../types/block-builder.types';
-import { FAQ_DEFAULT_TITLE, LEGACY_BLOCK_TYPE_STORY_CHAPTER } from '../constants/lesson.constants';
+import { LEGACY_BLOCK_TYPE_STORY_CHAPTER } from '../constants/lesson.constants';
 import { LessonBlockRegistry } from '../plugins/block-plugin.registry';
 import {
   RowLayoutStrategy,
@@ -115,30 +115,9 @@ export interface LessonTocEntry {
   level: number;
 }
 
-/** Nhãn hiển thị trong Mục lục cho các loại khối KHÔNG dùng thẻ <h1-h3> */
-function getBlockTocLabel(block: LessonBlockItem): string | null {
-  switch (block.type) {
-    case LessonBlockType.TIMELINE:
-      return block.title?.trim() || 'Dòng thời gian';
-    case LessonBlockType.CHARACTER:
-      return `Nhân vật: ${block.name}`;
-    case LessonBlockType.MAP:
-      return `Bản đồ: ${block.locationName}`;
-    case LessonBlockType.COMPARISON_TABLE:
-      return block.title?.trim() || 'Bảng so sánh';
-    case LessonBlockType.QUIZ:
-      return 'Câu hỏi tự kiểm tra nhanh';
-    case LessonBlockType.FAQ:
-      return block.title?.trim() || FAQ_DEFAULT_TITLE;
-    default:
-      return null;
-  }
-}
-
 interface TocCompilerContext {
   addTocItem: (entry: LessonTocEntry) => void;
   nextHeadingId: () => string;
-  nextAnchorId: () => number;
 }
 
 function renderHeadingBlock(block: LessonBlockItem, ctx: TocCompilerContext): string {
@@ -164,9 +143,8 @@ function renderTextBlock(block: LessonBlockItem, ctx: TocCompilerContext): strin
   });
 }
 
-function renderBlockWithAnchor(
+function renderBlockForToc(
   block: LessonBlockItem,
-  level: number,
   ctx: TocCompilerContext,
 ): string {
   if (block.type === LessonBlockType.HEADING) {
@@ -177,29 +155,21 @@ function renderBlockWithAnchor(
     return renderTextBlock(block, ctx);
   }
 
-  const html = LessonBlockRegistry.blockToHtml(block);
-  const label = getBlockTocLabel(block);
-  if (!label) return html;
-
-  const anchorNum = ctx.nextAnchorId();
-  const id = `block-anchor-${anchorNum}`;
-  ctx.addTocItem({ id, text: label, level });
-  return `<div id="${id}">${html}</div>`;
+  return LessonBlockRegistry.blockToHtml(block);
 }
 
 function renderRowSectionBlock(row: RowSectionBlockData, ctx: TocCompilerContext): string {
-  return RowLayoutStrategy.compileRowToHtml(row, (b) => renderBlockWithAnchor(b, 2, ctx));
+  return RowLayoutStrategy.compileRowToHtml(row, (b) => renderBlockForToc(b, ctx));
 }
 
 /**
- * Biên dịch danh sách Khối (Block Builder) thành (1) Mục lục đầy đủ và (2) chuỗi HTML xem trước.
+ * Biên dịch danh sách Khối (Block Builder) thành (1) Mục lục thuần thẻ tiêu đề và (2) chuỗi HTML xem trước.
  */
 export function buildLessonTocAndHtml(
   blocks: LessonBlockItem[],
 ): { tocItems: LessonTocEntry[]; html: string } {
   const tocItems: LessonTocEntry[] = [];
   let headingCount = 0;
-  let anchorCount = 0;
 
   const ctx: TocCompilerContext = {
     addTocItem: (entry) => tocItems.push(entry),
@@ -207,17 +177,13 @@ export function buildLessonTocAndHtml(
       headingCount++;
       return `heading-${headingCount}`;
     },
-    nextAnchorId: () => {
-      anchorCount++;
-      return anchorCount;
-    },
   };
 
   const htmlParts = blocks.map((block) => {
     if (block.type === LessonBlockType.SECTION_ROW) {
       return renderRowSectionBlock(block as RowSectionBlockData, ctx);
     }
-    return renderBlockWithAnchor(block, 1, ctx);
+    return renderBlockForToc(block, ctx);
   });
 
   return { tocItems, html: htmlParts.join('\n') };

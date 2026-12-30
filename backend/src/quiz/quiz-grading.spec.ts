@@ -138,7 +138,7 @@ describe('quiz-grading', () => {
       ],
     };
 
-    it('đúng 3/4 câu con → đạt 75% điểm câu chùm, results=false vì chưa đúng trọn vẹn, subResults chi tiết', () => {
+    it('đúng 3/4 câu con → correctCount=3, totalQuestions=4, scorePercent=75, results=false, subResults chi tiết', () => {
       const result = gradeQuizAttempt([passageQuestion], {
         'passage-1': {
           'sub-1': 'o1',
@@ -148,8 +148,12 @@ describe('quiz-grading', () => {
         },
       });
 
-      expect(result.scorePercent).toBe(75);
-      expect(result.results['passage-1']).toBe(false);
+      expect(result).toMatchObject({
+        correctCount: 3,
+        totalQuestions: 4,
+        scorePercent: 75,
+        results: { 'passage-1': false },
+      });
       expect(result.subResults?.['passage-1']).toEqual({
         'sub-1': true,
         'sub-2': true,
@@ -158,7 +162,7 @@ describe('quiz-grading', () => {
       });
     });
 
-    it('đúng 4/4 câu con → 100%, results=true, correctCount=1', () => {
+    it('đúng 4/4 câu con → correctCount=4, totalQuestions=4, scorePercent=100, results=true', () => {
       const result = gradeQuizAttempt([passageQuestion], {
         'passage-1': {
           'sub-1': 'o1',
@@ -169,16 +173,45 @@ describe('quiz-grading', () => {
       });
 
       expect(result).toMatchObject({
-        correctCount: 1,
-        totalQuestions: 1,
+        correctCount: 4,
+        totalQuestions: 4,
         scorePercent: 100,
         results: { 'passage-1': true },
       });
     });
 
-    it('0/4 câu con đúng → 0%', () => {
+    it('1 câu đơn đúng + 1 PASSAGE_GROUP 4 ý đúng 3 → correctCount=4, totalQuestions=5, scorePercent=80', () => {
+      const result = gradeQuizAttempt([byId('single'), passageQuestion], {
+        single: 'a',
+        'passage-1': {
+          'sub-1': 'o1',
+          'sub-2': true,
+          'sub-3': false,
+          'sub-4': false,
+        },
+      });
+
+      expect(result).toMatchObject({
+        correctCount: 4,
+        totalQuestions: 5,
+        scorePercent: 80,
+        results: { single: true, 'passage-1': false },
+      });
+      expect(result.subResults?.['passage-1']).toEqual({
+        'sub-1': true,
+        'sub-2': true,
+        'sub-3': true,
+        'sub-4': false,
+      });
+    });
+
+    it('0/4 câu con đúng → correctCount=0, totalQuestions=4, scorePercent=0', () => {
       const result = gradeQuizAttempt([passageQuestion], {});
-      expect(result.scorePercent).toBe(0);
+      expect(result).toMatchObject({
+        correctCount: 0,
+        totalQuestions: 4,
+        scorePercent: 0,
+      });
       expect(result.subResults?.['passage-1']).toEqual({
         'sub-1': false,
         'sub-2': false,

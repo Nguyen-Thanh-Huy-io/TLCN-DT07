@@ -19,8 +19,9 @@ import {
   ApiResponse,
   ApiBearerAuth,
   ApiParam,
+  ApiQuery,
 } from '@nestjs/swagger';
-import { TopicService } from './topic.service';
+import { TopicDependentsResult, TopicService } from './topic.service';
 import { CreateTopicDto } from './dto/create-topic.dto';
 import { UpdateTopicDto } from './dto/update-topic.dto';
 import { QueryTopicDto } from './dto/query-topic.dto';
@@ -98,6 +99,37 @@ export class TopicController {
   async getTopicTree(@Req() req: Request) {
     return this.topicService.getTopicTree({
       publishedOnly: !isStaffActor(currentUser(req)),
+    });
+  }
+
+  @Get(':id/dependents')
+  @RequirePolicy(CmsResource.TOPIC, CmsAction.READ)
+  @ApiOperation({
+    summary: 'Lấy danh sách nội dung phụ thuộc của một chủ đề lịch sử',
+    description:
+      'Trả về danh sách chủ đề con, bài học, dòng thời gian và bài viết đang gắn với chủ đề này.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID của chủ đề', type: String })
+  @ApiQuery({
+    name: 'publishedOnly',
+    required: false,
+    type: String,
+    description: 'Chỉ lấy các nội dung đang PUBLISHED khi truyền "true"',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Lấy danh sách phụ thuộc thành công',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Không tìm thấy chủ đề',
+  })
+  async getDependents(
+    @Param('id') id: string,
+    @Query('publishedOnly') publishedOnly?: string,
+  ): Promise<TopicDependentsResult> {
+    return this.topicService.getDependents(id, {
+      publishedOnly: publishedOnly === 'true',
     });
   }
 

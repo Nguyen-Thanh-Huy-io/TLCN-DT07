@@ -1,5 +1,9 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { HistoricalMapPinKind, Prisma } from '@prisma/client';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import { HistoricalMapPinKind, Prisma, UserRole } from '@prisma/client';
 import { TimelineMapPinService } from './timeline-map-pin.service';
 import type { PrismaService } from '../common/services/prisma.service';
 import type { SlugService } from '../common/services/slug.service';
@@ -632,5 +636,44 @@ describe('TimelineMapPinService', () => {
         },
       ]),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('cho phép MODERATOR chính chủ sửa pins/territories/routes và chặn người không phải chủ sở hữu', async () => {
+    const { service, timelineFindUnique } = buildMocks();
+    const ownerMod = { userId: 'mod-1', role: UserRole.MODERATOR };
+    const otherMod = { userId: 'mod-2', role: UserRole.MODERATOR };
+    const otherAdmin = { userId: 'admin-1', role: UserRole.ADMIN };
+
+    timelineFindUnique.mockResolvedValue({
+      id: 'tl-1',
+      slug: 'tl-mod',
+      topicId: 'topic-1',
+      authorId: 'mod-1',
+      mapTerritories: null,
+    });
+
+    await expect(
+      service.create(
+        'tl-1',
+        { title: 'Ghim chính chủ', latitude: 21.0, longitude: 105.8 },
+        ownerMod,
+      ),
+    ).resolves.toBeDefined();
+
+    await expect(
+      service.create(
+        'tl-1',
+        { title: 'Ghim sửa ké', latitude: 21.0, longitude: 105.8 },
+        otherMod,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    await expect(
+      service.saveTerritoriesByTimeline('tl-1', [], otherAdmin),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    await expect(
+      service.saveRoutesByTimeline('tl-1', [], otherMod),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

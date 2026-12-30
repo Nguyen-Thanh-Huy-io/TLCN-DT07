@@ -10,10 +10,11 @@ export const DEFAULT_QUESTION_POINTS = 10;
 /** Số đề tối đa mỗi trang ở danh sách đề CMS. */
 export const QUIZ_LIST_MAX_LIMIT = 100;
 
-/** Trạng thái hiển thị của đề ở CMS (không lưu DB): có câu hỏi = ACTIVE, chưa có = DRAFT. */
+/** Trạng thái vòng đời của đề thi (lưu DB): ACTIVE, DRAFT, ARCHIVED; ALL chỉ dùng để lọc. */
 export enum QuizListStatus {
   ACTIVE = 'ACTIVE',
   DRAFT = 'DRAFT',
+  ARCHIVED = 'ARCHIVED',
   ALL = 'all',
 }
 

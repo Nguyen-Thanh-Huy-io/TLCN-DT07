@@ -112,6 +112,7 @@ export function RevisionDetailModal({
     revision: ContentRevisionItem;
     changes: RevisionChange[];
     labels: RevisionLabels;
+    currentPayload?: Record<string, unknown>;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -185,7 +186,7 @@ export function RevisionDetailModal({
 const NODE_STYLE: Record<ContentRevisionItem['status'], { dot: string; badge: string; text: string }> = {
   PENDING: { dot: 'bg-amber-500 ring-amber-100', badge: 'bg-amber-100 text-amber-800', text: 'Chờ duyệt' },
   APPROVED: { dot: 'bg-emerald-500 ring-emerald-100', badge: 'bg-emerald-100 text-emerald-800', text: 'Đã duyệt' },
-  REJECTED: { dot: 'bg-rose-500 ring-rose-100', badge: 'bg-rose-100 text-rose-800', text: 'Bị từ chối' },
+  REJECTED: { dot: 'bg-rose-500 ring-rose-100', badge: 'bg-rose-100 text-rose-800', text: 'Cần sửa' },
   ARCHIVED: { dot: 'bg-slate-400 ring-slate-100', badge: 'bg-slate-100 text-slate-600', text: 'Phiên bản cũ' },
 };
 

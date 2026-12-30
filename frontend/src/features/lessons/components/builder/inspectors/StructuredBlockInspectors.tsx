@@ -21,6 +21,7 @@ import { TIMELINE_ORIENTATION_OPTIONS } from '../../../constants/lesson.constant
 import {
   RowGapSize,
   RowLayoutMode,
+  TimelineMediaAspectRatio,
   TimelineOrientation,
   TimelineSceneStyle,
   TimelineSortOrder,
@@ -53,6 +54,16 @@ const TIMELINE_STYLE_OPTIONS: ReadonlyArray<{ value: TimelineSceneStyle; label: 
 const TIMELINE_SORT_OPTIONS: ReadonlyArray<{ value: TimelineSortOrder; label: string }> = [
   { value: TimelineSortOrder.CHRONOLOGICAL, label: 'Xuôi' },
   { value: TimelineSortOrder.REVERSE_CHRONOLOGICAL, label: 'Ngược' },
+];
+
+const TIMELINE_MEDIA_RATIO_OPTIONS: ReadonlyArray<{
+  value: TimelineMediaAspectRatio;
+  label: string;
+}> = [
+  { value: TimelineMediaAspectRatio.AUTO, label: 'Tự động' },
+  { value: TimelineMediaAspectRatio.RATIO_16_9, label: '16:9' },
+  { value: TimelineMediaAspectRatio.RATIO_4_3, label: '4:3' },
+  { value: TimelineMediaAspectRatio.RATIO_1_1, label: '1:1' },
 ];
 
 export interface RowSectionBlockInspectorProps {
@@ -222,6 +233,7 @@ export function TimelineBlockInspector({
   const cfg: TimelineDisplayConfig = block.displayConfig || {};
   const currentStyle = cfg.sceneStyle || TimelineSceneStyle.CHRONO_MINIMAL;
   const currentSort = cfg.sortOrder || TimelineSortOrder.CHRONOLOGICAL;
+  const currentMediaRatio = cfg.mediaAspectRatio || TimelineMediaAspectRatio.AUTO;
   const currentOrientation =
     block.orientation === TimelineOrientation.HORIZONTAL
       ? TimelineOrientation.HORIZONTAL
@@ -302,6 +314,26 @@ export function TimelineBlockInspector({
           onChange={(next) => updateConfig({ showImage: next })}
         />
       </InspectorFieldRow>
+
+      <div className="space-y-1.5">
+        <span className="block text-[11px] font-medium text-slate-600">Tỷ lệ ảnh/video</span>
+        <div className={`grid w-full grid-cols-4 ${INSPECTOR_SEG_GROUP_CLS}`}>
+          {TIMELINE_MEDIA_RATIO_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => updateConfig({ mediaAspectRatio: opt.value })}
+              className={`grid h-7 place-items-center text-[11px] transition cursor-pointer ${
+                currentMediaRatio === opt.value
+                  ? INSPECTOR_SEG_BTN_ACTIVE
+                  : INSPECTOR_SEG_BTN_IDLE
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <InspectorFieldRow label="Hiện địa điểm">
         <InspectorToggleSwitch

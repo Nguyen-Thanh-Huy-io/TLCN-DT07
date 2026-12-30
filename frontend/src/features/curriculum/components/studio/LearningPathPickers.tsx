@@ -16,10 +16,6 @@ import type { StandaloneQuizItem } from '@/services/entities/quiz.service';
 const FIELD_LABEL_CLASS = 'mb-1.5 block text-xs font-semibold text-slate-700';
 const ACTIVATE_KEYS = new Set(['Enter', ' ']);
 
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
 function sortChronoStages(
   stages: readonly LearningPathItem[],
 ): LearningPathItem[] {
@@ -35,9 +31,9 @@ function sortChronoStages(
 export function buildTrackPickerNodes(
   tracks: readonly CurriculumTrackItem[],
 ): TreeSelectNode[] {
-  return tracks.map((track, idx) => ({
+  return tracks.map((track) => ({
     id: track.id,
-    label: `Mạch ${pad2(idx + 1)} · ${track.title}`,
+    label: track.title,
     selectable: true,
   }));
 }
@@ -100,18 +96,18 @@ export function buildPrerequisitePathTreeNodes(
     : trackIndexEntries;
 
   const nodes: TreeSelectNode[] = [];
-  for (const { track, originalIndex } of orderedTracks) {
+  for (const { track } of orderedTracks) {
     const stages = sortChronoStages(
       chronoPaths.filter((p) => p.trackId === track.id),
     );
     if (stages.length === 0) continue;
     nodes.push({
       id: `track:${track.id}`,
-      label: `Mạch ${pad2(originalIndex + 1)} · ${track.title}`,
+      label: track.title,
       selectable: false,
       children: stages.map((stage, sIdx) => ({
         id: stage.id,
-        label: `${pad2(sIdx + 1)}. ${stage.title}`,
+        label: `${sIdx + 1}. ${stage.title}`,
         selectable: true,
       })),
     });
@@ -128,7 +124,7 @@ export function buildPrerequisitePathTreeNodes(
       selectable: false,
       children: unassigned.map((stage, sIdx) => ({
         id: stage.id,
-        label: `${pad2(sIdx + 1)}. ${stage.title}`,
+        label: `${sIdx + 1}. ${stage.title}`,
         selectable: true,
       })),
     });

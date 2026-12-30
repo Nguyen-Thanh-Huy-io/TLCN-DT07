@@ -3,11 +3,17 @@ import { ContentStatus } from '@prisma/client';
 import { ACCESS_MESSAGES } from './access.constant';
 
 export type ManagedContentModel =
-  'lesson' | 'article' | 'timeline' | 'topic' | 'learningPath' | 'chapter';
+  | 'lesson'
+  | 'article'
+  | 'timeline'
+  | 'topic'
+  | 'learningPath'
+  | 'curriculumTrack'
+  | 'chapter';
 
 /** Nội dung biên tập dài bắt buộc đi qua quy trình gửi duyệt -> endpoint Review. */
 export const EDITORIAL_REVIEW_MODELS: ReadonlySet<ManagedContentModel> =
-  new Set(['lesson', 'article']);
+  new Set(['lesson', 'article', 'learningPath', 'timeline']);
 
 export interface TransitionRule {
   readonly to: ContentStatus;
@@ -30,19 +36,11 @@ export const CONTENT_STATUS_TRANSITIONS: Readonly<
 > = {
   [ContentStatus.DRAFT]: [
     { to: ContentStatus.PENDING_REVIEW, reviewerOnly: false },
-    {
-      to: ContentStatus.PUBLISHED,
-      reviewerOnly: true,
-      reviewEndpointOnlyForEditorial: true,
-    },
+    { to: ContentStatus.PUBLISHED, reviewerOnly: true },
   ],
   [ContentStatus.PENDING_REVIEW]: [
     { to: ContentStatus.DRAFT, reviewerOnly: false },
-    {
-      to: ContentStatus.PUBLISHED,
-      reviewerOnly: true,
-      reviewEndpointOnlyForEditorial: true,
-    },
+    { to: ContentStatus.PUBLISHED, reviewerOnly: true },
     {
       to: ContentStatus.REJECTED,
       reviewerOnly: true,
@@ -52,6 +50,7 @@ export const CONTENT_STATUS_TRANSITIONS: Readonly<
   [ContentStatus.REJECTED]: [
     { to: ContentStatus.DRAFT, reviewerOnly: false },
     { to: ContentStatus.PENDING_REVIEW, reviewerOnly: false },
+    { to: ContentStatus.PUBLISHED, reviewerOnly: true },
   ],
   [ContentStatus.PUBLISHED]: [
     { to: ContentStatus.ARCHIVED, reviewerOnly: true },
@@ -116,10 +115,8 @@ export function assertContentStatusTransition(
     throw new BadRequestException(ACCESS_MESSAGES.ARCHIVED_RESTORE_TO_DRAFT);
   }
 
-  // Chặn đặt PUBLISHED / REJECTED trực tiếp trên Editorial model (Lesson, Article) ngoài endpoint Review.
-  const isEditorialReviewTarget =
-    to === ContentStatus.PUBLISHED || to === ContentStatus.REJECTED;
-  if (isEditorial && !viaReviewEndpoint && isEditorialReviewTarget) {
+  // Chặn đặt REJECTED trực tiếp trên Editorial model ngoài endpoint Review.
+  if (isEditorial && !viaReviewEndpoint && to === ContentStatus.REJECTED) {
     throw new ForbiddenException(ACCESS_MESSAGES.EDITORIAL_PUBLISH_VIA_REVIEW);
   }
 

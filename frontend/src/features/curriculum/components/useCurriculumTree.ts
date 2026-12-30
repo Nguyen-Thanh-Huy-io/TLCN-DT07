@@ -1,12 +1,13 @@
 'use client';
 
-import { CurriculumTreeFilter } from '@/constants/enums';
+import { ContentStatus, CurriculumTreeFilter } from '@/constants/enums';
 import React, { useState, useMemo } from 'react';
 import {
   CurriculumTopicNode,
   CurriculumLessonNode,
   AnyCurriculumNode,
 } from '@/types/models';
+import type { ContentRevisionItem } from '@/services/entities/content-revision.service';
 import { mapBackendTopicTreeToCurriculum } from '@/types/curriculum-tree.mapper';
 
 export { mapBackendTopicTreeToCurriculum };
@@ -17,7 +18,12 @@ export interface CurriculumTreeProps {
   onSelectNode: (node: AnyCurriculumNode) => void;
   onAddTopic: (parentId?: string) => void;
   onAddLesson: (topicId: string) => void;
+  onEditNode?: (node: AnyCurriculumNode) => void;
+  onDeleteNode?: (node: AnyCurriculumNode) => void;
+  onChangeTopicStatus?: (topic: CurriculumTopicNode, nextStatus: ContentStatus) => void;
+  topicArchiveBusy?: boolean;
   isReviewer?: boolean;
+  pendingRevisions?: ReadonlyMap<string, ContentRevisionItem>;
 }
 
 export const childTopicsOf = (topic: CurriculumTopicNode): CurriculumTopicNode[] =>
@@ -60,6 +66,12 @@ function applyFilter(data: CurriculumTopicNode[], filter: CurriculumTreeFilter):
       return data.filter((t) => countLessons([t]) > 0);
     case CurriculumTreeFilter.NO_QUIZ:
       return pruneTree(data, (l) => !l.hasQuiz, () => false);
+    case CurriculumTreeFilter.ARCHIVED:
+      return pruneTree(
+        data,
+        () => false,
+        (t) => t.status === ContentStatus.ARCHIVED,
+      );
     default:
       return data;
   }

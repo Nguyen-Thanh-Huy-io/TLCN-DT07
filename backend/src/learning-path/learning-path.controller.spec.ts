@@ -45,25 +45,36 @@ describe('LearningPathController access control (M5)', () => {
     } as unknown as LearningPathService);
 
     await controller.findAllPaths({} as Request);
-    expect(findAllPaths).toHaveBeenLastCalledWith({ publishedOnly: true });
+    expect(findAllPaths).toHaveBeenLastCalledWith({
+      publishedOnly: true,
+      actor: undefined,
+    });
 
+    const userActor = { userId: 'u-1', role: UserRole.USER };
     await controller.findPathById('p-1', {
-      user: { userId: 'u-1', role: UserRole.USER },
+      user: userActor,
     } as unknown as Request);
     expect(findPathById).toHaveBeenLastCalledWith('p-1', {
       publishedOnly: true,
+      actor: userActor,
     });
 
+    const adminActor = { userId: 'a-1', role: UserRole.ADMIN };
     await controller.findAllPaths({
-      user: { userId: 'a-1', role: UserRole.ADMIN },
+      user: adminActor,
     } as unknown as Request);
-    expect(findAllPaths).toHaveBeenLastCalledWith({ publishedOnly: false });
+    expect(findAllPaths).toHaveBeenLastCalledWith({
+      publishedOnly: false,
+      actor: adminActor,
+    });
 
+    const superAdminActor = { userId: 's-1', role: UserRole.SUPERADMIN };
     await controller.findPathById('p-1', {
-      user: { userId: 's-1', role: UserRole.SUPERADMIN },
+      user: superAdminActor,
     } as unknown as Request);
     expect(findPathById).toHaveBeenLastCalledWith('p-1', {
       publishedOnly: false,
+      actor: superAdminActor,
     });
   });
 });

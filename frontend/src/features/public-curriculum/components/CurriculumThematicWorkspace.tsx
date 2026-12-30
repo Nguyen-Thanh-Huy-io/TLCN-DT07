@@ -6,7 +6,9 @@ import { ArrowRight, BookmarkPlus, CheckCircle2, ListTree, Sparkles, Trophy } fr
 import { LessonProgressionStateEnum } from '@/constants/enums';
 import type { LearningPathItem } from '@/services/entities/learner.service';
 import {
+  ARCHIVED_PATH_BADGE_LABEL,
   PUBLIC_CURRICULUM_ROUTES,
+  isPathOrTrackArchived,
   publishedChapterLessons,
 } from '../facades/usePublicCurriculumFacade';
 import {
@@ -201,13 +203,20 @@ function ThematicTopicSidebar({
                 {num}
               </span>
               <div className="min-w-0 flex-1">
-                <p
-                  className={`truncate text-[13px] font-bold ${
-                    isSelected ? 'text-[#7A1F24]' : 'text-[#2D1A10]'
-                  }`}
-                >
-                  {path.title}
-                </p>
+                <div className="flex items-center gap-1.5">
+                  <p
+                    className={`truncate text-[13px] font-bold ${
+                      isSelected ? 'text-[#7A1F24]' : 'text-[#2D1A10]'
+                    }`}
+                  >
+                    {path.title}
+                  </p>
+                  {isPathOrTrackArchived(path) && (
+                    <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800 whitespace-nowrap">
+                      {ARCHIVED_PATH_BADGE_LABEL}
+                    </span>
+                  )}
+                </div>
                 <p className="mt-0.5 text-[11px] tabular-nums text-[#6E5D4C]">
                   {pDone}/{pLessons.length} bài đã hoàn thành · {pPct}%
                 </p>
@@ -306,9 +315,16 @@ export function CurriculumThematicWorkspace({
       <section className="rounded-2xl border border-[#DFD1B8] bg-[#FFFDF8] p-5 shadow-[0_8px_24px_rgba(61,32,20,0.06)] sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-2">
-            <p className="text-[11px] font-bold tracking-[0.12em] text-[#6E5D4C] uppercase">
-              CHỦ ĐỀ {String(activeIndex + 1).padStart(2, '0')} · {activePath.title}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[11px] font-bold tracking-[0.12em] text-[#6E5D4C] uppercase">
+                CHỦ ĐỀ {String(activeIndex + 1).padStart(2, '0')} · {activePath.title}
+              </p>
+              {isPathOrTrackArchived(activePath) && (
+                <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 whitespace-nowrap">
+                  {ARCHIVED_PATH_BADGE_LABEL}
+                </span>
+              )}
+            </div>
             <div className="inline-flex flex-wrap items-center divide-x divide-[#E5D7BC] rounded-xl border border-[#E5D7BC] bg-[#FAF5EA]">
               <div className="flex items-baseline gap-1.5 px-3.5 py-2">
                 <strong className="text-base font-extrabold tabular-nums text-[#2D1A10]">
@@ -326,7 +342,7 @@ export function CurriculumThematicWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {loggedIn && !enrolled && (
+            {loggedIn && !enrolled && !isPathOrTrackArchived(activePath) && (
               <button
                 type="button"
                 onClick={() => void onEnroll(activePath.id)}

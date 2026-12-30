@@ -333,27 +333,15 @@ function TimelineNodeMarker({
 
 function TimelineStatusLabel({
   activeStop,
-  activeIdx,
-  stopsCount,
 }: {
   activeStop: CampaignNodeStop | null;
-  activeIdx: number;
-  stopsCount: number;
 }) {
   if (!activeStop) {
-    return (
-      <span className="font-medium text-[#6B4C1F]">
-        Toàn cảnh · {stopsCount} mốc
-      </span>
-    );
+    return <span className="font-medium text-[#6B4C1F]">Toàn cảnh</span>;
   }
 
   return (
     <>
-      <span className="font-mono font-bold text-[#7A1C1C]">
-        Mốc {activeIdx + 1}/{stopsCount}
-      </span>
-      <span className="mx-1.5 text-[#9A6B2F]/60">·</span>
       {activeStop.dateLabel && (
         <>
           <span className="font-mono font-bold text-[#7A1C1C]">
@@ -370,7 +358,6 @@ function TimelineStatusLabel({
 function TimelineControlRow({
   stopsCount,
   activeStop,
-  activeIdx,
   hasActiveSelection,
   isPlaying,
   playbackSpeed,
@@ -383,7 +370,6 @@ function TimelineControlRow({
 }: {
   stopsCount: number;
   activeStop: CampaignNodeStop | null;
-  activeIdx: number;
   hasActiveSelection: boolean;
   isPlaying: boolean;
   playbackSpeed: PlaybackSpeed;
@@ -437,11 +423,7 @@ function TimelineControlRow({
       </div>
 
       <div className="min-w-0 flex-1 truncate px-1 text-center text-xs">
-        <TimelineStatusLabel
-          activeStop={activeStop}
-          activeIdx={activeIdx}
-          stopsCount={stopsCount}
-        />
+        <TimelineStatusLabel activeStop={activeStop} />
       </div>
 
       <div
@@ -456,11 +438,7 @@ function TimelineControlRow({
           className="inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[11px] font-semibold transition hover:bg-black/5"
         >
           <Calendar size={12} aria-hidden="true" />
-          <span>
-            {hasActiveSelection && activeIdx >= 0
-              ? `Mốc ${activeIdx + 1}/${stopsCount}`
-              : `Mốc (${stopsCount})`}
-          </span>
+          <span>Các mốc</span>
           <ChevronDown
             size={11}
             aria-hidden="true"
@@ -613,7 +591,6 @@ export function HistoricalMapCampaignBottomBar({
       <TimelineControlRow
         stopsCount={stops.length}
         activeStop={activeStop}
-        activeIdx={activeIdx}
         hasActiveSelection={hasActiveSelection}
         isPlaying={isPlaying}
         playbackSpeed={playbackSpeed}

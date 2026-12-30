@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { ContentStatus, Prisma, QuizScope } from '@prisma/client';
+import { ContentStatus, Prisma, QuizScope, QuizStatus } from '@prisma/client';
 import { PRIMARY_PUBLISHED_TIMELINE_SLUG_SELECT } from '../common/constants/timeline-order.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { GamificationEventName } from '../gamification/gamification.constant';
@@ -11,6 +16,7 @@ import {
   PUBLIC_QUIZ_LIST_MAX_LIMIT,
 } from '../quiz/quiz.constant';
 import { gradeQuizAttempt, QuizGradingResult } from '../quiz/quiz-grading';
+import { QUIZ_LIFECYCLE_MESSAGES } from '../quiz/quiz-lifecycle.policy';
 import {
   QUIZ_QUESTIONS_INCLUDE,
   QuizQuestionWithPoints,
@@ -162,11 +168,17 @@ export class PublicQuizService {
     const quizzes = await this.prisma.quiz.findMany({
       where: {
         scope: QuizScope.PRACTICE,
+        status: QuizStatus.ACTIVE,
         topics: { some: publishedTopic },
         quizQuestions: { some: {} },
       },
       orderBy: { updatedAt: 'desc' },
-      take: query.limit ?? PUBLIC_QUIZ_LIST_MAX_LIMIT,
+      take: Number.isFinite(Number(query.limit))
+        ? Math.min(
+            Math.max(1, Math.trunc(Number(query.limit))),
+            PUBLIC_QUIZ_LIST_MAX_LIMIT,
+          )
+        : PUBLIC_QUIZ_LIST_MAX_LIMIT,
       select: PUBLIC_QUIZ_SELECT,
     });
     return quizzes.map((quiz) => this.toPublicPracticeQuiz(quiz));
@@ -180,6 +192,7 @@ export class PublicQuizService {
     const quiz = await this.prisma.quiz.findFirst({
       where: {
         id: quizId,
+        status: QuizStatus.ACTIVE,
         quizQuestions: { some: {} },
         OR: [
           { topics: { some: { status: PUBLISHED } } },
@@ -206,12 +219,30 @@ export class PublicQuizService {
   ): Promise<QuizAttemptResult> {
     const quiz = await this.prisma.quiz.findUnique({
       where: { id: quizId },
-      select: { passingScorePercent: true, ...QUIZ_QUESTIONS_INCLUDE },
+      select: {
+        status: true,
+        passingScorePercent: true,
+        ...QUIZ_QUESTIONS_INCLUDE,
+      },
     });
     if (!quiz) throw new NotFoundException('Không tìm thấy đề thi này');
+    if (quiz.status !== QuizStatus.ACTIVE) {
+      throw new BadRequestException(QUIZ_LIFECYCLE_MESSAGES.SUBMIT_INACTIVE);
+    }
+
+    const safeAnswers: Record<string, unknown> =
+      dto?.answers &&
+      typeof dto.answers === 'object' &&
+      !Array.isArray(dto.answers)
+        ? dto.answers
+        : {};
+    const rawTimeSpent = Number(dto?.timeSpentSeconds);
+    const safeTimeSpentSeconds = Number.isFinite(rawTimeSpent)
+      ? Math.min(Math.max(0, Math.trunc(rawTimeSpent)), 86_400)
+      : undefined;
 
     const questions = toQuizQuestions(quiz.quizQuestions);
-    const graded = gradeQuizAttempt(questions, dto.answers);
+    const graded = gradeQuizAttempt(questions, safeAnswers);
     const isPassed =
       graded.scorePercent >=
       (quiz.passingScorePercent ?? DEFAULT_QUIZ_PASSING_SCORE_PERCENT);
@@ -224,16 +255,16 @@ export class PublicQuizService {
         scorePercent: graded.scorePercent,
         correctCount: graded.correctCount,
         totalQuestions: graded.totalQuestions,
-        timeSpentSeconds: dto.timeSpentSeconds,
+        timeSpentSeconds: safeTimeSpentSeconds,
         isPassed,
         questionResults: {
           create: questions.map((q) => ({
             questionId: q.id,
             isCorrect: graded.results[q.id] ?? false,
             answer:
-              dto.answers[q.id] === undefined || dto.answers[q.id] === null
+              safeAnswers[q.id] === undefined || safeAnswers[q.id] === null
                 ? Prisma.DbNull
-                : (dto.answers[q.id] as Prisma.InputJsonValue),
+                : (safeAnswers[q.id] as Prisma.InputJsonValue),
           })),
         },
       },

@@ -5,9 +5,8 @@
     "src/app/**/layout.tsx!",
     "tests/**/*.{ts,tsx}!"
   ],
-  "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
+  "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}"],
   "ignoreDependencies": [
-    "tailwindcss",
     "clsx",
     "tailwind-merge"
   ],

@@ -5,6 +5,7 @@ export enum NavGroupId {
   DASHBOARD = 'DASHBOARD',
   LEARNING = 'LEARNING',
   KNOWLEDGE = 'KNOWLEDGE',
+  COMMUNITY = 'COMMUNITY',
   SYSTEM = 'SYSTEM',
 }
 
@@ -12,6 +13,7 @@ export const NAV_GROUP_TITLES: Record<NavGroupId, string> = {
   [NavGroupId.DASHBOARD]: 'TỔNG QUAN',
   [NavGroupId.LEARNING]: 'QUẢN TRỊ BÀI HỌC & QUIZ',
   [NavGroupId.KNOWLEDGE]: 'KHO DỮ LIỆU LỊCH SỬ',
+  [NavGroupId.COMMUNITY]: 'KIỂM DUYỆT & CỘNG ĐỒNG',
   [NavGroupId.SYSTEM]: 'HỆ THỐNG & PHÂN QUYỀN',
 };
 
@@ -24,8 +26,10 @@ export const NAV_ITEM_LABELS = {
   TIMELINES: 'Dòng thời gian',
   TAGS: 'Tag',
   USERS: 'Quản lý người dùng và phân quyền',
+  AUTHORS: 'Đội ngũ biên soạn',
   GAMIFICATION: 'Thành tựu & Huy hiệu',
   REVIEW: 'Hàng chờ duyệt',
+  BLOGS: 'Quản lý Blog',
 } as const;
 
 export interface NavItemConfig {
@@ -61,14 +65,8 @@ export const STATUS_LABEL_MAP: Record<ContentStatus, string> = {
   [ContentStatus.DRAFT]: 'Bản nháp',
   [ContentStatus.PENDING_REVIEW]: 'Chờ duyệt',
   [ContentStatus.PUBLISHED]: 'Xuất bản',
-  [ContentStatus.REJECTED]: 'Từ chối',
+  [ContentStatus.REJECTED]: 'Cần sửa',
   [ContentStatus.ARCHIVED]: 'Lưu trữ',
-};
-
-export const DIFFICULTY_TONE_MAP: Record<DifficultyLevel, BadgeTone> = {
-  [DifficultyLevel.EASY]: 'green',
-  [DifficultyLevel.MEDIUM]: 'blue',
-  [DifficultyLevel.HARD]: 'red',
 };
 
 export const DIFFICULTY_LABEL_MAP: Record<DifficultyLevel, string> = {
@@ -126,6 +124,10 @@ export const PAGE_META: Record<NavigationPageKey, PageMetaItem> = {
     title: REVIEW_HUB_TITLE,
     subtitle: 'Mọi việc cần duyệt ở một nơi',
   },
+  blogs: {
+    title: 'Quản lý Blog',
+    subtitle: 'Tìm kiếm, ghim nổi bật, duyệt nhanh và quản lý toàn bộ bài Blog chuyên khảo',
+  },
   // Hai trang cũ chỉ còn chuyển hướng về Hàng chờ duyệt.
   'blog-review': {
     title: REVIEW_HUB_TITLE,
@@ -138,6 +140,10 @@ export const PAGE_META: Record<NavigationPageKey, PageMetaItem> = {
   users: {
     title: 'Người dùng',
     subtitle: 'Quản lý tài khoản và phân quyền hệ thống',
+  },
+  [NavigationPageKey.AUTHORS]: {
+    title: 'Đội ngũ biên soạn',
+    subtitle: 'Xem bài viết, lộ trình, bài học và dòng thời gian theo từng nhân sự',
   },
   gamification: {
     title: 'Thành tựu & Huy hiệu',

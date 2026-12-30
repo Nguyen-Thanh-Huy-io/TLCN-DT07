@@ -83,6 +83,15 @@ function isTestEnvironment(): boolean {
   return process.env.NODE_ENV === TEST_ENV;
 }
 
+const ACTIVE_PUBLIC_CACHES = new Set<PublicTtlCache>();
+
+/** Xoá toàn bộ cache public in-memory đã đăng ký sau khi CMS ghi dữ liệu. */
+export function invalidateAllPublicCaches(): void {
+  for (const cache of ACTIVE_PUBLIC_CACHES) {
+    cache.clear();
+  }
+}
+
 export class PublicTtlCache {
   private readonly store = new Map<string, CacheEntry<unknown>>();
   private readonly ttlMs: number;
@@ -93,6 +102,7 @@ export class PublicTtlCache {
     this.ttlMs = options.ttlMs ?? PUBLIC_CACHE_TTL_MS;
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
     this.shouldBypass = options.shouldBypass ?? isTestEnvironment;
+    ACTIVE_PUBLIC_CACHES.add(this);
   }
 
   async getOrLoad<T>(key: string, loader: () => Promise<T>): Promise<T> {

@@ -1,15 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { resolveEffectiveCategorySelectionIds } from "@/components/filters/CategoryHierarchyFilterSection";
 import { computeTagFacetsFromItems } from "@/components/filters/PublicContentFilterSections";
-import { type PublicCategory } from "@/services/public/public-content.service";
+import {
+  getPublicTimelineNodes,
+  type PublicCategory,
+} from "@/services/public/public-content.service";
 import { EMPTY_FILTERS, type TimelineFilters } from "./TimelineChrome";
 import type { TimelineRealmSummary } from "./TimelineRealmSwitch";
 import { TimelineViewMode } from "./timeline-tree.strategy";
-import type { Era, TimelineEvent } from "./sk-adapter";
+import type { Era, SubEra, TimelineEvent } from "./sk-adapter";
 import type { TimelineDetailPayload } from "./TimelineNodes";
 import {
+  TIMELINE_NODES_ERROR_MESSAGE,
+  TIMELINE_NODES_PAGE_SIZE,
   TIMELINE_REALM_ALL_PARAM,
   collectTagNamesById,
   computeInitialActiveRealmId,
@@ -30,7 +35,11 @@ import {
   toTocNodes,
   toggleSavedId,
 } from "./timeline-explorer.util";
-import { useTimelineRealmLoader } from "./useTimelineRealmLoader";
+import {
+  toTimeNodes,
+  useTimelineRealmLoader,
+  useTimelineServerSearch,
+} from "./useTimelineRealmLoader";
 
 export function useTimelineExplorerState({
   initialEras,
@@ -104,13 +113,18 @@ export function useTimelineExplorerState({
     hasRealmSwitch,
     activeRealmId,
     activeRealm,
-    allRealmsLoaded,
     loadingRealmKey,
     realmLoadError,
     ensureRealmLoaded,
-    ensureAllRealmsLoaded,
+    appendTimelineNodes,
     retryRealmLoad,
   } = realmState;
+
+  const [loadingSubSlug, setLoadingSubSlug] = useState<string | null>(null);
+  const [nodeLoadErrorBySlug, setNodeLoadErrorBySlug] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const inFlightSubSlugsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -311,10 +325,41 @@ export function useTimelineExplorerState({
 
   const handleChangeViewMode = (nextMode: TimelineViewMode) => {
     setViewMode(nextMode);
-    if (nextMode === TimelineViewMode.COMPARE) {
-      ensureAllRealmsLoaded();
-    }
   };
+
+  const handleLoadMoreNodes = useCallback(
+    async (sub: SubEra) => {
+      const slug = sub.slug?.trim();
+      if (!slug || inFlightSubSlugsRef.current.has(slug)) return;
+      inFlightSubSlugsRef.current.add(slug);
+      setLoadingSubSlug(slug);
+      setNodeLoadErrorBySlug((prev) => {
+        if (!prev.has(slug)) return prev;
+        const next = new Map(prev);
+        next.delete(slug);
+        return next;
+      });
+
+      try {
+        const res = await getPublicTimelineNodes(slug, {
+          offset: sub.timeNodes.length,
+          limit: TIMELINE_NODES_PAGE_SIZE,
+        });
+        const eraTitle = rootEras.find((e) => e.id === sub.eraId)?.title ?? sub.title;
+        appendTimelineNodes(slug, toTimeNodes(res.items, sub, eraTitle), res.total);
+      } catch {
+        setNodeLoadErrorBySlug((prev) => {
+          const next = new Map(prev);
+          next.set(slug, TIMELINE_NODES_ERROR_MESSAGE);
+          return next;
+        });
+      } finally {
+        inFlightSubSlugsRef.current.delete(slug);
+        setLoadingSubSlug((current) => (current === slug ? null : current));
+      }
+    },
+    [rootEras, appendTimelineNodes],
+  );
 
   const handleRetryRealmLoad = () => {
     retryRealmLoad(isCompareMode);
@@ -359,7 +404,6 @@ export function useTimelineExplorerState({
   const { isBlockingRealmError, isBlockingRealmLoading } = getBlockingRealmState(
     isCompareMode,
     hasRealmSwitch,
-    allRealmsLoaded,
     activeRealm,
     realmLoadError,
   );
@@ -379,6 +423,22 @@ export function useTimelineExplorerState({
     if (next) setDetail({ ...next, selectedArticle: null });
   };
 
+  const activeCategoryIds = useMemo(
+    () => [...allowedCompareCategoryIds],
+    [allowedCompareCategoryIds],
+  );
+  const isServerSearchActive =
+    !isCompareMode &&
+    !bookmarksOnly &&
+    Boolean(query.trim() || activeCategoryIds.length > 0 || filters.tags.length > 0);
+  const serverSearch = useTimelineServerSearch({
+    isActive: isServerSearchActive,
+    query,
+    rootTopicId: hasRealmSwitch ? activeRealmId ?? undefined : undefined,
+    categoryIds: activeCategoryIds,
+    tagIds: filters.tags,
+  });
+
   const hasAnyFacetFilter = Boolean(
     filters.rootCategoryId || filters.subCategoryIds.length > 0 || filters.tags.length > 0,
   );
@@ -389,57 +449,16 @@ export function useTimelineExplorerState({
 
   return {
     ...realmState,
-    query,
-    setQuery,
-    filters,
-    setFilters,
-    focusedTocId,
-    viewMode,
-    compact,
-    setCompact,
-    sheetOpen,
-    setSheetOpen,
-    active,
-    setActive,
-    detail,
-    setDetail,
-    setSelected,
-    saved,
-    dockSidebar,
-    setDockSidebar,
-    tocOpen,
-    setTocOpen,
-    bookmarksOnly,
-    setBookmarksOnly,
-    isOverlayOpen,
-    isCompareMode,
-    allSubs,
-    allNodes,
-    compareRootEras,
-    tocSelection,
-    branchCategoryCounts,
-    tagOptions,
-    tagNamesById,
-    eras,
-    filterKey,
-    visibleSubs,
-    visibleNodes,
-    selectedNode,
-    tocNodes,
-    isBlockingRealmError,
-    isBlockingRealmLoading,
-    activeSwitchLoadingId,
-    hasAnyActiveFilter,
-    reset,
-    countFor,
-    handleFocusFromToc,
-    clearTocFocus,
-    handleSelectRealm,
-    handleChangeViewMode,
-    handleRetryRealmLoad,
-    jump,
-    toggleSaved,
-    compareEventPredicate,
-    moveEvent,
+    query, setQuery, filters, setFilters, focusedTocId, viewMode, compact, setCompact,
+    sheetOpen, setSheetOpen, active, setActive, detail, setDetail, setSelected, saved,
+    dockSidebar, setDockSidebar, tocOpen, setTocOpen, bookmarksOnly, setBookmarksOnly,
+    isOverlayOpen, isCompareMode, allSubs, allNodes, compareRootEras, tocSelection,
+    branchCategoryCounts, tagOptions, tagNamesById, eras, filterKey, visibleSubs,
+    visibleNodes, selectedNode, tocNodes, isBlockingRealmError, isBlockingRealmLoading,
+    activeSwitchLoadingId, hasAnyActiveFilter, activeCategoryIds, loadingSubSlug,
+    nodeLoadErrorBySlug, isServerSearchActive, ...serverSearch, handleLoadMoreNodes,
+    reset, countFor, handleFocusFromToc, clearTocFocus, handleSelectRealm,
+    handleChangeViewMode, handleRetryRealmLoad, jump, toggleSaved,
+    compareEventPredicate, moveEvent,
   };
 }

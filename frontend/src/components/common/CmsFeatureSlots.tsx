@@ -30,6 +30,8 @@ export interface ContentDocumentPreviewSlotProps {
   record: Record<string, unknown>;
   labels?: Record<string, string>;
   compact?: boolean;
+  /** Chỉ render nội dung các khối (ẩn header/TOC/footer bài viết) khi nhúng so sánh từng khối. */
+  blockOnly?: boolean;
 }
 
 let questionBankPickerImpl: ComponentType<QuestionBankPickerSlotProps> | null = null;

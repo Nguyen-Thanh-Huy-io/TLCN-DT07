@@ -5,7 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentStatus, UserRole } from '@prisma/client';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewedContentKind,
+} from '../common/constants/content-review-events.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { RedisService } from '../common/services/redis.service';
@@ -52,6 +57,7 @@ describe('ArticleService', () => {
   };
 
   const redis = { deleteByPattern: jest.fn() };
+  const eventEmitter = { emit: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -65,6 +71,7 @@ describe('ArticleService', () => {
         SlugService,
         { provide: PrismaService, useValue: prisma },
         { provide: RedisService, useValue: redis },
+        { provide: EventEmitter2, useValue: eventEmitter },
       ],
     }).compile();
     service = moduleRef.get(ArticleService);
@@ -214,6 +221,35 @@ describe('ArticleService', () => {
         service.create({ title: 'X', startYear: 1288, endYear: 1200 }, EDITOR),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('tạo bài ở trạng thái PENDING_REVIEW phát sự kiện SUBMITTED', async () => {
+      prisma.article.create.mockResolvedValueOnce({
+        id: 'art-pending',
+        title: 'Bài mới chờ duyệt',
+        status: ContentStatus.PENDING_REVIEW,
+        createdBy: EDITOR,
+      });
+
+      await service.create(
+        {
+          title: 'Bài mới chờ duyệt',
+          categoryId: 'cat-1',
+          status: ContentStatus.PENDING_REVIEW,
+        },
+        EDITOR,
+      );
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.SUBMITTED,
+        {
+          kind: ReviewedContentKind.ARTICLE,
+          contentId: 'art-pending',
+          title: 'Bài mới chờ duyệt',
+          authorId: EDITOR,
+          linkUrl: '/review?tab=ARTICLE',
+        },
+      );
+    });
   });
 
   describe('update — tag', () => {
@@ -248,6 +284,55 @@ describe('ArticleService', () => {
       await expect(service.update('khong-co', {})).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('chuyển DRAFT -> PENDING_REVIEW phát sự kiện SUBMITTED', async () => {
+      tx.article.update.mockResolvedValueOnce({
+        id: 'art-1',
+        title: 'Trần Hưng Đạo',
+        status: ContentStatus.PENDING_REVIEW,
+        createdBy: EDITOR,
+      });
+
+      await service.update('art-1', { status: ContentStatus.PENDING_REVIEW });
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.SUBMITTED,
+        {
+          kind: ReviewedContentKind.ARTICLE,
+          contentId: 'art-1',
+          title: 'Trần Hưng Đạo',
+          authorId: EDITOR,
+          linkUrl: '/review?tab=ARTICLE',
+        },
+      );
+    });
+
+    it('xuất bản trực tiếp (update -> PUBLISHED) đặt publishedAt và xóa rejectionReason', async () => {
+      prisma.article.findUnique.mockResolvedValueOnce(
+        storedArticle({
+          status: ContentStatus.REJECTED,
+          rejectionReason: 'Thiếu ảnh',
+        }),
+      );
+      tx.article.update.mockResolvedValueOnce({
+        id: 'art-1',
+        title: 'Trần Hưng Đạo',
+        slug: 'tran-hung-dao',
+        status: ContentStatus.PUBLISHED,
+        createdBy: EDITOR,
+      });
+
+      await service.update('art-1', { status: ContentStatus.PUBLISHED });
+
+      expect(tx.article.update).toHaveBeenCalledWith({
+        where: { id: 'art-1' },
+        data: expect.objectContaining({
+          status: ContentStatus.PUBLISHED,
+          publishedAt: expect.any(Date),
+          rejectionReason: null,
+        }),
+      });
     });
   });
 
@@ -303,6 +388,74 @@ describe('ArticleService', () => {
       await expect(
         service.findOne('art-1', { userId: REVIEWER, role: UserRole.ADMIN }),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('findOne giải quyết reviewerName từ approvedBy và rơi về contentRevision khi thiếu', async () => {
+      const findFirst = jest.fn().mockResolvedValueOnce({
+        reviewerId: 'rev-from-history',
+      });
+      const findMany = jest
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            id: REVIEWER,
+            username: 'rev1',
+            role: UserRole.ADMIN,
+            userProfile: {
+              lastName: 'Trần',
+              firstName: 'Duyệt',
+              avatarUrl: null,
+              bio: null,
+            },
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 'rev-from-history',
+            username: 'rev2',
+            role: UserRole.ADMIN,
+            userProfile: null,
+          },
+        ]);
+      const moduleRef = await Test.createTestingModule({
+        providers: [
+          ArticleService,
+          SlugService,
+          {
+            provide: PrismaService,
+            useValue: {
+              ...prisma,
+              contentRevision: { findFirst },
+              authUser: { findMany },
+            },
+          },
+          { provide: RedisService, useValue: redis },
+          { provide: EventEmitter2, useValue: eventEmitter },
+        ],
+      }).compile();
+      const enriched = moduleRef.get(ArticleService);
+
+      prisma.article.findUnique.mockResolvedValueOnce(
+        storedArticle({ approvedBy: REVIEWER }),
+      );
+      const fromApprovedBy = await enriched.findOne('art-1');
+      expect(fromApprovedBy.reviewerName).toBe('Trần Duyệt');
+      expect(findFirst).not.toHaveBeenCalled();
+
+      prisma.article.findUnique.mockResolvedValueOnce(
+        storedArticle({ approvedBy: null }),
+      );
+      const fromRevision = await enriched.findOne('art-1');
+      expect(fromRevision.reviewerName).toBe('rev2');
+      expect(findFirst).toHaveBeenCalledWith({
+        where: {
+          contentType: ReviewedContentKind.ARTICLE,
+          contentId: 'art-1',
+          reviewerId: { not: null },
+        },
+        orderBy: { reviewedAt: 'desc' },
+        select: { reviewerId: true },
+      });
     });
   });
 });

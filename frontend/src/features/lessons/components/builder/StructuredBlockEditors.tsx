@@ -1,20 +1,17 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   Clock,
   Film,
   Image as ImageIcon,
-  Loader2,
   MapPin,
   Plus,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import { MediaType } from '@/constants/enums';
-import { UploadApiService, extractErrorMessage } from '@/services/api';
 import { LessonBlockType } from '../../types/editor.types';
 import {
   RowGapSize,
@@ -38,137 +35,15 @@ import {
 } from '../../constants/lesson.constants';
 import { BLOCK_TYPE_ICONS } from '../LessonLeftToolSidebar';
 import { CompactRichTextField } from './CompactRichTextField';
+import { TimelineMediaRowEditor } from './TimelineMediaRowEditor';
+
+const MAX_TIMELINE_NODE_MEDIA = 1;
 
 const ROW_GAP_CLASSES: Record<RowGapSize, string> = {
   [RowGapSize.SM]: 'gap-2',
   [RowGapSize.MD]: 'gap-3',
   [RowGapSize.LG]: 'gap-5',
 };
-
-const MAX_TIMELINE_IMAGE_BYTES = 10 * 1024 * 1024;
-
-interface TimelineMediaItemRowProps {
-  item: TimelineNodeMedia;
-  onChange: (patch: Partial<TimelineNodeMedia>) => void;
-  onRemove: () => void;
-}
-
-function TimelineMediaItemRow({ item, onChange, onRemove }: TimelineMediaItemRowProps) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-
-  const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Vui lòng chọn tệp hình ảnh hợp lệ.');
-      return;
-    }
-    if (file.size > MAX_TIMELINE_IMAGE_BYTES) {
-      setUploadError('Ảnh tối đa 10MB.');
-      return;
-    }
-    setUploadError(null);
-    setUploading(true);
-    try {
-      const res = await UploadApiService.uploadImage(file);
-      if (res?.url) {
-        onChange({ url: res.url });
-      } else {
-        setUploadError('Tải ảnh lên thất bại.');
-      }
-    } catch (err) {
-      setUploadError(extractErrorMessage(err, 'Lỗi kết nối khi tải ảnh lên.'));
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = '';
-    }
-  };
-
-  return (
-    <div className="rounded-lg border border-stone-200 bg-white p-2 space-y-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span
-          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-            item.type === MediaType.IMAGE
-              ? 'bg-emerald-50 text-emerald-700'
-              : 'bg-sky-50 text-sky-700'
-          }`}
-        >
-          {item.type === MediaType.IMAGE ? <ImageIcon size={11} /> : <Film size={11} />}
-          <span>{item.type === MediaType.IMAGE ? 'Ảnh' : 'Video'}</span>
-        </span>
-
-        <input
-          type="url"
-          value={item.url || ''}
-          onChange={(e) => onChange({ url: e.target.value })}
-          placeholder={
-            item.type === MediaType.IMAGE
-              ? 'Dán đường dẫn ảnh (https://...) hoặc tải từ máy...'
-              : 'Dán link YouTube (watch / youtu.be / embed) hoặc .mp4...'
-          }
-          className="min-w-[160px] flex-1 rounded-md border border-stone-200 px-2 py-1 text-[11px] text-stone-800 focus:border-stone-600 focus:outline-none"
-        />
-
-        {item.type === MediaType.IMAGE && (
-          <>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              onChange={handleUploadImage}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => fileRef.current?.click()}
-              className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-stone-50 px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer disabled:opacity-50"
-            >
-              {uploading ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
-              <span>{uploading ? 'Đang tải...' : 'Tải ảnh'}</span>
-            </button>
-          </>
-        )}
-
-        <button
-          type="button"
-          onClick={onRemove}
-          title="Xóa tư liệu này"
-          className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-        >
-          <Trash2 size={12} />
-        </button>
-      </div>
-
-      <div className="flex items-center gap-2">
-        {item.type === MediaType.IMAGE && item.url?.trim() && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={item.url}
-            alt={item.caption || 'Xem trước ảnh mốc sự kiện'}
-            className="h-10 w-14 rounded object-cover border border-stone-200 shrink-0 bg-stone-100"
-          />
-        )}
-        <input
-          type="text"
-          value={item.caption || ''}
-          onChange={(e) => onChange({ caption: e.target.value })}
-          placeholder="Chú thích tư liệu (tùy chọn)..."
-          className="w-full rounded-md border border-stone-200 px-2 py-1 text-[11px] text-stone-600 focus:border-stone-500 focus:outline-none"
-        />
-      </div>
-
-      {uploadError && (
-        <p role="alert" className="text-[11px] text-rose-600 font-medium">
-          {uploadError}
-        </p>
-      )}
-    </div>
-  );
-}
 
 export interface TimelineBlockItemEditorProps {
   data: TimelineBlockData;
@@ -356,7 +231,7 @@ export function TimelineBlockItemEditor({ data, onChange }: TimelineBlockItemEdi
                 {mediaItems.length > 0 && (
                   <div className="space-y-1.5 pt-1">
                     {mediaItems.map((mediaItem, mediaIdx) => (
-                      <TimelineMediaItemRow
+                      <TimelineMediaRowEditor
                         key={mediaItem.id || `${idx}-${mediaIdx}`}
                         item={mediaItem}
                         onChange={(patch) => updateNodeMedia(idx, mediaIdx, patch)}
@@ -366,24 +241,26 @@ export function TimelineBlockItemEditor({ data, onChange }: TimelineBlockItemEdi
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => addNodeMedia(idx, MediaType.IMAGE)}
-                    className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 transition cursor-pointer"
-                  >
-                    <ImageIcon size={12} />
-                    <span>+ Ảnh</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => addNodeMedia(idx, MediaType.VIDEO)}
-                    className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 transition cursor-pointer"
-                  >
-                    <Film size={12} />
-                    <span>+ Video</span>
-                  </button>
-                </div>
+                {mediaItems.length < MAX_TIMELINE_NODE_MEDIA && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => addNodeMedia(idx, MediaType.IMAGE)}
+                      className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 transition cursor-pointer"
+                    >
+                      <ImageIcon size={12} />
+                      <span>+ Ảnh</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addNodeMedia(idx, MediaType.VIDEO)}
+                      className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-600 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 transition cursor-pointer"
+                    >
+                      <Film size={12} />
+                      <span>+ Video</span>
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

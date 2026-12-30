@@ -7,13 +7,21 @@ import {
   resolveInitialRealmId,
   type TimelineRealmSummary,
 } from "./TimelineRealmSwitch";
-import type { Era } from "./sk-adapter";
+import type { Era, SubEra, TimeNode, TimelineEvent } from "./sk-adapter";
 import {
-  BACKGROUND_HYDRATION_FALLBACK_MS,
-  BACKGROUND_HYDRATION_TIMEOUT_MS,
+  searchPublicTimelineNodes,
+  type PublicTimelineNodeDto,
+  type PublicTimelineSearchNodeItem,
+} from "@/services/public/public-content.service";
+import {
+  INITIAL_SSR_NODE_LIMIT,
+  TIMELINE_SEARCH_DEBOUNCE_MS,
+  TIMELINE_SEARCH_ERROR_MESSAGE,
+  TIMELINE_SEARCH_PAGE_SIZE,
   REALM_LOAD_ERROR_MESSAGE,
   TIMELINE_REALM_ALL_PARAM,
   TIMELINE_REALM_API_PATH,
+  appendNodesToEra,
   areAllRealmsInitiallyLoaded,
   buildOrderedRootEras,
   computeInitialActiveRealmId,
@@ -21,8 +29,6 @@ import {
   mergeLoadedEras,
   syncRealmScopeToUrl,
   toRealmSummariesFromEras,
-  type IdleCallbackHandle,
-  type IdleWindow,
   type TimelineRealmApiResponse,
 } from "./timeline-explorer.util";
 
@@ -31,7 +37,6 @@ export function useTimelineRealmLoader({
   availableRealms,
   initialFocusTocId,
   initialScopeSlug,
-  initialRealmPartial = false,
   onApplyFocusFromEra,
 }: {
   initialEras: Era[];
@@ -62,55 +67,19 @@ export function useTimelineRealmLoader({
   const [failedRealmKey, setFailedRealmKey] = useState<string | null>(null);
   const [pendingFocusTocId, setPendingFocusTocId] = useState<string | null>(null);
   const inFlightRealmKeysRef = useRef<Set<string>>(new Set());
-  const hydratedRealmIdsRef = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
-    if (!initialRealmPartial) return;
-    const initialEra = initialEras[0];
-    if (!initialEra || hydratedRealmIdsRef.current.has(initialEra.id)) return;
-    hydratedRealmIdsRef.current.add(initialEra.id);
-
-    const controller = new AbortController();
-    const realmParam = initialEra.slug || initialEra.id;
-    const idleWindow = window as IdleWindow;
-
-    const runHydration = () => {
-      axios
-        .get<TimelineRealmApiResponse>(TIMELINE_REALM_API_PATH, {
-          params: { realm: realmParam },
-          signal: controller.signal,
-        })
-        .then((response) => {
-          if (controller.signal.aborted) return;
-          const incoming = Array.isArray(response.data?.eras) ? response.data.eras : [];
-          if (incoming.length === 0) return;
-          setLoadedErasById((prev) => mergeLoadedEras(prev, incoming));
-        })
-        .catch(() => {
-          // Silently ignore background hydration cancellation or transient errors.
-        });
-    };
-
-    let idleHandle: IdleCallbackHandle | undefined;
-    let timeoutHandle: number | undefined;
-    if (typeof idleWindow.requestIdleCallback === "function") {
-      idleHandle = idleWindow.requestIdleCallback(runHydration, {
-        timeout: BACKGROUND_HYDRATION_TIMEOUT_MS,
+  const appendTimelineNodes = useCallback(
+    (timelineSlug: string, incomingNodes: TimeNode[], totalCount: number) => {
+      setLoadedErasById((prev) => {
+        const next = new Map(prev);
+        for (const [id, era] of prev) {
+          next.set(id, appendNodesToEra(era, timelineSlug, incomingNodes, totalCount));
+        }
+        return next;
       });
-    } else {
-      timeoutHandle = window.setTimeout(runHydration, BACKGROUND_HYDRATION_FALLBACK_MS);
-    }
-
-    return () => {
-      controller.abort();
-      if (idleHandle !== undefined && typeof idleWindow.cancelIdleCallback === "function") {
-        idleWindow.cancelIdleCallback(idleHandle);
-      }
-      if (timeoutHandle !== undefined) {
-        window.clearTimeout(timeoutHandle);
-      }
-    };
-  }, [initialRealmPartial, initialEras]);
+    },
+    [],
+  );
 
   const rootEras = useMemo(
     () => buildOrderedRootEras(initialEras, realmSummaries, loadedErasById, hasExternalRealms),
@@ -152,7 +121,10 @@ export function useTimelineRealmLoader({
 
       try {
         const response = await axios.get<TimelineRealmApiResponse>(TIMELINE_REALM_API_PATH, {
-          params: { realm: realmKey },
+          params:
+            realmKey === TIMELINE_REALM_ALL_PARAM
+              ? { realm: realmKey }
+              : { realm: realmKey, nodeLimit: INITIAL_SSR_NODE_LIMIT },
         });
         const incoming = Array.isArray(response.data?.eras) ? response.data.eras : [];
         if (incoming.length === 0) {
@@ -250,16 +222,10 @@ export function useTimelineRealmLoader({
     [clearRealmError, realmSummaries, loadedErasById, loadRealm],
   );
 
-  const ensureAllRealmsLoaded = useCallback(() => {
-    if (!allRealmsLoaded) {
-      void loadRealm(TIMELINE_REALM_ALL_PARAM);
-    }
-  }, [allRealmsLoaded, loadRealm]);
-
   const retryRealmLoad = useCallback(
     (isCompareMode: boolean) => {
       const keyToRetry =
-        failedRealmKey ?? (isCompareMode ? TIMELINE_REALM_ALL_PARAM : activeRealmId);
+        failedRealmKey ?? (isCompareMode ? null : activeRealmId);
       if (keyToRetry) {
         void loadRealm(keyToRetry);
       }
@@ -279,7 +245,150 @@ export function useTimelineRealmLoader({
     realmLoadError,
     handleInitialUrlParams,
     ensureRealmLoaded,
-    ensureAllRealmsLoaded,
+    appendTimelineNodes,
     retryRealmLoad,
+  };
+}
+
+const NO_DESCRIPTION_SUMMARY = "Chưa có mô tả cho dấu mốc này.";
+
+/** Chuyển mốc server (`PublicTimelineNodeDto`) sang `TimeNode` cùng hình dạng với `sk-adapter`. */
+export function toTimeNodes(
+  nodes: readonly PublicTimelineNodeDto[],
+  sub: Pick<SubEra, "id" | "title">,
+  eraTitle: string,
+): TimeNode[] {
+  return nodes.map((node) => {
+    const year = node.year ?? 0;
+    const article = node.article;
+    const tagItems = article?.tags ?? [];
+    const event: TimelineEvent = {
+      id: node.id,
+      dateLabel: node.dateLabel ?? node.dateText ?? String(year),
+      dateNote: node.dateText ?? undefined,
+      year,
+      era: eraTitle,
+      subEra: sub.title,
+      category: article?.category?.name ?? "",
+      categoryCode: article?.category?.slug ?? "",
+      categoryId: article?.category?.id ?? null,
+      title: node.title,
+      slug: article?.slug ?? null,
+      summary: node.description || article?.summary || NO_DESCRIPTION_SUMMARY,
+      imageUrl: node.imageUrl || article?.coverImageUrl || undefined,
+      tags: tagItems.map((t) => t.name),
+      tagItems,
+      relatedArticles: [],
+      ...(node.endYear && node.endYear > year ? { endYear: node.endYear } : {}),
+    };
+    return {
+      id: `node-${node.id}`,
+      subEraId: sub.id,
+      dateLabel: event.dateLabel,
+      sortYear: year,
+      events: [event],
+    };
+  });
+}
+
+export function useTimelineServerSearch({
+  isActive,
+  query,
+  rootTopicId,
+  categoryIds,
+  tagIds,
+}: {
+  isActive: boolean;
+  query: string;
+  rootTopicId?: string;
+  categoryIds: readonly string[];
+  tagIds: readonly string[];
+}) {
+  const [searchResults, setSearchResults] = useState<PublicTimelineSearchNodeItem[]>([]);
+  const [searchTotal, setSearchTotal] = useState(0);
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchLoadingMore, setSearchLoadingMore] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const seqRef = useRef(0);
+  const trimmed = query.trim();
+
+  useEffect(() => {
+    if (!isActive) {
+      seqRef.current += 1;
+      void Promise.resolve().then(() => {
+        setSearchResults([]);
+        setSearchTotal(0);
+        setSearchHasMore(false);
+        setSearchLoading(false);
+        setSearchError(null);
+      });
+      return;
+    }
+    const seq = ++seqRef.current;
+    const timer = window.setTimeout(() => {
+      setSearchLoading(true);
+      setSearchError(null);
+      searchPublicTimelineNodes({
+        q: trimmed || undefined,
+        rootTopicId,
+        categoryIds,
+        tagIds,
+        offset: 0,
+        limit: TIMELINE_SEARCH_PAGE_SIZE,
+      })
+        .then((res) => {
+          if (seqRef.current !== seq) return;
+          setSearchResults(res.items);
+          setSearchTotal(res.total);
+          setSearchHasMore(res.hasMore);
+        })
+        .catch(() => {
+          if (seqRef.current !== seq) return;
+          setSearchError(TIMELINE_SEARCH_ERROR_MESSAGE);
+        })
+        .finally(() => {
+          if (seqRef.current === seq) setSearchLoading(false);
+        });
+    }, TIMELINE_SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [isActive, trimmed, rootTopicId, categoryIds, tagIds]);
+
+  const handleLoadMoreSearchResults = useCallback(async () => {
+    if (!isActive || searchLoadingMore || !searchHasMore) return;
+    const seq = seqRef.current;
+    setSearchLoadingMore(true);
+    setSearchError(null);
+    try {
+      const res = await searchPublicTimelineNodes({
+        q: trimmed || undefined,
+        rootTopicId,
+        categoryIds,
+        tagIds,
+        offset: searchResults.length,
+        limit: TIMELINE_SEARCH_PAGE_SIZE,
+      });
+      if (seqRef.current !== seq) return;
+      setSearchResults((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        return [...prev, ...res.items.filter((item) => !seen.has(item.id))];
+      });
+      setSearchTotal(res.total);
+      setSearchHasMore(res.hasMore);
+    } catch {
+      if (seqRef.current === seq) setSearchError(TIMELINE_SEARCH_ERROR_MESSAGE);
+    } finally {
+      if (seqRef.current === seq) setSearchLoadingMore(false);
+    }
+  }, [isActive, searchLoadingMore, searchHasMore, trimmed, rootTopicId, categoryIds, tagIds, searchResults.length]);
+
+  return {
+    searchResults,
+    searchTotal,
+    searchHasMore,
+    searchLoading,
+    searchLoadingMore,
+    searchError,
+    handleLoadMoreSearchResults,
   };
 }

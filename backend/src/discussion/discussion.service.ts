@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -41,15 +42,22 @@ export class DiscussionService {
   ) {}
 
   async findAll(query: QueryDiscussionDto) {
-    const {
-      page = 1,
-      limit = 20,
-      targetType,
-      targetId,
-      learningPathId,
-      isAnswered,
-      search,
-    } = query;
+    const safeQuery = query ?? {};
+    const { targetType, targetId, learningPathId, isAnswered } = safeQuery;
+    const rawLimit = Number(safeQuery.limit);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(Math.max(1, Math.trunc(rawLimit)), 100)
+      : 20;
+    const maxSafePage = Math.max(
+      1,
+      Math.floor(Number.MAX_SAFE_INTEGER / limit),
+    );
+    const rawPage = Number(safeQuery.page);
+    const page = Number.isFinite(rawPage)
+      ? Math.min(Math.max(1, Math.trunc(rawPage)), maxSafePage)
+      : 1;
+    const search =
+      typeof safeQuery.search === 'string' ? safeQuery.search.trim() : '';
 
     const where: Prisma.DiscussionThreadWhereInput = {
       ...(targetType ? { targetType } : {}),
@@ -111,14 +119,21 @@ export class DiscussionService {
   }
 
   async create(userId: string, dto: CreateDiscussionThreadDto) {
+    const title = typeof dto?.title === 'string' ? dto.title.trim() : '';
+    const content = typeof dto?.content === 'string' ? dto.content.trim() : '';
+    if (!title || !content) {
+      throw new BadRequestException(
+        'Tiêu đề và nội dung thảo luận không được để trống',
+      );
+    }
     return this.prisma.discussionThread.create({
       data: {
         userId,
         targetType: dto.targetType,
         targetId: dto.targetId,
         learningPathId: dto.learningPathId || null,
-        title: dto.title.trim(),
-        content: dto.content.trim(),
+        title,
+        content,
       },
       include: {
         user: USER_SELECT,
@@ -132,6 +147,10 @@ export class DiscussionService {
     threadId: string,
     dto: CreateDiscussionReplyDto,
   ) {
+    const content = typeof dto?.content === 'string' ? dto.content.trim() : '';
+    if (!content) {
+      throw new BadRequestException('Nội dung phản hồi không được để trống');
+    }
     const thread = await this.findOne(threadId);
 
     // Quyền của ban biên soạn/quản trị viên/kiểm duyệt
@@ -142,7 +161,7 @@ export class DiscussionService {
         data: {
           threadId,
           userId,
-          content: dto.content.trim(),
+          content,
           isOfficial,
         },
         include: {

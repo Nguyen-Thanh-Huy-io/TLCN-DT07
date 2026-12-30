@@ -104,7 +104,12 @@ export const ContentRevisionApiService = {
     ),
 
   detail: async (revisionId: string) =>
-    unwrap<{ revision: ContentRevisionItem; changes: RevisionChange[]; labels: RevisionLabels }>(
+    unwrap<{
+      revision: ContentRevisionItem;
+      changes: RevisionChange[];
+      labels: RevisionLabels;
+      currentPayload?: Record<string, unknown>;
+    }>(
       await api.get(`/content-revisions/${revisionId}`),
     ),
 

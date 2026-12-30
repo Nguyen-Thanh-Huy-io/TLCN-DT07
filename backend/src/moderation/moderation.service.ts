@@ -1,5 +1,10 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import {
   ContentStatus,
   NotificationType,
@@ -33,6 +38,7 @@ export interface ModerationScanJobData {
 
 @Injectable()
 export class ModerationService {
+  private readonly logger = new Logger(ModerationService.name);
   private readonly recentScans = new Map<string, number>();
 
   constructor(
@@ -55,8 +61,10 @@ export class ModerationService {
   enqueueScan(targetType: ReportTargetType, targetId: string): void {
     const scanInProcess = () => {
       setTimeout(() => {
-        void this.scanTarget(targetType, targetId).catch(() => {
-          // Không làm gián đoạn tiến trình chính nếu job ngầm lỗi
+        void this.scanTarget(targetType, targetId).catch((err: unknown) => {
+          this.logger.warn(
+            `Quét kiểm duyệt ngầm thất bại targetType=${targetType} targetId=${targetId}: ${err instanceof Error ? err.message : String(err)}`,
+          );
         });
       }, 350);
     };
@@ -77,7 +85,10 @@ export class ModerationService {
           removeOnFail: 200,
         },
       )
-      .catch(() => {
+      .catch((err: unknown) => {
+        this.logger.warn(
+          `Đẩy job kiểm duyệt vào BullMQ thất bại targetType=${targetType} targetId=${targetId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
         scanInProcess();
       });
   }
@@ -209,8 +220,10 @@ export class ModerationService {
             }`,
             '/cong-dong',
           );
-        } catch {
-          // Bỏ qua nếu lỗi gửi thông báo
+        } catch (err) {
+          this.logger.warn(
+            `Không gửi được thông báo vi phạm bài viết postId=${post.id} authorId=${post.authorId}: ${err instanceof Error ? err.message : String(err)}`,
+          );
         }
       }
     }
@@ -274,8 +287,10 @@ export class ModerationService {
             }`,
             '/cong-dong',
           );
-        } catch {
-          // ignore
+        } catch (err) {
+          this.logger.warn(
+            `Không gửi được thông báo vi phạm bình luận commentId=${comment.id} authorId=${comment.authorId}: ${err instanceof Error ? err.message : String(err)}`,
+          );
         }
       }
     }

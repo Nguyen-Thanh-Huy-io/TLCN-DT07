@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../common/services/prisma.service';
 import { NotificationType } from '@prisma/client';
 import { NotificationGateway } from './notification.gateway';
@@ -21,6 +21,8 @@ export interface FlashcardDueReminder {
 
 @Injectable()
 export class NotificationService {
+  private readonly logger = new Logger(NotificationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationGateway: NotificationGateway,
@@ -134,8 +136,10 @@ export class NotificationService {
 
     try {
       this.notificationGateway.emitNewNotification(userId, notification);
-    } catch {
-      // Bỏ qua lỗi websocket nếu có
+    } catch (err) {
+      this.logger.warn(
+        `Không phát được websocket notification userId=${userId} type=${type}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
 
     return notification;

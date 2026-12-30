@@ -26,6 +26,7 @@ const OPEN_REPORT_ACTIONS = [
   ReportActionTaken.AUTO_HIDDEN,
 ];
 const AI_SUBMITTER = 'AI kiểm duyệt';
+const AI_SUBMITTER_ID = '__AI_SCAN__';
 const REPORT_TITLE: Record<ReportTargetType, string> = {
   [ReportTargetType.POST]: 'Bài cộng đồng bị báo cáo',
   [ReportTargetType.COMMENT]: 'Bình luận bị báo cáo',
@@ -116,7 +117,7 @@ export class ReviewQueueService {
       this.prisma.timeline.findMany({
         where: { status: PENDING },
         ...oldestFirst,
-        select: titleOnly,
+        select: { ...titleOnly, authorId: true },
       }),
       this.prisma.blogPost.findMany({
         where: { status: PENDING },
@@ -147,6 +148,7 @@ export class ReviewQueueService {
         ...articles.map((a) => a.createdBy),
         ...lessons.map((l) => l.createdBy),
         ...learningPaths.map((p) => p.createdBy),
+        ...timelines.map((t) => t.authorId),
         ...blogs.map((b) => b.authorId),
         ...reports.map((r) => r.reporterId),
       ]),
@@ -166,6 +168,7 @@ export class ReviewQueueService {
       type,
       title: row.title,
       submitterName: nameOf(authorId),
+      submitterId: authorId ?? null,
       submittedAt: row.updatedAt,
     });
 
@@ -176,8 +179,7 @@ export class ReviewQueueService {
       ...learningPaths.map((p) =>
         item(ReviewQueueType.LEARNING_PATH, p, p.createdBy),
       ),
-      // Dòng thời gian chưa lưu người tạo.
-      ...timelines.map((t) => item(ReviewQueueType.TIMELINE, t, null)),
+      ...timelines.map((t) => item(ReviewQueueType.TIMELINE, t, t.authorId)),
       ...blogs.map((b) => item(ReviewQueueType.BLOG, b, b.authorId)),
       ...reports.map((r) => ({
         id: r.id,
@@ -187,6 +189,10 @@ export class ReviewQueueService {
           r.source === ReportSource.AI_SCAN
             ? AI_SUBMITTER
             : nameOf(r.reporterId),
+        submitterId:
+          r.source === ReportSource.AI_SCAN
+            ? AI_SUBMITTER_ID
+            : (r.reporterId ?? null),
         submittedAt: r.createdAt,
       })),
     ].sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime());

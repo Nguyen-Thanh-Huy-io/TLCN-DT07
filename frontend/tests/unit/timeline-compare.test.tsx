@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
   CompareCellDisplayKind,
-  CompareYearFilterMode,
   buildCompareScopeOptions,
-  buildCompareYearRows,
-  collectCompareEntriesForScope,
+  buildCompareViewRows,
+  mapCompareItemToDetailPayload,
+  parseOptionalYear,
   resolveCompareCellDisplayKind,
   resolveDefaultComparePair,
 } from '@/components/timeline/timeline-compare.util';
@@ -15,61 +15,41 @@ import {
   HIERARCHY_ALL_ROOTS_ID,
 } from '@/components/common/hierarchy-tree-picker.util';
 import { TimelineCompareView } from '@/components/timeline/TimelineCompareView';
-import type { Era, TimeNode, TimelineEvent } from '@/components/timeline/sk-adapter';
+import type { Era } from '@/components/timeline/sk-adapter';
+import type { PublicTimelineCompareNodeItem } from '@/services/public/public-timeline-query.service';
 
-function makeEvent(
+const compareMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/services/public/public-timeline-query.service', () => ({
+  TimelineCompareMode: { OVERLAP_ONLY: 'OVERLAP_ONLY', ALL_YEARS: 'ALL_YEARS' },
+  comparePublicTimelines: compareMock,
+}));
+
+function makeCompareItem(
   id: string,
   year: number,
-  overrides: Partial<TimelineEvent> = {},
-): TimelineEvent {
+  overrides: Partial<PublicTimelineCompareNodeItem> = {},
+): PublicTimelineCompareNodeItem {
   return {
     id,
-    dateLabel: `${year}`,
-    year,
-    era: 'Era',
-    subEra: 'Sub',
-    category: 'Sự kiện lịch sử',
-    categoryCode: 'su-kien',
     title: `Sự kiện ${id}`,
-    slug: id,
-    summary: `Tóm tắt sự kiện ${id}`,
-    content: '',
-    tags: [],
-    tagItems: [],
-    relatedArticles: [],
+    description: `Tóm tắt sự kiện ${id}`,
+    imageUrl: null,
+    year,
+    endYear: null,
+    dateText: null,
+    dateLabel: String(year),
+    timelineId: 'tl-alpha',
+    timelineSlug: 'tl-alpha',
+    timelineTitle: 'Dòng Alpha',
+    topicId: null,
+    topicName: 'Sự kiện lịch sử',
+    primaryArticleSlug: id,
     ...overrides,
   };
 }
 
-function makeNode(id: string, subEraId: string, year: number, events: TimelineEvent[]): TimeNode {
-  return {
-    id,
-    subEraId,
-    dateLabel: `${year}`,
-    sortYear: year,
-    events,
-  };
-}
-
 function makeMockRootEras(): Era[] {
-  const alphaEvents1945 = Array.from({ length: 20 }, (_, i) =>
-    makeEvent(`a-1945-${i + 1}`, 1945, {
-      title: `Mốc Alpha 1945 #${i + 1}`,
-      dateLabel: i === 0 ? '19/8/1945' : '1945',
-    }),
-  );
-  const alphaEvents1946 = [makeEvent('a-1946-1', 1946, { title: 'Mốc Alpha riêng 1946' })];
-
-  const betaEvents1945 = [
-    makeEvent('b-1945-1', 1945, {
-      title: 'Mốc Beta 1945 #1',
-      dateLabel: '19/8/1945',
-    }),
-    makeEvent('b-1945-2', 1945, { title: 'Mốc Beta 1945 #2' }),
-  ];
-
-  const gammaEvents1945 = [makeEvent('g-1945-1', 1945, { title: 'Mốc Gamma 1945' })];
-
   return [
     {
       id: 'era-alpha',
@@ -86,10 +66,7 @@ function makeMockRootEras(): Era[] {
           periodLabel: '1945 – 1946',
           summary: '',
           themeColor: 'green',
-          timeNodes: [
-            makeNode('n-a-1945', 'sub-a1', 1945, alphaEvents1945),
-            makeNode('n-a-1946', 'sub-a1', 1946, alphaEvents1946),
-          ],
+          timeNodes: [],
         },
       ],
     },
@@ -108,7 +85,7 @@ function makeMockRootEras(): Era[] {
           periodLabel: '1945',
           summary: '',
           themeColor: 'amber',
-          timeNodes: [makeNode('n-b-1945', 'sub-b1', 1945, betaEvents1945)],
+          timeNodes: [],
         },
       ],
     },
@@ -127,60 +104,88 @@ function makeMockRootEras(): Era[] {
           periodLabel: '1945',
           summary: '',
           themeColor: 'green',
-          timeNodes: [makeNode('n-g-1945', 'sub-g1', 1945, gammaEvents1945)],
+          timeNodes: [],
         },
       ],
     },
   ];
 }
 
+function makeMockCompareResponse() {
+  const left = Array.from({ length: 20 }, (_, i) =>
+    makeCompareItem(`a-1945-${i + 1}`, 1945, {
+      title: `Mốc Alpha 1945 #${i + 1}`,
+      dateLabel: i === 0 ? '19/8/1945' : '1945',
+    }),
+  );
+  const right = [
+    makeCompareItem('b-1945-1', 1945, {
+      title: 'Mốc Beta 1945 #1',
+      dateLabel: '19/8/1945',
+      timelineId: 'tl-beta',
+      timelineSlug: 'tl-beta',
+      timelineTitle: 'Dòng Beta',
+    }),
+    makeCompareItem('b-1945-2', 1945, {
+      title: 'Mốc Beta 1945 #2',
+      timelineId: 'tl-beta',
+      timelineSlug: 'tl-beta',
+      timelineTitle: 'Dòng Beta',
+    }),
+  ];
+  return {
+    totalYears: 2,
+    overlapYearsCount: 1,
+    offset: 0,
+    limit: 20,
+    hasMore: false,
+    rows: [{ year: 1945, yearLabel: '1945', left, right }],
+  };
+}
+
 describe('timeline-compare.util & TimelineCompareView', () => {
-  it('supports arbitrary dynamic root eras without hardcoding Vietnam or World', () => {
-    const options = buildCompareScopeOptions(makeMockRootEras());
-    const roots = options.filter((o) => o.depth === 0);
-    expect(roots.map((r) => r.title)).toEqual(['Nhánh Alpha', 'Nhánh Beta', 'Nhánh Gamma']);
-    const [left, right] = resolveDefaultComparePair(options);
-    expect([left, right]).toEqual(['root:era-alpha', 'root:era-beta']);
+  beforeEach(() => {
+    compareMock.mockReset();
+    compareMock.mockResolvedValue(makeMockCompareResponse());
   });
 
-  it('applies cell display kinds, overlap filtering, shared date badges, and year bounds', () => {
+  it('supports arbitrary dynamic root eras and realmSummaries', () => {
+    const options = buildCompareScopeOptions(makeMockRootEras(), [
+      { id: 'realm-only', slug: 'realm-only', title: 'Nhánh Chưa Tải', periodLabel: '', subEraCount: 0 },
+    ]);
+    const roots = options.filter((o) => o.depth === 0);
+    expect(roots.map((r) => r.title)).toEqual([
+      'Nhánh Chưa Tải',
+      'Nhánh Alpha',
+      'Nhánh Beta',
+      'Nhánh Gamma',
+    ]);
+    expect(resolveDefaultComparePair(options)).toEqual(['realm-only', 'era-alpha']);
+  });
+
+  it('applies cell display kinds, shared date badges, year parsing, and detail mapping', () => {
     expect(resolveCompareCellDisplayKind(0)).toBe(CompareCellDisplayKind.EMPTY);
     expect(resolveCompareCellDisplayKind(1)).toBe(CompareCellDisplayKind.DETAIL_CARD);
     expect(resolveCompareCellDisplayKind(5)).toBe(CompareCellDisplayKind.COMPACT_LIST);
+    expect(parseOptionalYear(' -500 ')).toBe(-500);
+    expect(parseOptionalYear('0')).toBeUndefined();
+    expect(parseOptionalYear('')).toBeUndefined();
 
-    const eras = makeMockRootEras();
-    const options = buildCompareScopeOptions(eras);
-    const leftOpt = options.find((o) => o.id === 'root:era-alpha');
-    const rightOpt = options.find((o) => o.id === 'root:era-beta');
+    const viewRows = buildCompareViewRows(makeMockCompareResponse().rows);
+    expect(viewRows).toHaveLength(1);
+    expect(viewRows[0].isOverlap).toBe(true);
+    expect(viewRows[0].sharedDateLabels).toEqual(['19/8']);
+    expect(viewRows[0].left[0].matchesOppositeDate).toBe(true);
+    expect(viewRows[0].right[0].matchesOppositeDate).toBe(true);
+    expect(viewRows[0].left[1].matchesOppositeDate).toBe(false);
 
-    const leftEntries = collectCompareEntriesForScope(eras, leftOpt, () => true);
-    const rightEntries = collectCompareEntriesForScope(eras, rightOpt, () => true);
-
-    const overlap = buildCompareYearRows(leftEntries, rightEntries, {
-      filterMode: CompareYearFilterMode.OVERLAP_ONLY,
-    });
-    expect(overlap.summary.totalYears).toBe(2);
-    expect(overlap.summary.overlapYears).toBe(1);
-    expect(overlap.rows.map((r) => r.year)).toEqual([1945]);
-    expect(overlap.rows[0].sharedDateLabels).toEqual(['19/8']);
-    expect(overlap.rows[0].left[0].matchesOppositeDate).toBe(true);
-    expect(overlap.rows[0].right[0].matchesOppositeDate).toBe(true);
-
-    const allYears = buildCompareYearRows(leftEntries, rightEntries, {
-      filterMode: CompareYearFilterMode.ALL_YEARS,
-    });
-    expect(allYears.rows.map((r) => r.year)).toEqual([1945, 1946]);
-    expect(allYears.rows[1].right).toHaveLength(0);
-
-    const bounded = buildCompareYearRows(leftEntries, rightEntries, {
-      filterMode: CompareYearFilterMode.ALL_YEARS,
-      yearFrom: 1946,
-      yearTo: 1946,
-    });
-    expect(bounded.rows.map((r) => r.year)).toEqual([1946]);
+    const payload = mapCompareItemToDetailPayload(viewRows[0].right[0].item);
+    expect(payload.event.id).toBe('b-1945-1');
+    expect(payload.event.year).toBe(1945);
+    expect(payload.node.subEraId).toBe('tl-beta');
   });
 
-  it('renders 20 vs 2 cell truncation, triggers onDetail, swaps sides, and has no hardcoded presets', () => {
+  it('renders 20 vs 2 cell truncation, triggers onDetail, swaps sides, and has no hardcoded presets', async () => {
     const onDetail = vi.fn();
     render(
       <TimelineCompareView
@@ -192,74 +197,49 @@ describe('timeline-compare.util & TimelineCompareView', () => {
       />,
     );
 
-    // No hardcoded suggestion/preset buttons
+    await screen.findByText('Mốc Alpha 1945 #1');
     expect(screen.queryByText(/gợi ý|Chống Nguyên Mông|Chiến tranh Lạnh/i)).toBeNull();
-
-    // 20 events on left are capped to 5 initially (sorted: #1 matched date first, then #10, #11, #12, #13)
-    expect(screen.getByText('Mốc Alpha 1945 #1')).toBeTruthy();
-    expect(screen.getByText('Mốc Alpha 1945 #10')).toBeTruthy();
-    expect(screen.queryByText('Mốc Alpha 1945 #2')).toBeNull();
+    expect(screen.queryByText('Mốc Alpha 1945 #6')).toBeNull();
     expect(screen.getByRole('button', { name: /Xem thêm 10 mốc/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Xem tất cả \(20\)/i })).toBeTruthy();
 
-    // Expand all 20
     fireEvent.click(screen.getByRole('button', { name: /Xem tất cả \(20\)/i }));
-    expect(screen.getByText('Mốc Alpha 1945 #2')).toBeTruthy();
     expect(screen.getByText('Mốc Alpha 1945 #20')).toBeTruthy();
 
-    // Click an event opens detail rightbar callback
     fireEvent.click(screen.getByText('Mốc Beta 1945 #1'));
     expect(onDetail).toHaveBeenCalledTimes(1);
     expect(onDetail.mock.calls[0][0].event.id).toBe('b-1945-1');
 
-    // Swap columns flips left/right HierarchyTreePicker triggers without `└`
     const leftTrigger = screen.getByRole('button', { name: 'Chọn dòng thời gian cột trái' });
     const rightTrigger = screen.getByRole('button', { name: 'Chọn dòng thời gian cột phải' });
-    expect(leftTrigger.getAttribute('data-selected-value')).toBe('root:era-alpha');
-    expect(rightTrigger.getAttribute('data-selected-value')).toBe('root:era-beta');
-    expect(leftTrigger.textContent).not.toContain('└');
-    expect(leftTrigger.textContent).toContain('Nhánh Alpha');
+    expect(leftTrigger.getAttribute('data-selected-value')).toBe('era-alpha');
+    expect(rightTrigger.getAttribute('data-selected-value')).toBe('era-beta');
 
     fireEvent.click(screen.getByRole('button', { name: 'Hoán đổi hai cột so sánh' }));
-    expect(leftTrigger.getAttribute('data-selected-value')).toBe('root:era-beta');
-    expect(rightTrigger.getAttribute('data-selected-value')).toBe('root:era-alpha');
+    await screen.findByText('Mốc Alpha 1945 #1');
+    expect(leftTrigger.getAttribute('data-selected-value')).toBe('era-beta');
+    expect(rightTrigger.getAttribute('data-selected-value')).toBe('era-alpha');
   });
 
-  it('supports HierarchyTreePicker metadata, accent-insensitive search, root pills, branch toggle, and Escape close', () => {
+  it('supports HierarchyTreePicker metadata, accent-insensitive search, root pills, branch toggle, and Escape close', async () => {
     const options = buildCompareScopeOptions(makeMockRootEras());
-    const alphaRoot = options.find((o) => o.id === 'root:era-alpha')!;
-    const alphaChild = options.find((o) => o.id === 'sub:sub-a1')!;
+    const alphaRoot = options.find((o) => o.id === 'era-alpha')!;
+    const alphaChild = options.find((o) => o.id === 'sub-a1')!;
     expect(alphaRoot.parentId).toBeNull();
     expect(alphaRoot.hasChildren).toBe(true);
-    expect(alphaChild.parentId).toBe('root:era-alpha');
+    expect(alphaChild.parentId).toBe('era-alpha');
     expect(alphaChild.parentTitle).toBe('Nhánh Alpha');
-    expect(alphaChild.hasChildren).toBe(false);
 
     expect(normalizeVietnameseText('Giai đoạn Đồng bằng Đổi mới')).toBe(
       'giai doan dong bang doi moi',
     );
-    const filtered = filterAndFlattenHierarchy(
-      options.map((opt) => ({
-        id: opt.id,
-        parentId: opt.parentId,
-        rootId: opt.rootId,
-        title: opt.title,
-        subtitle: opt.periodLabel,
-        depth: opt.depth,
-        badgeCount: opt.nodeCount,
-        hasChildren: opt.hasChildren,
-      })),
-      {
-        query: 'giai doan beta',
-        rootFilterId: HIERARCHY_ALL_ROOTS_ID,
-        expandedIds: new Set<string>(),
-      },
-    );
+    const filtered = filterAndFlattenHierarchy(options, {
+      query: 'giai doan beta',
+      rootFilterId: HIERARCHY_ALL_ROOTS_ID,
+      expandedIds: new Set<string>(),
+    });
     expect(filtered.matchedCount).toBe(1);
-    expect(filtered.visibleItems.map((item) => item.id)).toEqual([
-      'root:era-beta',
-      'sub:sub-b1',
-    ]);
+    expect(filtered.visibleItems.map((item) => item.id)).toEqual(['era-beta', 'sub-b1']);
 
     render(
       <TimelineCompareView
@@ -274,32 +254,193 @@ describe('timeline-compare.util & TimelineCompareView', () => {
     const leftTrigger = screen.getByRole('button', { name: 'Chọn dòng thời gian cột trái' });
     fireEvent.click(leftTrigger);
 
-    // Dynamic root pills rendered inside popover
     const pillGroup = screen.getByRole('group', { name: 'Lọc theo nhánh gốc' });
     fireEvent.click(within(pillGroup).getByRole('button', { name: 'Nhánh Beta' }));
     const listbox = screen.getByRole('listbox', { name: 'Chọn dòng thời gian cột trái' });
     expect(within(listbox).queryByText('Nhánh Alpha')).toBeNull();
     expect(within(listbox).getByText('Nhánh Beta')).toBeTruthy();
 
-    // Collapse & re-expand branch
     fireEvent.click(within(listbox).getByRole('button', { name: 'Thu gọn Nhánh Beta' }));
     expect(within(listbox).queryByText('Giai đoạn Beta 1')).toBeNull();
     fireEvent.click(within(listbox).getByRole('button', { name: 'Mở rộng Nhánh Beta' }));
     expect(within(listbox).getByText('Giai đoạn Beta 1')).toBeTruthy();
 
-    // Accent-insensitive search keeps ancestor & selects nested node
     const searchInput = screen.getByLabelText('Tìm kiếm trong Chọn dòng thời gian cột trái');
     fireEvent.change(searchInput, { target: { value: 'giai doan beta' } });
     fireEvent.click(within(listbox).getByText('Giai đoạn Beta 1'));
     expect(screen.queryByRole('listbox', { name: 'Chọn dòng thời gian cột trái' })).toBeNull();
-    expect(leftTrigger.getAttribute('data-selected-value')).toBe('sub:sub-b1');
-    expect(leftTrigger.textContent).toContain('Nhánh Beta ›');
-    expect(leftTrigger.textContent).toContain('Giai đoạn Beta 1');
+    expect(leftTrigger.getAttribute('data-selected-value')).toBe('sub-b1');
 
-    // Escape closes open popover
     fireEvent.click(leftTrigger);
     expect(screen.getByRole('listbox', { name: 'Chọn dòng thời gian cột trái' })).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('listbox', { name: 'Chọn dòng thời gian cột trái' })).toBeNull();
+    await screen.findByText('Mốc Alpha 1945 #1');
+  });
+
+  it('prevents self-nesting and duplicate IDs when tocSubEras contains topicId === era.id', () => {
+    const vnEra: Era = {
+      id: 'vn-root',
+      slug: 'lich-su-viet-nam',
+      title: 'Lịch sử Việt Nam',
+      periodLabel: '2879 TCN – nay',
+      overview: '',
+      subEras: [],
+      tocSubEras: [
+        {
+          id: 'tl-vn-self',
+          topicId: 'vn-root',
+          parentId: null,
+          eraId: 'vn-root',
+          slug: 'tl-vn-self',
+          title: 'Lịch sử Việt Nam',
+          periodLabel: '2879 TCN – nay',
+          summary: '',
+          themeColor: 'green',
+          timeNodes: [],
+        },
+        {
+          id: 'sub-van-lang',
+          topicId: 'topic-van-lang',
+          parentId: 'tl-vn-self',
+          eraId: 'vn-root',
+          slug: 'van-lang',
+          title: 'Văn Lang – Âu Lạc',
+          periodLabel: '2879 – 179 TCN',
+          summary: '',
+          themeColor: 'green',
+          timeNodes: [],
+        },
+      ],
+    };
+    const options = buildCompareScopeOptions([vnEra]);
+    const ids = options.map((o) => o.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(options.filter((o) => o.parentId === o.id)).toEqual([]);
+    expect(options.find((o) => o.id === 'vn-root')?.depth).toBe(0);
+    const child = options.find((o) => o.id === 'topic-van-lang');
+    expect(child?.parentId).toBe('vn-root');
+    expect(child?.depth).toBe(1);
+
+    const selfOnlyEra: Era = {
+      ...vnEra,
+      id: 'self-only',
+      tocSubEras: [{ ...vnEra.tocSubEras![0], id: 'tl-self-only', topicId: 'self-only', eraId: 'self-only' }],
+    };
+    const selfOnlyOptions = buildCompareScopeOptions([selfOnlyEra]);
+    expect(selfOnlyOptions).toHaveLength(1);
+    expect(selfOnlyOptions[0].hasChildren).toBeUndefined();
+  });
+
+  it('deduplicates sibling timelines sharing topicId and falls back unresolved parentId to era.id', () => {
+    const era: Era = {
+      id: 'era-dup',
+      slug: 'era-dup',
+      title: 'Nhánh Trùng',
+      periodLabel: '1900 – 2025',
+      overview: '',
+      subEras: [],
+      tocSubEras: [
+        {
+          id: 'tl-alt-1',
+          topicId: 'shared-topic',
+          parentId: 'missing-parent',
+          eraId: 'era-dup',
+          slug: 'alt-1',
+          title: 'Dòng chính',
+          periodLabel: '1945 – 1954',
+          summary: '',
+          themeColor: 'green',
+          timeNodes: [],
+        },
+        {
+          id: 'tl-alt-2',
+          topicId: 'shared-topic',
+          parentId: 'tl-alt-1',
+          eraId: 'era-dup',
+          slug: 'alt-2',
+          title: 'Dòng phụ',
+          periodLabel: '1945 – 1954',
+          summary: '',
+          themeColor: 'amber',
+          timeNodes: [],
+        },
+        {
+          id: 'tl-child-before-parent',
+          topicId: 'child-topic',
+          parentId: 'tl-later-parent',
+          eraId: 'era-dup',
+          slug: 'child-before-parent',
+          title: 'Mục con đến trước',
+          periodLabel: '1950',
+          summary: '',
+          themeColor: 'green',
+          timeNodes: [],
+        },
+        {
+          id: 'tl-later-parent',
+          topicId: 'later-parent-topic',
+          parentId: null,
+          eraId: 'era-dup',
+          slug: 'later-parent',
+          title: 'Mục cha đến sau',
+          periodLabel: '1945 – 1975',
+          summary: '',
+          themeColor: 'green',
+          timeNodes: [],
+        },
+        {
+          id: '   ',
+          topicId: '   ',
+          parentId: null,
+          eraId: 'era-dup',
+          slug: 'empty',
+          title: 'Trống',
+          periodLabel: '',
+          summary: '',
+          themeColor: 'green',
+          timeNodes: [],
+        },
+      ],
+    };
+
+    const options = buildCompareScopeOptions([era]);
+    expect(options.map((o) => o.id)).toEqual([
+      'era-dup',
+      'shared-topic',
+      'child-topic',
+      'later-parent-topic',
+    ]);
+    expect(options.filter((o) => o.parentId === o.id)).toEqual([]);
+    expect(options.find((o) => o.id === 'shared-topic')?.parentId).toBe('era-dup');
+    expect(options.find((o) => o.id === 'child-topic')?.parentId).toBe('era-dup');
+    expect(options.find((o) => o.id === 'child-topic')?.depth).toBe(1);
+  });
+
+  it('preserves realmSummaries order ahead of standalone eras and prioritizes major realms for defaults', () => {
+    const standalone: Era = {
+      id: 'standalone-test',
+      slug: 'standalone-test',
+      title: 'Test Time',
+      periodLabel: '2020',
+      overview: '',
+      subEras: [],
+    };
+    const [alpha, beta] = makeMockRootEras();
+    const optionsWithRealms = buildCompareScopeOptions(
+      [standalone, alpha, beta],
+      [
+        { id: '', slug: 'empty', title: 'Rỗng', periodLabel: '', subEraCount: 0 },
+        { id: 'era-beta', slug: 'era-beta', title: 'Nhánh Beta', periodLabel: '1900 – 2025', subEraCount: 1 },
+        { id: 'era-alpha', slug: 'era-alpha', title: 'Nhánh Alpha', periodLabel: '1900 – 2025', subEraCount: 1 },
+        { id: 'era-beta', slug: 'era-beta-dup', title: 'Nhánh Beta Trùng', periodLabel: '', subEraCount: 0 },
+      ],
+    );
+    const roots = optionsWithRealms.filter((o) => o.depth === 0);
+    expect(roots.map((r) => r.id)).toEqual(['era-beta', 'era-alpha', 'standalone-test']);
+    expect(resolveDefaultComparePair(optionsWithRealms)).toEqual(['era-beta', 'era-alpha']);
+
+    const optionsWithoutRealms = buildCompareScopeOptions([standalone, alpha, beta]);
+    expect(resolveDefaultComparePair(optionsWithoutRealms)).toEqual(['era-alpha', 'era-beta']);
   });
 });

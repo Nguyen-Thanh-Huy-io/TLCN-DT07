@@ -11,6 +11,7 @@ import {
   Landmark,
   MapPin,
   Quote,
+  Star,
   Tag,
   Users,
   X,
@@ -64,8 +65,8 @@ export function ArticleFilterDialogSections({
   return (
     <div className="space-y-4">
       {hasSecondaryChips && (
-        <div className="rounded-xl border border-[#E5D8BF] bg-[#FAF6EC] p-3 dark:border-white/10 dark:bg-[#1E1916]">
-          <p className="mb-2 text-xs font-semibold text-[#6E5D4C] dark:text-[#B8A99A]">
+        <div className="rounded-xl border border-[#E5D8BF] bg-[#FAF6EC] p-3">
+          <p className="mb-2 text-xs font-semibold text-[#6E5D4C]">
             Bộ lọc phụ đang chọn
           </p>
           <div className="flex flex-wrap gap-2">
@@ -74,7 +75,7 @@ export function ArticleFilterDialogSections({
                 type="button"
                 onClick={onClearFocusedTopic}
                 aria-label={`Bỏ lọc thời kỳ ${focusedTopicName}`}
-                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#7A1F24]/30 bg-white px-3 py-1 text-xs font-semibold text-[#7A1F24] transition hover:bg-[#7A1F24]/10 focus-visible:ring-2 focus-visible:ring-[#7A1F24] focus-visible:outline-none dark:border-[#F09A9E]/30 dark:bg-[#2A231E] dark:text-[#F09A9E]"
+                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#7A1F24]/30 bg-white px-3 py-1 text-xs font-semibold text-[#7A1F24] transition hover:bg-[#7A1F24]/10 focus-visible:ring-2 focus-visible:ring-[#7A1F24] focus-visible:outline-none"
               >
                 <span>Thời kỳ: {focusedTopicName}</span>
                 <X size={13} />
@@ -93,7 +94,7 @@ export function ArticleFilterDialogSections({
                     }))
                   }
                   aria-label={`Bỏ lọc thẻ ${label}`}
-                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#7A1F24]/30 bg-white px-3 py-1 text-xs font-semibold text-[#7A1F24] transition hover:bg-[#7A1F24]/10 focus-visible:ring-2 focus-visible:ring-[#7A1F24] focus-visible:outline-none dark:border-[#F09A9E]/30 dark:bg-[#2A231E] dark:text-[#F09A9E]"
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#7A1F24]/30 bg-white px-3 py-1 text-xs font-semibold text-[#7A1F24] transition hover:bg-[#7A1F24]/10 focus-visible:ring-2 focus-visible:ring-[#7A1F24] focus-visible:outline-none"
                 >
                   <span>{label}</span>
                   <X size={13} />
@@ -309,9 +310,15 @@ export function ArticleGridCard({
       </Link>
 
       <div className="el-card-body">
-        {primaryBadge && (
-          <div className="el-card-meta-top">
-            <span className="el-tag">{primaryBadge}</span>
+        {(primaryBadge || item.isFeatured) && (
+          <div className="el-card-meta-top flex flex-wrap items-center gap-1.5">
+            {primaryBadge && <span className="el-tag">{primaryBadge}</span>}
+            {item.isFeatured && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#D8A84E]/60 bg-[#FFF5DF] px-2 py-0.5 text-[11px] font-bold text-[#8B5A12]">
+                <Star size={11} className="fill-[#D49A2A] text-[#D49A2A]" aria-hidden="true" />
+                Nổi bật
+              </span>
+            )}
           </div>
         )}
 
@@ -351,6 +358,12 @@ export function ArticleListItem({ row: { item } }: { row: ArticleRow }) {
       <div className="el-list-year">
         {item.dateLabel && <strong>{item.dateLabel}</strong>}
         {primaryBadge && <span className="el-tag">{primaryBadge}</span>}
+        {item.isFeatured && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#D8A84E]/60 bg-[#FFF5DF] px-2 py-0.5 text-[11px] font-bold text-[#8B5A12]">
+            <Star size={11} className="fill-[#D49A2A] text-[#D49A2A]" aria-hidden="true" />
+            Nổi bật
+          </span>
+        )}
       </div>
       <div className="el-main">
         <Link href={href}>{item.title}</Link>

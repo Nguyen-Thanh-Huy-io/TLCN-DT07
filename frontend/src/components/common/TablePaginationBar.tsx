@@ -33,10 +33,11 @@ export function paginateItems<T>(
   page: number,
   pageSize: number,
 ): PaginatedSlice<T> {
-  const safeSize = Math.max(1, Math.trunc(pageSize));
+  const safeSize = Number.isFinite(pageSize) ? Math.max(1, Math.trunc(pageSize)) : DEFAULT_PAGE_SIZE;
   const totalItems = items.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / safeSize));
-  const currentPage = Math.min(Math.max(1, Math.trunc(page)), totalPages);
+  const normalizedPage = Number.isFinite(page) ? Math.trunc(page) : 1;
+  const currentPage = Math.min(Math.max(1, normalizedPage), totalPages);
   if (totalItems === 0) {
     return {
       pageItems: [],

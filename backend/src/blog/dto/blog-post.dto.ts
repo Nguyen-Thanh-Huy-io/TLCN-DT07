@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ContentStatus, PostType } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -83,6 +83,64 @@ export class ListBlogReviewQueryDto {
   @IsInt()
   @Min(1)
   @Max(BLOG_REVIEW_MAX_LIMIT)
+  limit?: number;
+}
+
+export const BLOG_MANAGE_DEFAULT_PAGE = 1;
+export const BLOG_MANAGE_DEFAULT_LIMIT = 12;
+export const BLOG_MANAGE_MAX_LIMIT = 50;
+
+export class ListBlogManageQueryDto {
+  @ApiPropertyOptional({
+    enum: ContentStatus,
+    description: 'Lọc theo trạng thái bài viết; bỏ trống để lấy mọi trạng thái',
+  })
+  @IsOptional()
+  @IsEnum(ContentStatus)
+  status?: BlogPostStatus;
+
+  @ApiPropertyOptional({
+    enum: PostType,
+    description: 'Lọc theo loại bài (mặc định LONG_FORM ở tầng service)',
+  })
+  @IsOptional()
+  @IsEnum(PostType)
+  postType?: PostTypeValue;
+
+  @ApiPropertyOptional({
+    description: 'Chỉ lấy bài viết nổi bật (true/1)',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  featuredOnly?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Tìm theo tiêu đề, slug, tóm tắt hoặc username tác giả',
+    maxLength: 150,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  search?: string;
+
+  @ApiPropertyOptional({ default: BLOG_MANAGE_DEFAULT_PAGE, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({
+    default: BLOG_MANAGE_DEFAULT_LIMIT,
+    minimum: 1,
+    maximum: BLOG_MANAGE_MAX_LIMIT,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(BLOG_MANAGE_MAX_LIMIT)
   limit?: number;
 }
 
@@ -202,4 +260,17 @@ export class UpdateBlogPostDto {
   @IsOptional()
   @IsDateString()
   publishedAt?: string | Date | null;
+}
+
+export class DeleteBlogPostQueryDto {
+  @ApiPropertyOptional({
+    example: 'Nội dung vi phạm tiêu chuẩn cộng đồng',
+    maxLength: 500,
+    description:
+      'Lý do bắt buộc khi Admin/Superadmin xóa bài viết của người khác',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { Loader2, MapPin, Trash2, Upload } from 'lucide-react';
+import { isInternalUploadUrl } from '@/constants/api-url';
 import { UploadApiService, extractErrorMessage } from '@/services/api';
 import {
   INSPECTOR_SEG_BTN_ACTIVE,
@@ -28,6 +29,7 @@ import {
   MapTerritoriesInspectorTab,
 } from './MapBlockInspectorLayers';
 import { CompactRichTextField } from '../CompactRichTextField';
+import { UploadedFilePill } from '../ImageBlockEditorParts';
 
 const INSPECTOR_TABS: readonly { readonly id: MapInspectorTab; readonly label: string }[] = [
   { id: MapInspectorTab.GENERAL, label: 'Chung' },
@@ -124,13 +126,17 @@ function ImageMapUploadField({
         </div>
       </div>
 
-      <input
-        type="text"
-        value={mapImageUrl}
-        onChange={(e) => onChangeUrl(e.target.value)}
-        placeholder="Hoặc dán URL ảnh lược đồ (https://...)"
-        className={FIELD_INPUT_CLS}
-      />
+      {isInternalUploadUrl(mapImageUrl) ? (
+        <UploadedFilePill label="Đã tải ảnh lược đồ lên" className="py-1.5 text-[11px]" />
+      ) : (
+        <input
+          type="text"
+          value={mapImageUrl}
+          onChange={(e) => onChangeUrl(e.target.value)}
+          placeholder="Hoặc dán URL ảnh lược đồ (https://...)"
+          className={FIELD_INPUT_CLS}
+        />
+      )}
       {uploadError && <p className="m-0 text-[11px] font-medium text-rose-600">{uploadError}</p>}
     </div>
   );

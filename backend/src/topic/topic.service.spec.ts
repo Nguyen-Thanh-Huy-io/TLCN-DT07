@@ -6,6 +6,7 @@ import { CustomLoggerService } from '../common/services/custom-logger.service';
 import { SlugService } from '../common/services/slug.service';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ContentStatus } from '@prisma/client';
+import { TOPIC_ERROR_CODES } from './topic.constant';
 
 describe('TopicService', () => {
   let service: TopicService;
@@ -17,7 +18,6 @@ describe('TopicService', () => {
     isFeatured: false,
     description: 'Cuộc khởi nghĩa chống ách đô hộ nhà Hán',
     coverImageUrl: `https://${'example.com/cover.jpg'}`,
-    isSequential: false,
     displayOrder: 1,
     status: ContentStatus.PUBLISHED,
     createdAt: new Date(),
@@ -32,6 +32,15 @@ describe('TopicService', () => {
       count: jest.fn().mockResolvedValue(1),
       update: jest.fn().mockResolvedValue(mockTopic),
       delete: jest.fn().mockResolvedValue(mockTopic),
+    },
+    lesson: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    timeline: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    article: {
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 
@@ -192,10 +201,135 @@ describe('TopicService', () => {
     });
   });
 
+  describe('getDependents', () => {
+    it('trả về danh sách phụ thuộc đầy đủ và map topic.name sang title khi publishedOnly = false', async () => {
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce({
+        id: mockTopic.id,
+        name: mockTopic.name,
+      });
+      mockPrismaService.topic.findMany.mockResolvedValueOnce([
+        { id: 'child-1', name: 'Chủ đề con 1', status: ContentStatus.DRAFT },
+      ]);
+      mockPrismaService.lesson.findMany.mockResolvedValueOnce([
+        { id: 'lesson-1', title: 'Bài học 1', status: ContentStatus.PUBLISHED },
+      ]);
+      mockPrismaService.timeline.findMany.mockResolvedValueOnce([
+        { id: 'tl-1', title: 'Dòng thời gian 1', status: ContentStatus.DRAFT },
+      ]);
+      mockPrismaService.article.findMany.mockResolvedValueOnce([
+        {
+          id: 'article-1',
+          title: 'Bài viết 1',
+          status: ContentStatus.PUBLISHED,
+        },
+      ]);
+
+      const result = await service.getDependents(mockTopic.id, {
+        publishedOnly: false,
+      });
+
+      expect(result).toEqual({
+        topicId: mockTopic.id,
+        topicName: mockTopic.name,
+        publishedOnly: false,
+        total: 4,
+        children: [
+          { id: 'child-1', title: 'Chủ đề con 1', status: ContentStatus.DRAFT },
+        ],
+        lessons: [
+          {
+            id: 'lesson-1',
+            title: 'Bài học 1',
+            status: ContentStatus.PUBLISHED,
+          },
+        ],
+        timelines: [
+          {
+            id: 'tl-1',
+            title: 'Dòng thời gian 1',
+            status: ContentStatus.DRAFT,
+          },
+        ],
+        articles: [
+          {
+            id: 'article-1',
+            title: 'Bài viết 1',
+            status: ContentStatus.PUBLISHED,
+          },
+        ],
+      });
+      expect(mockPrismaService.topic.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { parentId: mockTopic.id },
+        }),
+      );
+      expect(mockPrismaService.lesson.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { topicId: mockTopic.id },
+        }),
+      );
+    });
+
+    it('lọc theo status PUBLISHED khi publishedOnly = true', async () => {
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce({
+        id: mockTopic.id,
+        name: mockTopic.name,
+      });
+      mockPrismaService.topic.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.lesson.findMany.mockResolvedValueOnce([
+        { id: 'lesson-1', title: 'Bài học 1', status: ContentStatus.PUBLISHED },
+      ]);
+      mockPrismaService.timeline.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.article.findMany.mockResolvedValueOnce([]);
+
+      const result = await service.getDependents(mockTopic.id, {
+        publishedOnly: true,
+      });
+
+      expect(result.publishedOnly).toBe(true);
+      expect(result.total).toBe(1);
+      expect(mockPrismaService.topic.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { parentId: mockTopic.id, status: ContentStatus.PUBLISHED },
+        }),
+      );
+      expect(mockPrismaService.lesson.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { topicId: mockTopic.id, status: ContentStatus.PUBLISHED },
+        }),
+      );
+      expect(mockPrismaService.timeline.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { topicId: mockTopic.id, status: ContentStatus.PUBLISHED },
+        }),
+      );
+      expect(mockPrismaService.article.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { topicId: mockTopic.id, status: ContentStatus.PUBLISHED },
+        }),
+      );
+    });
+
+    it('ném NotFoundException nếu chủ đề không tồn tại', async () => {
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce(null);
+
+      await expect(service.getDependents('missing-id')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('remove', () => {
-    it('should delete a topic successfully', async () => {
+    it('should delete a draft topic successfully', async () => {
       mockRedisService.get.mockResolvedValueOnce(null);
-      mockPrismaService.topic.findUnique.mockResolvedValueOnce(mockTopic);
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce({
+        ...mockTopic,
+        status: ContentStatus.DRAFT,
+      });
+      mockPrismaService.topic.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.lesson.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.timeline.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.article.findMany.mockResolvedValueOnce([]);
       mockPrismaService.topic.delete.mockResolvedValueOnce(mockTopic);
 
       const result = await service.remove('topic-uuid-1');
@@ -203,16 +337,83 @@ describe('TopicService', () => {
       expect(mockPrismaService.topic.delete).toHaveBeenCalled();
     });
 
-    it('không xoá chủ đề còn chủ đề con hoặc bài học', async () => {
+    it('không xoá chủ đề đang xuất bản (PUBLISHED)', async () => {
       mockRedisService.get.mockResolvedValueOnce(null);
-      mockPrismaService.topic.findUnique
-        .mockResolvedValueOnce(mockTopic)
-        .mockResolvedValueOnce({ _count: { children: 2, lessons: 1 } });
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce({
+        ...mockTopic,
+        status: ContentStatus.PUBLISHED,
+      });
 
       await expect(service.remove('topic-uuid-1')).rejects.toThrow(
         ConflictException,
       );
       expect(mockPrismaService.topic.delete).not.toHaveBeenCalled();
+    });
+
+    it('không xoá chủ đề còn chủ đề con hoặc bài học và trả code TOPIC_HAS_DEPENDENTS', async () => {
+      mockRedisService.get.mockResolvedValueOnce(null);
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce({
+        ...mockTopic,
+        status: ContentStatus.DRAFT,
+      });
+      mockPrismaService.topic.findMany.mockResolvedValueOnce([
+        { id: 'c-1', name: 'Con 1', status: ContentStatus.DRAFT },
+        { id: 'c-2', name: 'Con 2', status: ContentStatus.DRAFT },
+      ]);
+      mockPrismaService.lesson.findMany.mockResolvedValueOnce([
+        { id: 'l-1', title: 'Bài 1', status: ContentStatus.DRAFT },
+      ]);
+      mockPrismaService.timeline.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.article.findMany.mockResolvedValueOnce([]);
+
+      await expect(service.remove('topic-uuid-1')).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: TOPIC_ERROR_CODES.HAS_DEPENDENTS,
+        }),
+      });
+      expect(mockPrismaService.topic.delete).not.toHaveBeenCalled();
+    });
+
+    it('chặn lưu trữ (ARCHIVED) khi còn chủ đề con đang PUBLISHED và trả code TOPIC_HAS_DEPENDENTS', async () => {
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce({
+        ...mockTopic,
+        status: ContentStatus.PUBLISHED,
+      });
+      mockPrismaService.topic.findMany.mockResolvedValueOnce([
+        { id: 'c-1', name: 'Con 1', status: ContentStatus.PUBLISHED },
+        { id: 'c-2', name: 'Con 2', status: ContentStatus.PUBLISHED },
+      ]);
+      mockPrismaService.lesson.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.timeline.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.article.findMany.mockResolvedValueOnce([]);
+
+      await expect(
+        service.update('topic-uuid-1', { status: ContentStatus.ARCHIVED }),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: TOPIC_ERROR_CODES.HAS_DEPENDENTS,
+        }),
+      });
+      expect(mockPrismaService.topic.update).not.toHaveBeenCalled();
+    });
+
+    it('cho phép lưu trữ (ARCHIVED) khi không còn nội dung con PUBLISHED', async () => {
+      mockPrismaService.topic.findUnique.mockResolvedValueOnce({
+        ...mockTopic,
+        status: ContentStatus.PUBLISHED,
+      });
+      mockPrismaService.topic.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.lesson.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.timeline.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.article.findMany.mockResolvedValueOnce([]);
+      mockPrismaService.topic.update.mockResolvedValueOnce({
+        ...mockTopic,
+        status: ContentStatus.ARCHIVED,
+      });
+
+      await expect(
+        service.update('topic-uuid-1', { status: ContentStatus.ARCHIVED }),
+      ).resolves.toMatchObject({ status: ContentStatus.ARCHIVED });
     });
   });
 });

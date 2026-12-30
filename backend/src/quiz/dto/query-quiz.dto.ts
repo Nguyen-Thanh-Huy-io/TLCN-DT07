@@ -20,7 +20,7 @@ export class QueryQuizDto {
   @ApiPropertyOptional({
     enum: QuizListStatus,
     description:
-      'Lọc theo trạng thái đề: ACTIVE (đã có câu hỏi), DRAFT (chưa có), all',
+      'Lọc theo trạng thái đề: ACTIVE (Đang hoạt động), DRAFT (Bản nháp), ARCHIVED (Đã lưu trữ), all',
   })
   @IsOptional()
   @IsEnum(QuizListStatus)

@@ -46,6 +46,7 @@ export interface LessonHeaderActionsProps {
   lessonId: string | null;
   status: ContentStatus;
   isReviewer: boolean;
+  canPublish?: boolean;
   canEdit?: boolean;
   saving: boolean;
   autoSaveState: AutoSaveState;
@@ -121,14 +122,112 @@ function SaveStatusIcon({
   );
 }
 
+function StatusMenuPublishItem({
+  status,
+  canPublish,
+  saving,
+  onSelect,
+}: {
+  status: ContentStatus;
+  canPublish: boolean;
+  saving: boolean;
+  onSelect: (nextStatus: ContentStatus) => void;
+}) {
+  const nextStatus = canPublish
+    ? ContentStatus.PUBLISHED
+    : ContentStatus.PENDING_REVIEW;
+  const isCurrent = status === nextStatus;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(nextStatus)}
+      disabled={saving}
+      className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
+    >
+      <span>{canPublish ? 'Xuất bản trực tiếp' : 'Gửi vào hàng đợi duyệt'}</span>
+      {isCurrent && (
+        <Check
+          size={13}
+          className={canPublish ? 'text-emerald-600' : 'text-amber-600'}
+        />
+      )}
+    </button>
+  );
+}
+
+function LessonPrimaryActionButtons({
+  status,
+  canPublish,
+  saving,
+  canSubmit,
+  submitHint,
+  onSaveLesson,
+}: {
+  status: ContentStatus;
+  canPublish: boolean;
+  saving: boolean;
+  canSubmit: boolean;
+  submitHint?: string;
+  onSaveLesson: (nextStatus: ContentStatus) => void;
+}) {
+  if (status === ContentStatus.PUBLISHED) {
+    return (
+      <LoadingButton
+        id="btn-header-submit"
+        variant={LoadingButtonVariant.PRIMARY}
+        loading={saving}
+        loadingText="Đang lưu..."
+        spinnerSize={14}
+        className="!h-8 !text-xs !px-3.5 cursor-pointer font-bold flex items-center gap-1.5"
+        onClick={() => onSaveLesson(ContentStatus.PUBLISHED)}
+      >
+        Lưu thay đổi
+      </LoadingButton>
+    );
+  }
+  const primaryStatus = canPublish
+    ? ContentStatus.PUBLISHED
+    : ContentStatus.PENDING_REVIEW;
+  const primaryLabel = canPublish ? 'Xuất bản' : 'Gửi duyệt';
+  return (
+    <>
+      <LoadingButton
+        id="btn-header-draft"
+        variant={LoadingButtonVariant.SECONDARY}
+        loading={saving}
+        loadingText="Đang lưu..."
+        spinnerSize={14}
+        className="!h-8 !text-xs !px-3 cursor-pointer font-semibold"
+        onClick={() => onSaveLesson(ContentStatus.DRAFT)}
+      >
+        Lưu bản nháp
+      </LoadingButton>
+      <LoadingButton
+        id="btn-header-submit"
+        variant={LoadingButtonVariant.PRIMARY}
+        loading={saving}
+        loadingText={canPublish ? 'Đang xuất bản...' : 'Đang gửi...'}
+        spinnerSize={14}
+        title={submitHint}
+        icon={!canSubmit ? <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" /> : undefined}
+        className="!h-8 !text-xs !px-3.5 cursor-pointer font-bold flex items-center gap-1.5"
+        onClick={() => onSaveLesson(primaryStatus)}
+      >
+        {primaryLabel}
+      </LoadingButton>
+    </>
+  );
+}
+
 /**
  * Cụm công cụ bên phải Header (phong cách Sanity Studio):
- * Cảnh báo · Trợ giúp · Phân công · Pill Trạng thái (Drafts) · Icon Lưu · Gửi duyệt · Menu •••
+ * Cảnh báo · Trợ giúp · Phân công · Pill Trạng thái (Drafts) · Icon Lưu · Xuất bản/Gửi duyệt · Menu •••
  */
 export function LessonHeaderActions({
   lessonId,
   status,
   isReviewer,
+  canPublish = false,
   canEdit = true,
   saving,
   autoSaveState,
@@ -255,19 +354,14 @@ export function LessonHeaderActions({
       )}
 
       {canEdit && status !== ContentStatus.ARCHIVED && (
-        <LoadingButton
-          id="btn-header-submit"
-          variant={LoadingButtonVariant.PRIMARY}
-          loading={saving}
-          loadingText="Đang lưu..."
-          spinnerSize={14}
-          title={submitHint}
-          icon={!canSubmit ? <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" /> : undefined}
-          className="!h-8 !text-xs !px-3.5 cursor-pointer font-bold flex items-center gap-1.5"
-          onClick={() => onSaveLesson(ContentStatus.PENDING_REVIEW)}
-        >
-          {lessonId ? 'Cập nhật' : 'Gửi duyệt'}
-        </LoadingButton>
+        <LessonPrimaryActionButtons
+          status={status}
+          canPublish={canPublish}
+          saving={saving}
+          canSubmit={canSubmit}
+          submitHint={submitHint}
+          onSaveLesson={onSaveLesson}
+        />
       )}
 
       {/* 7. Menu thao tác mở rộng */}
@@ -415,18 +509,15 @@ export function LessonHeaderActions({
                 <span>Lưu thành Bản nháp</span>
                 {status === ContentStatus.DRAFT && <Check size={13} className="text-emerald-600" />}
               </button>
-              <button
-                type="button"
-                onClick={() => {
+              <StatusMenuPublishItem
+                status={status}
+                canPublish={canPublish}
+                saving={saving}
+                onSelect={(nextStatus) => {
                   setOpenPopover(null);
-                  onSaveLesson(ContentStatus.PENDING_REVIEW);
+                  onSaveLesson(nextStatus);
                 }}
-                disabled={saving}
-                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
-              >
-                <span>Gửi vào hàng đợi duyệt</span>
-                {status === ContentStatus.PENDING_REVIEW && <Check size={13} className="text-amber-600" />}
-              </button>
+              />
               <div className="my-1 border-t border-slate-100" />
             </>
           )}

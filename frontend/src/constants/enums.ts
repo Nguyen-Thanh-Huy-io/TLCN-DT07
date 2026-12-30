@@ -146,6 +146,7 @@ export enum CurriculumTreeFilter {
   ROOT_ONLY = 'ROOT_ONLY',
   HAS_LESSONS = 'HAS_LESSONS',
   NO_QUIZ = 'NO_QUIZ',
+  ARCHIVED = 'ARCHIVED',
 }
 
 /**
@@ -277,7 +278,17 @@ export enum QuizStatusEnum {
   ALL = 'all',
   ACTIVE = 'ACTIVE',
   DRAFT = 'DRAFT',
+  ARCHIVED = 'ARCHIVED',
 }
+
+export const QUIZ_STATUS_META: Record<
+  Exclude<QuizStatusEnum, QuizStatusEnum.ALL>,
+  { label: string; tone: 'ok' | 'warn' | 'gray' }
+> = {
+  [QuizStatusEnum.ACTIVE]: { label: 'Đang hoạt động', tone: 'ok' },
+  [QuizStatusEnum.DRAFT]: { label: 'Bản nháp', tone: 'warn' },
+  [QuizStatusEnum.ARCHIVED]: { label: 'Đã lưu trữ', tone: 'gray' },
+};
 
 export enum QuizScope {
   PRACTICE = 'PRACTICE',

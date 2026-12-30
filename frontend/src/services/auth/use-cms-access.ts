@@ -6,7 +6,6 @@ import {
   canAccessCmsPageByPolicy,
   canCmsAccess,
   CmsAction,
-  CmsOwnershipScope,
   CmsResource,
   getDefaultOwnershipScope,
   getReadOnlyBannerMessage,
@@ -14,7 +13,7 @@ import {
   type CmsAccessSubject,
 } from './cms-rbac.policy';
 
-export { CmsAction, CmsOwnershipScope, CmsResource };
+export { CmsAction, CmsResource };
 export type { CmsAccessActor, CmsAccessSubject };
 
 export function useCmsAccess(actorOverride?: CmsAccessActor | null) {

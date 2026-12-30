@@ -21,7 +21,9 @@ import {
   UpdateLearningPathDto,
 } from './dto/create-learning-path.dto';
 import {
+  BatchTrackStagesStatusDto,
   CreateCurriculumTrackDto,
+  ReviewCurriculumTrackDto,
   UpdateCurriculumTrackDto,
 } from './dto/curriculum-track.dto';
 import { CreateChapterDto, UpdateChapterDto } from './dto/create-chapter.dto';
@@ -49,8 +51,8 @@ export class LearningPathController {
   @RequireRoles(...ROLE_GROUPS.STAFF)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Lấy danh sách các mạch tiến trình cốt lõi' })
-  findAllTracks() {
-    return this.service.findAllTracks();
+  findAllTracks(@Req() req: Request) {
+    return this.service.findAllTracks(currentUser(req));
   }
 
   @Post('tracks')
@@ -62,7 +64,7 @@ export class LearningPathController {
   }
 
   @Put('tracks/:id')
-  @ContentWrite({ model: 'learningPath' })
+  @ContentWrite({ model: 'curriculumTrack', idParam: 'id' })
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật mạch tiến trình' })
   updateTrack(
@@ -73,8 +75,36 @@ export class LearningPathController {
     return this.service.updateTrack(id, dto, currentUser(req));
   }
 
-  @Delete('tracks/:id')
+  @Post('tracks/:id/batch-status')
   @ContentWrite({ model: 'learningPath' })
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Gửi duyệt hàng loạt các chặng nháp trong mạch (kèm bài học nháp)',
+  })
+  batchTransitionTrackStages(
+    @Param('id') id: string,
+    @Body() dto: BatchTrackStagesStatusDto,
+    @Req() req: Request,
+  ) {
+    return this.service.batchTransitionTrackStages(id, dto, currentUser(req));
+  }
+
+  @Post('tracks/:id/review')
+  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Duyệt hoặc từ chối toàn bộ các chặng đang chờ duyệt trong mạch',
+  })
+  reviewTrack(
+    @Param('id') id: string,
+    @Body() dto: ReviewCurriculumTrackDto,
+    @Req() req: Request,
+  ) {
+    return this.service.reviewTrack(id, dto, currentUser(req));
+  }
+
+  @Delete('tracks/:id')
+  @ContentWrite({ model: 'curriculumTrack', idParam: 'id' })
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Xóa mạch tiến trình' })
   deleteTrack(@Param('id') id: string, @Req() req: Request) {
@@ -92,8 +122,10 @@ export class LearningPathController {
       'Lấy danh sách tất cả các lộ trình học (khách chỉ nhận lộ trình PUBLISHED)',
   })
   findAllPaths(@Req() req: Request) {
+    const actor = currentUser(req);
     return this.service.findAllPaths({
-      publishedOnly: !isStaffActor(currentUser(req)),
+      publishedOnly: !isStaffActor(actor),
+      actor,
     });
   }
 
@@ -104,8 +136,10 @@ export class LearningPathController {
       'Lấy chi tiết một lộ trình học kèm các chương và bài học (khách chỉ nhận nội dung PUBLISHED)',
   })
   findPathById(@Param('id') id: string, @Req() req: Request) {
+    const actor = currentUser(req);
     return this.service.findPathById(id, {
-      publishedOnly: !isStaffActor(currentUser(req)),
+      publishedOnly: !isStaffActor(actor),
+      actor,
     });
   }
 

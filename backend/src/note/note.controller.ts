@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Headers,
+  Logger,
   Param,
   Patch,
   Post,
@@ -26,6 +27,8 @@ const X_GUEST_ID_HEADER = 'x-guest-id';
 @ApiTags('Notes (Ghi chú bài học & bài viết)')
 @Controller('notes')
 export class NoteController {
+  private readonly logger = new Logger(NoteController.name);
+
   constructor(
     private readonly noteService: NoteService,
     private readonly redisService: RedisService,
@@ -42,7 +45,10 @@ export class NoteController {
         this.prismaService,
       );
       return payload.userId;
-    } catch {
+    } catch (err) {
+      this.logger.warn(
+        `Optional auth verification failed on note endpoint: ${err instanceof Error ? err.message : String(err)}`,
+      );
       return undefined;
     }
   }

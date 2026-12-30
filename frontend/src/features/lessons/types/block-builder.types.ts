@@ -78,11 +78,18 @@ export enum TimelineSceneStyle {
   CHRONO_MINIMAL = 'CHRONO_MINIMAL',
 }
 
+export enum TimelineMediaAspectRatio {
+  AUTO = 'auto',
+  RATIO_16_9 = '16:9',
+  RATIO_4_3 = '4:3',
+  RATIO_1_1 = '1:1',
+}
 
 export interface TimelineDisplayConfig {
   sceneStyle?: TimelineSceneStyle;
   dateFormat?: TimelineDateFormat;
   sortOrder?: TimelineSortOrder;
+  mediaAspectRatio?: TimelineMediaAspectRatio;
   showDescription?: boolean;
   showImage?: boolean;
   showLocation?: boolean;

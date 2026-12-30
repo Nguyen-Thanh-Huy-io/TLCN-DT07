@@ -26,12 +26,11 @@ test.describe('CMS Content Management, Review & Taxonomy E2E (10 scenarios)', ()
   }) => {
     const loginPage = new LoginPage(page);
     await loginPage.loginAndWaitRedirect(
-      E2E_SEED_ACCOUNTS.adminEmail,
+      E2E_SEED_ACCOUNTS.authorEmail,
       E2E_SEED_ACCOUNTS.password,
     );
 
     await page.goto(E2eRoutes.CMS_ARTICLES, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Tất cả hiển thị' }).click();
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.articleTitle,
     );
@@ -57,10 +56,10 @@ test.describe('CMS Content Management, Review & Taxonomy E2E (10 scenarios)', ()
     expect(bodyText).not.toContain('Hồ sơ riêng');
     expect(bodyText).not.toContain('Hồ sơ & liên kết');
 
-    // Negative test: Bấm Lưu nháp khi chưa nhập tiêu đề
+    // Negative test: Bấm Lưu bản nháp khi chưa nhập tiêu đề
     const saveDraftBtn = page
       .locator('button')
-      .filter({ hasText: 'Lưu nháp' })
+      .filter({ hasText: 'Lưu bản nháp' })
       .first();
     await saveDraftBtn.click();
     await expect(page.locator('body')).toContainText(
@@ -112,11 +111,6 @@ test.describe('CMS Content Management, Review & Taxonomy E2E (10 scenarios)', ()
     );
 
     await page.goto(E2eRoutes.CMS_TIMELINES, { waitUntil: 'domcontentloaded' });
-    const scopeGroup = page.getByRole('group', {
-      name: 'Phạm vi dòng thời gian',
-    });
-    await expect(scopeGroup).toBeVisible();
-    await scopeGroup.getByRole('button', { name: 'Tất cả' }).click();
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.timelineTitle,
     );
@@ -134,9 +128,6 @@ test.describe('CMS Content Management, Review & Taxonomy E2E (10 scenarios)', ()
     await page.goto(E2eRoutes.CMS_CURRICULUM, {
       waitUntil: 'domcontentloaded',
     });
-    const scopeGroup = page.getByRole('group', { name: 'Phạm vi lộ trình' });
-    await expect(scopeGroup).toBeVisible();
-    await scopeGroup.getByRole('button', { name: 'Tất cả' }).click();
     await expect(page.locator('body')).toContainText(
       E2E_SEED_ACCOUNTS.pathTitle,
     );

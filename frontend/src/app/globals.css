@@ -1122,7 +1122,7 @@
   --border-gold: #C9A45C;
   --overlay-ink: #0B1730;
 
-  --font-heading: var(--font-playfair), var(--font-noto-serif), var(--font-merriweather), serif;
+  --font-heading: var(--font-noto-serif), var(--font-merriweather), Georgia, serif;
   --font-body: var(--font-be-vietnam-pro), "Be Vietnam Pro", sans-serif;
 
   /* Neutral Scale (CMS Legacy) */

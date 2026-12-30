@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ReviewQueueType } from '../dashboard.constant';
 
 export class ReviewQueueItemDto {
@@ -17,6 +17,13 @@ export class ReviewQueueItemDto {
     description: 'Người gửi / người báo cáo; "AI" với báo cáo tự động',
   })
   submitterName: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Id người gửi / người báo cáo; "__AI_SCAN__" với báo cáo tự động',
+  })
+  submitterId?: string | null;
 
   @ApiProperty({ description: 'Lúc gửi duyệt / lúc báo cáo' })
   submittedAt: Date;

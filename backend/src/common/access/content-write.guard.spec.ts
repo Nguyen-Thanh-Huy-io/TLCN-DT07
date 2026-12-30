@@ -24,6 +24,7 @@ describe('ContentWriteGuard', () => {
   const prisma = {
     article: { findUnique: jest.fn() },
     topic: { findUnique: jest.fn() },
+    authUser: { findUnique: jest.fn() },
   };
 
   beforeEach(async () => {
@@ -81,13 +82,13 @@ describe('ContentWriteGuard', () => {
     ).resolves.toBe(true);
   });
 
-  it('người duyệt không tạo thẳng bài viết PUBLISHED (phải qua Duyệt bài), nhưng tạo thẳng chủ đề PUBLISHED được', async () => {
+  it('người duyệt (ADMIN) tạo thẳng bài viết PUBLISHED và chủ đề PUBLISHED được', async () => {
     await expect(
       run({ model: 'article' }, UserRole.ADMIN, {
         params: {},
         body: { status: ContentStatus.PUBLISHED },
       }).result,
-    ).rejects.toThrow(ForbiddenException);
+    ).resolves.toBe(true);
 
     await expect(
       run({ model: 'topic' }, UserRole.ADMIN, {
@@ -95,6 +96,20 @@ describe('ContentWriteGuard', () => {
         body: { status: ContentStatus.PUBLISHED },
       }).result,
     ).resolves.toBe(true);
+  });
+
+  it('người duyệt (ADMIN) vẫn bị chặn đặt REJECTED ngoài endpoint Review', async () => {
+    prisma.article.findUnique.mockResolvedValue({
+      status: ContentStatus.PENDING_REVIEW,
+      createdBy: 'u-1',
+    });
+
+    await expect(
+      run({ model: 'article', idParam: 'id' }, UserRole.ADMIN, {
+        params: { id: 'a-1' },
+        body: { status: ContentStatus.REJECTED },
+      }).result,
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('biên tập viên không sửa chủ đề đã xuất bản', async () => {
@@ -179,22 +194,56 @@ describe('ContentWriteGuard', () => {
       next: ContentStatus,
       role: UserRole,
       createdBy = 'other-author',
+      ownerRole: UserRole = UserRole.MODERATOR,
     ) => {
       prisma.article.findUnique.mockResolvedValue({
         status: current,
         createdBy,
       });
+      prisma.authUser.findUnique.mockResolvedValue({ role: ownerRole });
       return run({ model: 'article', idParam: 'id', versioned: true }, role, {
         params: { id: 'a-1' },
         body: { status: next },
       }).result;
     };
 
-    it('người duyệt lưu trữ bài đang xuất bản được', async () => {
+    it('người duyệt lưu trữ bài đang xuất bản của MODERATOR được, chặn bài của ADMIN khác hoặc SUPERADMIN', async () => {
       await expect(
         articleWithStatus(
           ContentStatus.PUBLISHED,
           ContentStatus.ARCHIVED,
+          UserRole.ADMIN,
+          'other-editor',
+          UserRole.MODERATOR,
+        ),
+      ).resolves.toBe(true);
+
+      await expect(
+        articleWithStatus(
+          ContentStatus.PUBLISHED,
+          ContentStatus.ARCHIVED,
+          UserRole.ADMIN,
+          'other-admin',
+          UserRole.ADMIN,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(
+        articleWithStatus(
+          ContentStatus.PUBLISHED,
+          ContentStatus.ARCHIVED,
+          UserRole.ADMIN,
+          'sa-1',
+          UserRole.SUPERADMIN,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(
+        articleWithStatus(
+          ContentStatus.PUBLISHED,
+          ContentStatus.ARCHIVED,
+          UserRole.SUPERADMIN,
+          'other-admin',
           UserRole.ADMIN,
         ),
       ).resolves.toBe(true);

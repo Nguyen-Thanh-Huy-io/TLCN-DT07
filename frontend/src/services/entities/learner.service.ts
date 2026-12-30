@@ -312,6 +312,7 @@ export interface ChapterLessonItem {
     description?: string | null;
     difficulty?: string | null;
     status: string;
+    createdBy?: string | null;
     duration?: number;
     topicId?: string | null;
     topic?: {
@@ -377,6 +378,7 @@ export interface CurriculumTrackItem {
   coverImageUrl?: string | null;
   displayOrder: number;
   status: ContentStatus;
+  rejectionReason?: string | null;
   createdBy?: string | null;
   paths?: Array<{
     id: string;
@@ -416,6 +418,7 @@ export interface LearningPathItem {
   isSequential: boolean;
   displayOrder: number;
   status: ContentStatus;
+  rejectionReason?: string | null;
   topicId?: string | null;
   trackId?: string | null;
   stageOrder?: number;
@@ -443,6 +446,7 @@ export interface LearningPathItem {
   stageExamQuizId?: string | null;
   stageExamPassScore?: number | null;
   stageExamQuiz?: StageExamQuizRef | null;
+  _count?: { enrollments?: number };
   createdAt: string;
   updatedAt: string;
   chapters: ChapterItem[];
@@ -476,6 +480,37 @@ export enum LearningPathReviewDecision {
   REJECT = 'REJECT',
 }
 
+export type BatchTrackTargetStatus =
+  | ContentStatus.PENDING_REVIEW
+  | ContentStatus.PUBLISHED;
+
+export interface BatchSkippedStage {
+  id: string;
+  title: string;
+  reason: string;
+}
+
+export interface BatchTrackStagesResult {
+  trackId: string;
+  trackTitle?: string;
+  targetStatus: BatchTrackTargetStatus;
+  totalDraftStages: number;
+  updatedCount: number;
+  updatedIds: string[];
+  skipped: BatchSkippedStage[];
+  autoSubmittedLessonCount?: number;
+}
+
+export interface ReviewTrackStagesResult {
+  trackId: string;
+  trackTitle: string;
+  authorId: string | null;
+  decision: LearningPathReviewDecision;
+  reviewedCount: number;
+  publishedLessonCount: number;
+  rejectionReason?: string;
+}
+
 export class LearningPathApiService {
   static async getTracks(): Promise<CurriculumTrackItem[]> {
     const res = await api.get('/learning-paths/tracks');
@@ -497,6 +532,24 @@ export class LearningPathApiService {
 
   static async deleteTrack(id: string): Promise<void> {
     await api.delete(`/learning-paths/tracks/${id}`);
+  }
+
+  static async batchTransitionTrackStages(
+    trackId: string,
+    targetStatus: BatchTrackTargetStatus = ContentStatus.PENDING_REVIEW,
+  ): Promise<BatchTrackStagesResult> {
+    const res = await api.post(`/learning-paths/tracks/${trackId}/batch-status`, {
+      targetStatus,
+    });
+    return res.data?.data || res.data;
+  }
+
+  static async reviewTrack(
+    trackId: string,
+    dto: { decision: LearningPathReviewDecision; reason?: string },
+  ): Promise<ReviewTrackStagesResult> {
+    const res = await api.post(`/learning-paths/tracks/${trackId}/review`, dto);
+    return res.data?.data || res.data;
   }
 
   static async getLearningPaths(): Promise<LearningPathItem[]> {

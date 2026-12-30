@@ -115,6 +115,36 @@ describe('LearnerService', () => {
       expect(prisma.learningPathEnrollment.upsert).not.toHaveBeenCalled();
     });
 
+    it('chặn người mới đăng ký vào lộ trình thuộc mạch đã ARCHIVED', async () => {
+      prisma.learningPath.findFirst.mockResolvedValue({
+        id: 'path-arch-track',
+        title: 'Chặng trong mạch đã lưu trữ',
+        trackId: 'track-arch',
+        track: { status: ContentStatus.ARCHIVED },
+      });
+
+      await expect(service.enroll('u-new', 'path-arch-track')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.learningPathEnrollment.upsert).not.toHaveBeenCalled();
+    });
+
+    it('cho phép đăng ký lộ trình PUBLISHED thuộc mạch PUBLISHED', async () => {
+      prisma.learningPath.findFirst.mockResolvedValue({
+        id: 'path-pub-track',
+        title: 'Chặng hợp lệ',
+        trackId: 'track-pub',
+        track: { status: ContentStatus.PUBLISHED },
+      });
+
+      await expect(service.enroll('u-1', 'path-pub-track')).resolves.toEqual({
+        enrolledPathIds: ['path-1'],
+        completedLessonIds: ['lesson-1'],
+        passedQuizIds: [],
+      });
+      expect(prisma.learningPathEnrollment.upsert).toHaveBeenCalled();
+    });
+
     it('đăng ký dùng upsert (gọi lại không tạo bản ghi trùng) và trả tiến độ', async () => {
       prisma.learningPath.findFirst.mockResolvedValue({ id: 'path-1' });
 
@@ -300,6 +330,50 @@ describe('LearnerService', () => {
         'path-1',
       );
       expect(unlocked.lesson.id).toBe('lesson-ch2');
+    });
+
+    it('cho phép học viên đã đăng ký đọc bài học trong lộ trình ARCHIVED', async () => {
+      prisma.learningPath.findMany.mockResolvedValue([
+        {
+          id: 'path-arch',
+          status: ContentStatus.ARCHIVED,
+          isSequential: false,
+          enrollments: [{ id: 'e-arch' }],
+        },
+      ]);
+
+      const result = await service.getLessonForReading(
+        'u-1',
+        'bai-1',
+        'path-arch',
+      );
+      expect(result.lesson.id).toBe('lesson-1');
+      expect(prisma.learningPath.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: { in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED] },
+          }),
+        }),
+      );
+    });
+
+    it('bài chỉ nằm trong lộ trình ARCHIVED và người dùng chưa đăng ký vẫn đọc được như thư viện', async () => {
+      prisma.learningPath.findMany.mockResolvedValue([
+        {
+          id: 'path-arch',
+          status: ContentStatus.ARCHIVED,
+          isSequential: true,
+          enrollments: [],
+          chapters: [],
+        },
+      ]);
+
+      const result = await service.getLessonForReading(
+        'u-new',
+        'bai-1',
+        'path-arch',
+      );
+      expect(result.lesson.id).toBe('lesson-1');
     });
 
     it('đã đăng ký 1 trong các lộ trình chứa bài thì đọc được', async () => {

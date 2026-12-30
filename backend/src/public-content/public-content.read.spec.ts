@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { ContentStatus, QuizScope } from '@prisma/client';
+import { ContentStatus, QuizScope, QuizStatus } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { PUBLIC_QUIZ_LIST_MAX_LIMIT } from '../quiz/quiz.constant';
 import {
@@ -466,7 +466,10 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
 
       expect(prisma.timeline.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { status: PUBLISHED },
+          where: {
+            status: PUBLISHED,
+            OR: [{ topicId: null }, { topic: { status: PUBLISHED } }],
+          },
           orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
         }),
       );
@@ -543,7 +546,10 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
 
       const queryArg = prisma.timeline.findMany.mock.calls[0]?.[0];
       expect(queryArg).toEqual({
-        where: { status: PUBLISHED },
+        where: {
+          status: PUBLISHED,
+          OR: [{ topicId: null }, { topic: { status: PUBLISHED } }],
+        },
         orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
         select: {
           id: true,
@@ -658,6 +664,7 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
         expect.objectContaining({
           where: {
             status: PUBLISHED,
+            OR: [{ topicId: null }, { topic: { status: PUBLISHED } }],
             topicId: { in: ['tp-vn', 'tp-tran', 'tp-tran-sub'] },
           },
         }),
@@ -735,6 +742,7 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
       const mockService = { getTimelines: jest.fn() };
       const controller = new PublicContentController(
         mockService as unknown as PublicContentService,
+        {} as never,
         {} as never,
         {} as never,
         {} as never,
@@ -856,6 +864,7 @@ describe('PublicContentService — dữ liệu trang công khai', () => {
         expect.objectContaining({
           where: {
             scope: QuizScope.PRACTICE,
+            status: QuizStatus.ACTIVE,
             topics: { some: { id: 't-1', status: PUBLISHED } },
             quizQuestions: { some: {} },
           },

@@ -7,12 +7,14 @@
 // Câu hỏi của đề CHỈ lấy từ Ngân hàng câu hỏi (`Question`) qua bảng nối `QuizQuestion` (thứ tự + điểm
 // theo từng đề); không nhúng câu hỏi JSON trong đề.
 model Quiz {
-  id                  String    @id @default(uuid())
-  title               String?   @db.VarChar(255)
-  description         String?   @db.Text
-  scope               QuizScope @default(PRACTICE)
-  passingScorePercent Int?      @map("passing_score_percent")
-  timeLimitMinutes    Int?      @default(15) @map("time_limit_minutes")
+  id                  String     @id @default(uuid())
+  title               String?    @db.VarChar(255)
+  description         String?    @db.Text
+  scope               QuizScope  @default(PRACTICE)
+  status              QuizStatus @default(ACTIVE)
+  passingScorePercent Int?       @map("passing_score_percent")
+  timeLimitMinutes    Int?       @default(15) @map("time_limit_minutes")
+  createdBy           String?    @map("created_by")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -24,6 +26,8 @@ model Quiz {
   chapterQuizzes ChapterQuiz[]
 
   @@index([scope])
+  @@index([status, scope])
+  @@index([createdBy])
   @@map("quizzes")
 }
 
@@ -50,6 +54,8 @@ model QuizAttempt {
   @@index([quizId])
   @@index([userId])
   @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([userId, quizId])
   @@map("quiz_attempts")
 }
 
@@ -65,6 +71,7 @@ model Question {
   difficulty  DifficultyLevel @default(MEDIUM)
   points      Int             @default(10)
   data        Json            @default("{}") @db.JsonB
+  createdBy   String?         @map("created_by")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -75,6 +82,7 @@ model Question {
 
   @@index([type])
   @@index([difficulty])
+  @@index([createdBy])
   @@map("questions")
 }
 

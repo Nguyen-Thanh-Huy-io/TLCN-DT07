@@ -189,3 +189,9 @@ enum QuizScope {
   PRACTICE
   CURRICULUM
 }
+
+enum QuizStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}

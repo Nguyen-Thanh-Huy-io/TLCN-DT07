@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import {
   NotificationType,
   ReportActionTaken,
@@ -17,6 +17,8 @@ const VIEW_DEDUPE_TTL_SECONDS = 3600;
 
 @Injectable()
 export class BlogInteractionService {
+  private readonly logger = new Logger(BlogInteractionService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly blogGateway: BlogGateway,
@@ -174,8 +176,10 @@ export class BlogInteractionService {
         where: { id: postId },
         data: { viewCount: { increment: 1 } },
       });
-    } catch {
-      // Không làm gián đoạn response khi view count lỗi
+    } catch (err) {
+      this.logger.warn(
+        `Không cập nhật được lượt xem postId=${postId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
@@ -200,8 +204,10 @@ export class BlogInteractionService {
           `/blog/${post.slug}`,
         );
       }
-    } catch {
-      // Không chặn phản hồi like nếu lỗi gửi thông báo
+    } catch (err) {
+      this.logger.warn(
+        `Không gửi được thông báo thích bài viết postId=${postId} userId=${userId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 }

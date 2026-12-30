@@ -1,20 +1,20 @@
 import { DocumentPreviewKind } from '@/components/common/CmsFeatureSlots';
+import { ContentStatus, LearningPathType } from '@/constants/enums';
+import { STATUS_LABEL_MAP } from '@/constants/ui-theme';
 import type { RevisionContentType, RevisionLabels } from '@/services/entities/content-revision.service';
+import { TimelineMapPinKind } from '@/services/entities/topic.service';
 
-export enum ReviewViewMode {
-  PREVIEW = 'PREVIEW',
-  SPLIT = 'SPLIT',
-  DIFF = 'DIFF',
-}
-
-export enum ReviewPreviewSurface {
-  DOCUMENT = 'DOCUMENT',
-  ENTITY_CARD = 'ENTITY_CARD',
-}
+export enum ReviewViewMode { PREVIEW = 'PREVIEW', DIFF = 'DIFF' }
+export enum ReviewPreviewSurface { DOCUMENT = 'DOCUMENT', ENTITY_CARD = 'ENTITY_CARD', TIMELINE = 'TIMELINE' }
 
 export interface ReviewEntityMetaChip {
   readonly label: string;
   readonly value: string;
+}
+
+export interface ReviewEntityChildGroup {
+  readonly title: string;
+  readonly items: readonly string[];
 }
 
 export interface ReviewEntityPreviewCardModel {
@@ -25,6 +25,44 @@ export interface ReviewEntityPreviewCardModel {
   readonly coverImageUrl: string;
   readonly metaChips: readonly ReviewEntityMetaChip[];
   readonly childItems: readonly string[];
+  readonly childGroups?: readonly ReviewEntityChildGroup[];
+}
+
+export interface ReviewTimelineLinkedArticle {
+  readonly id?: string;
+  readonly title: string;
+}
+
+export interface ReviewTimelineNodePreview {
+  readonly dateLabel: string;
+  readonly title: string;
+  readonly description: string;
+  readonly imageUrl: string;
+  readonly linkedArticles: readonly ReviewTimelineLinkedArticle[];
+}
+
+export interface ReviewTimelineMapPinPreview {
+  readonly title: string;
+  readonly kindLabel: string;
+  readonly nodeTitle: string;
+  readonly sourceText: string;
+}
+
+export interface ReviewTimelineTerritoryPreview {
+  readonly name: string;
+  readonly subtitle: string;
+}
+
+export interface ReviewTimelinePreviewModel {
+  readonly surface: ReviewPreviewSurface.TIMELINE;
+  readonly eyebrow: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly coverImageUrl: string;
+  readonly topicName: string;
+  readonly nodes: readonly ReviewTimelineNodePreview[];
+  readonly mapPins?: readonly ReviewTimelineMapPinPreview[];
+  readonly territories?: readonly ReviewTimelineTerritoryPreview[];
 }
 
 export interface ReviewDocumentPreviewModel {
@@ -34,17 +72,37 @@ export interface ReviewDocumentPreviewModel {
   readonly labels?: RevisionLabels;
 }
 
-export type ReviewPreviewModel = ReviewDocumentPreviewModel | ReviewEntityPreviewCardModel;
+export type ReviewPreviewModel =
+  | ReviewDocumentPreviewModel
+  | ReviewEntityPreviewCardModel
+  | ReviewTimelinePreviewModel;
 
-export const QUICK_REJECTION_REASONS: readonly string[] = [
-  'Thiếu nguồn sử liệu tham khảo',
-  'Sai mốc niên đại hoặc sự kiện lịch sử',
-  'Lỗi chính tả, trình bày hoặc khối nội dung hỏng',
-  'Nội dung còn sơ sài, cần bổ sung chi tiết',
-];
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const PATH_TYPE_LABELS: Readonly<Record<string, string>> = {
+  [LearningPathType.CHRONOLOGICAL]: 'Tiến trình lịch sử',
+  [LearningPathType.THEMATIC]: 'Chuyên đề chuyên sâu',
+};
+const TIMELINE_PIN_KIND_LABELS: Readonly<Record<string, string>> = {
+  [TimelineMapPinKind.PROVINCE]: 'Tỉnh / Vùng',
+  [TimelineMapPinKind.CAPITAL]: 'Kinh đô',
+  [TimelineMapPinKind.BATTLE]: 'Chiến trận',
+  [TimelineMapPinKind.HERITAGE]: 'Di sản',
+  [TimelineMapPinKind.LANDMARK]: 'Địa danh',
+};
+const readRecord = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+const readNestedTitle = (value: unknown): string => {
+  const rec = readRecord(value);
+  return rec ? readStr(rec.title) || readStr(rec.name) : '';
+};
 
 function readStr(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function stripTags(value: string): string {
+  return value.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function resolveLabel(value: unknown, labels?: RevisionLabels): string {
@@ -53,16 +111,24 @@ function resolveLabel(value: unknown, labels?: RevisionLabels): string {
   return labels?.[key] ?? key;
 }
 
+function resolveReadableLabel(value: unknown, labels?: RevisionLabels): string {
+  const key = readStr(value);
+  if (!key) return '';
+  const mapped = labels?.[key];
+  if (mapped) return mapped;
+  return UUID_REGEX.test(key) ? '' : key;
+}
+
 function extractReadableTextFromBlock(item: unknown): string {
   if (!item || typeof item !== 'object') {
-    return typeof item === 'string' ? item.replace(/<[^>]*>/g, ' ').trim() : '';
+    return typeof item === 'string' ? stripTags(item) : '';
   }
   if (Array.isArray(item)) {
     return item.map(extractReadableTextFromBlock).filter(Boolean).join(' ');
   }
   const rec = item as Record<string, unknown>;
   const direct = ['title', 'heading', 'text', 'content', 'caption', 'summary']
-    .map((k) => (typeof rec[k] === 'string' ? (rec[k] as string).replace(/<[^>]*>/g, ' ').trim() : ''))
+    .map((k) => (typeof rec[k] === 'string' ? stripTags(rec[k] as string) : ''))
     .filter(Boolean);
   if (direct.length > 0) return direct.join(' ');
   const blockType = readStr(rec.type).toUpperCase();
@@ -113,6 +179,7 @@ function buildEntityCardAdapter(
   eyebrow: string,
   extraMeta: (rec: Record<string, unknown>, labels?: RevisionLabels) => ReviewEntityMetaChip[],
   extractChildren?: (rec: Record<string, unknown>) => string[],
+  extractChildGroups?: (rec: Record<string, unknown>) => ReviewEntityChildGroup[],
 ): ReviewPreviewAdapter {
   return (record, labels) => ({
     surface: ReviewPreviewSurface.ENTITY_CARD,
@@ -122,79 +189,230 @@ function buildEntityCardAdapter(
     coverImageUrl: readStr(record.coverImageUrl) || readStr(record.thumbnailUrl),
     metaChips: extraMeta(record, labels).filter((chip) => Boolean(chip.value)),
     childItems: extractChildren ? extractChildren(record) : [],
+    ...(extractChildGroups ? { childGroups: extractChildGroups(record) } : {}),
   });
 }
 
-function readTimelineNodesPreview(rec: Record<string, unknown>): string[] {
-  if (!Array.isArray(rec.nodes)) return [];
-  return rec.nodes
-    .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === 'object'))
-    .map((n) => [readStr(n.dateText) || (n.year !== undefined ? String(n.year) : ''), readStr(n.title)].filter(Boolean).join(' — '))
-    .filter(Boolean);
+function formatNodeDateLabel(node: Record<string, unknown>): string {
+  const dateText = readStr(node.dateText);
+  if (dateText) return dateText;
+  if (typeof node.year === 'number' && Number.isFinite(node.year)) {
+    const parts: string[] = [];
+    if (typeof node.day === 'number') parts.push(String(node.day));
+    if (typeof node.month === 'number') parts.push(String(node.month));
+    parts.push(String(node.year));
+    const start = parts.join('/');
+    return typeof node.endYear === 'number' ? `${start} – ${node.endYear}` : start;
+  }
+  return readStr(node.year);
+}
+
+function isRealArticleTitle(title: string, id?: string): boolean {
+  const trimmed = title.trim();
+  if (!trimmed) return false;
+  if (id && trimmed === id) return false;
+  return !UUID_REGEX.test(trimmed);
+}
+
+function upsertLinkedArticle(
+  map: Map<string, ReviewTimelineLinkedArticle>,
+  entry: ReviewTimelineLinkedArticle,
+): void {
+  const id = entry.id?.trim() || undefined;
+  const title = entry.title.trim();
+  const dedupeKey = id || title;
+  if (!dedupeKey) return;
+
+  const existing = map.get(dedupeKey);
+  if (!existing) {
+    map.set(dedupeKey, { ...(id ? { id } : {}), title: title || id || '' });
+    return;
+  }
+
+  const nextHasRealTitle = isRealArticleTitle(title, id);
+  const existingHasRealTitle = isRealArticleTitle(existing.title, existing.id);
+  const shouldUpgradeTitle = nextHasRealTitle && !existingHasRealTitle;
+  const shouldAttachId = Boolean(id) && !existing.id;
+  if (shouldUpgradeTitle || shouldAttachId) {
+    const mergedId = id ?? existing.id;
+    const mergedTitle = nextHasRealTitle ? title : existing.title;
+    map.set(dedupeKey, { ...(mergedId ? { id: mergedId } : {}), title: mergedTitle });
+  }
+}
+
+function parseArticleObject(
+  item: Record<string, unknown>,
+  labels?: RevisionLabels,
+): ReviewTimelineLinkedArticle | null {
+  const nested =
+    item.article && typeof item.article === 'object'
+      ? (item.article as Record<string, unknown>)
+      : null;
+
+  const id = readStr(nested?.id) || readStr(item.articleId) || readStr(item.id) || undefined;
+  const explicitTitle =
+    readStr(nested?.title) ||
+    readStr(nested?.name) ||
+    readStr(item.title) ||
+    readStr(item.name);
+  const title = explicitTitle || resolveReadableLabel(id, labels);
+  if (!title) return null;
+
+  return { ...(id ? { id } : {}), title };
+}
+
+function addLinkedArticleId(
+  map: Map<string, ReviewTimelineLinkedArticle>,
+  rawId: unknown,
+  labels?: RevisionLabels,
+): void {
+  const id = readStr(rawId);
+  if (!id) return;
+  const title = resolveReadableLabel(id, labels);
+  if (!title) return;
+  upsertLinkedArticle(map, { id, title });
+}
+
+function resolveNodeLinkedArticles(
+  node: Record<string, unknown>,
+  labels?: RevisionLabels,
+): ReviewTimelineLinkedArticle[] {
+  const map = new Map<string, ReviewTimelineLinkedArticle>();
+
+  if (Array.isArray(node.articles)) {
+    for (const item of node.articles) {
+      if (item && typeof item === 'object') {
+        const parsed = parseArticleObject(item as Record<string, unknown>, labels);
+        if (parsed) upsertLinkedArticle(map, parsed);
+      }
+    }
+  }
+
+  if (Array.isArray(node.articleIds)) {
+    for (const rawId of node.articleIds) {
+      addLinkedArticleId(map, rawId, labels);
+    }
+  }
+
+  addLinkedArticleId(map, node.articleId, labels);
+
+  return Array.from(map.values());
+}
+
+function parseTimelineMapPins(raw: unknown): ReviewTimelineMapPinPreview[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(readRecord).filter((pin): pin is Record<string, unknown> => Boolean(pin)).map((pin) => {
+    const node = readRecord(pin.timelineNode);
+    const metadata = readRecord(pin.metadata);
+    return {
+      title: readStr(pin.title) || 'Điểm bản đồ',
+      kindLabel: TIMELINE_PIN_KIND_LABELS[readStr(pin.pinKind)] ?? '',
+      nodeTitle: node ? readStr(node.title) : '',
+      sourceText: metadata ? readStr(metadata.sourceText) : '',
+    };
+  });
+}
+
+function parseTimelineTerritories(raw: unknown): ReviewTimelineTerritoryPreview[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(readRecord).filter((item): item is Record<string, unknown> => Boolean(item)).map((item) => ({
+    name: readStr(item.name) || readStr(item.title) || 'Lãnh thổ',
+    subtitle: readStr(item.subtitle) || readStr(item.periodLabel) || readStr(item.dateText),
+  }));
+}
+
+function buildTimelinePreviewModel(record: Record<string, unknown>, labels?: RevisionLabels): ReviewTimelinePreviewModel {
+  const topicRecord = readRecord(record.topic);
+  const topicName = resolveReadableLabel(record.topicId, labels) || readStr(topicRecord?.name) || readStr(topicRecord?.title);
+  const rawNodes = Array.isArray(record.nodes) ? record.nodes : [];
+  const nodes: ReviewTimelineNodePreview[] = rawNodes.map(readRecord).filter((n): n is Record<string, unknown> => Boolean(n)).map((n) => ({
+    dateLabel: formatNodeDateLabel(n),
+    title: readStr(n.title) || 'Mốc chưa đặt tên',
+    description: stripTags(readStr(n.description)),
+    imageUrl: readStr(n.imageUrl) || readStr(n.thumbnailUrl),
+    linkedArticles: resolveNodeLinkedArticles(n, labels),
+  }));
+  const mapPins = parseTimelineMapPins(record.mapPins);
+  const territories = parseTimelineTerritories(record.territories);
+  return {
+    surface: ReviewPreviewSurface.TIMELINE,
+    eyebrow: readStr(record.eyebrow) || 'Dòng thời gian lịch sử',
+    title: readStr(record.title) || readStr(record.name) || 'Chưa có tiêu đề',
+    summary: stripTags(readStr(record.description) || readStr(record.summary)),
+    coverImageUrl: readStr(record.coverImageUrl) || readStr(record.thumbnailUrl),
+    topicName,
+    nodes,
+    ...(mapPins.length > 0 ? { mapPins } : {}),
+    ...(territories.length > 0 ? { territories } : {}),
+  };
 }
 
 function readChapterItemsPreview(rec: Record<string, unknown>): string[] {
-  const list = Array.isArray(rec.chapters)
-    ? rec.chapters
-    : Array.isArray(rec.chapterLessons)
-      ? rec.chapterLessons
-      : [];
-  return list
-    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-    .map((item) => {
-      const nestedLesson = item.lesson as Record<string, unknown> | undefined;
-      return readStr(item.title) || readStr(nestedLesson?.title);
-    })
-    .filter(Boolean);
+  const list = Array.isArray(rec.chapters) ? rec.chapters : Array.isArray(rec.chapterLessons) ? rec.chapterLessons : [];
+  return list.map(readRecord).filter((item): item is Record<string, unknown> => Boolean(item))
+    .map((item) => readStr(item.title) || readNestedTitle(item.lesson)).filter(Boolean);
+}
+
+function formatStageExamChipValue(rec: Record<string, unknown>): string {
+  const quizRec = readRecord(rec.stageExamQuiz);
+  const title = quizRec ? readStr(quizRec.title) : '';
+  if (!title) return '';
+  const rawScore = rec.stageExamPassScore ?? quizRec?.passScore;
+  return typeof rawScore === 'number' && Number.isFinite(rawScore) ? `${title} (Đạt ${rawScore}%)` : title;
+}
+
+function readLearningPathChapterGroups(rec: Record<string, unknown>): ReviewEntityChildGroup[] {
+  if (!Array.isArray(rec.chapters)) return [];
+  return rec.chapters.map(readRecord).filter((ch): ch is Record<string, unknown> => Boolean(ch)).map((ch, idx) => {
+    const chTitle = readStr(ch.title) || `Chương ${idx + 1}`;
+    const lessons = (Array.isArray(ch.chapterLessons) ? ch.chapterLessons : [])
+      .map(readRecord).filter((cl): cl is Record<string, unknown> => Boolean(cl)).map((cl) => {
+        const lesson = readRecord(cl.lesson);
+        const title = readStr(lesson?.title) || readStr(cl.title);
+        if (!title) return '';
+        const statusText = STATUS_LABEL_MAP[readStr(lesson?.status) as ContentStatus];
+        return statusText ? `${title} (${statusText})` : title;
+      }).filter(Boolean);
+    const rawQuizzes = Array.isArray(ch.chapterQuizzes) ? ch.chapterQuizzes : Array.isArray(ch.quizzes) ? ch.quizzes : [];
+    const quizzes = rawQuizzes.map(readRecord).filter((cq): cq is Record<string, unknown> => Boolean(cq))
+      .map((cq) => { const t = readNestedTitle(cq.quiz) || readStr(cq.title); return t ? `Bài kiểm tra: ${t}` : ''; }).filter(Boolean);
+    return { title: chTitle, items: [...lessons, ...quizzes] };
+  });
+}
+
+function resolveLearningPathMeta(rec: Record<string, unknown>, labels?: RevisionLabels): ReviewEntityMetaChip[] {
+  const pathType = PATH_TYPE_LABELS[readStr(rec.pathType)] ?? '';
+  const learningMode = typeof rec.isSequential === 'boolean'
+    ? (rec.isSequential ? 'Học tuần tự' : 'Học tự do')
+    : readStr(rec.progressionMode);
+  const stageOrder = typeof rec.stageOrder === 'number' && rec.stageOrder > 0 ? `Chặng ${rec.stageOrder}` : '';
+  return [
+    { label: 'Loại lộ trình', value: pathType },
+    { label: 'Chế độ học', value: learningMode },
+    { label: 'Thuộc mạch', value: readNestedTitle(rec.track) || resolveReadableLabel(rec.trackId, labels) },
+    { label: 'Chặng tiên quyết', value: readNestedTitle(rec.prerequisitePath) || resolveReadableLabel(rec.prerequisitePathId, labels) },
+    { label: 'Bài thi cuối chặng', value: formatStageExamChipValue(rec) },
+    { label: 'Thứ tự chặng', value: stageOrder },
+  ];
 }
 
 /**
  * Registry chiến lược chuyển đổi mọi loại nội dung sang mô hình Xem trước chuẩn hoá (OCP).
  */
 export const REVIEW_PREVIEW_REGISTRY: Record<RevisionContentType, ReviewPreviewAdapter> = {
-  LESSON: (record, labels) => ({
-    surface: ReviewPreviewSurface.DOCUMENT,
-    documentKind: DocumentPreviewKind.LESSON,
-    record,
-    labels,
-  }),
-  ARTICLE: (record, labels) => ({
-    surface: ReviewPreviewSurface.DOCUMENT,
-    documentKind: DocumentPreviewKind.ARTICLE,
-    record,
-    labels,
-  }),
+  LESSON: (record, labels) => ({ surface: ReviewPreviewSurface.DOCUMENT, documentKind: DocumentPreviewKind.LESSON, record, labels }),
+  ARTICLE: (record, labels) => ({ surface: ReviewPreviewSurface.DOCUMENT, documentKind: DocumentPreviewKind.ARTICLE, record, labels }),
   TOPIC: buildEntityCardAdapter('Chủ đề / Thời kỳ lịch sử', (rec, labels) => [
     { label: 'Chủ đề cha', value: resolveLabel(rec.parentId, labels) },
     { label: 'Thứ tự hiển thị', value: rec.displayOrder !== undefined ? String(rec.displayOrder) : '' },
     { label: 'Đường dẫn', value: readStr(rec.slug) },
   ]),
-  TIMELINE: buildEntityCardAdapter(
-    'Dòng thời gian lịch sử',
-    (rec, labels) => [
-      { label: 'Chủ đề', value: resolveLabel(rec.topicId, labels) },
-      { label: 'Thứ tự', value: rec.displayOrder !== undefined ? String(rec.displayOrder) : '' },
-      { label: 'Số mốc sự kiện', value: Array.isArray(rec.nodes) ? `${rec.nodes.length} mốc` : '' },
-    ],
-    readTimelineNodesPreview,
-  ),
-  LEARNING_PATH: buildEntityCardAdapter(
-    'Lộ trình học tập',
-    (rec) => [
-      { label: 'Loại lộ trình', value: readStr(rec.pathType) },
-      { label: 'Chế độ học', value: readStr(rec.progressionMode) },
-      { label: 'Thứ tự chặng', value: rec.stageOrder !== undefined ? String(rec.stageOrder) : '' },
-    ],
-    readChapterItemsPreview,
-  ),
-  CHAPTER: buildEntityCardAdapter(
-    'Chương học',
-    (rec, labels) => [
-      { label: 'Thuộc lộ trình', value: resolveLabel(rec.learningPathId, labels) },
-      { label: 'Thứ tự chương', value: rec.displayOrder !== undefined ? String(rec.displayOrder) : '' },
-    ],
-    readChapterItemsPreview,
-  ),
+  TIMELINE: buildTimelinePreviewModel,
+  LEARNING_PATH: buildEntityCardAdapter('Lộ trình học tập', resolveLearningPathMeta, readChapterItemsPreview, readLearningPathChapterGroups),
+  CHAPTER: buildEntityCardAdapter('Chương học', (rec, labels) => [
+    { label: 'Thuộc lộ trình', value: resolveLabel(rec.learningPathId, labels) },
+    { label: 'Thứ tự chương', value: rec.displayOrder !== undefined ? String(rec.displayOrder) : '' },
+  ], readChapterItemsPreview),
 };
 
 export function resolveReviewPreviewModel(

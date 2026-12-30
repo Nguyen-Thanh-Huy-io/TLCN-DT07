@@ -762,6 +762,7 @@
 
 .hisgo-map-pin-wrap {
   position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   width: 30px;
@@ -769,6 +770,8 @@
 }
 
 .hisgo-map-pin-teardrop {
+  position: relative;
+  z-index: 1;
   display: block;
   flex-shrink: 0;
   filter: drop-shadow(0 3px 6px rgba(32, 20, 14, 0.34));
@@ -781,8 +784,34 @@
   filter: drop-shadow(0 0 8px rgba(185, 28, 46, 0.72)) drop-shadow(0 3px 6px rgba(45, 20, 14, 0.35));
 }
 
+.hisgo-map-pin-emoji {
+  position: absolute;
+  z-index: 5;
+  left: 15px;
+  top: 14.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  color: #1f2a2b;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: transform 0.18s ease;
+}
+
+.hisgo-map-pin-emoji--active {
+  transform: translate(-50%, calc(-50% - 5.16px)) scale(1.24);
+}
+
 .hisgo-map-pin-label {
   position: absolute;
+  z-index: 2;
   left: 33px;
   top: 7px;
   white-space: nowrap;
@@ -837,6 +866,7 @@
 
 .hisgo-map-pin-step {
   position: absolute;
+  z-index: 6;
   top: -5px;
   right: -5px;
   min-width: 17px;
@@ -852,6 +882,11 @@
   text-align: center;
   box-shadow: 0 1px 4px rgba(32, 20, 14, 0.28);
   pointer-events: none;
+  transition: transform 0.18s ease;
+}
+
+.hisgo-map-pin-wrap:has(.hisgo-map-pin-teardrop--active) .hisgo-map-pin-step {
+  transform: translate(3px, -7px);
 }
 
 .hisgo-route-arrow-marker {
@@ -1296,6 +1331,25 @@
   border: 0;
 }
 
+.hisgo-video-fallback-link,
+.hisgo-video-fallback-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--hisgo-warm-border);
+  background: var(--hisgo-warm-bg);
+  color: var(--hisgo-warm-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hisgo-video-fallback-link:hover {
+  text-decoration: underline;
+}
+
 /* --- Timeline Block (MUSEUM_SPLIT, CINEMATIC_BACKDROP, CHRONO_MINIMAL) --- */
 .hisgo-timeline-block {
   margin: 32px 0;
@@ -1328,7 +1382,7 @@
   margin: 16px 0;
 }
 
-/* Chế độ Timeline Trục ngang (cuộn mượt scroll-snap kèm đường trục nối) */
+/* Chế độ Timeline Trục ngang (cuộn mượt scroll-snap kèm đường trục nối, ẩn thanh cuộn gốc) */
 .hisgo-timeline-block--horizontal .hisgo-timeline-nodes {
   display: flex;
   flex-direction: row;
@@ -1337,7 +1391,66 @@
   overflow-x: auto;
   padding: 20px 4px 14px;
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.hisgo-timeline-block--horizontal .hisgo-timeline-nodes::-webkit-scrollbar {
+  display: none;
+}
+
+/* Khung bọc flex & cặp nút điều hướng Trái/Phải hai bên dãy ngang trong bài đọc */
+.hisgo-hscroll-stage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.hisgo-hscroll-stage > .hisgo-timeline-nodes,
+.hisgo-hscroll-stage > .hisgo-media-gallery-strip {
+  flex: 1 1 0%;
+  min-width: 0;
+  margin: 0;
+}
+
+.hisgo-hscroll-btn {
+  position: static;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--hisgo-block-border);
+  background: var(--hisgo-block-bg);
+  color: var(--hisgo-block-ink);
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.hisgo-hscroll-btn[hidden] {
+  display: none !important;
+}
+
+.hisgo-hscroll-btn:hover:not(:disabled) {
+  background: var(--hisgo-block-bg-subtle);
+  border-color: var(--hisgo-block-ink-muted);
+}
+
+.hisgo-hscroll-btn:focus-visible {
+  outline: 2px solid var(--hisgo-block-ink);
+  outline-offset: 2px;
+}
+
+.hisgo-hscroll-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 .hisgo-timeline-block--horizontal .hisgo-timeline-node,
@@ -1412,6 +1525,13 @@
   gap: 10px;
   overflow-x: auto;
   padding: 6px 0;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.hisgo-media-gallery-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .hisgo-media-gallery-thumb {
@@ -1543,10 +1663,59 @@
   border-radius: 0;
 }
 
+.hisgo-timeline-video-island {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.hisgo-timeline-video-island [data-interactive-video] {
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
 .hisgo-timeline-figure--video video {
   width: 100%;
   display: block;
   background: #000000;
+}
+
+.hisgo-timeline-ratio--16-9 .hisgo-timeline-figure img,
+.hisgo-timeline-ratio--16-9 .hisgo-timeline-figure video,
+.hisgo-timeline-ratio--16-9 .hisgo-timeline-video-island .aspect-video,
+.hisgo-timeline-ratio--16-9 .hisgo-timeline-video-island .hisgo-video-wrap,
+.hisgo-timeline-ratio--16-9 .hisgo-timeline-figure--video .hisgo-video-wrap {
+  aspect-ratio: 16 / 9;
+  height: auto;
+  max-height: none;
+  object-fit: cover;
+}
+
+.hisgo-timeline-ratio--4-3 .hisgo-timeline-figure img,
+.hisgo-timeline-ratio--4-3 .hisgo-timeline-figure video,
+.hisgo-timeline-ratio--4-3 .hisgo-timeline-video-island .aspect-video,
+.hisgo-timeline-ratio--4-3 .hisgo-timeline-video-island .hisgo-video-wrap,
+.hisgo-timeline-ratio--4-3 .hisgo-timeline-figure--video .hisgo-video-wrap {
+  aspect-ratio: 4 / 3;
+  height: auto;
+  max-height: none;
+  object-fit: cover;
+}
+
+.hisgo-timeline-ratio--1-1 .hisgo-timeline-figure img,
+.hisgo-timeline-ratio--1-1 .hisgo-timeline-figure video,
+.hisgo-timeline-ratio--1-1 .hisgo-timeline-video-island .aspect-video,
+.hisgo-timeline-ratio--1-1 .hisgo-timeline-video-island .hisgo-video-wrap,
+.hisgo-timeline-ratio--1-1 .hisgo-timeline-figure--video .hisgo-video-wrap {
+  aspect-ratio: 1 / 1;
+  height: auto;
+  max-height: none;
+  object-fit: cover;
 }
 
 .hisgo-timeline-caption {

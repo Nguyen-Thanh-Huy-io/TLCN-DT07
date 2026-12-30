@@ -1,5 +1,5 @@
 import api from '../api';
-import { QuizScope } from '@/constants/enums';
+import { QuizScope, QuizStatusEnum } from '@/constants/enums';
 import {
   type FillInBlankQuestion,
   type MatchingQuestion,
@@ -36,9 +36,12 @@ export interface StandaloneQuizItem {
   timeLimitMinutes: number;
   passingScorePercent: number;
   questionCount: number;
+  attemptsCount?: number;
   questions: QuizQuestion[];
   quizQuestions?: StandaloneQuizQuestionLink[];
-  status: 'ACTIVE' | 'DRAFT';
+  status: Exclude<QuizStatusEnum, QuizStatusEnum.ALL>;
+  createdBy?: string | null;
+  creatorName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,6 +59,7 @@ export interface CreateStandaloneQuizDto {
   questionIds?: string[];
   questionItems?: QuizQuestionItemInput[];
   scope?: QuizScope;
+  status?: Exclude<QuizStatusEnum, QuizStatusEnum.ALL>;
   timeLimitMinutes?: number;
   passingScorePercent?: number;
 }
@@ -67,6 +71,7 @@ export interface UpdateStandaloneQuizDto {
   questionIds?: string[];
   questionItems?: QuizQuestionItemInput[];
   scope?: QuizScope;
+  status?: Exclude<QuizStatusEnum, QuizStatusEnum.ALL>;
   timeLimitMinutes?: number;
   passingScorePercent?: number;
 }
@@ -308,6 +313,8 @@ export interface QuestionBankItem {
   topics?: Array<{ id: string; name: string }>;
   _count?: { quizQuestions: number };
   answerStats?: QuestionAnswerStats;
+  createdBy?: string | null;
+  creatorName?: string | null;
   createdAt: string;
   updatedAt: string;
 }

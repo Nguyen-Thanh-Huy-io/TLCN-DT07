@@ -221,10 +221,8 @@ describe('Interactive block islands, footnotes & notes in quick article readers'
     const baseProps = {
       activePin: null,
       pins: [],
-      copied: false,
       readingArticleSlug: 'quan-the-yen-tu',
       onSelectPin: vi.fn(),
-      onCopyShareLink: vi.fn().mockResolvedValue(undefined),
       onClose: vi.fn(),
     };
 

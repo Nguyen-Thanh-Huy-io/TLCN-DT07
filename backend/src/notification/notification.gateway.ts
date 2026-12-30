@@ -27,6 +27,10 @@ interface AuthenticatedSocketData {
 })
 export class NotificationGateway implements OnGatewayConnection {
   private readonly logger = new Logger(NotificationGateway.name);
+  private readonly pendingAuth = new WeakMap<
+    Socket,
+    Promise<string | undefined>
+  >();
 
   @WebSocketServer()
   server!: Server;
@@ -46,12 +50,14 @@ export class NotificationGateway implements OnGatewayConnection {
     return extractBearerToken(client.handshake?.headers?.authorization);
   }
 
-  async handleConnection(client: Socket): Promise<void> {
+  private async authenticateClient(
+    client: Socket,
+  ): Promise<string | undefined> {
     const token = this.extractHandshakeToken(client);
     if (!token) {
       this.logger.warn(`Disconnecting unauthenticated socket ${client.id}`);
       client.disconnect(true);
-      return;
+      return undefined;
     }
 
     try {
@@ -62,17 +68,38 @@ export class NotificationGateway implements OnGatewayConnection {
       );
       const data = client.data as AuthenticatedSocketData;
       data.userId = payload.userId;
+      return payload.userId;
     } catch (error) {
       this.logger.warn(
         `Disconnecting socket ${client.id} due to invalid auth: ${error instanceof Error ? error.message : String(error)}`,
       );
       client.disconnect(true);
+      return undefined;
+    }
+  }
+
+  async handleConnection(client: Socket): Promise<void> {
+    const authPromise = this.authenticateClient(client);
+    this.pendingAuth.set(client, authPromise);
+    try {
+      const userId = await authPromise;
+      if (userId) {
+        await client.join(`user:${userId}`);
+      }
+    } finally {
+      this.pendingAuth.delete(client);
     }
   }
 
   @SubscribeMessage('join-user-room')
   async handleJoinUserRoom(@ConnectedSocket() client: Socket) {
-    const userId = (client.data as AuthenticatedSocketData)?.userId;
+    let userId = (client.data as AuthenticatedSocketData)?.userId;
+    if (!userId) {
+      const pending = this.pendingAuth.get(client);
+      if (pending) {
+        userId = await pending;
+      }
+    }
     if (!userId) {
       client.disconnect(true);
       return;

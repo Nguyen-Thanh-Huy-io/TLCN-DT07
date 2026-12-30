@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, type ImgHTMLAttributes } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Archive, ArchiveRestore, Loader2, X } from 'lucide-react';
 import { Icon } from '@/components/icons/Icon';
 import { ContentStatus, IconName, KeyboardKey } from '@/constants/enums';
@@ -134,7 +135,7 @@ export function ConfirmDialog({
   if (!isOpen) return null;
   const styles = CONFIRM_TONE_STYLES[tone];
 
-  return (
+  const dialog = (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in duration-150"
       onClick={onClose}
@@ -188,6 +189,8 @@ export function ConfirmDialog({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog;
 }
 
 // --- Merged from ArchiveStatusButton.tsx ---
@@ -199,6 +202,7 @@ export interface ArchiveStatusButtonProps {
   isReviewer: boolean;
   disabled?: boolean;
   loading?: boolean;
+  confirmMessage?: string;
   onChangeStatus: (next: ContentStatus) => void;
   className?: string;
 }
@@ -208,6 +212,7 @@ export function ArchiveStatusButton({
   isReviewer,
   disabled,
   loading = false,
+  confirmMessage,
   onChangeStatus,
   className = 'secondary-button !h-9 !text-sm',
 }: ArchiveStatusButtonProps) {
@@ -235,7 +240,7 @@ export function ArchiveStatusButton({
           onClose={() => setConfirmOpen(false)}
           onConfirm={() => onChangeStatus(ContentStatus.ARCHIVED)}
           title="Lưu trữ nội dung này?"
-          message={CONFIRM_ARCHIVE}
+          message={confirmMessage ?? CONFIRM_ARCHIVE}
           confirmLabel="Lưu trữ ngay"
           cancelLabel="Hủy"
           tone="warning"
@@ -283,7 +288,7 @@ export function ConfirmDeleteModal({
 }: ConfirmDeleteModalProps) {
   if (!isOpen) return null;
 
-  return (
+  const modal = (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-container modal-sm" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -319,6 +324,8 @@ export function ConfirmDeleteModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }
 
 // --- Merged from ActionMenu.tsx ---

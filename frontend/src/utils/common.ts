@@ -80,7 +80,7 @@ export function getSafeExternalHref(raw?: string | null): string | null {
  * Quy ước toàn hệ thống: năm âm = TCN (-179 → "179 TCN"), không có năm 0.
  */
 export function formatYear(year: number | null | undefined): string {
-  if (year === null || year === undefined || year === 0) return '';
+  if (year === null || year === undefined || !Number.isFinite(year) || year === 0) return '';
   return year < 0 ? `${Math.abs(year)} TCN` : String(year);
 }
 

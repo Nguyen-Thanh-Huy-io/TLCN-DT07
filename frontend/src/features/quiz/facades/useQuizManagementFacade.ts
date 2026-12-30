@@ -8,7 +8,6 @@ import {
   CreateStandaloneQuizDto,
   UpdateStandaloneQuizDto,
 } from '@/services/entities/quiz.service';
-import { QuizQuestionType } from '@/features/lessons/types/editor.types';
 import { LessonApiService } from '@/services/entities/learner.service';
 import { LessonItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
@@ -26,6 +25,7 @@ export interface QuizManagementStats {
   totalQuizzes: number;
   activeQuizzes: number;
   draftQuizzes: number;
+  archivedQuizzes: number;
   totalQuestions: number;
 }
 
@@ -151,15 +151,17 @@ export function useQuizManagementFacade() {
     const totalQuizzes = quizzes.length;
     let activeQuizzes = 0;
     let draftQuizzes = 0;
+    let archivedQuizzes = 0;
     let totalQuestions = 0;
 
     for (const q of quizzes) {
       if (q.status === QuizStatusEnum.ACTIVE) activeQuizzes++;
+      else if (q.status === QuizStatusEnum.ARCHIVED) archivedQuizzes++;
       else draftQuizzes++;
       totalQuestions += q.questionCount || 0;
     }
 
-    return { totalQuizzes, activeQuizzes, draftQuizzes, totalQuestions };
+    return { totalQuizzes, activeQuizzes, draftQuizzes, archivedQuizzes, totalQuestions };
   }, [quizzes]);
 
   // Handlers
@@ -246,6 +248,44 @@ export function useQuizManagementFacade() {
     }
   };
 
+  const handleChangeQuizStatus = async (
+    quiz: StandaloneQuizItem,
+    nextStatus: Exclude<QuizStatusEnum, QuizStatusEnum.ALL>,
+  ) => {
+    const loadingTitle =
+      nextStatus === QuizStatusEnum.ACTIVE
+        ? 'Đang phát hành đề thi...'
+        : nextStatus === QuizStatusEnum.ARCHIVED
+          ? 'Đang lưu trữ đề thi...'
+          : 'Đang khôi phục về bản nháp...';
+    const successTitle =
+      nextStatus === QuizStatusEnum.ACTIVE
+        ? 'Đã phát hành đề thi'
+        : nextStatus === QuizStatusEnum.ARCHIVED
+          ? 'Đã lưu trữ đề thi'
+          : 'Đã khôi phục đề thi về bản nháp';
+
+    try {
+      setActionLoading(true);
+      await appToast.promise(
+        QuizApiService.updateStandaloneQuiz(quiz.id, { status: nextStatus }),
+        {
+          loading: { title: loadingTitle, message: quiz.title },
+          success: { title: successTitle, message: quiz.title },
+          error: (err) => ({
+            title: 'Đổi trạng thái thất bại',
+            message: extractErrorMessage(err, 'Không thể đổi trạng thái đề thi.'),
+          }),
+        },
+      );
+      await loadData();
+    } catch {
+      // Đã hiển thị thông báo qua appToast.promise
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   return {
     quizzes: filteredQuizzes,
     allQuizzesCount: quizzes.length,
@@ -259,6 +299,7 @@ export function useQuizManagementFacade() {
     setFilterStatus,
     filterScope,
     setFilterScope,
+    handleChangeQuizStatus,
     selectedTopicId,
     setSelectedTopicId,
     stats,
@@ -465,16 +506,6 @@ export function useQuestionBankView() {
   const isAllSelected =
     paginatedQuestions.length > 0 && paginatedQuestions.every((q) => selectedIds.includes(q.id));
 
-  const stats = useMemo(() => {
-    const singleChoiceCount = questions.filter((q) => q.type === QuizQuestionType.SINGLE_CHOICE).length;
-    const usedInQuizCount = questions.filter((q) => (q._count?.quizQuestions ?? 0) > 0).length;
-    return {
-      total: questions.length,
-      singleChoice: singleChoiceCount,
-      usedInQuiz: usedInQuizCount,
-    };
-  }, [questions]);
-
   return {
     topics,
     loading,
@@ -511,7 +542,6 @@ export function useQuestionBankView() {
     handleSelectAll,
     handleToggleSelectOne,
     isAllSelected,
-    stats,
   };
 }
 

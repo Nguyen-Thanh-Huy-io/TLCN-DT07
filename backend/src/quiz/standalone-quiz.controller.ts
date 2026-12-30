@@ -39,6 +39,7 @@ import {
 import { QueryQuizDto } from './dto/query-quiz.dto';
 import { RequirePolicy } from '../common/access/access.decorator';
 import { CmsAction, CmsResource } from '../common/access/cms-rbac.policy';
+import { currentUser } from '../common/access/roles.guard';
 
 interface AuthenticatedQuizRequest extends Request {
   user?: { userId?: string };
@@ -137,8 +138,8 @@ export class StandaloneQuizController {
     description:
       'Hỗ trợ tìm kiếm theo tiêu đề, lọc theo chuyên đề, bài học và phân trang.',
   })
-  async findAll(@Query() query: QueryQuizDto) {
-    return this.quizService.findAll(query);
+  async findAll(@Query() query: QueryQuizDto, @Req() req: Request) {
+    return this.quizService.findAll(query, currentUser(req));
   }
 
   @Get(':id')
@@ -146,8 +147,8 @@ export class StandaloneQuizController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Lấy chi tiết một đề Quiz theo ID' })
   @ApiParam(QUIZ_ID_PARAM)
-  async findOne(@Param('id') id: string) {
-    return this.quizService.findById(id);
+  async findOne(@Param('id') id: string, @Req() req: Request) {
+    return this.quizService.findById(id, currentUser(req));
   }
 
   @Get(':id/statistics')
@@ -173,8 +174,8 @@ export class StandaloneQuizController {
     status: HttpStatus.CREATED,
     description: 'Tạo đề Quiz thành công',
   })
-  async create(@Body() dto: CreateStandaloneQuizDto) {
-    return this.quizService.createStandalone(dto);
+  async create(@Body() dto: CreateStandaloneQuizDto, @Req() req: Request) {
+    return this.quizService.createStandalone(dto, currentUser(req));
   }
 
   @Put(':id')
@@ -182,8 +183,12 @@ export class StandaloneQuizController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Cập nhật đề Quiz độc lập theo ID' })
   @ApiParam(QUIZ_ID_PARAM)
-  async update(@Param('id') id: string, @Body() dto: UpdateStandaloneQuizDto) {
-    return this.quizService.updateStandalone(id, dto);
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateStandaloneQuizDto,
+    @Req() req: Request,
+  ) {
+    return this.quizService.updateStandalone(id, dto, currentUser(req));
   }
 
   @Delete(':id')
@@ -192,7 +197,7 @@ export class StandaloneQuizController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Xóa đề Quiz theo ID' })
   @ApiParam(QUIZ_ID_PARAM)
-  async remove(@Param('id') id: string) {
-    return this.quizService.removeById(id);
+  async remove(@Param('id') id: string, @Req() req: Request) {
+    return this.quizService.removeById(id, currentUser(req));
   }
 }

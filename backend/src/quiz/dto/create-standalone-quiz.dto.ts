@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { QuizScope } from '@prisma/client';
+import { QuizScope, QuizStatus } from '@prisma/client';
 import {
   IsArray,
   IsEnum,
@@ -114,6 +114,15 @@ export class CreateStandaloneQuizDto {
   @IsOptional()
   @IsEnum(QuizScope)
   scope?: QuizScope;
+
+  @ApiPropertyOptional({
+    enum: QuizStatus,
+    description:
+      'Trạng thái vòng đời đề thi: DRAFT (Bản nháp), ACTIVE (Đang hoạt động), ARCHIVED (Đã lưu trữ)',
+  })
+  @IsOptional()
+  @IsEnum(QuizStatus)
+  status?: QuizStatus;
 }
 
 export class UpdateStandaloneQuizDto {
@@ -182,4 +191,13 @@ export class UpdateStandaloneQuizDto {
   @IsOptional()
   @IsEnum(QuizScope)
   scope?: QuizScope;
+
+  @ApiPropertyOptional({
+    enum: QuizStatus,
+    description:
+      'Trạng thái vòng đời đề thi: DRAFT (Bản nháp), ACTIVE (Đang hoạt động), ARCHIVED (Đã lưu trữ)',
+  })
+  @IsOptional()
+  @IsEnum(QuizStatus)
+  status?: QuizStatus;
 }

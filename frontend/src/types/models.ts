@@ -75,6 +75,8 @@ export interface LessonItem {
   author?: PublicAuthorInfo | null;
   createdBy?: string;
   approvedBy?: string;
+  /** Tên người duyệt bài — trả từ backend khi nội dung đã được duyệt. */
+  reviewerName?: string | null;
   estimatedReadMinutes?: number;
   topicId?: string | null;
   topic?: {

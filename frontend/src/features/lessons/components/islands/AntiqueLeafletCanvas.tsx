@@ -37,7 +37,7 @@ export default function AntiqueLeafletCanvas(props: AntiqueLeafletCanvasProps) {
 
   return (
     <div
-      className={`relative w-full overflow-hidden ${frameClass} ${tileCfg.filterClass} ${heightClass} ${wrapperCursorClass}`}
+      className={`relative isolate z-0 w-full overflow-hidden ${frameClass} ${tileCfg.filterClass} ${heightClass} ${wrapperCursorClass}`}
       data-testid="antique-leaflet-canvas"
     >
       <div ref={hostRef} className="h-full w-full" />

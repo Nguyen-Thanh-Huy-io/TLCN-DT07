@@ -115,9 +115,18 @@ export class LearnerService {
   async enroll(userId: string, learningPathId: string) {
     const path = await this.prisma.learningPath.findFirst({
       where: { id: learningPathId, status: ContentStatus.PUBLISHED },
-      select: { id: true, title: true },
+      select: {
+        id: true,
+        title: true,
+        trackId: true,
+        track: { select: { status: true } },
+      },
     });
-    if (!path) {
+    const isTrackPublishable =
+      !path?.trackId ||
+      path.track === undefined ||
+      path.track?.status === ContentStatus.PUBLISHED;
+    if (!path || !isTrackPublishable) {
       throw new NotFoundException(
         LEARNER_MESSAGES.PATH_NOT_FOUND(learningPathId),
       );
@@ -172,7 +181,7 @@ export class LearnerService {
 
     const containingPaths = await this.prisma.learningPath.findMany({
       where: {
-        status: ContentStatus.PUBLISHED,
+        status: { in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED] },
         chapters: {
           some: { chapterLessons: { some: { lessonId: lesson.id } } },
         },
@@ -180,6 +189,7 @@ export class LearnerService {
       select: {
         id: true,
         title: true,
+        status: true,
         isSequential: true,
         enrollments: { where: { userId }, select: { id: true } },
         chapters: {
@@ -218,16 +228,19 @@ export class LearnerService {
     });
 
     const enrolled = containingPaths.some((p) => p.enrollments.length > 0);
-    if (containingPaths.length > 0 && !enrolled) {
+    const publishedContainingPaths = containingPaths.filter(
+      (p) => p.status !== ContentStatus.ARCHIVED,
+    );
+    if (publishedContainingPaths.length > 0 && !enrolled) {
       throw new ForbiddenException({
         code: LEARNER_ERROR_CODES.NOT_ENROLLED,
         message: LEARNER_MESSAGES.NOT_ENROLLED,
-        learningPathIds: containingPaths.map((p) => p.id),
+        learningPathIds: publishedContainingPaths.map((p) => p.id),
       });
     }
 
     const targetPath = pathId
-      ? containingPaths.find((p) => p.id === pathId)
+      ? containingPaths.find((p) => p.id === pathId && p.enrollments.length > 0)
       : containingPaths.find((p) => p.isSequential && p.enrollments.length > 0);
 
     if (targetPath && targetPath.isSequential) {

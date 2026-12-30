@@ -92,11 +92,13 @@ export class GoogleAiService {
   }
 
   async generateJson<T>(options: GenerateAiJsonOptions): Promise<T | null> {
-    const request = await this.resolveEndpointRequest('v1');
+    const model = options.model?.trim() || undefined;
+    const request = await this.resolveEndpointRequest('v1', model);
     if (!request) return null;
 
     const executed = await this.executeJsonCall<T>(request, {
       ...options,
+      model,
       timeoutMs: options.timeoutMs ?? DEFAULT_GENERATE_TIMEOUT_MS,
     });
     return executed?.data ?? null;
@@ -177,12 +179,14 @@ export class GoogleAiService {
     options: GenerateGroundedJsonOptions,
   ): Promise<GroundedTextResult | null> {
     if (this.getProviderMode() === GoogleAiProviderMode.NONE) return null;
-    const request = await this.resolveEndpointRequest('v1beta1');
+    const model = options.model?.trim() || undefined;
+    const request = await this.resolveEndpointRequest('v1beta1', model);
     if (!request) return null;
 
     const label = options.contextLabel || 'google-ai-text';
     const requestOptions: GenerateGroundedJsonOptions = {
       ...options,
+      model,
       ragCorpus: undefined,
       enableGoogleSearch: true,
     };
@@ -240,11 +244,13 @@ export class GoogleAiService {
         providerMode === GoogleAiProviderMode.VERTEX_SERVICE_ACCOUNT) ||
       (useGoogleSearch && providerMode !== GoogleAiProviderMode.NONE);
 
+    const model = options.model?.trim() || undefined;
     if (canUseGroundingTools) {
-      const request = await this.resolveEndpointRequest('v1beta1');
+      const request = await this.resolveEndpointRequest('v1beta1', model);
       if (request) {
         const groundedResult = await this.executeJsonCall<T>(request, {
           ...options,
+          model,
           ragCorpus: useGoogleSearch ? undefined : ragCorpus,
           enableGoogleSearch: useGoogleSearch,
           timeoutMs: options.timeoutMs ?? DEFAULT_RAG_TIMEOUT_MS,
@@ -269,11 +275,12 @@ export class GoogleAiService {
       return null;
     }
 
-    const directRequest = await this.resolveEndpointRequest('v1');
+    const directRequest = await this.resolveEndpointRequest('v1', model);
     if (!directRequest) return null;
 
     const directResult = await this.executeJsonCall<T>(directRequest, {
       ...options,
+      model,
       ragCorpus: undefined,
       enableGoogleSearch: false,
       timeoutMs: options.timeoutMs ?? DEFAULT_GENERATE_TIMEOUT_MS,
@@ -337,7 +344,7 @@ export class GoogleAiService {
 
     const thinkingConfig = resolveRagThinkingConfig(
       options,
-      config.gemini_model,
+      this.resolveModel(options.model),
     );
 
     return {
@@ -493,10 +500,17 @@ export class GoogleAiService {
     }
   }
 
+  private resolveModel(modelOverride?: string): string {
+    return (
+      modelOverride?.trim() || config.gemini_model || DEFAULT_GOOGLE_AI_MODEL
+    );
+  }
+
   private async resolveEndpointRequest(
     vertexApiVersion: 'v1' | 'v1beta1',
+    modelOverride?: string,
   ): Promise<ResolvedEndpointRequest | null> {
-    const model = config.gemini_model || DEFAULT_GOOGLE_AI_MODEL;
+    const model = this.resolveModel(modelOverride);
     const vertex = this.resolveVertexConfig();
 
     if (vertex) {

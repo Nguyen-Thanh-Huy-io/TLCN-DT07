@@ -152,6 +152,28 @@ async function attachLessonRelations(savedId: string, tags: TagItem[], targetCha
   }
 }
 
+function getLessonSaveToastCopy(nextStatus: ContentStatus): {
+  loading: string;
+  success: string;
+} {
+  if (nextStatus === ContentStatus.PUBLISHED) {
+    return {
+      loading: 'Đang xuất bản bài học...',
+      success: 'Đã xuất bản bài học',
+    };
+  }
+  if (nextStatus === ContentStatus.PENDING_REVIEW) {
+    return {
+      loading: 'Đang gửi duyệt bài học...',
+      success: 'Đã gửi bài học vào hàng chờ duyệt',
+    };
+  }
+  return {
+    loading: 'Đang lưu bài học...',
+    success: 'Đã lưu bài học',
+  };
+}
+
 function clearDraftSafely(storageKey: string) {
   try {
     localStorage.removeItem(storageKey);
@@ -160,7 +182,9 @@ function clearDraftSafely(storageKey: string) {
   }
 }
 
-export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEditorFacadeReturn {
+export function useLessonEditorFacade(
+  explicitLessonId?: string,
+): UseLessonEditorFacadeReturn & { rejectionReason: string | null; reviewerName: string | null } {
   const router = useRouter();
   const searchParams = useSearchParams();
   const lessonId = explicitLessonId || searchParams.get('id');
@@ -175,6 +199,8 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
 
   const [selectedTopicId, setSelectedTopicId] = useState(queryTopicId);
   const [status, setStatus] = useState<ContentStatus>(ContentStatus.DRAFT);
+  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
+  const [reviewerName, setReviewerName] = useState<string | null>(null);
   const [authorId, setAuthorId] = useState<string | null>(null);
   const [pendingRevision, setPendingRevision] = useState<ContentRevisionItem | null>(null);
   const [revisionNotice, setRevisionNotice] = useState<string | null>(null);
@@ -328,6 +354,8 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
       setThumbnailUrl(lesson.thumbnailUrl || '');
       setDisplayOrder(lesson.displayOrder ?? 0);
       setStatus(lesson.status || ContentStatus.DRAFT);
+      setRejectionReason(lesson.rejectionReason ?? null);
+      setReviewerName(lesson.reviewerName ?? null);
       setAuthorId(lesson.createdBy ?? null);
       setSelectedTags(extractTagsFromLesson(lesson));
       setMediaList(extractMediaFromLesson(lesson));
@@ -404,23 +432,13 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
         const savePromise = lessonId
           ? LessonApiService.updateLesson(lessonId, payload)
           : LessonApiService.createLesson(payload);
+        const toastCopy = getLessonSaveToastCopy(nextStatus);
         const saved = await appToast.promise(savePromise, {
-          loading: {
-            title:
-              nextStatus === ContentStatus.PENDING_REVIEW
-                ? 'Đang gửi duyệt bài học...'
-                : 'Đang lưu bài học...',
-          },
+          loading: { title: toastCopy.loading },
           success: (result) =>
             isRevisionPending(result)
               ? { title: 'Đã gửi bản sửa chờ duyệt', message: result.message }
-              : {
-                  title:
-                    nextStatus === ContentStatus.PENDING_REVIEW
-                      ? 'Đã gửi bài học vào hàng chờ duyệt'
-                      : 'Đã lưu bài học',
-                  message: title.trim(),
-                },
+              : { title: toastCopy.success, message: title.trim() },
           error: (err) => ({
             title: 'Lưu bài học thất bại',
             message: extractErrorMessage(err, 'Không thể lưu bài học. Vui lòng kiểm tra lại dữ liệu.'),
@@ -442,6 +460,12 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
 
         clearDraftSafely(draftStorageKey);
         setStatus(nextStatus);
+        if (
+          nextStatus === ContentStatus.PENDING_REVIEW ||
+          nextStatus === ContentStatus.PUBLISHED
+        ) {
+          setRejectionReason(null);
+        }
         setAutoSaveState(AutoSaveState.SAVED);
 
         if (!lessonId && savedId) {
@@ -535,6 +559,8 @@ export function useLessonEditorFacade(explicitLessonId?: string): UseLessonEdito
     displayOrder,
     setDisplayOrder,
     status,
+    rejectionReason,
+    reviewerName,
     mediaList,
     addMediaItem,
     removeMediaItem,

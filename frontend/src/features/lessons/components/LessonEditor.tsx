@@ -95,7 +95,6 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
   const [isCurriculumPreviewOpen, setIsCurriculumPreviewOpen] = useState(false);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
@@ -114,6 +113,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
   const access = useCmsAccess();
   const user = access.user;
   const isReviewer = access.can(CmsAction.ARCHIVE, CmsResource.LESSON);
+  const canPublish = access.can(CmsAction.REVIEW, CmsResource.LESSON);
   const {
     authorId,
     title,
@@ -135,6 +135,8 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     displayOrder,
     setDisplayOrder,
     status,
+    rejectionReason,
+    reviewerName,
     mediaList,
     addMediaItem,
     removeMediaItem,
@@ -348,8 +350,6 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
   const isInspectorVisible =
     mainTab === LessonEditorMainTab.CMS &&
     showSidebar &&
-    !isFullscreen &&
-    activeTab !== EditorViewMode.SPLIT &&
     activeTab !== EditorViewMode.PREVIEW;
 
   const canEditLesson = lessonId
@@ -367,6 +367,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
         lessonId={lessonId}
         status={status}
         isReviewer={isReviewer}
+        canPublish={canPublish}
         canEdit={canEditLesson}
         saving={saving}
         autoSaveState={autoSaveState}
@@ -428,6 +429,16 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
         />
       </div>
 
+      {status === ContentStatus.REJECTED && rejectionReason && (
+        <div
+          role="alert"
+          className="mx-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900 sm:mx-6"
+        >
+          <strong className="block font-bold">Lý do từ chối từ Người duyệt:</strong>
+          <p className="mt-1 whitespace-pre-line">{rejectionReason}</p>
+        </div>
+      )}
+
       {/* TAB 1: THÔNG TIN BÀI HỌC */}
       {mainTab === LessonEditorMainTab.INFO && (
         <LessonInfoProfileTab
@@ -436,6 +447,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
           saving={saving}
           assigneeName={assigneeName}
           assigneeRoleLabel={assigneeRoleLabel}
+          reviewerName={reviewerName}
           lastSavedTime={lastSavedTime}
           headerMeta={headerMeta}
           topics={topics.map((t) => ({ id: t.id, name: t.name }))}
@@ -478,8 +490,6 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
           <LessonEditorSubHeader
             activeTab={activeTab}
             onChangeTab={setActiveTab}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
             showLeftToc={showLeftToc}
             onToggleLeftToc={() => setShowLeftToc(!showLeftToc)}
           />
@@ -489,12 +499,10 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
 
       {mainTab === LessonEditorMainTab.CMS && showCmsWorkspace && (
             <div
-              className={`flex flex-col lg:flex-row gap-4 items-stretch transition-all ${
-                isFullscreen ? 'fixed inset-0 z-50 bg-slate-100 p-4' : ''
-              }`}
-              style={{ minHeight: isFullscreen ? '100vh' : 'calc(100vh - 135px)' }}
+              className="flex flex-col lg:flex-row gap-4 items-stretch transition-all"
+              style={{ minHeight: 'calc(100vh - 135px)' }}
             >
-              {showLeftToc && !isFullscreen && (
+              {showLeftToc && (
                 <LessonLeftToolSidebar
                   isCollapsed={isLeftSidebarCollapsed}
                   onCollapse={() => setIsLeftSidebarCollapsed(true)}
@@ -517,8 +525,6 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
                     inline
                     activeTab={activeTab}
                     onChangeTab={setActiveTab}
-                    isFullscreen={isFullscreen}
-                    onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
                     showLeftToc={showLeftToc}
                     onToggleLeftToc={() => setShowLeftToc(!showLeftToc)}
                     showSidebar={showSidebar}
@@ -569,13 +575,8 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
                 </div>
               </section>
 
-              {/* Cột 2 (Nếu chọn Chế độ chia đôi) */}
-              {activeTab === EditorViewMode.SPLIT && (
-                <div className="flex-1 min-w-0 h-full">{renderPreview(true)}</div>
-              )}
-
               {/* Cột 3: Sidebar Thuộc tính khối bên phải */}
-              {showSidebar && !isFullscreen && activeTab !== EditorViewMode.SPLIT && (
+              {showSidebar && (
                 <LessonPropertiesPanel
                   onClose={() => setShowSidebar(false)}
                   onOpenInfoTab={() => setMainTab(LessonEditorMainTab.INFO)}

@@ -62,3 +62,28 @@ export function resolveBackendAssetUrl(value?: string | null): string {
 
   return `${API_BASE_URL}${trimmed.startsWith('/') ? trimmed : `/${trimmed}`}`;
 }
+
+const UPLOADS_PATH_PREFIX = '/uploads/';
+const LOCAL_UPLOAD_URL_REGEX = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/uploads\//i;
+
+/**
+ * Kiểm tra đường dẫn có phải tệp tải lên nội bộ (`/uploads/...`, `localhost:5000/uploads/...`,
+ * hoặc `${API_BASE_URL}/uploads/...`) để ẩn URL thô khỏi các ô nhập liệu người dùng.
+ */
+export function isInternalUploadUrl(value?: string | null): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith(UPLOADS_PATH_PREFIX) ||
+    LOCAL_UPLOAD_URL_REGEX.test(trimmed) ||
+    trimmed.startsWith(`${API_BASE_URL}${UPLOADS_PATH_PREFIX}`)
+  );
+}
+
+/**
+ * Trả chuỗi rỗng nếu giá trị là URL upload nội bộ để ô dán URL ngoài không lộ đường dẫn server.
+ */
+export function maskInternalUrlForInput(value?: string | null): string {
+  return isInternalUploadUrl(value) ? '' : (value ?? '');
+}

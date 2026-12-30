@@ -15,17 +15,11 @@ import {
   BarChart3,
   RotateCcw,
 } from 'lucide-react';
-import { formatExamTime } from '../utils/practice-quiz.helper';
+import { formatExamTime, type ExamDisplayUnit } from '../utils/practice-quiz.helper';
 import type { ExamDialog } from '../facades/usePracticeExam';
 import { KeyboardKey } from '@/constants/enums';
 
 export const EXAM_TIME_WARNING_SECONDS = 60;
-
-export enum ExamQuestionFilter {
-  ALL = 'all',
-  UNANSWERED = 'unanswered',
-  FLAGGED = 'flagged',
-}
 
 export interface CurriculumReturnContext {
   readonly href: string;
@@ -100,19 +94,16 @@ interface PracticeExamSidebarProps {
   onStartExam: () => void;
   onSubmitExam: () => void;
   onResetExam: () => void;
-  answered: boolean[];
-  questionIds: string[];
-  flaggedIds: ReadonlySet<string>;
-  activeFilter: ExamQuestionFilter;
-  onFilterChange: (filter: ExamQuestionFilter) => void;
+  displayUnits: ExamDisplayUnit[];
   currentPageQuestionIndices?: ReadonlySet<number>;
-  correctness: boolean[] | null;
   scorePercent: number;
   correctCount: number;
   wrongCount: number;
+  totalGradableQuestions?: number;
+  hasPassageQuestions?: boolean;
   showWrongOnly: boolean;
   onToggleWrongOnly: () => void;
-  onJumpToQuestion: (index: number) => void;
+  onJumpToUnit: (unit: ExamDisplayUnit) => void;
   isStaff: boolean;
   onOpenStatistics: () => void;
   returnHref?: string | null;
@@ -142,61 +133,15 @@ function resolveNavigatorCellClass(
 }
 
 function buildNavigatorAriaLabel(
-  index: number,
+  displayNumber: number,
   isAnswered: boolean,
   isFlagged: boolean,
   submitted: boolean,
 ): string {
-  const parts = [`Câu ${index + 1}`];
+  const parts = [`Câu ${displayNumber}`];
   if (isFlagged) parts.push('đã ghim');
   if (!submitted) parts.push(isAnswered ? 'đã làm' : 'chưa làm');
   return parts.join(', ');
-}
-
-function NavigatorFilterStrip({
-  activeFilter,
-  totalCount,
-  unansweredCount,
-  flaggedCount,
-  onFilterChange,
-}: {
-  readonly activeFilter: ExamQuestionFilter;
-  readonly totalCount: number;
-  readonly unansweredCount: number;
-  readonly flaggedCount: number;
-  readonly onFilterChange: (filter: ExamQuestionFilter) => void;
-}) {
-  const options: ReadonlyArray<{
-    readonly key: ExamQuestionFilter;
-    readonly label: string;
-    readonly count: number;
-    readonly activeClass: string;
-  }> = [
-    { key: ExamQuestionFilter.ALL, label: 'Tất cả', count: totalCount, activeClass: 'bg-[#8B261E] text-white border-[#8B261E]' },
-    { key: ExamQuestionFilter.UNANSWERED, label: 'Chưa làm', count: unansweredCount, activeClass: 'bg-[#8B261E] text-white border-[#8B261E]' },
-    { key: ExamQuestionFilter.FLAGGED, label: 'Đã ghim', count: flaggedCount, activeClass: 'bg-amber-500 text-white border-amber-500' },
-  ];
-
-  return (
-    <div role="group" aria-label="Lọc câu hỏi trong bài thi" className="grid grid-cols-3 gap-1.5 mb-3">
-      {options.map((opt) => {
-        const isActive = activeFilter === opt.key;
-        return (
-          <button
-            key={opt.key}
-            type="button"
-            onClick={() => onFilterChange(opt.key)}
-            aria-pressed={isActive}
-            className={`rounded-lg border px-1.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              isActive ? opt.activeClass : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100'
-            }`}
-          >
-            {opt.label} ({opt.count})
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 function ExamTimerCard({
@@ -249,6 +194,7 @@ function ExamSubmittedFooter({
   correctCount,
   wrongCount,
   totalQuestions,
+  isSubQuestionCount = false,
   showWrongOnly,
   onToggleWrongOnly,
   onResetExam,
@@ -262,6 +208,7 @@ function ExamSubmittedFooter({
   readonly correctCount: number;
   readonly wrongCount: number;
   readonly totalQuestions: number;
+  readonly isSubQuestionCount?: boolean;
   readonly showWrongOnly: boolean;
   readonly onToggleWrongOnly: () => void;
   readonly onResetExam: () => void;
@@ -278,9 +225,9 @@ function ExamSubmittedFooter({
         <strong className="text-base text-stone-900">{scorePercent}%</strong>
       </div>
       <div className="flex items-center justify-between text-xs text-stone-600 mb-3">
-        <span>Số câu đúng:</span>
+        <span>{isSubQuestionCount ? 'Số ý đúng:' : 'Số câu đúng:'}</span>
         <strong className="text-emerald-700 font-bold">
-          {correctCount}/{totalQuestions} câu
+          {correctCount}/{totalQuestions} {isSubQuestionCount ? 'ý đúng' : 'câu đúng'}
         </strong>
       </div>
 
@@ -369,19 +316,16 @@ export function PracticeExamSidebar({
   onStartExam,
   onSubmitExam,
   onResetExam,
-  answered,
-  questionIds,
-  flaggedIds,
-  activeFilter,
-  onFilterChange,
+  displayUnits,
   currentPageQuestionIndices,
-  correctness,
   scorePercent,
   correctCount,
   wrongCount,
+  totalGradableQuestions,
+  hasPassageQuestions = false,
   showWrongOnly,
   onToggleWrongOnly,
-  onJumpToQuestion,
+  onJumpToUnit,
   isStaff,
   onOpenStatistics,
   returnHref,
@@ -391,10 +335,11 @@ export function PracticeExamSidebar({
 }: PracticeExamSidebarProps) {
   const displaySeconds = examStarted ? timeLeft : totalTimeMinutes * 60;
   const isTimeRunningOut = timeLeft <= EXAM_TIME_WARNING_SECONDS && examStarted && !submitted;
-  const totalQuestions = answered.length;
-  const answeredCount = answered.filter(Boolean).length;
-  const unansweredCount = totalQuestions - answeredCount;
-  const flaggedCount = questionIds.filter((id) => flaggedIds.has(id)).length;
+  const totalUnits = displayUnits.length;
+  const answeredUnits = displayUnits.filter((unit) => unit.isAnswered).length;
+  const submittedTotalQuestions = totalGradableQuestions ?? totalUnits;
+  const isSubQuestionCount = hasPassageQuestions || submittedTotalQuestions !== totalUnits;
+  const submittedWrongCount = Math.max(0, submittedTotalQuestions - correctCount);
 
   return (
     <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
@@ -410,40 +355,35 @@ export function PracticeExamSidebar({
         <div className="flex items-center justify-between mb-3 text-xs font-bold text-stone-700">
           <span>Mục lục câu hỏi</span>
           <span>
-            {submitted ? `${correctCount} đúng · ${wrongCount} sai` : `${answeredCount}/${totalQuestions} đã làm`}
+            {submitted
+              ? `${correctCount} đúng · ${submittedWrongCount} sai`
+              : `${answeredUnits}/${totalUnits} đã làm`}
           </span>
         </div>
 
-        {!submitted && (
-          <NavigatorFilterStrip
-            activeFilter={activeFilter}
-            totalCount={totalQuestions}
-            unansweredCount={unansweredCount}
-            flaggedCount={flaggedCount}
-            onFilterChange={onFilterChange}
-          />
-        )}
-
         <div className="grid grid-cols-5 gap-2 mb-3">
-          {answered.map((isAnswered, idx) => {
-            const qId = questionIds[idx];
-            const isFlagged = Boolean(qId && flaggedIds.has(qId));
-            const isOnCurrentPage = Boolean(currentPageQuestionIndices?.has(idx));
+          {displayUnits.map((unit) => {
+            const isOnCurrentPage = Boolean(currentPageQuestionIndices?.has(unit.questionIndex));
             return (
               <button
-                key={qId ?? idx}
+                key={unit.domId}
                 type="button"
-                onClick={() => onJumpToQuestion(idx)}
-                aria-label={buildNavigatorAriaLabel(idx, isAnswered, isFlagged, submitted)}
+                onClick={() => onJumpToUnit(unit)}
+                aria-label={buildNavigatorAriaLabel(
+                  unit.displayNumber,
+                  unit.isAnswered,
+                  unit.isFlagged,
+                  submitted,
+                )}
                 className={`relative h-9 rounded-lg font-bold text-xs flex items-center justify-center transition-all cursor-pointer border ${resolveNavigatorCellClass(
-                  isAnswered,
-                  isFlagged,
-                  correctness?.[idx],
+                  unit.isAnswered,
+                  unit.isFlagged,
+                  unit.isCorrect,
                   isOnCurrentPage,
                 )}`}
               >
-                {idx + 1}
-                {isFlagged && (
+                {unit.displayNumber}
+                {unit.isFlagged && (
                   <span
                     aria-hidden="true"
                     className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
@@ -473,7 +413,8 @@ export function PracticeExamSidebar({
             scorePercent={scorePercent}
             correctCount={correctCount}
             wrongCount={wrongCount}
-            totalQuestions={totalQuestions}
+            totalQuestions={submittedTotalQuestions}
+            isSubQuestionCount={isSubQuestionCount}
             showWrongOnly={showWrongOnly}
             onToggleWrongOnly={onToggleWrongOnly}
             onResetExam={onResetExam}

@@ -150,32 +150,45 @@ export function isAnswerCorrect(q: QuizQuestion, answer: QuizAnswer): boolean {
   return gradeQuestion(q, answer).isCorrect;
 }
 
-/** Chấm cả bài theo đáp án lưu trong đề — hỗ trợ chấm từng phần cho PASSAGE_GROUP. */
+/** Đếm số đơn vị câu chấm điểm: mỗi câu đơn = 1, mỗi câu con trong PASSAGE_GROUP = 1. */
+export function countGradableUnits(questions: QuizQuestion[]): number {
+  let total = 0;
+  for (const q of questions) {
+    total +=
+      q.type === QuizQuestionType.PASSAGE_GROUP
+        ? (q.subQuestions?.length ?? 0)
+        : 1;
+  }
+  return total;
+}
+
+/** Chấm cả bài theo đáp án lưu trong đề — mỗi câu con trong PASSAGE_GROUP được tính như 1 câu riêng lẻ. */
 export function gradeQuizAttempt(
   questions: QuizQuestion[],
   answers: Record<string, QuizAnswer>,
 ): QuizGradingResult {
   const results: Record<string, boolean> = {};
   const subResults: Record<string, Record<string, boolean>> = {};
-  let totalEarnedRatio = 0;
+  let correctCount = 0;
 
   for (const q of questions) {
     const outcome = gradeQuestion(q, answers[q.id]);
     results[q.id] = outcome.isCorrect;
-    totalEarnedRatio += outcome.earnedRatio;
     if (outcome.subResults) {
       subResults[q.id] = outcome.subResults;
+      correctCount += Object.values(outcome.subResults).filter(Boolean).length;
+    } else if (outcome.isCorrect) {
+      correctCount += 1;
     }
   }
 
-  const correctCount = Object.values(results).filter(Boolean).length;
-  const totalQuestions = questions.length;
+  const totalQuestions = countGradableUnits(questions);
   return {
     correctCount,
     totalQuestions,
     scorePercent:
       totalQuestions > 0
-        ? Math.round((totalEarnedRatio / totalQuestions) * 100)
+        ? Math.round((correctCount / totalQuestions) * 100)
         : 0,
     results,
     ...(Object.keys(subResults).length > 0 ? { subResults } : {}),

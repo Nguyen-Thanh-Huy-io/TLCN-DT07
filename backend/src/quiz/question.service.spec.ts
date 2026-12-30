@@ -1,6 +1,10 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { DifficultyLevel } from '@prisma/client';
+import { DifficultyLevel, UserRole } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { QuestionService } from './question.service';
 import { DEFAULT_QUESTION_POINTS } from './quiz.constant';
@@ -18,6 +22,7 @@ describe('QuestionService — Ngân hàng câu hỏi', () => {
       delete: jest.fn(),
     },
     quizAttemptAnswer: { groupBy: jest.fn() },
+    authUser: { findMany: jest.fn().mockResolvedValue([]) },
   };
 
   const singleChoice = {
@@ -120,5 +125,208 @@ describe('QuestionService — Ngân hàng câu hỏi', () => {
     prisma.question.findUnique.mockResolvedValue(null);
 
     await expect(service.remove('khong-co')).rejects.toThrow(NotFoundException);
+  });
+
+  describe('quyền sở hữu & người tạo (createdBy / creatorName)', () => {
+    const editor = { userId: 'ed-1', role: UserRole.MODERATOR };
+    const admin = { userId: 'adm-1', role: UserRole.ADMIN };
+
+    it('create lưu đúng createdBy từ actor', async () => {
+      await service.create({ ...singleChoice }, editor);
+
+      expect(prisma.question.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            createdBy: 'ed-1',
+          }),
+        }),
+      );
+    });
+
+    it('MODERATOR được sửa/xóa câu hỏi của chính mình', async () => {
+      prisma.question.findUnique.mockResolvedValue({
+        id: 'q-1',
+        createdBy: 'ed-1',
+      });
+
+      await expect(
+        service.update('q-1', { ...singleChoice }, editor),
+      ).resolves.toBeDefined();
+      await expect(service.remove('q-1', editor)).resolves.toMatchObject({
+        success: true,
+      });
+    });
+
+    it('MODERATOR bị chặn 403 khi sửa/xóa câu hỏi của người khác hoặc createdBy = null', async () => {
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: 'ed-2',
+      });
+      await expect(
+        service.update('q-1', { ...singleChoice }, editor),
+      ).rejects.toThrow(ForbiddenException);
+
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: 'ed-2',
+      });
+      await expect(service.remove('q-1', editor)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: null,
+      });
+      await expect(
+        service.update('q-1', { ...singleChoice }, editor),
+      ).rejects.toThrow(ForbiddenException);
+
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: null,
+      });
+      await expect(service.remove('q-1', editor)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('ADMIN cũng bị chặn 403 khi xem/sửa/xóa câu hỏi của người khác hoặc createdBy = null', async () => {
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: 'ed-2',
+      });
+      await expect(service.findOne('q-1', admin)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: 'ed-2',
+      });
+      await expect(
+        service.update('q-1', { ...singleChoice }, admin),
+      ).rejects.toThrow(ForbiddenException);
+
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: 'ed-2',
+      });
+      await expect(service.remove('q-1', admin)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: null,
+      });
+      await expect(
+        service.update('q-1', { ...singleChoice }, admin),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('ADMIN được sửa/xóa câu hỏi của chính mình', async () => {
+      prisma.question.findUnique.mockResolvedValue({
+        id: 'q-1',
+        createdBy: 'adm-1',
+      });
+
+      await expect(
+        service.update('q-1', { ...singleChoice }, admin),
+      ).resolves.toBeDefined();
+      await expect(service.remove('q-1', admin)).resolves.toMatchObject({
+        success: true,
+      });
+    });
+
+    it('findAll lọc theo createdBy với cả MODERATOR và ADMIN; SUPERADMIN xem tổng thể', async () => {
+      prisma.question.findMany.mockResolvedValue([]);
+      prisma.question.count.mockResolvedValue(0);
+      prisma.quizAttemptAnswer.groupBy.mockResolvedValue([]);
+
+      await service.findAll({}, editor);
+      expect(prisma.question.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { createdBy: 'ed-1' },
+        }),
+      );
+
+      await service.findAll({}, admin);
+      expect(prisma.question.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { createdBy: 'adm-1' },
+        }),
+      );
+
+      await service.findAll({}, { userId: 'sa-1', role: UserRole.SUPERADMIN });
+      expect(prisma.question.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {},
+        }),
+      );
+    });
+
+    it('SUPERADMIN được xóa khẩn cấp câu hỏi của người khác nhưng vẫn bị chặn 403 khi sửa', async () => {
+      const superAdmin = { userId: 'sa-1', role: UserRole.SUPERADMIN };
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: 'ed-2',
+      });
+      await expect(service.remove('q-1', superAdmin)).resolves.toMatchObject({
+        success: true,
+      });
+
+      prisma.question.findUnique.mockResolvedValueOnce({
+        id: 'q-1',
+        createdBy: 'ed-2',
+      });
+      await expect(
+        service.update('q-1', { ...singleChoice }, superAdmin),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('findAll trả createdBy & creatorName bằng đúng 1 batch query authUser.findMany', async () => {
+      prisma.question.findMany.mockResolvedValueOnce([
+        { id: 'q-1', createdBy: 'ed-1' },
+        { id: 'q-2', createdBy: 'ed-2' },
+        { id: 'q-3', createdBy: null },
+      ]);
+      prisma.question.count.mockResolvedValueOnce(3);
+      prisma.quizAttemptAnswer.groupBy.mockResolvedValueOnce([]);
+      prisma.authUser.findMany.mockResolvedValueOnce([
+        {
+          id: 'ed-1',
+          username: 'editor1',
+          role: UserRole.MODERATOR,
+          userProfile: {
+            firstName: 'Bình',
+            lastName: 'Trần',
+            avatarUrl: null,
+            bio: null,
+          },
+        },
+        {
+          id: 'ed-2',
+          username: 'editor2',
+          role: UserRole.MODERATOR,
+          userProfile: null,
+        },
+      ]);
+
+      const page = await service.findAll({});
+
+      expect(prisma.authUser.findMany).toHaveBeenCalledTimes(1);
+      expect(
+        page.items.map((q) => ({
+          id: q.id,
+          createdBy: q.createdBy,
+          creatorName: q.creatorName,
+        })),
+      ).toEqual([
+        { id: 'q-1', createdBy: 'ed-1', creatorName: 'Trần Bình' },
+        { id: 'q-2', createdBy: 'ed-2', creatorName: 'editor2' },
+        { id: 'q-3', createdBy: null, creatorName: null },
+      ]);
+    });
   });
 });

@@ -4,13 +4,20 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentStatus, Prisma } from '@prisma/client';
+import { ACCESS_MESSAGES } from '../common/access/access.constant';
 import {
+  assertCanReadManagedContent,
+  canArchiveOwnedContent,
+  isArchiveStatusOnlyPatch,
+  isReviewerActor,
   isSuperAdminActor,
+  resolveOwnerRoleForArchive,
   type ContentActor,
 } from '../common/access/content-ownership.policy';
 import {
@@ -19,12 +26,18 @@ import {
   ReviewedContentKind,
   type ContentReviewedPayload,
 } from '../common/constants/content-review-events.constant';
+import { PUBLIC_LANDING_CACHE_KEY } from '../common/constants/cache-keys.constant';
 import { PrismaService } from '../common/services/prisma.service';
+import { loadAuthorNames, UNKNOWN_AUTHOR } from '../common/utils/author-names';
+import { RedisService } from '../common/services/redis.service';
 import { SlugService } from '../common/services/slug.service';
+import { invalidateAllPublicCaches } from '../public-content/public-ttl-cache';
 import { validateHistoricalYearRange } from '../common/utils/historical-date.parser';
 import {
   CreateTimelineDto,
   QueryTimelineDto,
+  ReviewTimelineDto,
+  ReviewTimelineStatus,
   TimelineNodeInputDto,
   UpdateTimelineDto,
 } from './dto/timeline.dto';
@@ -35,7 +48,11 @@ export const TIMELINE_MESSAGES = {
     `Đường dẫn "${slug}" đã được dùng cho dòng thời gian khác`,
   ARTICLE_NOT_FOUND: 'Có mốc trỏ tới bài viết không tồn tại',
   TOPIC_REQUIRED_FOR_PUBLISH:
-    'Cần gắn Chủ đề trước khi xuất bản dòng thời gian',
+    'Cần gắn Chủ đề trước khi gửi duyệt hoặc xuất bản dòng thời gian',
+  NODE_DATE_REQUIRED_FOR_REVIEW: (missingSummary: string) =>
+    `Mỗi mốc cần có ít nhất Năm hoặc Nhãn niên đại trước khi gửi duyệt/xuất bản (${missingSummary}).`,
+  CANNOT_DELETE_PUBLISHED:
+    'Không thể xóa dòng thời gian đang xuất bản. Hãy chuyển sang Lưu trữ trước.',
   END_YEAR_REQUIRES_START_YEAR: (order: number) =>
     `Mốc thứ ${order}: cần nhập năm bắt đầu khi đã nhập năm kết thúc.`,
   DATE_PART_REQUIRES_YEAR: (order: number) =>
@@ -45,6 +62,9 @@ export const TIMELINE_MESSAGES = {
   INVALID_DAY_FOR_MONTH: (order: number, month: number, day: number) =>
     `Mốc thứ ${order}: tháng ${month} không có ngày ${day}.`,
 } as const;
+
+const HTTP_DELETE_METHOD = 'DELETE';
+const HTTP_PATCH_METHOD = 'PATCH';
 
 const DAYS_IN_MONTH: readonly number[] = [
   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
@@ -128,18 +148,54 @@ export const TIMELINE_NODE_INCLUDE = {
 
 @Injectable()
 export class TimelineService {
+  private readonly logger = new Logger(TimelineService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly slugService: SlugService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
-  async findAll(query: QueryTimelineDto) {
-    const { page = 1, limit = 20, search, status, topicId } = query;
+  private async invalidatePublicCaches(): Promise<void> {
+    invalidateAllPublicCaches();
+    try {
+      await this.redis?.del(PUBLIC_LANDING_CACHE_KEY);
+    } catch (err) {
+      this.logger.warn(
+        `Không xóa được cache Redis key=${PUBLIC_LANDING_CACHE_KEY}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  private buildTimelineVisibilityWhere(
+    actor?: ContentActor,
+  ): Prisma.TimelineWhereInput | undefined {
+    if (!actor?.userId || !actor?.role || isSuperAdminActor(actor)) {
+      return undefined;
+    }
+    if (isReviewerActor(actor)) {
+      return {
+        OR: [
+          { authorId: actor.userId },
+          { status: { not: ContentStatus.DRAFT } },
+        ],
+      };
+    }
+    return {
+      OR: [{ authorId: actor.userId }, { status: ContentStatus.PUBLISHED }],
+    };
+  }
+
+  async findAll(query: QueryTimelineDto, actor?: ContentActor) {
+    const { page = 1, limit = 20, search, status, topicId, mine } = query;
+    const visibility = this.buildTimelineVisibilityWhere(actor);
     const where: Prisma.TimelineWhereInput = {
       ...(status ? { status } : {}),
       ...(topicId ? { topicId } : {}),
       ...(search ? { title: { contains: search, mode: 'insensitive' } } : {}),
+      ...(mine === true && actor?.userId ? { authorId: actor.userId } : {}),
+      ...(visibility ? { AND: [visibility] } : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.timeline.findMany({
@@ -171,7 +227,7 @@ export class TimelineService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, actor?: ContentActor) {
     const timeline = await this.prisma.timeline.findUnique({
       where: { id },
       omit: { mapTerritories: true },
@@ -184,8 +240,37 @@ export class TimelineService {
       },
     });
     if (!timeline) throw new NotFoundException(TIMELINE_MESSAGES.NOT_FOUND(id));
-    const author = await this.loadAuthorById(timeline.authorId);
-    return { ...timeline, author };
+    assertCanReadManagedContent(
+      { status: timeline.status, createdBy: timeline.authorId },
+      actor,
+    );
+    const [author, reviewerName] = await Promise.all([
+      this.loadAuthorById(timeline.authorId),
+      this.resolveReviewerName(timeline.id),
+    ]);
+    return { ...timeline, author, reviewerName };
+  }
+
+  private async resolveReviewerName(contentId: string): Promise<string | null> {
+    if (typeof this.prisma.contentRevision?.findFirst !== 'function') {
+      return null;
+    }
+    const latestRevision = await this.prisma.contentRevision.findFirst({
+      where: {
+        contentType: ReviewedContentKind.TIMELINE,
+        contentId,
+        reviewerId: { not: null },
+      },
+      orderBy: { reviewedAt: 'desc' },
+      select: { reviewerId: true },
+    });
+    const reviewerId = latestRevision?.reviewerId ?? null;
+    if (!reviewerId || typeof this.prisma.authUser?.findMany !== 'function') {
+      return null;
+    }
+    const nameOf = await loadAuthorNames(this.prisma, [reviewerId]);
+    const resolved = nameOf(reviewerId);
+    return resolved === UNKNOWN_AUTHOR ? null : resolved;
   }
 
   private async loadAuthorsByIds(
@@ -224,10 +309,26 @@ export class TimelineService {
     return user ? toAuthorSummary(user) : null;
   }
 
-  async create(dto: CreateTimelineDto, userId?: string) {
+  async create(dto: CreateTimelineDto, actorOrUserId?: ContentActor | string) {
+    const actor = typeof actorOrUserId === 'string' ? undefined : actorOrUserId;
+    const userId =
+      typeof actorOrUserId === 'string'
+        ? actorOrUserId
+        : (actorOrUserId?.userId ?? undefined);
+    if (dto.status === ContentStatus.PUBLISHED && !isReviewerActor(actor)) {
+      throw new ForbiddenException(
+        ACCESS_MESSAGES.EDITORIAL_PUBLISH_VIA_REVIEW,
+      );
+    }
     const { nodes, ...data } = dto;
     await this.validateNodes(nodes);
     this.assertPublishable(data.status, data.topicId);
+    if (
+      data.status === ContentStatus.PENDING_REVIEW ||
+      data.status === ContentStatus.PUBLISHED
+    ) {
+      this.assertNodesHaveDateForReview(nodes);
+    }
     const slug = dto.slug
       ? await this.assertSlugFree(dto.slug)
       : await this.slugService.generateUnique(dto.title, (s) =>
@@ -236,6 +337,9 @@ export class TimelineService {
     const created = await this.prisma.timeline.create({
       data: {
         ...data,
+        ...(data.status === ContentStatus.PUBLISHED
+          ? { rejectionReason: null }
+          : {}),
         authorId: userId ?? null,
         slug,
         nodes: nodes?.length
@@ -243,21 +347,58 @@ export class TimelineService {
           : undefined,
       },
     });
+    if (dto.status === ContentStatus.PENDING_REVIEW) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
+        kind: ReviewedContentKind.TIMELINE,
+        contentId: created.id,
+        title: dto.title,
+        authorId: userId ?? null,
+        linkUrl: '/review?tab=TIMELINE',
+      });
+    }
+    await this.invalidatePublicCaches();
     return this.findOne(created.id);
   }
 
-  private assertCanManageTimeline(
-    authorId: string | null,
+  private async assertCanManageTimeline(
+    current: { authorId: string | null; status: ContentStatus },
     actor?: ContentActor,
-  ): void {
-    if (!actor?.role || isSuperAdminActor(actor)) {
+    options?: { method?: string; body?: unknown },
+  ): Promise<void> {
+    if (!actor?.role) {
       return;
     }
-    if (!actor.userId || authorId !== actor.userId) {
+    const method = (options?.method ?? '').toUpperCase();
+    const isArchiveToggle = isArchiveStatusOnlyPatch(
+      method,
+      options?.body,
+      current.status,
+    );
+    if (isSuperAdminActor(actor)) {
+      if (method === HTTP_DELETE_METHOD || isArchiveToggle) {
+        return;
+      }
       throw new ForbiddenException(
-        'Bạn chỉ có thể chỉnh sửa hoặc xóa dòng thời gian do chính mình tạo.',
+        ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE,
       );
     }
+    if (actor.userId && current.authorId === actor.userId) {
+      return;
+    }
+    if (isArchiveToggle && isReviewerActor(actor)) {
+      const ownerRole = await resolveOwnerRoleForArchive(
+        this.prisma,
+        actor,
+        current.authorId,
+      );
+      if (canArchiveOwnedContent(actor, current.authorId, ownerRole)) {
+        return;
+      }
+      throw new ForbiddenException(ACCESS_MESSAGES.ARCHIVE_HIERARCHY_FORBIDDEN);
+    }
+    throw new ForbiddenException(
+      'Bạn chỉ có thể chỉnh sửa hoặc xóa dòng thời gian do chính mình tạo.',
+    );
   }
 
   async update(
@@ -280,19 +421,48 @@ export class TimelineService {
         authorId: true,
         title: true,
         rejectionReason: true,
+        nodes: {
+          select: { title: true, year: true, dateText: true },
+          orderBy: { displayOrder: 'asc' },
+        },
       },
     });
     if (!current) throw new NotFoundException(TIMELINE_MESSAGES.NOT_FOUND(id));
-    this.assertCanManageTimeline(current.authorId, actor);
+    await this.assertCanManageTimeline(current, actor, {
+      method: HTTP_PATCH_METHOD,
+      body: dto,
+    });
     if (dto.slug && dto.slug !== current.slug)
       await this.assertSlugFree(dto.slug, id);
     const { nodes, rejectionReason, ...rest } = dto;
     await this.validateNodes(nodes);
 
+    if (
+      dto.status === ContentStatus.PUBLISHED &&
+      current.status !== ContentStatus.PUBLISHED &&
+      !isReviewerActor(actor)
+    ) {
+      throw new ForbiddenException(
+        ACCESS_MESSAGES.EDITORIAL_PUBLISH_VIA_REVIEW,
+      );
+    }
+
     const effectiveTopicId =
       rest.topicId !== undefined ? rest.topicId : current.topicId;
-    this.assertPublishable(rest.status ?? current.status, effectiveTopicId);
+    const effectiveStatus = rest.status ?? current.status;
+    this.assertPublishable(effectiveStatus, effectiveTopicId);
+    if (
+      effectiveStatus === ContentStatus.PENDING_REVIEW ||
+      effectiveStatus === ContentStatus.PUBLISHED
+    ) {
+      this.assertNodesHaveDateForReview(
+        nodes !== undefined ? nodes : current.nodes,
+      );
+    }
 
+    const isSubmitting =
+      dto.status === ContentStatus.PENDING_REVIEW &&
+      current.status !== ContentStatus.PENDING_REVIEW;
     const { nextRejectionReason, reviewEvent } = this.resolveReviewTransition(
       id,
       current,
@@ -315,10 +485,97 @@ export class TimelineService {
       }
     });
 
-    if (reviewEvent) {
+    if (isSubmitting) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
+        kind: ReviewedContentKind.TIMELINE,
+        contentId: id,
+        title: rest.title ?? current.title,
+        authorId: current.authorId ?? reviewerId ?? null,
+        linkUrl: '/review?tab=TIMELINE',
+      });
+    } else if (reviewEvent) {
       this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, reviewEvent);
     }
 
+    await this.invalidatePublicCaches();
+    return this.findOne(id);
+  }
+
+  async review(
+    id: string,
+    dto: ReviewTimelineDto,
+    actorOrReviewerId?: ContentActor | string,
+  ) {
+    const reviewerId =
+      typeof actorOrReviewerId === 'string'
+        ? actorOrReviewerId
+        : (actorOrReviewerId?.userId ?? undefined);
+    const current = await this.prisma.timeline.findUnique({
+      where: { id },
+      select: {
+        slug: true,
+        topicId: true,
+        status: true,
+        authorId: true,
+        title: true,
+        nodes: {
+          select: { title: true, year: true, dateText: true },
+          orderBy: { displayOrder: 'asc' },
+        },
+      },
+    });
+    if (!current) throw new NotFoundException(TIMELINE_MESSAGES.NOT_FOUND(id));
+    if (current.status !== ContentStatus.PENDING_REVIEW) {
+      throw new BadRequestException(
+        'Chỉ duyệt được dòng thời gian đang ở trạng thái chờ duyệt.',
+      );
+    }
+    if (reviewerId && current.authorId && current.authorId === reviewerId) {
+      throw new ForbiddenException(
+        'Không thể tự duyệt dòng thời gian do chính mình tạo.',
+      );
+    }
+
+    if (dto.status === ReviewTimelineStatus.PUBLISHED) {
+      this.assertPublishable(ContentStatus.PUBLISHED, current.topicId);
+      this.assertNodesHaveDateForReview(current.nodes);
+      await this.prisma.timeline.update({
+        where: { id },
+        data: { status: ContentStatus.PUBLISHED, rejectionReason: null },
+      });
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
+        kind: ReviewedContentKind.TIMELINE,
+        decision: ReviewDecision.APPROVED,
+        contentId: id,
+        title: current.title,
+        authorId: current.authorId,
+        reviewerId,
+        reason: null,
+        linkUrl: `/timelines/${id}`,
+      });
+      await this.invalidatePublicCaches();
+      return this.findOne(id);
+    }
+
+    const trimmed = dto.rejectionReason?.trim() ?? '';
+    if (!trimmed) {
+      throw new BadRequestException('Vui lòng nhập lý do từ chối.');
+    }
+    await this.prisma.timeline.update({
+      where: { id },
+      data: { status: ContentStatus.REJECTED, rejectionReason: trimmed },
+    });
+    this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
+      kind: ReviewedContentKind.TIMELINE,
+      decision: ReviewDecision.REJECTED,
+      contentId: id,
+      title: current.title,
+      authorId: current.authorId,
+      reviewerId,
+      reason: trimmed,
+      linkUrl: `/timelines/${id}`,
+    });
+    await this.invalidatePublicCaches();
     return this.findOne(id);
   }
 
@@ -339,7 +596,11 @@ export class TimelineService {
     const trimmedReason = rejectionReason?.trim() || null;
     const isPending = current.status === ContentStatus.PENDING_REVIEW;
 
-    if (isPending && data.status === ContentStatus.DRAFT) {
+    if (
+      isPending &&
+      (data.status === ContentStatus.DRAFT ||
+        data.status === ContentStatus.REJECTED)
+    ) {
       return {
         nextRejectionReason: trimmedReason,
         reviewEvent: {
@@ -469,8 +730,14 @@ export class TimelineService {
 
   async remove(id: string, actor?: ContentActor) {
     const existing = await this.findOne(id);
-    this.assertCanManageTimeline(existing.authorId, actor);
+    await this.assertCanManageTimeline(existing, actor, {
+      method: HTTP_DELETE_METHOD,
+    });
+    if (existing.status === ContentStatus.PUBLISHED) {
+      throw new ConflictException(TIMELINE_MESSAGES.CANNOT_DELETE_PUBLISHED);
+    }
     await this.prisma.timeline.delete({ where: { id } });
+    await this.invalidatePublicCaches();
     return { success: true };
   }
 
@@ -565,15 +832,51 @@ export class TimelineService {
     return slug;
   }
 
-  /** Timeline PUBLISHED luôn phải có Topic, để `periodSlugOf` ở trang công khai luôn khớp được. */
+  /** Timeline PENDING_REVIEW / PUBLISHED luôn phải có Topic, để `periodSlugOf` ở trang công khai luôn khớp được. */
   private assertPublishable(
     status: ContentStatus | undefined,
     topicId: string | null | undefined,
   ) {
-    if (status === ContentStatus.PUBLISHED && !topicId) {
+    if (
+      (status === ContentStatus.PENDING_REVIEW ||
+        status === ContentStatus.PUBLISHED) &&
+      !topicId
+    ) {
       throw new BadRequestException(
         TIMELINE_MESSAGES.TOPIC_REQUIRED_FOR_PUBLISH,
       );
     }
+  }
+
+  private assertNodesHaveDateForReview(
+    nodes?: ReadonlyArray<{
+      title: string;
+      year?: number | null;
+      dateText?: string | null;
+    }>,
+  ) {
+    if (!nodes?.length) return;
+    const missingLabels: string[] = [];
+    nodes.forEach((node, idx) => {
+      const hasYear =
+        node.year !== null && node.year !== undefined && node.year !== 0;
+      const hasDateText = Boolean(node.dateText?.trim());
+      if (!hasYear && !hasDateText) {
+        const trimmedTitle = node.title?.trim();
+        missingLabels.push(
+          trimmedTitle
+            ? `Mốc #${idx + 1} "${trimmedTitle}"`
+            : `Mốc #${idx + 1}`,
+        );
+      }
+    });
+    if (!missingLabels.length) return;
+    const preview = missingLabels.slice(0, 3).join(', ');
+    const extraCount = missingLabels.length - 3;
+    const summary =
+      extraCount > 0 ? `${preview} và ${extraCount} mốc khác` : preview;
+    throw new BadRequestException(
+      TIMELINE_MESSAGES.NODE_DATE_REQUIRED_FOR_REVIEW(summary),
+    );
   }
 }

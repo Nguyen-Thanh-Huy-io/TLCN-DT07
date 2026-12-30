@@ -1,6 +1,7 @@
 export interface TimelineValidationNodeInput {
   readonly key: string;
   readonly title: string;
+  readonly dateText?: string | null;
   readonly year: number | null;
   readonly month: number | null;
   readonly day: number | null;
@@ -19,6 +20,7 @@ export interface TimelineNodeFieldErrors {
 
 export interface TimelineNodeValidation {
   readonly errors: TimelineNodeFieldErrors;
+  readonly publishDateError: string | null;
   readonly warnings: string[];
   readonly hasErrors: boolean;
   readonly hasOrderWarning: boolean;
@@ -35,6 +37,7 @@ export interface TimelineEditorValidationResult {
   readonly titleError: string | null;
   readonly slugError: string | null;
   readonly publishTopicError: string | null;
+  readonly publishNodeDateErrors: string[];
   readonly nodesByKey: Record<string, TimelineNodeValidation>;
   readonly blockingErrors: string[];
   readonly blockingNodeErrorsCount: number;
@@ -53,6 +56,8 @@ export const TIMELINE_VALIDATION_MESSAGES = {
   SLUG_INVALID: 'Đường dẫn chỉ gồm chữ thường, số và dấu gạch ngang.',
   PUBLISH_TOPIC_REQUIRED:
     'Cần gắn Chủ đề / Thời kỳ lịch sử trước khi xuất bản.',
+  PUBLISH_NODE_DATE_REQUIRED:
+    'Mốc cần có ít nhất Năm hoặc Nhãn niên đại trước khi gửi duyệt.',
   NODE_TITLE_REQUIRED: 'Mốc chưa có tiêu đề.',
   YEAR_ZERO: 'Quy ước TCN/SCN không có năm 0.',
   END_YEAR_REQUIRES_START_YEAR:
@@ -390,6 +395,7 @@ export function validateTimelineEditor(
 
   const nodesByKey: Record<string, TimelineNodeValidation> = {};
   const blockingErrors: string[] = [];
+  const publishNodeDateErrors: string[] = [];
   if (titleError) blockingErrors.push(titleError);
   if (slugError) blockingErrors.push(slugError);
 
@@ -401,10 +407,20 @@ export function validateTimelineEditor(
     const errorMessages = Object.values(errors).filter(
       (msg): msg is string => Boolean(msg),
     );
+    const hasDateIdentity =
+      (node.year !== null && node.year !== undefined && node.year !== 0) ||
+      Boolean(node.dateText?.trim());
+    const publishDateError = hasDateIdentity
+      ? null
+      : TIMELINE_VALIDATION_MESSAGES.PUBLISH_NODE_DATE_REQUIRED;
+    if (publishDateError) {
+      publishNodeDateErrors.push(`Mốc #${index + 1}: ${publishDateError}`);
+    }
     warningsCount += warnings.length;
     blockingNodeErrorsCount += errorMessages.length;
     nodesByKey[node.key] = {
       errors,
+      publishDateError,
       warnings,
       hasErrors: errorMessages.length > 0,
       hasOrderWarning: orderWarningKeys.has(node.key),
@@ -418,6 +434,7 @@ export function validateTimelineEditor(
     titleError,
     slugError,
     publishTopicError,
+    publishNodeDateErrors,
     nodesByKey,
     blockingErrors,
     blockingNodeErrorsCount,

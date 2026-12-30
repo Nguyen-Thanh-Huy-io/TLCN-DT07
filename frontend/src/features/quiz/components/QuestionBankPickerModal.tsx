@@ -326,9 +326,6 @@ export function QuestionBankPickerModal({
                             ? 'Khó'
                             : 'Trung bình'}
                       </span>
-                      <span className="text-[10px] font-medium text-slate-400">
-                        {q.points} điểm
-                      </span>
                       {isAlreadyInQuiz && (
                         <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
                           Đã có trong đề

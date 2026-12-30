@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Search, Plus, Edit3, Trash2, CircleDot, CheckCircle2, HelpCircle, Clock, ArrowLeftRight, BookOpen, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Plus, Edit3, Trash2, CircleDot, CheckCircle2, HelpCircle, Clock, ArrowLeftRight, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/common/CommonUi';
 import { QUIZ_QUESTION_TYPE_META, QuizQuestionType } from '@/features/lessons/types/editor.types';
 import { ALL_FILTER_VALUE, DIFFICULTY_CONFIG } from '@/constants/enums';
@@ -11,6 +11,13 @@ import {
   CmsResource,
   useCmsAccess,
 } from '@/services/auth/use-cms-access';
+import { useAuthSession } from '@/services/auth/use-auth-session';
+import {
+  DEFAULT_CREATOR_LABEL,
+  QUESTION_READONLY_TOOLTIP,
+  canDeleteQuizEntity,
+  canMutateQuizEntity,
+} from '../utils/practice-quiz.helper';
 import { TopicTreeFilterButton } from './TopicTreeFilterButton';
 
 export interface OptionPreview {
@@ -61,47 +68,8 @@ export const TYPE_ICONS: Record<string, React.ComponentType<{ className?: string
   [QuizQuestionType.MATCHING]: ArrowLeftRight,
 };
 
-export function QuestionBankStats({ facade }: { facade: QuestionBankViewFacade }) {
-  const { stats } = facade;
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-      <div className="bg-white p-3.5 px-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
-        <div>
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            Tổng số câu hỏi
-          </p>
-          <p className="text-xl font-bold text-slate-900 mt-0.5">{stats.total}</p>
-        </div>
-        <span className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
-          <Layers size={16} />
-        </span>
-      </div>
-
-      <div className="bg-white p-3.5 px-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
-        <div>
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            Trắc nghiệm 1 đáp án
-          </p>
-          <p className="text-xl font-bold text-blue-600 mt-0.5">{stats.singleChoice}</p>
-        </div>
-        <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-          <CircleDot size={16} />
-        </span>
-      </div>
-
-      <div className="bg-white p-3.5 px-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
-        <div>
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            Đã dùng trong đề
-          </p>
-          <p className="text-xl font-bold text-emerald-600 mt-0.5">{stats.usedInQuiz}</p>
-        </div>
-        <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-          <BookOpen size={16} />
-        </span>
-      </div>
-    </div>
-  );
+export function QuestionBankStats(props: { readonly facade?: QuestionBankViewFacade }): null {
+  return props.facade ? null : null;
 }
 
 export function QuestionBankFilters({ facade }: { facade: QuestionBankViewFacade }) {
@@ -210,7 +178,52 @@ export function QuestionBankFilters({ facade }: { facade: QuestionBankViewFacade
   );
 }
 
+function QuestionRowActions({
+  canAuthorQuestion,
+  canEdit,
+  canDelete,
+  onEdit,
+  onDelete,
+}: {
+  canAuthorQuestion: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const deleteTitle = canDelete
+    ? canEdit
+      ? 'Xóa câu hỏi'
+      : 'Xóa khẩn cấp (Quản trị hệ thống)'
+    : QUESTION_READONLY_TOOLTIP;
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {canAuthorQuestion && (
+        <button
+          type="button"
+          onClick={onEdit}
+          disabled={!canEdit}
+          className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${canEdit ? 'text-slate-500 hover:text-blue-600 hover:bg-blue-50' : 'text-slate-300 opacity-50 cursor-not-allowed'}`}
+          title={canEdit ? 'Sửa câu hỏi' : QUESTION_READONLY_TOOLTIP}
+        >
+          <Edit3 size={14} />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onDelete}
+        disabled={!canDelete}
+        className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${canDelete ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50' : 'text-slate-300 opacity-50 cursor-not-allowed'}`}
+        title={deleteTitle}
+      >
+        <Trash2 size={14} />
+      </button>
+    </div>
+  );
+}
+
 export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }) {
+  const user = useAuthSession();
   const access = useCmsAccess();
   const canAuthorQuestion = access.can(CmsAction.EDIT, CmsResource.QUESTION);
   const { loading, selectedIds, currentPage, setCurrentPage, itemsPerPage, handleOpenCreateModal, handleOpenEditModal, handleDeleteQuestion, filteredQuestions, totalPages, paginatedQuestions, handleSelectAll, handleToggleSelectOne, isAllSelected, search, selectedType, selectedDifficulty, selectedTopicId } = facade;
@@ -305,6 +318,9 @@ export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }
                   Array.isArray(q.data?.subQuestions)
                     ? q.data.subQuestions.length
                     : 0;
+                const canEdit = canMutateQuizEntity(user, q.createdBy);
+                const canDelete = canDeleteQuizEntity(user, q.createdBy);
+                const creatorLabel = q.creatorName || DEFAULT_CREATOR_LABEL;
 
                 return (
                   <tr
@@ -447,6 +463,9 @@ export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }
                             <span className="font-medium text-[11px]">Dùng trong {q._count?.quizQuestions} đề</span>
                           </div>
                         )}
+                        <div className="text-[11px] text-slate-400 truncate max-w-[190px]" title={`Người tạo: ${creatorLabel}`}>
+                          Người tạo: <span className="font-medium text-slate-600">{creatorLabel}</span>
+                        </div>
                       </div>
                     </td>
 
@@ -457,28 +476,14 @@ export function QuestionBankTable({ facade }: { facade: QuestionBankViewFacade }
                       </Badge>
                     </td>
 
-                    {/* Actions */}
                     <td className="py-3.5 pl-2 pr-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        {canAuthorQuestion && (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditModal(q)}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition"
-                            title="Sửa câu hỏi"
-                          >
-                            <Edit3 size={14} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteQuestion(q.id)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                          title="Xóa câu hỏi"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
+                      <QuestionRowActions
+                        canAuthorQuestion={canAuthorQuestion}
+                        canEdit={canEdit}
+                        canDelete={canDelete}
+                        onEdit={() => handleOpenEditModal(q)}
+                        onDelete={() => handleDeleteQuestion(q.id)}
+                      />
                     </td>
                   </tr>
                 );

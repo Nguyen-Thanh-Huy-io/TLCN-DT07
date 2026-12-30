@@ -331,7 +331,7 @@ export function InteractiveMapBlockView({ block }: { block: MapBlockData }) {
 
       {/* Khung bản đồ tràn viền + cụm điều khiển nổi góc trên phải */}
       {hasGeo && (
-        <div className="relative">
+        <div className="relative isolate z-0">
           <div className="absolute right-3 top-3 z-[1001] flex items-center gap-1.5">
             <div
               role="group"
@@ -420,7 +420,7 @@ export function InteractiveMapBlockView({ block }: { block: MapBlockData }) {
                     isActive ? 'hisgo-map-pin-dot--active' : ''
                   }`}
                 >
-                  {idx + 1}
+                  {pin.emoji?.trim() || idx + 1}
                 </button>
               );
             })}

@@ -214,9 +214,6 @@ export function HistoricalMapExplorer({
           stepPinCount={vm.stepDisplayPins.length}
           stepPinIndex={vm.stepPinIndex}
           canStepAcrossCampaign={vm.canStepAcrossCampaign}
-          activeStopIndex={vm.syncedStopIndex >= 0 ? vm.syncedStopIndex : null}
-          totalStops={vm.campaignStops.length}
-          copied={vm.copied}
           revealCount={vm.revealCount}
           query={vm.query}
           readingArticleSlug={vm.readingArticleSlug}
@@ -228,7 +225,6 @@ export function HistoricalMapExplorer({
           onSelectStepIndex={vm.handleSelectStepIndex}
           onStepSequence={vm.handleStepSequence}
           onRevealAll={vm.handleRevealAll}
-          onCopyShareLink={vm.handleCopyShareLink}
           onMobileExpandedChange={vm.setMobileDrawerExpanded}
           onOpenArticle={(slug) => {
             vm.setQuickCheckOpen(false);

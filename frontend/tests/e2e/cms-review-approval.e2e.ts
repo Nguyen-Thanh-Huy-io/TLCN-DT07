@@ -73,13 +73,9 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
       waitUntil: 'domcontentloaded',
     });
 
-    const searchInput = page.locator('input[aria-label="Tìm bài viết"]').first();
-    await expect(searchInput).toBeVisible({ timeout: 15000 });
-    await searchInput.fill(uniqueTitle);
-
-    const articleRow = page.locator('tbody tr', { hasText: uniqueTitle }).first();
+    const articleRow = page.locator('li', { hasText: uniqueTitle }).first();
     await expect(articleRow).toBeVisible({ timeout: 15000 });
-    await articleRow.locator('button').first().click();
+    await articleRow.getByRole('link', { name: /Xem & duyệt/i }).click();
 
     // 3. Bấm Từ chối khi để trống lý do -> bị chặn (disabled); nhập lý do -> từ chối thành công
     const openRejectBtn = page.getByTestId('review-open-reject');
@@ -95,9 +91,7 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
     await expect(confirmRejectBtn).toBeEnabled();
     await confirmRejectBtn.click();
 
-    await expect(page.locator('[role="status"]').first()).toContainText(/Đã từ chối/i, {
-      timeout: 10000,
-    });
+    await expect(page).toHaveURL(/\/review(?:\?.*)?$/, { timeout: 15000 });
 
     // 4. MODERATOR mở lại bài viết, thấy lý do từ chối, sửa & gửi duyệt lại
     await switchSessionInPage(page, request, E2E_SEED_ACCOUNTS.authorEmail);
@@ -120,19 +114,15 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
     await page.goto(`${E2eRoutes.CMS_REVIEW}?tab=ARTICLE`, {
       waitUntil: 'domcontentloaded',
     });
-    const searchAgain = page.locator('input[aria-label="Tìm bài viết"]').first();
-    await expect(searchAgain).toBeVisible({ timeout: 15000 });
-    await searchAgain.fill(updatedTitle);
-
-    const resubmittedRow = page.locator('tbody tr', { hasText: updatedTitle }).first();
+    const resubmittedRow = page.locator('li', { hasText: updatedTitle }).first();
     await expect(resubmittedRow).toBeVisible({ timeout: 15000 });
-    await resubmittedRow.locator('button').first().click();
+    await resubmittedRow.getByRole('link', { name: /Xem & duyệt/i }).click();
 
     const approveBtn = page.getByTestId('review-approve-btn');
     await expect(approveBtn).toBeVisible({ timeout: 10000 });
     await approveBtn.click();
 
-    await expect(approveBtn).toBeHidden({ timeout: 15000 });
+    await expect(page).toHaveURL(/\/review(?:\?.*)?$/, { timeout: 15000 });
 
     // 6. Mở URL công khai /bai-viet/[slug] xác nhận HTTP 200 và hiển thị tiêu đề đã duyệt
     const publicRes = await page.goto(
@@ -174,12 +164,12 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
       waitUntil: 'domcontentloaded',
     });
 
-    const blogRow = page.locator('tbody tr', { hasText: uniqueBlogTitle }).first();
+    const blogRow = page.locator('li', { hasText: uniqueBlogTitle }).first();
     await expect(blogRow).toBeVisible({ timeout: 15000 });
-    await blogRow.click();
+    await blogRow.getByRole('link', { name: /Xem & duyệt/i }).click();
 
     const publishBtn = page
-      .getByRole('button', { name: 'Duyệt', exact: true })
+      .getByRole('button', { name: /Duyệt & Xuất bản/i })
       .first();
     await expect(publishBtn).toBeVisible({ timeout: 10000 });
     await publishBtn.click();
@@ -187,10 +177,9 @@ test.describe('CMS 4-Eyes Review Approval & Community Report Resolution E2E', ()
     const confirmPublishBtn = page
       .getByRole('button', { name: /Xác nhận duyệt/i })
       .first();
-    if (await confirmPublishBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await confirmPublishBtn.click();
-    }
-    await expect(blogRow).toBeHidden({ timeout: 15000 });
+    await expect(confirmPublishBtn).toBeVisible({ timeout: 5000 });
+    await confirmPublishBtn.click();
+    await expect(page).toHaveURL(/\/review(?:\?.*)?$/, { timeout: 15000 });
 
     // 3. Mở trang công khai /blog xác nhận bài viết mới đã xuất hiện
     await page.goto(E2eRoutes.BLOG, { waitUntil: 'domcontentloaded' });

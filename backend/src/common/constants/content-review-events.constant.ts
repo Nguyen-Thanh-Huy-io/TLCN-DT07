@@ -1,5 +1,6 @@
 export const CONTENT_REVIEW_EVENTS = {
   REVIEWED: 'cms.content.reviewed',
+  SUBMITTED: 'cms.content.submitted',
 } as const;
 
 export enum ReviewedContentKind {
@@ -7,6 +8,8 @@ export enum ReviewedContentKind {
   ARTICLE = 'ARTICLE',
   TIMELINE = 'TIMELINE',
   REVISION = 'REVISION',
+  LEARNING_PATH = 'LEARNING_PATH',
+  CURRICULUM_TRACK = 'CURRICULUM_TRACK',
 }
 
 export enum ReviewDecision {
@@ -23,4 +26,13 @@ export interface ContentReviewedPayload {
   readonly reviewerId?: string | null;
   readonly reason?: string | null;
   readonly linkUrl: string;
+}
+
+export interface ContentSubmittedPayload {
+  readonly kind: ReviewedContentKind;
+  readonly contentId: string;
+  readonly title: string;
+  readonly authorId: string | null | undefined;
+  readonly linkUrl: string;
+  readonly detail?: string;
 }

@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, UserRole } from '@prisma/client';
 import { ACCESS_MESSAGES, ROLE_GROUPS } from './access.constant';
 import {
   isContentStatus,
@@ -134,17 +134,69 @@ export function assertCanCreateManagedContent(actor?: ContentActor): void {
   }
 }
 
+export function canArchiveOwnedContent(
+  actor: ContentActor | undefined,
+  ownerId: string | null | undefined,
+  ownerRole?: string | null,
+): boolean {
+  if (isSuperAdminActor(actor)) {
+    return true;
+  }
+  if (ownerId && actor?.userId && actor.userId === ownerId) {
+    return true;
+  }
+  if (isReviewerActor(actor)) {
+    return (
+      !ownerId ||
+      ownerRole === UserRole.MODERATOR ||
+      ownerRole === UserRole.USER
+    );
+  }
+  return false;
+}
+
+export interface OwnerRoleLookupClient {
+  authUser?: {
+    findUnique?: (args: {
+      where: { id: string };
+      select: { role: true };
+    }) => Promise<{ role?: string | null } | null>;
+  };
+}
+
+export async function resolveOwnerRoleForArchive(
+  prisma: OwnerRoleLookupClient,
+  actor: ContentActor | undefined,
+  ownerId: string | null | undefined,
+): Promise<string | null> {
+  if (
+    !ownerId ||
+    isSuperAdminActor(actor) ||
+    (actor?.userId && actor.userId === ownerId) ||
+    !isReviewerActor(actor) ||
+    typeof prisma.authUser?.findUnique !== 'function'
+  ) {
+    return null;
+  }
+  const owner = await prisma.authUser.findUnique({
+    where: { id: ownerId },
+    select: { role: true },
+  });
+  return owner?.role ?? null;
+}
+
 /**
  * Chặn ghi (`PATCH` / `DELETE` / đề xuất bản sửa `PROPOSE`) trên bài của tác giả khác:
  * - `SUPERADMIN` (Quản trị hệ thống): tách bạch biên tập — chỉ được xóa khẩn cấp (`DELETE`)
  *   hoặc lưu trữ / khôi phục lưu trữ thuần trạng thái; KHÔNG được chỉnh sửa nội dung.
- * - `ADMIN` (Quản lý nội dung): được sửa/xóa bài của chính mình, hoặc lưu trữ / khôi phục lưu trữ thuần trạng thái.
+ * - `ADMIN` (Quản lý nội dung): được sửa/xóa bài của chính mình, hoặc lưu trữ / khôi phục lưu trữ
+ *   thuần trạng thái trên bài của `MODERATOR` / `USER` / legacy (`createdBy = null`).
  * - `MODERATOR` (Biên tập viên): chỉ được sửa/xóa/đề xuất bản sửa trên bài của chính mình.
  */
 export function assertCanWriteManagedContent(
   record: OwnedContentRecord,
   actor: ContentActor | undefined,
-  options?: { method?: string; body?: unknown },
+  options?: { method?: string; body?: unknown; ownerRole?: string | null },
 ): void {
   const method = (options?.method ?? '').toUpperCase();
   const isArchiveToggle = isArchiveStatusOnlyPatch(
@@ -162,7 +214,10 @@ export function assertCanWriteManagedContent(
     return;
   }
   if (isReviewerActor(actor) && isArchiveToggle) {
-    return;
+    if (canArchiveOwnedContent(actor, record.createdBy, options?.ownerRole)) {
+      return;
+    }
+    throw new ForbiddenException(ACCESS_MESSAGES.ARCHIVE_HIERARCHY_FORBIDDEN);
   }
   throw new ForbiddenException(ACCESS_MESSAGES.NOT_CONTENT_OWNER);
 }

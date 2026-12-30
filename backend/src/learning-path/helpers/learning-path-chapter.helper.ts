@@ -1,5 +1,4 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import type { ContentActor } from '../../common/access/content-ownership.policy';
 import { PrismaService } from '../../common/services/prisma.service';
 import { SlugService } from '../../common/services/slug.service';
@@ -51,24 +50,23 @@ export async function setChapterQuizzesRecord(
 
   const updatedItems = await prisma.$transaction(async (tx) => {
     await tx.chapterQuiz.deleteMany({ where: { chapterId } });
-    const createdList: Prisma.ChapterQuizGetPayload<{
-      include: typeof CHAPTER_QUIZZES_INCLUDE.include;
-    }>[] = [];
-    for (let idx = 0; idx < deduped.length; idx++) {
-      const entry = deduped[idx];
-      const row = await tx.chapterQuiz.create({
-        data: {
-          chapterId,
-          quizId: entry.quizId,
-          displayOrder: idx + 1,
-          passScore: entry.passScore ?? null,
-          isRequired: entry.isRequired ?? true,
-        },
-        include: CHAPTER_QUIZZES_INCLUDE.include,
-      });
-      createdList.push(row);
+    if (deduped.length === 0) {
+      return [];
     }
-    return createdList;
+    await tx.chapterQuiz.createMany({
+      data: deduped.map((entry, idx) => ({
+        chapterId,
+        quizId: entry.quizId,
+        displayOrder: idx + 1,
+        passScore: entry.passScore ?? null,
+        isRequired: entry.isRequired ?? true,
+      })),
+    });
+    return tx.chapterQuiz.findMany({
+      where: { chapterId },
+      orderBy: { displayOrder: 'asc' },
+      include: CHAPTER_QUIZZES_INCLUDE.include,
+    });
   });
 
   return {

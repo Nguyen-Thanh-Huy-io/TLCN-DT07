@@ -29,6 +29,7 @@ model CurriculumTrack {
   coverImageUrl String?       @map("cover_image_url") @db.VarChar(500)
   displayOrder  Int           @default(0) @map("display_order")
   status        ContentStatus @default(PUBLISHED)
+  rejectionReason String?     @map("rejection_reason") @db.Text
   createdBy     String?       @map("created_by")
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
@@ -52,6 +53,7 @@ model LearningPath {
   isSequential       Boolean          @default(false) @map("is_sequential")
   displayOrder       Int              @default(0) @map("display_order")
   status             ContentStatus    @default(DRAFT)
+  rejectionReason    String?          @map("rejection_reason") @db.Text
   trackId            String?          @map("track_id")
   stageOrder         Int              @default(0) @map("stage_order")
   prerequisitePathId String?          @map("prerequisite_path_id")

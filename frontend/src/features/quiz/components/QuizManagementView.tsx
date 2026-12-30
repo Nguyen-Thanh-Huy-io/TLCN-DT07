@@ -2,71 +2,38 @@
 
 import React from 'react';
 import {
-  Search,
-  Plus,
-  Eye,
-  Edit3,
-  Trash2,
-  HelpCircle,
-  Layers,
-  Database,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  BarChart3,
-  Tag,
+  Search, Plus, Eye, Edit3, Trash2, HelpCircle,
+  Layers, Database, CheckCircle2, AlertCircle, FileText, Tag,
 } from 'lucide-react';
 import { Badge, ConfirmDialog } from '@/components/common/CommonUi';
 import {
-  ALL_FILTER_VALUE,
-  QUIZ_SCOPE_META,
-  QuizScope,
-  QuizStatusEnum,
+  ALL_FILTER_VALUE, QUIZ_SCOPE_META, QUIZ_STATUS_META, QuizScope, QuizStatusEnum,
 } from '@/constants/enums';
+import { CmsAction, CmsResource, useCmsAccess } from '@/services/auth/use-cms-access';
+import { useAuthSession } from '@/services/auth/use-auth-session';
 import {
-  CmsAction,
-  CmsResource,
-  useCmsAccess,
-} from '@/services/auth/use-cms-access';
+  DEFAULT_CREATOR_LABEL,
+  QUIZ_READONLY_TOOLTIP,
+  canDeleteQuizEntity,
+  canMutateQuizEntity,
+} from '../utils/practice-quiz.helper';
 import { useQuizManagementFacade } from '../facades/useQuizManagementFacade';
 import { QuizPreviewModal } from './QuizPreviewModal';
+import { QuizStatusActionButton } from './QuizStatusActionButton';
 import { StandaloneQuizEditorModal } from './StandaloneQuizEditorModal';
-import { QuizStatisticsModal } from './QuizStatisticsModal';
 import { TopicTreeFilterButton } from './TopicTreeFilterButton';
 
 export function QuizManagementView() {
+  const user = useAuthSession();
   const access = useCmsAccess();
   const canAuthorQuiz = access.can(CmsAction.CREATE, CmsResource.QUIZ);
-  const [statsQuiz, setStatsQuiz] = React.useState<{ id: string; title: string } | null>(null);
   const {
-    quizzes,
-    topics,
-    selectedTopicId,
-    setSelectedTopicId,
-    loading,
-    actionLoading,
-    search,
-    setSearch,
-    filterStatus,
-    setFilterStatus,
-    filterScope,
-    setFilterScope,
-    stats,
-    // Preview modals
-    previewQuiz,
-    handleOpenQuizPreview,
-    handleCloseQuizPreview,
-    // Edit/Create modal
-    isEditorOpen,
-    editingQuiz,
-    handleOpenCreate,
-    handleOpenEdit,
-    handleCloseEditor,
-    pendingDeleteQuizId,
-    requestDeleteQuiz,
-    confirmDeleteQuiz,
-    cancelDeleteQuiz,
-    handleSaveQuiz,
+    quizzes, topics, selectedTopicId, setSelectedTopicId, loading, actionLoading,
+    search, setSearch, filterStatus, setFilterStatus, filterScope, setFilterScope, stats,
+    handleChangeQuizStatus,
+    previewQuiz, handleOpenQuizPreview, handleCloseQuizPreview,
+    isEditorOpen, editingQuiz, handleOpenCreate, handleOpenEdit, handleCloseEditor,
+    pendingDeleteQuizId, requestDeleteQuiz, confirmDeleteQuiz, cancelDeleteQuiz, handleSaveQuiz,
   } = useQuizManagementFacade();
 
   return (
@@ -147,6 +114,7 @@ export function QuizManagementView() {
             <option value={ALL_FILTER_VALUE}>Tất cả trạng thái</option>
             <option value={QuizStatusEnum.ACTIVE}>Đang phát hành</option>
             <option value={QuizStatusEnum.DRAFT}>Bản nháp</option>
+            <option value={QuizStatusEnum.ARCHIVED}>Đã lưu trữ</option>
           </select>
 
           {/* Scope filter */}
@@ -235,10 +203,12 @@ export function QuizManagementView() {
                   const hasQuestions = quiz.questionCount > 0;
                   const quizCode = `QZ-${quiz.id.slice(0, 4).toUpperCase()}`;
                   const scopeMeta = QUIZ_SCOPE_META[quiz.scope ?? QuizScope.PRACTICE];
+                  const canEdit = canMutateQuizEntity(user, quiz.createdBy);
+                  const canDelete = canDeleteQuizEntity(user, quiz.createdBy);
+                  const creatorLabel = quiz.creatorName || DEFAULT_CREATOR_LABEL;
 
                   return (
                     <tr key={quiz.id} className="hover:bg-slate-50/60 transition-colors">
-                      {/* Cột 1: Tên đề Quiz & Mã đề (Định danh chính) */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-start gap-3">
                           <div className="p-2 rounded-lg bg-red-50 text-red-700 shrink-0 mt-0.5">
@@ -264,6 +234,9 @@ export function QuizManagementView() {
                                 {quiz.description}
                               </p>
                             )}
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              Người tạo: <span className="font-medium text-slate-600">{creatorLabel}</span>
+                            </p>
                           </div>
                         </div>
                       </td>
@@ -295,18 +268,24 @@ export function QuizManagementView() {
 
                       {/* Cột 3: Câu hỏi & Nguồn */}
                       <td className="py-3.5 px-4 text-center">
-                        {hasQuestions ? (
-                          <div className="inline-flex flex-col items-center">
+                        <div className="inline-flex flex-col items-center">
+                          {hasQuestions ? (
                             <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 rounded-full text-xs font-bold">
                               {quiz.questionCount} câu
                             </span>
-                            <span className="text-[10px] text-slate-400 mt-0.5">
-                              Ngân hàng đề
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-amber-600 italic font-medium">Chưa có câu</span>
-                        )}
+                          ) : (
+                            <span className="text-xs text-amber-600 italic font-medium">Chưa có câu</span>
+                          )}
+                          <span
+                            className={`text-[10px] mt-0.5 ${
+                              (quiz.attemptsCount ?? 0) > 0
+                                ? 'text-slate-600 font-medium'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {quiz.attemptsCount ?? 0} lượt làm
+                          </span>
+                        </div>
                       </td>
 
                       {/* Cột 4: Điều kiện đạt */}
@@ -319,27 +298,13 @@ export function QuizManagementView() {
 
                       {/* Cột 5: Trạng thái */}
                       <td className="py-3.5 px-4 text-center">
-                        {quiz.status === QuizStatusEnum.ACTIVE ? (
-                          <Badge tone="ok">Đang hoạt động</Badge>
-                        ) : (
-                          <Badge tone="warn">Bản nháp</Badge>
-                        )}
+                        <Badge tone={QUIZ_STATUS_META[quiz.status].tone}>
+                          {QUIZ_STATUS_META[quiz.status].label}
+                        </Badge>
                       </td>
 
-                      {/* Cột 6: Tác vụ */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          {/* Nút Xem thống kê thí sinh nộp bài */}
-                          <button
-                            type="button"
-                            onClick={() => setStatsQuiz({ id: quiz.id, title: quiz.title })}
-                            className="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
-                            title="Xem thống kê lượt thi & thí sinh nộp bài"
-                          >
-                            <BarChart3 size={15} />
-                          </button>
-
-                          {/* Nút Xem trước đề */}
                           <button
                             type="button"
                             onClick={() => handleOpenQuizPreview(quiz)}
@@ -348,26 +313,37 @@ export function QuizManagementView() {
                           >
                             <Eye size={15} />
                           </button>
-
-                          {/* Nút Sửa đề (chỉ Biên tập viên & Quản lý nội dung) */}
+                          {canAuthorQuiz && (
+                            <QuizStatusActionButton
+                              quiz={quiz}
+                              canEdit={canEdit}
+                              disabled={actionLoading}
+                              onChangeStatus={(item, nextStatus) => void handleChangeQuizStatus(item, nextStatus)}
+                            />
+                          )}
                           {canAuthorQuiz && (
                             <button
                               type="button"
                               onClick={() => handleOpenEdit(quiz)}
-                              className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                              title="Chỉnh sửa đề thi"
+                              disabled={!canEdit}
+                              className={`p-1.5 rounded-lg transition-colors ${canEdit ? 'text-slate-500 hover:text-red-700 hover:bg-red-50' : 'text-slate-300 opacity-50 cursor-not-allowed'}`}
+                              title={canEdit ? 'Chỉnh sửa đề thi' : QUIZ_READONLY_TOOLTIP}
                             >
                               <Edit3 size={15} />
                             </button>
                           )}
-
-                          {/* Nút Xóa đề */}
                           <button
                             type="button"
                             onClick={() => requestDeleteQuiz(quiz.id)}
-                            disabled={actionLoading}
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Xóa đề thi"
+                            disabled={actionLoading || !canDelete}
+                            className={`p-1.5 rounded-lg transition-colors ${canDelete ? 'text-slate-400 hover:text-red-600 hover:bg-red-50' : 'text-slate-300 opacity-50 cursor-not-allowed'}`}
+                            title={
+                              canDelete
+                                ? canEdit
+                                  ? 'Xóa đề thi'
+                                  : 'Xóa khẩn cấp (Quản trị hệ thống)'
+                                : QUIZ_READONLY_TOOLTIP
+                            }
                           >
                             <Trash2 size={15} />
                           </button>
@@ -383,14 +359,11 @@ export function QuizManagementView() {
       )}
 
       {/* 4. Modals */}
-      {/* Modal Xem trước đề thi */}
       <QuizPreviewModal
         isOpen={Boolean(previewQuiz)}
         onClose={handleCloseQuizPreview}
         quiz={previewQuiz}
       />
-
-      {/* Modal Tạo/Sửa đề Quiz độc lập */}
       <StandaloneQuizEditorModal
         isOpen={isEditorOpen}
         onClose={handleCloseEditor}
@@ -398,14 +371,6 @@ export function QuizManagementView() {
         editingQuiz={editingQuiz}
         topics={topics}
         loading={actionLoading}
-      />
-
-      {/* Modal Thống kê Thí sinh nộp bài cho Editor */}
-      <QuizStatisticsModal
-        quizId={statsQuiz?.id || null}
-        quizTitle={statsQuiz?.title}
-        isOpen={Boolean(statsQuiz)}
-        onClose={() => setStatsQuiz(null)}
       />
 
       <ConfirmDialog

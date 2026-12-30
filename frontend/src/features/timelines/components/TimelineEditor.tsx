@@ -3,11 +3,12 @@
 import React from 'react';
 import { AlertCircle, AlertTriangle, Plus } from 'lucide-react';
 import { ContentStatus } from '@/constants/enums';
+import { formatDraftSavedTime } from '@/hooks/useLocalDraftAutosave';
 import { RevisionHistoryModal } from '@/features/revisions/RevisionPanels';
 import { TopicPicker } from '@/features/topics/components/TopicEditor';
-import { TopicCoverImagePicker } from '@/features/topics/components/TopicCoverImagePicker';
 import { TimelineMapPinsTab } from './TimelineMapPinsTab';
 import {
+  TimelineCoverImageField,
   TimelineEditorTabBar,
   TimelineEditorToolbar,
   TimelineNodeDraftCard,
@@ -18,6 +19,7 @@ import { useTimelineEditor } from '../hooks/useTimelineEditor';
 
 const EMPTY_NODE_VALIDATION = {
   errors: {},
+  publishDateError: null,
   warnings: [],
   hasErrors: false,
   hasOrderWarning: false,
@@ -54,10 +56,13 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         title={editor.title}
         timelineId={timelineId}
         status={editor.status}
+        reviewerName={editor.reviewerName}
         savedSlug={editor.savedSlug}
         isArchived={editor.isArchived}
         canEdit={editor.canEditCurrent}
         isReviewer={editor.isReviewer}
+        canPublish={editor.canPublish}
+        canArchive={editor.canArchive}
         saving={editor.saving}
         savingAction={editor.savingAction}
         onBack={editor.goBack}
@@ -76,7 +81,31 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         </div>
       )}
 
-      {editor.isReadOnly && <TimelineReadOnlyBanner isReviewer={editor.isReviewer} />}
+      {editor.isReadOnly && (
+        <TimelineReadOnlyBanner
+          isReviewer={editor.isReviewer}
+          isSuperAdmin={editor.isSuperAdmin}
+        />
+      )}
+
+      {editor.restoredDraftAt !== null && !editor.isReadOnly && !editor.isArchived && (
+        <div
+          role="status"
+          data-testid="timeline-draft-restored-banner"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900"
+        >
+          <span>
+            Đã khôi phục bản nháp tự lưu lúc {formatDraftSavedTime(editor.restoredDraftAt)}
+          </span>
+          <button
+            type="button"
+            onClick={editor.discardRestoredDraft}
+            className="cursor-pointer rounded-md border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
+          >
+            Bỏ bản nháp tạm
+          </button>
+        </div>
+      )}
 
       {editor.historyOpen && timelineId && (
         <RevisionHistoryModal
@@ -91,6 +120,15 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         />
       )}
 
+      {editor.status === ContentStatus.REJECTED && editor.rejectionReason && (
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
+        >
+          <strong className="block font-bold">Lý do từ chối từ Người duyệt:</strong>
+          <p className="mt-1 whitespace-pre-line">{editor.rejectionReason}</p>
+        </div>
+      )}
       {editor.error && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {editor.error}
@@ -118,8 +156,8 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
           timelineNodes={editor.timelineNodeRefs}
         />
       ) : (
-        <fieldset disabled={editor.isArchived || editor.isReadOnly} className="space-y-6">
-          <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
+        <fieldset disabled={editor.isArchived || editor.isReadOnly} className="space-y-4">
+          <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className={label}>Tiêu đề *</label>
               <input
@@ -127,10 +165,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
                 aria-invalid={Boolean(showTitleError) || undefined}
                 value={editor.title}
                 onBlur={() => editor.markTouched('title')}
-                onChange={(e) => {
-                  editor.setTitle(e.target.value);
-                  editor.markTouched('title');
-                }}
+                onChange={(e) => editor.setTitle(e.target.value)}
                 placeholder="Nhà Trần và ba lần kháng chiến chống Nguyên Mông"
               />
               {showTitleError && (
@@ -147,32 +182,28 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
                 onChange={editor.setTopic}
                 placeholder="Gắn dòng thời gian vào Chủ đề / Thời kỳ (vd. Thời Nhà Trần)..."
               />
-              {showPublishTopicError ? (
+              {showPublishTopicError && (
                 <p className="mt-1 flex items-center gap-1 text-xs font-medium text-red-600">
                   <AlertCircle size={13} className="shrink-0" />
                   {showPublishTopicError}
                 </p>
-              ) : !editor.topic ? (
-                <p className="mt-1 text-xs text-slate-500">
-                  Có thể để trống khi lưu nháp; bắt buộc gắn trước khi xuất bản.
-                </p>
-              ) : null}
+              )}
             </div>
             <div className="sm:col-span-2">
               <label className={label}>Mô tả</label>
               <textarea
-                className={`${input} min-h-[70px]`}
+                rows={2}
+                className={`${input} min-h-[64px]`}
                 value={editor.description}
                 onChange={(e) => editor.setDescription(e.target.value)}
               />
             </div>
             <div className="sm:col-span-2">
-              <TopicCoverImagePicker
+              <TimelineCoverImageField
                 value={editor.coverImageUrl}
                 onChange={editor.setCoverImageUrl}
                 disabled={editor.isArchived || editor.saving}
-                title="Ảnh bìa dòng thời gian"
-                compact
+                onError={editor.setError}
               />
             </div>
           </div>
@@ -222,6 +253,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
                   totalNodes={editor.nodes.length}
                   nodeValidation={editor.validation.nodesByKey[n.key] ?? EMPTY_NODE_VALIDATION}
                   submitted={editor.submitted}
+                  publishAttempted={editor.publishAttempted}
                   titleTouched={Boolean(editor.touchedFields[`nodeTitle:${n.key}`])}
                   onMarkTouched={editor.markTouched}
                   onUpdate={editor.updateNode}

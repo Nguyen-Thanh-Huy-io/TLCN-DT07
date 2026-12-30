@@ -93,8 +93,8 @@ describe('FAQ Accordion Block (Top Questions)', () => {
     expect(html).toContain('&lt;script&gt;');
 
     const compiled = buildLessonTocAndHtml([faqBlock]);
-    expect(compiled.tocItems).toHaveLength(1);
-    expect(compiled.tocItems[0].text).toContain('Câu hỏi ôn tập');
+    expect(compiled.tocItems).toEqual([]);
+    expect(compiled.html).not.toContain('id="block-anchor-');
   });
 
   it('collectInteractiveBlocks thu thập khối FAQ cả ở root lẫn lồng trong SECTION_ROW', () => {

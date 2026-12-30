@@ -3,6 +3,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Database,
@@ -19,9 +20,34 @@ import { UploadApiService, extractErrorMessage } from '@/services/api';
 import { generateQuizId } from '../../types/editor.types';
 import {
   ImageInteractionMode,
+  MediaAssetKind,
   type ImageBlockData,
   type ImageHotspotItem,
 } from '../../types/block-builder.types';
+
+export const UPLOADED_MEDIA_KIND_LABELS: Readonly<Record<MediaAssetKind, string>> = {
+  [MediaAssetKind.IMAGE]: 'Đã tải ảnh lên',
+  [MediaAssetKind.VIDEO]: 'Đã tải video lên',
+  [MediaAssetKind.AUDIO]: 'Đã tải tệp âm thanh lên',
+  [MediaAssetKind.DOCUMENT]: 'Đã tải tài liệu lên',
+};
+
+export function UploadedFilePill({
+  label,
+  className = '',
+}: {
+  readonly label: string;
+  readonly className?: string;
+}) {
+  return (
+    <div
+      className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs font-semibold text-emerald-900 ${className}`}
+    >
+      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+      <span className="truncate">{label}</span>
+    </div>
+  );
+}
 
 const DEFAULT_BEFORE_LABEL = 'Tư liệu xưa';
 const DEFAULT_AFTER_LABEL = 'Hiện nay';

@@ -11,6 +11,7 @@ import {
 } from '../common/access/content-ownership.policy';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
+import { invalidateAllPublicCaches } from '../public-content/public-ttl-cache';
 import {
   CreateTimelineMapPinDto,
   extractMetadataArticleIds,
@@ -112,6 +113,7 @@ export class TimelineMapPinService {
       },
       include: PIN_INCLUDE,
     });
+    invalidateAllPublicCaches();
     const [hydrated] = await this.hydratePinArticles([created]);
     return hydrated;
   }
@@ -166,6 +168,7 @@ export class TimelineMapPinService {
       data,
       include: PIN_INCLUDE,
     });
+    invalidateAllPublicCaches();
     const [hydrated] = await this.hydratePinArticles([updated]);
     return hydrated;
   }
@@ -174,6 +177,7 @@ export class TimelineMapPinService {
     await this.ensureTimelineExists(timelineId, actor);
     await this.ensurePinInTimeline(timelineId, pinId);
     await this.prisma.historicalMapPin.delete({ where: { id: pinId } });
+    invalidateAllPublicCaches();
     return { deleted: true, id: pinId };
   }
 
@@ -210,6 +214,7 @@ export class TimelineMapPinService {
       where: { id: timelineId },
       data: { mapTerritories: serialized },
     });
+    invalidateAllPublicCaches();
     return normalizedTerritories;
   }
 
@@ -301,6 +306,7 @@ export class TimelineMapPinService {
       where: { id: timelineId },
       data: { mapTerritories: serialized },
     });
+    invalidateAllPublicCaches();
     return normalizedRoutes;
   }
 

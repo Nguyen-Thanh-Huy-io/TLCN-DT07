@@ -18,6 +18,44 @@ export interface CreateTopicDto {
   status?: ContentStatus;
 }
 
+export const TOPIC_ERROR_CODES = {
+  HAS_DEPENDENTS: 'TOPIC_HAS_DEPENDENTS',
+} as const;
+
+export const TOPIC_DEPENDENT_ACTION = {
+  ARCHIVE: 'ARCHIVE',
+  DELETE: 'DELETE',
+} as const;
+
+export type TopicDependentAction =
+  (typeof TOPIC_DEPENDENT_ACTION)[keyof typeof TOPIC_DEPENDENT_ACTION];
+
+export interface TopicDependentItem {
+  id: string;
+  title: string;
+  status: ContentStatus;
+}
+
+export interface TopicDependentsResponse {
+  topicId: string;
+  topicName: string;
+  publishedOnly: boolean;
+  total: number;
+  children: TopicDependentItem[];
+  lessons: TopicDependentItem[];
+  timelines: TopicDependentItem[];
+  articles: TopicDependentItem[];
+}
+
+export function isTopicHasDependentsError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const response = (error as { response?: { status?: number; data?: { code?: string } } }).response;
+  return (
+    response?.status === 409 ||
+    response?.data?.code === TOPIC_ERROR_CODES.HAS_DEPENDENTS
+  );
+}
+
 export interface UpdateTopicDto {
   parentId?: string | null;
   name?: string;
@@ -77,6 +115,19 @@ export class TopicApiService {
     dto: UpdateTopicDto,
   ): Promise<TopicItem | RevisionPendingResponse> {
     const res = await api.patch(`/topics/${id}`, dto);
+    return res.data?.data || res.data;
+  }
+
+  /**
+   * Lấy danh sách nội dung phụ thuộc đang chặn Lưu trữ / Xóa Chủ đề
+   */
+  static async getDependents(
+    id: string,
+    publishedOnly = false,
+  ): Promise<TopicDependentsResponse> {
+    const res = await api.get(`/topics/${id}/dependents`, {
+      params: { publishedOnly: String(publishedOnly) },
+    });
     return res.data?.data || res.data;
   }
 
@@ -215,6 +266,8 @@ export interface TimelineItem {
   status: ContentStatusValue;
   authorId?: string | null;
   author?: { id: string; username: string; fullName?: string | null } | null;
+  /** Tên người duyệt dòng thời gian — trả từ backend khi nội dung đã được duyệt. */
+  reviewerName?: string | null;
   rejectionReason?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -331,7 +384,7 @@ export interface TimelineMapRouteItem {
 const unwrapTimeline = <T,>(res: { data: { data?: T } & T }): T => (res.data?.data ?? res.data) as T;
 
 export const TimelineApiService = {
-  async list(query: { page?: number; limit?: number; search?: string; status?: ContentStatusValue } = {}): Promise<PaginatedResult<TimelineItem>> {
+  async list(query: { page?: number; limit?: number; search?: string; status?: ContentStatusValue; mine?: boolean } = {}): Promise<PaginatedResult<TimelineItem>> {
     return parsePaginatedResponse<TimelineItem>((await api.get('/timelines', { params: query })).data);
   },
   async get(id: string): Promise<TimelineItem> {
@@ -346,6 +399,15 @@ export const TimelineApiService = {
     payload: Partial<TimelinePayload> & { rejectionReason?: string | null },
   ): Promise<TimelineItem | RevisionPendingResponse> {
     return unwrapTimeline(await api.patch(`/timelines/${id}`, payload));
+  },
+  async review(
+    id: string,
+    payload: {
+      status: ContentStatus.PUBLISHED | ContentStatus.REJECTED | ContentStatus.DRAFT;
+      rejectionReason?: string;
+    },
+  ): Promise<TimelineItem> {
+    return unwrapTimeline(await api.patch(`/timelines/${id}/review`, payload));
   },
   async remove(id: string): Promise<void> {
     await api.delete(`/timelines/${id}`);

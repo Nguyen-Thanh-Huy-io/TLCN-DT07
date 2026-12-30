@@ -24,7 +24,7 @@ import {
   HUB_BUTTON_VARIANTS,
   HubButton,
 } from './hub/HubReaderParts';
-import { useLessonProgress, useLessonMedia } from './hub/LessonQuizIslands';
+import { useLessonProgress } from './hub/LessonQuizIslands';
 import {
   LESSON_QUICK_QUIZ_ACTION_KEY,
   dispatchLessonQuickQuizOpen,
@@ -192,7 +192,6 @@ export function PublicLessonReaderView({ slug, pathId }: PublicLessonReaderViewP
   }, []);
 
   const contentRef = useRef<HTMLDivElement>(null);
-  useLessonMedia(contentRef, compiledHtml);
   const router = useRouter();
 
   const toggleSyllabus = () =>

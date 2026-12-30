@@ -80,15 +80,6 @@ export class CreateTopicDto {
   coverImageUrl?: string;
 
   @ApiPropertyOptional({
-    example: false,
-    description: 'Bài học trong chủ đề có yêu cầu học theo thứ tự hay không',
-    default: false,
-  })
-  @IsBoolean()
-  @IsOptional()
-  isSequential?: boolean;
-
-  @ApiPropertyOptional({
     example: 1,
     description: 'Thứ tự hiển thị',
     default: 0,

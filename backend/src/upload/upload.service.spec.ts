@@ -5,6 +5,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import config from '../common/config/app.config';
 import { DEFAULT_MIME_TYPE, EXTENSION_TO_MIME } from './upload.constant';
 import {
+  decodeUploadOriginalName,
   getCanonicalMimeType,
   UploadService,
   validateFileMagicBytes,
@@ -309,5 +310,89 @@ describe('UploadService', () => {
     expect(getCanonicalMimeType('.txt')).toBe('text/plain; charset=utf-8');
     expect(getCanonicalMimeType('.unknown')).toBe(DEFAULT_MIME_TYPE);
     expect(getCanonicalMimeType('toString')).toBe(DEFAULT_MIME_TYPE);
+  });
+
+  it('decodeUploadOriginalName giải mã tên file tiếng Việt bị lỗi mojibake Latin-1 từ Multer', () => {
+    const vietnameseName = '03 Cảnh Đẹp Sapa Tuyết Rơi.mp3';
+    const mojibakeName = Buffer.from(vietnameseName, 'utf8').toString('latin1');
+
+    expect(decodeUploadOriginalName(mojibakeName)).toBe(vietnameseName);
+    expect(decodeUploadOriginalName('Bài giảng lịch sử.mp3')).toBe(
+      'Bài giảng lịch sử.mp3',
+    );
+    expect(decodeUploadOriginalName('map.png')).toBe('map.png');
+    expect(decodeUploadOriginalName(undefined)).toBe('');
+    expect(decodeUploadOriginalName('café.png')).toBe('café.png');
+  });
+
+  it('trả về originalName đã giải mã UTF-8 trên cả 3 nhánh R2, local fallback và Cloudinary', async () => {
+    const vietnameseMp3 = '03 Cảnh Đẹp Sapa Tuyết Rơi.mp3';
+    const mojibakeMp3 = Buffer.from(vietnameseMp3, 'utf8').toString('latin1');
+
+    // 1. Local fallback
+    clearR2Config();
+    clearCloudinaryConfig();
+    const localService = new UploadService();
+    const localResult = await localService.processUploadedFile(
+      {
+        filename: 'audio-local.mp3',
+        originalname: mojibakeMp3,
+        size: 1024,
+        buffer: MP3_ID3_HEADER,
+        path: '',
+      } as Express.Multer.File,
+      undefined,
+      'Missing',
+      'audio',
+    );
+    expect(localResult.originalName).toBe(vietnameseMp3);
+
+    // 2. Cloudflare R2
+    setDemoR2Config();
+    clearCloudinaryConfig();
+    jest.spyOn(S3Client.prototype, 'send').mockResolvedValue({} as never);
+    const r2Service = new UploadService();
+    const r2Result = await r2Service.processUploadedFile(
+      {
+        originalname: mojibakeMp3,
+        size: 1024,
+        buffer: MP3_ID3_HEADER,
+      } as Express.Multer.File,
+      undefined,
+      'Missing',
+      'audio',
+    );
+    expect(r2Result.originalName).toBe(vietnameseMp3);
+
+    // 3. Cloudinary
+    clearR2Config();
+    config.cloudinary_cloud_name = 'demo-cloud';
+    config.cloudinary_api_key = '123456';
+    config.cloudinary_api_secret = 'real-secret';
+    jest.spyOn(cloudinary.uploader, 'upload_stream').mockImplementation(((
+      _opts: unknown,
+      cb?: (err?: unknown, res?: unknown) => void,
+    ) => ({
+      end: () =>
+        cb?.(undefined, {
+          public_id: 'hisgo/uploads/audio-1',
+          secure_url: [
+            'https',
+            '//res.cloudinary.com/demo-cloud/video/audio-1.mp3',
+          ].join(':'),
+        }),
+    })) as unknown as typeof cloudinary.uploader.upload_stream);
+    const cloudService = new UploadService();
+    const cloudResult = await cloudService.processUploadedFile(
+      {
+        originalname: mojibakeMp3,
+        size: 1024,
+        buffer: MP3_ID3_HEADER,
+      } as Express.Multer.File,
+      undefined,
+      'Missing',
+      'audio',
+    );
+    expect(cloudResult.originalName).toBe(vietnameseMp3);
   });
 });

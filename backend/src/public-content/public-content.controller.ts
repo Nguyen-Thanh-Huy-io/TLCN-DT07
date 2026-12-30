@@ -25,6 +25,12 @@ import {
   PublicArticleCatalogQueryDto,
   PublicArticleCatalogResponseDto,
 } from './dto/public-article-catalog.dto';
+import { PublicTimelineQueryService } from './public-timeline-query.service';
+import {
+  PublicTimelineCompareQueryDto,
+  PublicTimelineNodesQueryDto,
+  PublicTimelineNodesSearchQueryDto,
+} from './dto/public-timeline-query.dto';
 import { PublicQuizQueryDto } from './dto/public-quiz-query.dto';
 import { SubmitQuizAttemptDto } from './dto/submit-quiz-attempt.dto';
 import { OptionalAuthGuard } from '../common/guards/optional-auth.guard';
@@ -46,6 +52,7 @@ export class PublicContentController {
     private readonly catalogService: PublicArticleCatalogService,
     private readonly revisionHistory: PublicRevisionHistoryService,
     private readonly historicalMapService: PublicHistoricalMapService,
+    private readonly timelineQuery: PublicTimelineQueryService,
   ) {}
 
   @Get('categories')
@@ -243,6 +250,31 @@ export class PublicContentController {
       ...(normalizedRootTopicId ? { rootTopicId: normalizedRootTopicId } : {}),
       ...(validNodeLimit ? { nodeLimit: validNodeLimit } : {}),
     });
+  }
+
+  // Route tĩnh phải khai báo TRƯỚC 'timelines/:slug' để không bị :slug bắt nhầm.
+  @Get('timelines/nodes/search')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
+  @ApiOperation({ summary: 'Tìm mốc dòng thời gian (phân trang, bộ lọc)' })
+  searchTimelineNodes(@Query() query: PublicTimelineNodesSearchQueryDto) {
+    return this.timelineQuery.searchTimelineNodes(query);
+  }
+
+  @Get('timelines/compare')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
+  @ApiOperation({ summary: 'So sánh hai phạm vi dòng thời gian theo năm' })
+  compareTimelines(@Query() query: PublicTimelineCompareQueryDto) {
+    return this.timelineQuery.compareTimelines(query);
+  }
+
+  @Get('timelines/:slug/nodes')
+  @Header(CACHE_CONTROL_HEADER, PUBLIC_CACHE_CONTROL_HEADER)
+  @ApiOperation({ summary: 'Mốc của một dòng thời gian (phân trang)' })
+  getTimelineNodes(
+    @Param('slug') slug: string,
+    @Query() query: PublicTimelineNodesQueryDto,
+  ) {
+    return this.timelineQuery.getTimelineNodes(slug, query);
   }
 
   @Get('timelines/:slug')

@@ -11,7 +11,7 @@ export const CONTENT_STATUS_LABELS: Record<ContentStatusValue, string> = {
   DRAFT: 'Bản nháp',
   PENDING_REVIEW: 'Chờ duyệt',
   PUBLISHED: 'Đã xuất bản',
-  REJECTED: 'Bị từ chối',
+  REJECTED: 'Cần sửa',
   ARCHIVED: 'Lưu trữ',
 };
 
@@ -67,6 +67,8 @@ export interface ArticleItem {
   status: ContentStatusValue;
   rejectionReason?: string | null;
   createdBy: string | null;
+  /** Tên người duyệt bài — trả từ backend khi nội dung đã được duyệt. */
+  reviewerName?: string | null;
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;

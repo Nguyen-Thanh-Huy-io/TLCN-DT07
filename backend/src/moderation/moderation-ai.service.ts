@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ReportRiskLevel } from '@prisma/client';
 import { GoogleAiService } from '../common/services/google-ai.service';
 
@@ -125,6 +125,7 @@ const SENTINEL_RULES: RulePattern[] = [
 
 @Injectable()
 export class ModerationAiService {
+  private readonly logger = new Logger(ModerationAiService.name);
   private readonly googleAi: GoogleAiService;
 
   constructor(@Optional() googleAi?: GoogleAiService) {
@@ -172,8 +173,10 @@ export class ModerationAiService {
               cleanText.slice(0, 220),
           };
         }
-      } catch {
-        // Fallback an toàn về Heuristic Sentinel khi mạng hoặc API quota gián đoạn
+      } catch (err) {
+        this.logger.warn(
+          `Gemini moderation failed (textLength=${cleanText.length}), falling back to Heuristic Sentinel: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
 

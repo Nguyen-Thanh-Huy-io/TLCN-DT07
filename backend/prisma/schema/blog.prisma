@@ -12,9 +12,10 @@ model BlogPost {
   slug          String        @unique @db.VarChar(255)
   excerpt       String?       @db.Text
   coverImageUrl String?       @map("cover_image_url") @db.VarChar(500)
-  contentBlocks Json          @default("[]") @map("content_blocks") @db.JsonB
-  status        ContentStatus @default(DRAFT)
-  isFeatured    Boolean       @default(false) @map("is_featured")
+  contentBlocks   Json          @default("[]") @map("content_blocks") @db.JsonB
+  status          ContentStatus @default(DRAFT)
+  rejectionReason String?       @map("rejection_reason") @db.Text
+  isFeatured      Boolean       @default(false) @map("is_featured")
   likeCount     Int           @default(0) @map("like_count")
   commentCount  Int           @default(0) @map("comment_count")
   viewCount     Int           @default(0) @map("view_count")
@@ -28,8 +29,10 @@ model BlogPost {
   comments  BlogPostComment[]
 
   @@index([authorId])
+  @@index([authorId, status])
   @@index([status])
   @@index([postType])
+  @@index([postType, status, updatedAt])
   @@index([isFeatured])
   @@index([publishedAt])
   @@map("blog_posts")

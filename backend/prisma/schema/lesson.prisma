@@ -39,6 +39,7 @@ model Lesson {
 
   @@index([topicId])
   @@index([status])
+  @@index([createdBy, status])
   @@index([displayOrder])
   @@index([updatedAt])
   @@map("lessons")

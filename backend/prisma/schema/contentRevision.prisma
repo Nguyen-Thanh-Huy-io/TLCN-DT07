@@ -35,5 +35,6 @@ model ContentRevision {
 
   @@index([contentType, contentId, createdAt])
   @@index([kind, status])
+  @@index([kind, authorId, status])
   @@map("content_revisions")
 }

@@ -75,6 +75,7 @@ model Article {
   @@index([categoryId])
   @@index([topicId])
   @@index([status])
+  @@index([createdBy, status])
   @@index([isFeatured])
   @@index([startYear, endYear])
   @@index([updatedAt])

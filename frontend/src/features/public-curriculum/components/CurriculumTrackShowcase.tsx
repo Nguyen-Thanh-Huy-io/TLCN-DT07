@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Compass,
@@ -27,6 +27,30 @@ export function CurriculumTrackShowcase({
   onSelectTrack,
 }: CurriculumTrackShowcaseProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
+
+  const syncScrollEdges = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setScrollEdges((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right },
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const rafId = window.requestAnimationFrame(syncScrollEdges);
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncScrollEdges) : null;
+    observer?.observe(el);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
+  }, [tracks.length, syncScrollEdges]);
 
   if (!tracks.length) {
     return null;
@@ -53,17 +77,19 @@ export function CurriculumTrackShowcase({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              disabled={!scrollEdges.left}
               onClick={() => scrollByCards(-1)}
               aria-label="Mạch trước"
-              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-lh-line bg-lh-surface text-lh-ink transition hover:border-lh-brand/50 hover:text-lh-brand"
+              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-lh-line bg-lh-surface text-lh-ink transition hover:border-lh-brand/50 hover:text-lh-brand disabled:cursor-not-allowed disabled:opacity-35"
             >
               <ChevronLeft className="size-4" />
             </button>
             <button
               type="button"
+              disabled={!scrollEdges.right}
               onClick={() => scrollByCards(1)}
               aria-label="Mạch tiếp theo"
-              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-lh-line bg-lh-surface text-lh-ink transition hover:border-lh-brand/50 hover:text-lh-brand"
+              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-lh-line bg-lh-surface text-lh-ink transition hover:border-lh-brand/50 hover:text-lh-brand disabled:cursor-not-allowed disabled:opacity-35"
             >
               <ChevronRight className="size-4" />
             </button>
@@ -74,7 +100,8 @@ export function CurriculumTrackShowcase({
       {/* Carousel lướt ngang — mỗi thẻ là card ngang gọn (ảnh trái + nội dung phải) */}
       <div
         ref={scrollerRef}
-        className="flex snap-x snap-mandatory gap-4 overflow-x-auto overflow-y-hidden pb-2 [scrollbar-width:thin]"
+        onScroll={syncScrollEdges}
+        className="flex snap-x snap-mandatory gap-4 overflow-x-auto overflow-y-hidden pb-2 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tracks.map((track, idx) => {
           const isSelected = selectedTrackId === track.id;

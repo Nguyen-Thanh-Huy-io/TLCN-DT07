@@ -377,6 +377,7 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
   const dropdownRef = useRef<HTMLDivElement>(null);
   const socketRef = useRef<Socket | null>(null);
   const bumpTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const hasConnectedOnceRef = useRef(false);
 
   const triggerBump = () => {
     setIsBumping(true);
@@ -445,8 +446,14 @@ export function NotificationBell({ variant = NotificationBellVariant.HEADER }: N
 
     socketRef.current = socket;
 
+    hasConnectedOnceRef.current = false;
     socket.on('connect', () => {
       socket.emit('join-user-room', { userId: currentUser.id });
+      if (hasConnectedOnceRef.current) {
+        void fetchNotifications();
+      } else {
+        hasConnectedOnceRef.current = true;
+      }
     });
 
     socket.on('notification:new', (newNotif: NotificationItem) => {

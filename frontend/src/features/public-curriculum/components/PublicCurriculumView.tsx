@@ -20,7 +20,9 @@ import { TourId } from '@/features/guided-tour/utils/tour.registry';
 import type { LearningPathItem, LibraryLesson } from '@/services/entities/learner.service';
 import { LearningPathType } from '@/constants/enums';
 import {
+  ARCHIVED_PATH_BADGE_LABEL,
   PUBLIC_CURRICULUM_ROUTES,
+  isPathOrTrackArchived,
   usePublicCurriculumFacade,
 } from '../facades/usePublicCurriculumFacade';
 import {
@@ -247,9 +249,16 @@ function CurriculumActivePathSection({
               </span>
             ))}
           </div>
-          <h2 className="mt-1 font-[family-name:var(--font-heading)] text-2xl font-bold text-lh-ink sm:text-3xl">
-            {activePath.title}
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mt-1 font-[family-name:var(--font-heading)] text-2xl font-bold text-lh-ink sm:text-3xl">
+              {activePath.title}
+            </h2>
+            {isPathOrTrackArchived(activePath) && (
+              <span className="mt-1 inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 whitespace-nowrap">
+                {ARCHIVED_PATH_BADGE_LABEL}
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-sm text-lh-muted">
             {isJourneyMode
               ? 'Bản đồ hành trình học tập trực quan từng bài học'

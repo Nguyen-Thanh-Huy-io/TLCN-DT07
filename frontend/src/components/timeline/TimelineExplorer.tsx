@@ -123,6 +123,7 @@ export function TimelineExplorer({
               realmLoadError={state.isBlockingRealmError ? state.realmLoadError : null}
               onRetryRealmLoad={state.handleRetryRealmLoad}
               rootEras={state.compareRootEras}
+              realmSummaries={state.realmSummaries}
               compareEventPredicate={state.compareEventPredicate}
               allNodesCount={state.allNodes.length}
               visibleNodes={state.visibleNodes}
@@ -132,6 +133,8 @@ export function TimelineExplorer({
               activeRealmId={state.activeRealm?.id ?? null}
               hasAnyActiveFilter={state.hasAnyActiveFilter}
               query={state.query}
+              categoryIds={state.activeCategoryIds}
+              tagIds={state.filters.tags}
               filterKey={state.filterKey}
               bookmarksOnly={state.bookmarksOnly}
               compact={state.compact}
@@ -142,6 +145,17 @@ export function TimelineExplorer({
               onSelectNode={state.setSelected}
               onActive={state.setActive}
               onReset={state.reset}
+              loadingSubSlug={state.loadingSubSlug}
+              nodeLoadErrorBySlug={state.nodeLoadErrorBySlug}
+              onLoadMoreNodes={state.handleLoadMoreNodes}
+              isServerSearchActive={state.isServerSearchActive}
+              searchResults={state.searchResults}
+              searchTotal={state.searchTotal}
+              searchHasMore={state.searchHasMore}
+              searchLoading={state.searchLoading}
+              searchLoadingMore={state.searchLoadingMore}
+              searchError={state.searchError}
+              onLoadMoreSearch={state.handleLoadMoreSearchResults}
             />
             <div className="sk-journey-end">
               <span />

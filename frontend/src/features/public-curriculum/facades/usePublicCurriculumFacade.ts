@@ -59,10 +59,38 @@ export const DEFAULT_COVER_IMAGES = [
   '/assets/mountain.jpg',
 ] as const;
 
-const PUBLISHED_STATUS = 'PUBLISHED';
+export const ARCHIVED_PATH_BADGE_LABEL = 'Đã ngừng tuyển mới';
+
+export function isPathOrTrackArchived(path: LearningPathItem): boolean {
+  return (
+    path.status === ContentStatus.ARCHIVED ||
+    (Boolean(path.trackId) && path.track?.status === ContentStatus.ARCHIVED)
+  );
+}
+
+function isVisiblePublicPath(
+  p: LearningPathItem,
+  enrolledPathIds: Set<string>,
+): boolean {
+  const isPublished = p.status === ContentStatus.PUBLISHED;
+  const isArchived = p.status === ContentStatus.ARCHIVED;
+  const isTrackPublished =
+    !p.trackId || p.track?.status === ContentStatus.PUBLISHED;
+  const isTrackArchivedOrPublished =
+    isTrackPublished || p.track?.status === ContentStatus.ARCHIVED;
+
+  if (isPublished && isTrackPublished) {
+    return true;
+  }
+  return (
+    (isPublished || isArchived) &&
+    isTrackArchivedOrPublished &&
+    enrolledPathIds.has(p.id)
+  );
+}
 
 export function publishedChapterLessons(chapter: ChapterItem) {
-  return (chapter.chapterLessons || []).filter((cl) => cl.lesson?.status === PUBLISHED_STATUS);
+  return (chapter.chapterLessons || []).filter((cl) => cl.lesson?.status === ContentStatus.PUBLISHED);
 }
 
 function collectSubtreeTopicIds(topic: TopicItem, set: Set<string>) {
@@ -89,6 +117,8 @@ export function usePublicCurriculumFacade(
   initialPathId?: string | null,
   initialTopicId?: string | null,
 ) {
+  const user = useAuthSession();
+  const isLoggedIn = Boolean(user?.id);
   const [paths, setPaths] = useState<LearningPathItem[]>([]);
   const [libraryLessons, setLibraryLessons] = useState<LibraryLesson[]>([]);
   const [topics, setTopics] = useState<TopicItem[]>([]);
@@ -116,14 +146,20 @@ export function usePublicCurriculumFacade(
     setLoading(true);
     setError(null);
     try {
-      const [pathsRes, lessonsRes, topicsRes] = await Promise.all([
+      const [pathsRes, lessonsRes, topicsRes, overviewRes] = await Promise.all([
         LearningPathApiService.getLearningPaths(),
         LearnerApiService.getLibrary(),
         TopicApiService.getTopicTree().catch(() => [] as TopicItem[]),
+        isLoggedIn
+          ? LearnerApiService.getOverview().catch(() => null)
+          : Promise.resolve(null),
       ]);
+      const enrolledPathIds = new Set(overviewRes?.enrolledPathIds ?? []);
 
-      // /learning-paths trả cả bản nháp cho CMS; trang công khai chỉ hiện lộ trình đã xuất bản.
-      const safePaths = (Array.isArray(pathsRes) ? pathsRes : []).filter((p) => p.status === PUBLISHED_STATUS);
+      // Trang công khai hiện lộ trình PUBLISHED (và mạch cha PUBLISHED); riêng học viên đã ghi danh vẫn thấy lộ trình/mạch ARCHIVED của mình.
+      const safePaths = (Array.isArray(pathsRes) ? pathsRes : []).filter((p) =>
+        isVisiblePublicPath(p, enrolledPathIds),
+      );
       setPaths(safePaths);
       setLibraryLessons(lessonsRes);
       setTopics(Array.isArray(topicsRes) ? topicsRes : []);
@@ -150,7 +186,7 @@ export function usePublicCurriculumFacade(
     } finally {
       setLoading(false);
     }
-  }, [initialPathId]);
+  }, [initialPathId, isLoggedIn]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {

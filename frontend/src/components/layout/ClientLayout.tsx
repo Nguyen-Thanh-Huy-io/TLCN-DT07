@@ -19,6 +19,7 @@ import {
 import { canAccessCmsPageByPolicy } from "@/services/auth/cms-rbac.policy";
 import { APP_ROUTES, NavigationPageKey } from "@/constants/routes";
 import { NotificationBell } from "@/components/hisgo/NotificationBell";
+import { CmsFeatureSlotsRegistrar } from "@/app/CmsFeatureSlotsRegistrar";
 
 export function canAccessCmsPage(page: string, role?: string | null): boolean {
   return canAccessCmsPageByPolicy(page, role);
@@ -183,10 +184,16 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
 
   // If public HISGO route (Home, Styleguide, Login, or public user-facing pages), render standalone without CMS Admin Sidebar/Topbar
   const isPublicBlogRoute = pathname === "/blog" || pathname.startsWith("/blog/");
+  const isCmsBlogRoute =
+    pathname === APP_ROUTES.BLOGS ||
+    pathname.startsWith(`${APP_ROUTES.BLOGS}/`) ||
+    pathname.startsWith(APP_ROUTES.BLOG_REVIEW);
   const isHisgoPublicRoute =
     pathname === "/" ||
-    (!pathname.startsWith("/blog-review") &&
-      PUBLIC_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) ||
+    (!isCmsBlogRoute &&
+      PUBLIC_ROUTE_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+      )) ||
     isPublicBlogRoute;
 
   if (isHisgoPublicRoute) {
@@ -220,6 +227,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <CmsAccessGate page={page}>
+    <CmsFeatureSlotsRegistrar />
     <div className={`app-shell ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <Sidebar
         page={page}

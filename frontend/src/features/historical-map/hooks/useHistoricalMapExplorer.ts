@@ -10,7 +10,6 @@ import {
 } from '@/features/lessons/types/block-builder.types';
 import type { TerritoryOverlayItem } from '@/features/lessons/components/islands/AntiqueLeafletCanvas';
 import {
-  PUBLIC_ROUTES,
   fetchHistoricalMapCampaignBundleClient,
   fetchHistoricalMapQuestionsClient,
   type HistoricalMapCampaignBundle,
@@ -254,7 +253,6 @@ export function useHistoricalMapExplorer({
   const [readingArticleSlug, setReadingArticleSlug] = useState<string | null>(null);
   const [quickCheckOpen, setQuickCheckOpen] = useState(false);
   const [campaignLibraryOpen, setCampaignLibraryOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [revealCount, setRevealCount] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isTimelinePlaying, setIsTimelinePlaying] = useState(false);
@@ -784,21 +782,6 @@ export function useHistoricalMapExplorer({
     focusOnTarget(displayedPins, currentNodeTerritories);
   };
 
-  const handleCopyShareLink = async () => {
-    if (!activePin || typeof window === 'undefined') return;
-    const params = new URLSearchParams({ [URL_QUERY_KEYS.PIN]: activePin.slug });
-    if (activeCampaign) params.set(URL_QUERY_KEYS.TIMELINE, activeCampaign.slug);
-    if (selectedNodeId) params.set(URL_QUERY_KEYS.NODE, selectedNodeId);
-    const shareUrl = `${window.location.origin}${PUBLIC_ROUTES.HISTORICAL_MAP}?${params.toString()}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-    }
-  };
-
   const { stepDisplayPins, canStepAcrossCampaign, stepPinIndex } = resolveStepDisplayState(
     query,
     displayedPins,
@@ -863,7 +846,6 @@ export function useHistoricalMapExplorer({
     quickCheckQuestions,
     campaignLibraryOpen,
     setCampaignLibraryOpen,
-    copied,
     revealCount,
     isPlaying: isTimelinePlaying || isPlaying,
     playbackSpeed,
@@ -883,6 +865,5 @@ export function useHistoricalMapExplorer({
     handleStepSequence,
     handleSelectStepIndex,
     handleRevealAll,
-    handleCopyShareLink,
   };
 }

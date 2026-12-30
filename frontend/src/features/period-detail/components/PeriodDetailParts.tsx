@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
   BookOpen,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   LayoutGrid,
   List,
   Search,
@@ -82,6 +84,122 @@ export {
   orderEventsWithDirectFirst,
   shortPeriodName,
 };
+
+function StagePillsScroller({
+  periodChildren,
+  stageCounts,
+  totalCount,
+  directCount,
+  selectedStageId,
+  onSelectStage,
+}: {
+  periodChildren: PublicPeriodDetailDto['children'];
+  stageCounts: Map<string, number>;
+  totalCount: number;
+  directCount: number;
+  selectedStageId: string;
+  onSelectStage: (stageId: string) => void;
+}) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
+
+  const syncScrollEdges = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setScrollEdges((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right },
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const rafId = window.requestAnimationFrame(syncScrollEdges);
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncScrollEdges) : null;
+    observer?.observe(el);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+    };
+  }, [periodChildren.length, syncScrollEdges]);
+
+  const scrollByStep = (direction: -1 | 1) => {
+    scrollerRef.current?.scrollBy({ left: direction * 240, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="pd-stage-pills-wrap">
+      {scrollEdges.left && (
+        <button
+          type="button"
+          className="pd-stage-pills-nav"
+          aria-label="Cuộn giai đoạn sang trái"
+          onClick={() => scrollByStep(-1)}
+        >
+          <ChevronLeft size={15} />
+        </button>
+      )}
+      <div
+        ref={scrollerRef}
+        onScroll={syncScrollEdges}
+        className="pd-stage-pills"
+        role="tablist"
+        aria-label="Lọc nhanh theo giai đoạn"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selectedStageId === ALL_STAGES_FILTER}
+          className={selectedStageId === ALL_STAGES_FILTER ? 'active' : ''}
+          onClick={() => onSelectStage(ALL_STAGES_FILTER)}
+        >
+          Tất cả <small>{totalCount.toLocaleString('vi-VN')}</small>
+        </button>
+        {directCount > 0 && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedStageId === DIRECT_STAGE_FILTER}
+            className={selectedStageId === DIRECT_STAGE_FILTER ? 'active' : ''}
+            onClick={() => onSelectStage(DIRECT_STAGE_FILTER)}
+          >
+            Gắn trực tiếp <small>{directCount.toLocaleString('vi-VN')}</small>
+          </button>
+        )}
+        {periodChildren
+          .filter((child) => (stageCounts.get(child.id) ?? 0) > 0)
+          .map((child) => {
+            const count = stageCounts.get(child.id) ?? 0;
+            return (
+              <button
+                key={child.id}
+                type="button"
+                role="tab"
+                aria-selected={selectedStageId === child.id}
+                className={selectedStageId === child.id ? 'active' : ''}
+                onClick={() => onSelectStage(child.id)}
+              >
+                {shortPeriodName(child.name)} <small>{count.toLocaleString('vi-VN')}</small>
+              </button>
+            );
+          })}
+      </div>
+      {scrollEdges.right && (
+        <button
+          type="button"
+          className="pd-stage-pills-nav"
+          aria-label="Cuộn giai đoạn sang phải"
+          onClick={() => scrollByStep(1)}
+        >
+          <ChevronRight size={15} />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
   const eventCategories = useEventCategories();
@@ -401,54 +519,17 @@ export function EventStream({ period }: { period: PublicPeriodDetailDto }) {
       </div>
 
       {period.children.length > 0 && (
-        <div className="pd-stage-pills" role="tablist" aria-label="Lọc nhanh theo giai đoạn">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedStageId === ALL_STAGES_FILTER}
-            className={selectedStageId === ALL_STAGES_FILTER ? 'active' : ''}
-            onClick={() => {
-              setSelectedStageId(ALL_STAGES_FILTER);
-              setVisibleLimit(INITIAL_EVENTS_VISIBLE);
-            }}
-          >
-            Tất cả <small>{filtered.length.toLocaleString('vi-VN')}</small>
-          </button>
-          {directEvents.length > 0 && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectedStageId === DIRECT_STAGE_FILTER}
-              className={selectedStageId === DIRECT_STAGE_FILTER ? 'active' : ''}
-              onClick={() => {
-                setSelectedStageId(DIRECT_STAGE_FILTER);
-                setVisibleLimit(INITIAL_EVENTS_VISIBLE);
-              }}
-            >
-              Gắn trực tiếp <small>{directEvents.length.toLocaleString('vi-VN')}</small>
-            </button>
-          )}
-          {period.children
-            .filter((child) => (stageCounts.get(child.id) ?? 0) > 0)
-            .map((child) => {
-              const count = stageCounts.get(child.id) ?? 0;
-              return (
-                <button
-                  key={child.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selectedStageId === child.id}
-                  className={selectedStageId === child.id ? 'active' : ''}
-                  onClick={() => {
-                    setSelectedStageId(child.id);
-                    setVisibleLimit(INITIAL_EVENTS_VISIBLE);
-                  }}
-                >
-                  {shortPeriodName(child.name)} <small>{count.toLocaleString('vi-VN')}</small>
-                </button>
-              );
-            })}
-        </div>
+        <StagePillsScroller
+          periodChildren={period.children}
+          stageCounts={stageCounts}
+          totalCount={filtered.length}
+          directCount={directEvents.length}
+          selectedStageId={selectedStageId}
+          onSelectStage={(stageId) => {
+            setSelectedStageId(stageId);
+            setVisibleLimit(INITIAL_EVENTS_VISIBLE);
+          }}
+        />
       )}
 
       {activeTotalCount > 0 && (

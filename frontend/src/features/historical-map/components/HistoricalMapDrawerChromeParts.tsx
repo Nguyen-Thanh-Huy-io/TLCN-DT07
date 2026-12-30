@@ -174,8 +174,6 @@ export function DrawerDetailBody({
   activeTerritories,
   contextTerritories,
   previousTerritory,
-  copied,
-  onCopyShareLink,
   onOpenArticle,
 }: {
   activePin: ResolvedAtlasPin | null;
@@ -183,8 +181,6 @@ export function DrawerDetailBody({
   activeTerritories: readonly PublicHistoricalMapTerritory[];
   contextTerritories: readonly PublicHistoricalMapTerritory[];
   previousTerritory: PublicHistoricalMapTerritory | null;
-  copied: boolean;
-  onCopyShareLink: () => Promise<void>;
   onOpenArticle?: (slug: string) => void;
 }) {
   const hasTerritories = activeTerritories.length > 0;
@@ -197,8 +193,6 @@ export function DrawerDetailBody({
         activeTerritories={activeTerritories}
         contextTerritories={contextTerritories}
         previousTerritory={previousTerritory}
-        copied={copied}
-        onCopyShareLink={onCopyShareLink}
         onOpenArticle={onOpenArticle}
       />
     );
@@ -369,8 +363,6 @@ export function DrawerFooter({
   stepPinCount,
   stepPinIndex,
   canStepAcrossCampaign,
-  activeStopIndex,
-  totalStops,
   revealCount,
   onStep,
   onRevealAll,
@@ -380,8 +372,6 @@ export function DrawerFooter({
   stepPinCount?: number;
   stepPinIndex?: number | null;
   canStepAcrossCampaign: boolean;
-  activeStopIndex: number | null;
-  totalStops: number;
   revealCount: number | null;
   onStep: (delta: -1 | 1) => void;
   onRevealAll?: () => void;
@@ -399,7 +389,6 @@ export function DrawerFooter({
       : foundIdx >= 0
         ? foundIdx
         : 0;
-  const hasStopCounter = activeStopIndex !== null && totalStops > 0;
 
   return (
     <div className="shrink-0 border-t border-[#B8893F]/25 bg-[#FAF4E6]/95 px-3 py-2">
@@ -407,25 +396,22 @@ export function DrawerFooter({
         <button
           type="button"
           onClick={() => onStep(-1)}
-          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border border-[#B8893F]/45 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#5C191C] transition hover:bg-[#F3E7CC] sm:min-h-[34px] sm:py-1 sm:text-[11px]"
+          aria-label="Điểm trước"
+          title="Điểm trước"
+          className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#B8893F]/45 bg-white text-[#5C191C] transition hover:bg-[#F3E7CC] sm:h-8 sm:w-8"
         >
-          <ChevronLeft size={14} aria-hidden="true" /> Điểm trước
+          <ChevronLeft size={15} aria-hidden="true" />
         </button>
 
-        <div className="flex min-w-0 flex-col items-center justify-center text-center leading-tight">
-          <span className="font-mono text-[11px] font-bold text-[#6B4C1F]">
-            Điểm {currentIndex + 1}/{totalCount}
+        <div className="flex min-w-0 items-center justify-center gap-2 text-center leading-tight">
+          <span className="font-mono text-xs font-bold text-[#6B4C1F] tabular-nums">
+            {currentIndex + 1} / {totalCount}
           </span>
-          {hasStopCounter && (
-            <span className="text-[10px] font-semibold text-[#8A6D4F]">
-              Mốc {activeStopIndex + 1}/{totalStops}
-            </span>
-          )}
           {revealCount !== null && onRevealAll && (
             <button
               type="button"
               onClick={onRevealAll}
-              className="mt-0.5 cursor-pointer rounded-full border border-[#B8893F]/45 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5C191C] hover:bg-[#F3E7CC]"
+              className="cursor-pointer rounded-full border border-[#B8893F]/45 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5C191C] hover:bg-[#F3E7CC]"
             >
               Hiện hết
             </button>
@@ -435,9 +421,11 @@ export function DrawerFooter({
         <button
           type="button"
           onClick={() => onStep(1)}
-          className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border border-[#B8893F]/45 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#5C191C] transition hover:bg-[#F3E7CC] sm:min-h-[34px] sm:py-1 sm:text-[11px]"
+          aria-label="Điểm sau"
+          title="Điểm sau"
+          className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#B8893F]/45 bg-white text-[#5C191C] transition hover:bg-[#F3E7CC] sm:h-8 sm:w-8"
         >
-          Điểm sau <ChevronRight size={14} aria-hidden="true" />
+          <ChevronRight size={15} aria-hidden="true" />
         </button>
       </div>
     </div>

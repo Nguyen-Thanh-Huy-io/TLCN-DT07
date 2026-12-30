@@ -1,237 +1,22 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  HelpCircle,
-  Lock,
-  Play,
-  RotateCcw,
-  Sparkles,
-  XCircle,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock, RotateCcw, Sparkles } from 'lucide-react';
 import { resolveBackendAssetUrl } from '@/constants/api-url';
-import { QuestionBody } from './HubLessonQuiz';
-import { MoveDirection } from '@/features/lessons/components/quiz/QuizQuestionEditors';
-import {
-  prepareQuizSessionForLearner,
-  type UserQuizAnswer,
-} from '../../strategies/public-curriculum.strategies';
-import { QuizQuestionType, type QuizQuestion } from '@/types/quiz.types';
-import {
-  VideoCheckpointKind,
-  type VideoBlockData,
-  type VideoCheckpointItem,
-} from '@/features/lessons/types/block-builder.types';
-import { isLessonAnswerCorrect } from '@/features/lessons/utils/lesson-quiz.util';
+import type { VideoBlockData, VideoCheckpointItem } from '@/features/lessons/types/block-builder.types';
 import {
   clearCompletedVideoCheckpoints,
   findBlockingRequiredCheckpoint,
   findTriggeredCheckpoint,
   formatMediaTimestamp,
+  isExternalEmbedVideoUrl,
   readCompletedVideoCheckpoints,
   saveCompletedVideoCheckpoint,
   sortVideoChapters,
   sortVideoCheckpoints,
 } from '@/features/lessons/utils/interactive-media.strategy';
-import {
-  InteractiveVideoBottomDrawer,
-  InteractiveVideoProgressBar,
-} from './InteractiveVideoMilestoneRail';
-
-function moveOrderingItemHelper(
-  order: string[],
-  fromIdx: number,
-  direction: 'UP' | 'DOWN',
-): string[] {
-  const target = direction === MoveDirection.UP ? fromIdx - 1 : fromIdx + 1;
-  if (target < 0 || target >= order.length) return order;
-  const next = [...order];
-  const [moved] = next.splice(fromIdx, 1);
-  next.splice(target, 0, moved);
-  return next;
-}
-
-interface CheckpointDialogCardProps {
-  checkpoint: VideoCheckpointItem;
-  onComplete: (checkpointId: string) => void;
-  onDismissOptional: () => void;
-}
-
-function CheckpointDialogCard({
-  checkpoint,
-  onComplete,
-  onDismissOptional,
-}: CheckpointDialogCardProps) {
-  const isRequired = Boolean(checkpoint.requiredToContinue);
-  const prepared = useMemo(() => {
-    if (checkpoint.kind !== VideoCheckpointKind.QUIZ || !checkpoint.question) return null;
-    const { preparedQuiz, initialAnswers } = prepareQuizSessionForLearner({
-      questions: [checkpoint.question],
-    });
-    return {
-      question: preparedQuiz.questions[0] as QuizQuestion | undefined,
-      initialAnswer: initialAnswers[checkpoint.question.id],
-    };
-  }, [checkpoint]);
-
-  const [answer, setAnswer] = useState<UserQuizAnswer | undefined>(() => prepared?.initialAnswer);
-  const [submitted, setSubmitted] = useState(false);
-
-  const question = prepared?.question;
-  const isCorrect = question && submitted ? isLessonAnswerCorrect(question, answer) : false;
-
-  if (checkpoint.kind === VideoCheckpointKind.NOTE || !question) {
-    return (
-      <div
-        role="dialog"
-        aria-label="Chú giải sử liệu trên video"
-        data-testid={`video-checkpoint-popup-${checkpoint.id}`}
-        className="rounded-2xl border border-[#D8C5A0] bg-[#FFFCF5] p-4 text-stone-800 shadow-xl sm:p-5"
-      >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
-            <BookOpen size={12} /> Chú giải tại {formatMediaTimestamp(checkpoint.atSeconds)}
-          </span>
-        </div>
-        <h4 className="m-0 font-serif text-base font-bold text-[#2D1A10]">
-          {checkpoint.noteTitle?.trim() || 'Điểm nhấn lịch sử'}
-        </h4>
-        {checkpoint.noteBody?.trim() && (
-          <p className="mt-2 mb-0 text-sm leading-relaxed text-stone-700 whitespace-pre-line">
-            {checkpoint.noteBody}
-          </p>
-        )}
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            onClick={() => onComplete(checkpoint.id)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#7A1F24] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#5E161A]"
-          >
-            <Play size={13} /> Đã xem · Tiếp tục phát
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const handleMoveOrdering = (_qId: string, fromIdx: number, direction: 'UP' | 'DOWN') => {
-    if (submitted || question.type !== QuizQuestionType.ORDERING) return;
-    const cur = Array.isArray(answer) ? answer : question.items.map((item) => item.id);
-    setAnswer(moveOrderingItemHelper(cur, fromIdx, direction));
-  };
-
-  const canProceed = submitted && (isCorrect || !isRequired);
-
-  return (
-    <div
-      role="dialog"
-      aria-label="Câu hỏi tương tác trên video"
-      data-testid={`video-checkpoint-popup-${checkpoint.id}`}
-      className="rounded-2xl border border-[#D8C5A0] bg-[#FFFCF5] p-4 text-stone-800 shadow-xl sm:p-5"
-    >
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7A1F24]/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#7A1F24]">
-          <HelpCircle size={12} /> Câu hỏi mốc {formatMediaTimestamp(checkpoint.atSeconds)}
-        </span>
-        {isRequired && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-900">
-            <Lock size={11} /> Bắt buộc trả lời đúng để xem tiếp
-          </span>
-        )}
-      </div>
-
-      <p className="m-0 mb-3 text-sm font-bold text-[#2D1A10]">{question.prompt}</p>
-
-      <QuestionBody
-        question={question}
-        answer={answer}
-        submitted={submitted}
-        setAnswer={(_id, val) => {
-          if (!submitted) setAnswer(val);
-        }}
-        moveOrderingItem={handleMoveOrdering}
-      />
-
-      {submitted && (
-        <div
-          className={`mt-3 flex items-start gap-2 rounded-xl border p-3 text-xs ${
-            isCorrect
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-900'
-          }`}
-        >
-          {isCorrect ? (
-            <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-700" />
-          ) : (
-            <XCircle size={15} className="mt-0.5 shrink-0 text-rose-700" />
-          )}
-          <div>
-            <strong className="block font-bold">
-              {isCorrect
-                ? 'Chính xác! Bạn có thể tiếp tục theo dõi tư liệu.'
-                : isRequired
-                  ? 'Chưa chính xác. Hãy thử lại để mở khoá đoạn video tiếp theo.'
-                  : 'Chưa chính xác. Xem gợi ý giải thích bên dưới trước khi tiếp tục nhé.'}
-            </strong>
-            {question.explanation && (
-              <p className="mt-1 mb-0 text-stone-700">{question.explanation}</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-        {!isRequired && !submitted && (
-          <button
-            type="button"
-            onClick={onDismissOptional}
-            className="cursor-pointer rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100"
-          >
-            Bỏ qua &amp; xem tiếp
-          </button>
-        )}
-
-        {submitted && !isCorrect && (
-          <button
-            type="button"
-            onClick={() => {
-              setSubmitted(false);
-              setAnswer(prepared?.initialAnswer);
-            }}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
-          >
-            <RotateCcw size={13} /> Thử lại câu này
-          </button>
-        )}
-
-        {!submitted ? (
-          <button
-            type="button"
-            onClick={() => setSubmitted(true)}
-            className="cursor-pointer rounded-xl bg-[#7A1F24] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#5E161A]"
-          >
-            Kiểm tra đáp án
-          </button>
-        ) : (
-          canProceed && (
-            <button
-              type="button"
-              onClick={() => onComplete(checkpoint.id)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800"
-            >
-              <Play size={13} /> Tiếp tục phát video
-            </button>
-          )
-        )}
-      </div>
-    </div>
-  );
-}
+import { InteractiveVideoBottomDrawer, InteractiveVideoProgressBar } from './InteractiveVideoMilestoneRail';
+import { CheckpointDialogCard, ExternalEmbedVideoView, VideoInteractiveOutline, VideoLoadFallback } from './InteractiveVideoParts';
 
 export interface InteractiveVideoBlockViewProps {
   block: VideoBlockData;
@@ -239,6 +24,16 @@ export interface InteractiveVideoBlockViewProps {
 }
 
 export function InteractiveVideoBlockView({
+  block,
+  sessionScopeKey,
+}: InteractiveVideoBlockViewProps) {
+  if (isExternalEmbedVideoUrl(block.src)) {
+    return <ExternalEmbedVideoView block={block} />;
+  }
+  return <NativeInteractiveVideoView block={block} sessionScopeKey={sessionScopeKey} />;
+}
+
+function NativeInteractiveVideoView({
   block,
   sessionScopeKey,
 }: InteractiveVideoBlockViewProps) {
@@ -250,7 +45,9 @@ export function InteractiveVideoBlockView({
   const checkpoints = useMemo(() => sortVideoCheckpoints(block.checkpoints), [block.checkpoints]);
   const chapters = useMemo(() => sortVideoChapters(block.chapters), [block.chapters]);
   const resolvedSrc = resolveBackendAssetUrl(block.src) || block.src;
-  const resolvedPoster = block.posterUrl ? resolveBackendAssetUrl(block.posterUrl) || block.posterUrl : undefined;
+  const resolvedPoster = block.posterUrl
+    ? resolveBackendAssetUrl(block.posterUrl) || block.posterUrl
+    : undefined;
 
   const [completedIds, setCompletedIds] = useState<Set<string>>(() =>
     readCompletedVideoCheckpoints(sessionScopeKey, block.id),
@@ -261,6 +58,8 @@ export function InteractiveVideoBlockView({
   const [duration, setDuration] = useState<number>(0);
   const [panelOpen, setPanelOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const videoError = failedSrc === resolvedSrc;
 
   useEffect(() => {
     const syncFullscreen = () => {
@@ -271,11 +70,7 @@ export function InteractiveVideoBlockView({
   }, []);
 
   const ensureSafeOverlayDuringFullscreen = useCallback(() => {
-    if (
-      typeof document !== 'undefined' &&
-      videoRef.current &&
-      document.fullscreenElement === videoRef.current
-    ) {
+    if (typeof document !== 'undefined' && videoRef.current && document.fullscreenElement === videoRef.current) {
       void document.exitFullscreen?.().catch(() => {});
     }
   }, []);
@@ -286,9 +81,7 @@ export function InteractiveVideoBlockView({
       void document.exitFullscreen?.().catch(() => {});
       return;
     }
-    if (stageRef.current && typeof stageRef.current.requestFullscreen === 'function') {
-      void stageRef.current.requestFullscreen().catch(() => {});
-    }
+    if (stageRef.current?.requestFullscreen) void stageRef.current.requestFullscreen().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -316,9 +109,7 @@ export function InteractiveVideoBlockView({
   );
 
   const handleDismissOptional = useCallback(() => {
-    if (activeCheckpoint) {
-      dismissedOptionalRef.current.add(activeCheckpoint.id);
-    }
+    if (activeCheckpoint) dismissedOptionalRef.current.add(activeCheckpoint.id);
     setActiveCheckpoint(null);
     resumePlayback();
   }, [activeCheckpoint, resumePlayback]);
@@ -430,7 +221,6 @@ export function InteractiveVideoBlockView({
       data-testid={`interactive-video-island-${block.id}`}
       className="not-prose my-6 overflow-hidden rounded-2xl border border-[#DFD1B4] bg-[#FFFCF5] font-sans shadow-xs"
     >
-      {/* Header gọn 1 dòng: tiêu đề + tiến độ + nút mở/ẩn bảng bên phải */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDE3CE] bg-[#FAF5E8]/85 px-4 py-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Sparkles size={14} className="shrink-0 text-[#7A1F24]" />
@@ -479,40 +269,42 @@ export function InteractiveVideoBlockView({
         </div>
       </div>
 
-      {/* Vùng trình phát + overlay câu hỏi + thanh mốc (dùng chung cho Fullscreen) */}
       <div
         ref={stageRef}
         className={isFullscreen ? 'flex h-full w-full flex-col bg-black' : 'flex flex-col'}
       >
         <div className={isFullscreen ? 'relative flex min-h-0 flex-1 items-center justify-center bg-black' : 'relative bg-black'}>
-          <video
-            ref={videoRef}
-            controls
-            controlsList="nofullscreen"
-            playsInline
-            preload="metadata"
-            src={resolvedSrc}
-            poster={resolvedPoster}
-            onLoadedMetadata={() => {
-              const el = videoRef.current;
-              if (!el) return;
-              if (Number.isFinite(el.duration) && el.duration > 0) {
-                setDuration(el.duration);
+          {videoError ? (
+            <VideoLoadFallback sourceUrl={resolvedSrc} />
+          ) : (
+            <video
+              ref={videoRef}
+              controls
+              controlsList="nofullscreen"
+              playsInline
+              preload="metadata"
+              src={resolvedSrc}
+              poster={resolvedPoster}
+              onError={() => setFailedSrc(resolvedSrc)}
+              onLoadedMetadata={() => {
+                const el = videoRef.current;
+                if (!el) return;
+                if (Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
+                if (block.startSeconds && block.startSeconds > 0) {
+                  el.currentTime = block.startSeconds;
+                  lastTimeRef.current = block.startSeconds;
+                  setCurrentTime(block.startSeconds);
+                }
+              }}
+              onTimeUpdate={handleTimeUpdate}
+              onSeeking={handleSeeking}
+              className={
+                isFullscreen
+                  ? 'block h-full max-h-full w-full bg-black object-contain'
+                  : 'aspect-video block w-full bg-black object-contain'
               }
-              if (block.startSeconds && block.startSeconds > 0) {
-                el.currentTime = block.startSeconds;
-                lastTimeRef.current = block.startSeconds;
-                setCurrentTime(block.startSeconds);
-              }
-            }}
-            onTimeUpdate={handleTimeUpdate}
-            onSeeking={handleSeeking}
-            className={
-              isFullscreen
-                ? 'block h-full max-h-full w-full bg-black object-contain'
-                : 'aspect-video block w-full bg-black object-contain'
-            }
-          />
+            />
+          )}
 
           {activeCheckpoint && (
             <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-stone-950/65 p-3 backdrop-blur-xs sm:p-5">
@@ -534,21 +326,22 @@ export function InteractiveVideoBlockView({
           </p>
         )}
 
-        <InteractiveVideoProgressBar
-          chapters={chapters}
-          checkpoints={checkpoints}
-          completedIds={completedIds}
-          currentTime={currentTime}
-          duration={duration}
-          endSeconds={block.endSeconds}
-          isFullscreen={isFullscreen}
-          canFullscreen={true}
-          onToggleFullscreen={toggleFullscreen}
-          onOpenCheckpoint={openCheckpoint}
-        />
+        {!videoError && (
+          <InteractiveVideoProgressBar
+            chapters={chapters}
+            checkpoints={checkpoints}
+            completedIds={completedIds}
+            currentTime={currentTime}
+            duration={duration}
+            endSeconds={block.endSeconds}
+            isFullscreen={isFullscreen}
+            canFullscreen={true}
+            onToggleFullscreen={toggleFullscreen}
+            onOpenCheckpoint={openCheckpoint}
+          />
+        )}
       </div>
 
-      {/* Bảng mục lục 2 tab xổ xuống ngay bên dưới video */}
       {panelOpen && hasSideContent && (
         <InteractiveVideoBottomDrawer
           chapters={chapters}
@@ -559,6 +352,10 @@ export function InteractiveVideoBlockView({
           onOpenCheckpoint={openCheckpoint}
           onClose={() => setPanelOpen(false)}
         />
+      )}
+
+      {checkpoints.length > 0 && (
+        <VideoInteractiveOutline checkpoints={checkpoints} completedIds={completedIds} playable={!videoError} onSelectCheckpoint={openCheckpoint} />
       )}
     </div>
   );

@@ -5,11 +5,9 @@ import Link from 'next/link';
 import {
   ArrowRight,
   BookOpen,
-  Check,
   ChevronDown,
   Clock,
   ExternalLink,
-  Link2,
   Search,
 } from 'lucide-react';
 import { formatCoordinatesLabel } from '@/features/lessons/utils/antique-map.strategy';
@@ -302,15 +300,7 @@ function TerritoryBoundarySection({
   );
 }
 
-function PinActionRow({
-  pin,
-  copied,
-  onCopyShareLink,
-}: {
-  pin: ResolvedAtlasPin;
-  copied: boolean;
-  onCopyShareLink: () => Promise<void>;
-}) {
+function PinActionRow({ pin }: { pin: ResolvedAtlasPin }) {
   return (
     <div className="pt-1">
       <div className="flex flex-nowrap items-center gap-1.5">
@@ -328,18 +318,6 @@ function PinActionRow({
         >
           <Search size={11} aria-hidden="true" /> Tư liệu
         </Link>
-        <button
-          type="button"
-          onClick={() => void onCopyShareLink()}
-          className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#B8893F]/40 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#6B4C1F] transition hover:bg-[#F3E7CC]"
-        >
-          {copied ? (
-            <Check size={11} className="text-emerald-700" aria-hidden="true" />
-          ) : (
-            <Link2 size={11} aria-hidden="true" />
-          )}
-          {copied ? 'Đã chép' : 'Chia sẻ'}
-        </button>
       </div>
     </div>
   );
@@ -482,8 +460,6 @@ export function PinDetailBody({
   activeTerritories,
   contextTerritories,
   previousTerritory,
-  copied,
-  onCopyShareLink,
   onOpenArticle,
 }: {
   pin: ResolvedAtlasPin;
@@ -491,8 +467,6 @@ export function PinDetailBody({
   activeTerritories: readonly PublicHistoricalMapTerritory[];
   contextTerritories: readonly PublicHistoricalMapTerritory[];
   previousTerritory: PublicHistoricalMapTerritory | null;
-  copied: boolean;
-  onCopyShareLink: () => Promise<void>;
   onOpenArticle?: (slug: string) => void;
 }) {
   return (
@@ -507,11 +481,7 @@ export function PinDetailBody({
         nodeArticles={nodeArticles}
         onOpenArticle={onOpenArticle}
       />
-      <PinActionRow
-        pin={pin}
-        copied={copied}
-        onCopyShareLink={onCopyShareLink}
-      />
+      <PinActionRow pin={pin} />
       <TerritoryBoundarySection
         territories={activeTerritories}
         contextTerritories={contextTerritories}

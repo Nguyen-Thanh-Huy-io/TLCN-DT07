@@ -46,9 +46,86 @@ describe('Frontend CMS_RBAC_POLICY (Single Source of Truth)', () => {
 
     expect(canAccessCmsPageByPolicy(NavigationPageKey.CATEGORIES, USER_ROLE.MODERATOR)).toBe(false);
     expect(canAccessCmsPageByPolicy(NavigationPageKey.CATEGORIES, USER_ROLE.ADMIN)).toBe(true);
-    expect(canAccessCmsPageByPolicy(NavigationPageKey.CATEGORIES, USER_ROLE.SUPERADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.CATEGORIES, USER_ROLE.SUPERADMIN)).toBe(false);
+
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.TAGS, USER_ROLE.SUPERADMIN)).toBe(false);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.TAGS, USER_ROLE.ADMIN)).toBe(true);
+
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.AUTHORS, USER_ROLE.MODERATOR)).toBe(false);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.AUTHORS, USER_ROLE.ADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.AUTHORS, USER_ROLE.SUPERADMIN)).toBe(true);
+    expect(canCmsAccess(EDITOR_1, CmsAction.READ, CmsResource.AUTHOR_DIRECTORY)).toBe(false);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.READ, CmsResource.AUTHOR_DIRECTORY)).toBe(true);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.READ, CmsResource.AUTHOR_DIRECTORY)).toBe(true);
+
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.ARTICLES, USER_ROLE.MODERATOR)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.ARTICLES, USER_ROLE.ADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.ARTICLES, USER_ROLE.SUPERADMIN)).toBe(false);
+
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.TIMELINES, USER_ROLE.MODERATOR)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.TIMELINES, USER_ROLE.ADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.TIMELINES, USER_ROLE.SUPERADMIN)).toBe(false);
+
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.CURRICULUM, USER_ROLE.SUPERADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.CURRICULUM, USER_ROLE.ADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.CURRICULUM, USER_ROLE.MODERATOR)).toBe(true);
+
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.QUIZZES, USER_ROLE.SUPERADMIN)).toBe(false);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.QUIZZES, USER_ROLE.ADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.QUIZZES, USER_ROLE.MODERATOR)).toBe(true);
 
     expect(canAccessCmsPageByPolicy(NavigationPageKey.USERS, USER_ROLE.SUPERADMIN)).toBe(true);
     expect(canAccessCmsPageByPolicy(NavigationPageKey.USERS, USER_ROLE.ADMIN)).toBe(false);
+
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.ADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.SUPERADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.MODERATOR)).toBe(false);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.USER)).toBe(false);
+  });
+
+  it('mở quyền Timeline cho Editor/Admin theo quyền sở hữu và giữ xóa khẩn cấp cho SuperAdmin', () => {
+    const timelineOfEditor1 = { createdBy: 'editor-1', createdByRole: USER_ROLE.MODERATOR };
+    const timelineOfAdmin1 = { createdBy: 'cm-1', createdByRole: USER_ROLE.ADMIN };
+
+    expect(canCmsAccess(EDITOR_1, CmsAction.CREATE, CmsResource.TIMELINE)).toBe(true);
+    expect(canCmsAccess(EDITOR_1, CmsAction.EDIT, CmsResource.TIMELINE, timelineOfEditor1)).toBe(true);
+    expect(canCmsAccess(EDITOR_1, CmsAction.DELETE, CmsResource.TIMELINE, timelineOfEditor1)).toBe(true);
+    expect(canCmsAccess(EDITOR_2, CmsAction.EDIT, CmsResource.TIMELINE, timelineOfEditor1)).toBe(false);
+    expect(canCmsAccess(EDITOR_2, CmsAction.DELETE, CmsResource.TIMELINE, timelineOfEditor1)).toBe(false);
+    expect(canCmsAccess(EDITOR_1, CmsAction.ARCHIVE, CmsResource.TIMELINE, timelineOfEditor1)).toBe(false);
+    expect(canCmsAccess(EDITOR_1, CmsAction.REVIEW, CmsResource.TIMELINE, timelineOfEditor1)).toBe(false);
+
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.CREATE, CmsResource.TIMELINE)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.EDIT, CmsResource.TIMELINE, timelineOfAdmin1)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.EDIT, CmsResource.TIMELINE, timelineOfEditor1)).toBe(false);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.REVIEW, CmsResource.TIMELINE, timelineOfEditor1)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.REVIEW, CmsResource.TIMELINE, timelineOfAdmin1)).toBe(false);
+
+    expect(canCmsAccess(SUPERADMIN, CmsAction.CREATE, CmsResource.TIMELINE)).toBe(false);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.EDIT, CmsResource.TIMELINE, timelineOfEditor1)).toBe(false);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.DELETE, CmsResource.TIMELINE, timelineOfEditor1)).toBe(true);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.TIMELINE, timelineOfAdmin1)).toBe(true);
+  });
+
+  it('áp dụng phân cấp quyền Lưu trữ: Admin lưu trữ được Editor/legacy/chính mình nhưng không lưu trữ Admin khác hoặc SuperAdmin', () => {
+    const editorArticle = { createdBy: 'editor-1', createdByRole: USER_ROLE.MODERATOR };
+    const legacyArticle = { createdBy: 'editor-1', createdByRole: null };
+    const ownAdminArticle = { createdBy: 'cm-1', createdByRole: USER_ROLE.ADMIN };
+    const otherAdminArticle = { createdBy: 'cm-2', createdByRole: USER_ROLE.ADMIN };
+    const superAdminArticle = { createdBy: 'sa-1', createdByRole: USER_ROLE.SUPERADMIN };
+
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.ARTICLE, editorArticle)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.ARTICLE, legacyArticle)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.ARTICLE, ownAdminArticle)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.ARTICLE, otherAdminArticle)).toBe(false);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.ARTICLE, superAdminArticle)).toBe(false);
+
+    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE, otherAdminArticle)).toBe(true);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE, editorArticle)).toBe(true);
+    expect(canCmsAccess(EDITOR_1, CmsAction.ARCHIVE, CmsResource.ARTICLE, editorArticle)).toBe(false);
+
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.LESSON, otherAdminArticle)).toBe(false);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.TIMELINE, otherAdminArticle)).toBe(false);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.TIMELINE, editorArticle)).toBe(true);
   });
 });

@@ -70,17 +70,17 @@ function makeQuiz(
 }
 
 describe('LearningPathPickers tree builders', () => {
-  it('buildTrackPickerNodes gắn nhãn số thứ tự Mạch 01, 02...', () => {
+  it('buildTrackPickerNodes trả về danh sách mạch không gắn tiền tố số thứ tự', () => {
     const nodes = buildTrackPickerNodes(TRACKS);
     expect(nodes).toEqual([
       {
         id: 't1',
-        label: 'Mạch 01 · Lịch sử Việt Nam Cổ – Trung đại',
+        label: 'Lịch sử Việt Nam Cổ – Trung đại',
         selectable: true,
       },
       {
         id: 't2',
-        label: 'Mạch 02 · Việt Nam Cận – Hiện đại',
+        label: 'Việt Nam Cận – Hiện đại',
         selectable: true,
       },
     ]);
@@ -121,14 +121,14 @@ describe('LearningPathPickers tree builders', () => {
 
     const nodes = buildPrerequisitePathTreeNodes(paths, TRACKS, 't2');
     expect(nodes.map((n) => n.label)).toEqual([
-      'Mạch 02 · Việt Nam Cận – Hiện đại',
-      'Mạch 01 · Lịch sử Việt Nam Cổ – Trung đại',
+      'Việt Nam Cận – Hiện đại',
+      'Lịch sử Việt Nam Cổ – Trung đại',
       'Chưa gắn mạch',
     ]);
     expect(nodes.every((n) => n.selectable === false)).toBe(true);
     expect(nodes[1].children?.map((c) => c.label)).toEqual([
-      '01. Hùng Vương',
-      '02. Bắc thuộc',
+      '1. Hùng Vương',
+      '2. Bắc thuộc',
     ]);
     expect(nodes[2].children?.map((c) => c.id)).toEqual(['p-free']);
   });

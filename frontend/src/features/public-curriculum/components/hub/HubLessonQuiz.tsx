@@ -20,6 +20,7 @@ interface QuestionProps {
   question: QuizQuestion;
   answer: UserQuizAnswer | undefined;
   submitted: boolean;
+  startNumber?: number;
   setAnswer: (questionId: string, answer: UserQuizAnswer) => void;
   moveOrderingItem: (questionId: string, fromIdx: number, direction: 'UP' | 'DOWN') => void;
 }
@@ -399,6 +400,7 @@ function PassageGroupQuestionBody({
   question: q,
   answer,
   submitted,
+  startNumber,
   setAnswer,
 }: Omit<QuestionProps, 'moveOrderingItem' | 'question'> & {
   question: PassageGroupQuestion;
@@ -429,16 +431,24 @@ function PassageGroupQuestionBody({
               : subAns === sub.correctAnswer
             : undefined;
           const letter = String.fromCharCode(97 + idx);
+          const numbered = startNumber !== undefined;
 
           return (
             <div
               key={sub.id}
-              className="rounded-xl border border-stone-200/90 bg-white p-4 shadow-2xs"
+              id={`question-sub-${sub.id}`}
+              className="scroll-mt-24 rounded-xl border border-stone-200/90 bg-white p-4 shadow-2xs"
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-semibold text-stone-900 leading-snug">
-                  <span className="mr-1.5 inline-flex items-center justify-center rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-900">
-                    {letter})
+                  <span
+                    className={`mr-1.5 inline-flex items-center justify-center rounded-md text-xs font-bold ${
+                      numbered
+                        ? 'h-6 min-w-6 bg-[#8B261E] px-1.5 text-white'
+                        : 'bg-amber-100 px-1.5 py-0.5 text-amber-900'
+                    }`}
+                  >
+                    {numbered ? startNumber + idx : `${letter})`}
                   </span>
                   {sub.prompt}
                 </p>
@@ -530,7 +540,14 @@ function PassageGroupQuestionBody({
   );
 }
 
-export function QuestionBody({ question: q, answer, submitted, setAnswer, moveOrderingItem }: QuestionProps) {
+export function QuestionBody({
+  question: q,
+  answer,
+  submitted,
+  startNumber,
+  setAnswer,
+  moveOrderingItem,
+}: QuestionProps) {
   switch (q.type) {
     case QuizQuestionType.SINGLE_CHOICE:
     case QuizQuestionType.MULTIPLE_CHOICE:
@@ -544,7 +561,15 @@ export function QuestionBody({ question: q, answer, submitted, setAnswer, moveOr
     case QuizQuestionType.MATCHING:
       return <MatchingQuestionBody question={q} answer={answer} submitted={submitted} setAnswer={setAnswer} />;
     case QuizQuestionType.PASSAGE_GROUP:
-      return <PassageGroupQuestionBody question={q} answer={answer} submitted={submitted} setAnswer={setAnswer} />;
+      return (
+        <PassageGroupQuestionBody
+          question={q}
+          answer={answer}
+          submitted={submitted}
+          startNumber={startNumber}
+          setAnswer={setAnswer}
+        />
+      );
     default:
       return null;
   }

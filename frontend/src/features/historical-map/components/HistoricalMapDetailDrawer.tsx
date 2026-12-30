@@ -36,9 +36,6 @@ export function HistoricalMapDetailDrawer({
   stepPinCount,
   stepPinIndex = null,
   canStepAcrossCampaign = false,
-  activeStopIndex = null,
-  totalStops = 0,
-  copied,
   revealCount = null,
   query,
   readingArticleSlug = null,
@@ -49,7 +46,6 @@ export function HistoricalMapDetailDrawer({
   onSelectPin,
   onStepSequence,
   onRevealAll,
-  onCopyShareLink,
   onMobileExpandedChange,
   onOpenArticle,
   onCloseArticle,
@@ -67,9 +63,6 @@ export function HistoricalMapDetailDrawer({
   stepPinCount?: number;
   stepPinIndex?: number | null;
   canStepAcrossCampaign?: boolean;
-  activeStopIndex?: number | null;
-  totalStops?: number;
-  copied: boolean;
   revealCount?: number | null;
   query?: string;
   readingArticleSlug?: string | null;
@@ -81,7 +74,6 @@ export function HistoricalMapDetailDrawer({
   onSelectStepIndex?: (idx: number) => void;
   onStepSequence?: (delta: -1 | 1) => void;
   onRevealAll?: () => void;
-  onCopyShareLink: () => Promise<void>;
   onMobileExpandedChange?: (expanded: boolean) => void;
   onOpenArticle?: (slug: string) => void;
   onCloseArticle?: () => void;
@@ -176,8 +168,6 @@ export function HistoricalMapDetailDrawer({
               activeTerritories={activeTerritories}
               contextTerritories={contextTerritories}
               previousTerritory={previousTerritory}
-              copied={copied}
-              onCopyShareLink={onCopyShareLink}
               onOpenArticle={onOpenArticle}
             />
           ) : (
@@ -197,8 +187,6 @@ export function HistoricalMapDetailDrawer({
           stepPinCount={stepPinCount}
           stepPinIndex={stepPinIndex}
           canStepAcrossCampaign={canStepAcrossCampaign}
-          activeStopIndex={activeStopIndex}
-          totalStops={totalStops}
           revealCount={revealCount}
           onStep={handleStep}
           onRevealAll={onRevealAll}

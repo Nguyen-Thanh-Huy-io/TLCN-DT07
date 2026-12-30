@@ -859,15 +859,51 @@
   color: var(--pd-primary);
 }
 
+.pd-stage-pills-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
 .pd-stage-pills {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
-  padding: 2px 0 10px;
-  margin-bottom: 12px;
-  scrollbar-width: thin;
+  padding: 2px 0;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.pd-stage-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.pd-stage-pills-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--pd-line);
+  background: var(--pd-surface);
+  color: var(--pd-text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.pd-stage-pills-nav:hover {
+  border-color: var(--pd-gold);
+  background: var(--pd-surface-2);
 }
 
 .pd-stage-pills button {

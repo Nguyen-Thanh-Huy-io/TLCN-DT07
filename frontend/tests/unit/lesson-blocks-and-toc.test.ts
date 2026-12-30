@@ -300,9 +300,25 @@ describe('Lesson blocks, Row layout, Rich Text extensions & TOC compiler', () =>
     expect(blocks[1].type).toBe(LessonBlockType.COMPARISON_TABLE);
 
     const { tocItems, html } = buildLessonTocAndHtml(blocks);
-    expect(tocItems.map((t) => t.text)).toEqual(['Bối cảnh', 'Bảng cũ']);
+    expect(tocItems.map((t) => t.text)).toEqual(['Bối cảnh']);
     expect(html).toContain('id="heading-1"');
-    expect(html).toContain('id="block-anchor-1"');
+    expect(html).not.toContain('id="block-anchor-');
+
+    // Mục lục thuần thẻ tiêu đề: MAP (kể cả locationName rỗng), TIMELINE, FAQ, QUIZ không xuất hiện trong tocItems
+    const mixedToc = buildLessonTocAndHtml([
+      { id: 'hd-main', type: LessonBlockType.HEADING, level: 1, text: 'Mở đầu' },
+      { id: 'txt-h', type: LessonBlockType.TEXT, content: '<h2>Diễn biến</h2><h3>Chi tiết</h3><p>Nội dung</p>' },
+      { id: 'map-empty', type: LessonBlockType.MAP, locationName: '', description: '' },
+      { id: 'tl-1', type: LessonBlockType.TIMELINE, title: 'Mốc lịch sử', subtitle: '', nodes: [] },
+      { id: 'faq-1', type: LessonBlockType.FAQ, title: 'Hỏi đáp', items: [{ id: 'q1', question: 'Ai?', answer: 'Ngô Quyền' }] },
+      { id: 'qz-1', type: LessonBlockType.QUIZ, question: 'Năm nào?', options: [{ id: 'opt-1', text: '938', isCorrect: true }] },
+    ]);
+    expect(mixedToc.tocItems).toEqual([
+      { id: 'heading-1', text: 'Mở đầu', level: 1 },
+      { id: 'heading-2', text: 'Diễn biến', level: 2 },
+      { id: 'heading-3', text: 'Chi tiết', level: 3 },
+    ]);
+    expect(mixedToc.html).not.toContain('id="block-anchor-');
 
     // Fallback chuỗi HTML thuần khi parse JSON lỗi
     const plainFallback = normalizeContentToBlocks('<p>Văn bản thuần</p>');

@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, motion, useInView } from 'framer-motion';
-import { ArrowUpRight, ChevronDown, HelpCircle, Landmark } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, HelpCircle, Landmark, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type ReactNode } from 'react';
 import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
@@ -34,58 +34,27 @@ export function EraSection({
   return (
     <section className="sk-era-section" id={`era-${slug || index}`}>
       <div className="sk-era-banner">
-        <button
-          type="button"
-          className="sk-era-banner-main"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-        >
-          <span className="sk-era-banner-icon">
-            <Landmark size={22} />
-          </span>
+        <button type="button" className="sk-era-banner-main" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className="sk-era-banner-icon"><Landmark size={22} /></span>
           <span className="sk-era-banner-text">
-            <small>
-              Thời kỳ {String(index + 1).padStart(2, "0")}
-              {period ? (
-                <>
-                  {" "}
-                  <i /> {period}
-                </>
-              ) : null}
-            </small>
+            <small>Thời kỳ {String(index + 1).padStart(2, "0")}{period ? <> <i /> {period}</> : null}</small>
             <Heading>{title}</Heading>
             {overview && <p>{overview}</p>}
           </span>
         </button>
-
         <div className="sk-era-banner-actions">
           {slug && (
             <Link href={`/giai-doan/${slug}`} className="sk-era-banner-link" title="Khám phá chi tiết thời kỳ">
-              <span>Xem thời kỳ</span>
-              <ArrowUpRight size={14} />
+              <span>Xem thời kỳ</span><ArrowUpRight size={14} />
             </Link>
           )}
-          <button
-            type="button"
-            className="sk-era-toggle-btn"
-            onClick={() => setOpen(!open)}
-            aria-label={open ? "Thu gọn thời kỳ" : "Mở rộng thời kỳ"}
-          >
+          <button type="button" className="sk-era-toggle-btn" onClick={() => setOpen(!open)} aria-label={open ? "Thu gọn thời kỳ" : "Mở rộng thời kỳ"}>
             <ChevronDown className={open ? "" : "sk-rotate"} size={20} />
           </button>
         </div>
       </div>
       <AnimatePresence>
-        {open && (
-          <motion.div
-            className="sk-era-inner"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            {children}
-          </motion.div>
-        )}
+        {open && <motion.div className="sk-era-inner" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>{children}</motion.div>}
       </AnimatePresence>
     </section>
   );
@@ -233,6 +202,9 @@ export function SubEraSection({
   saved,
   onActive,
   hideSubHeading = false,
+  onLoadMoreNodes,
+  loadingMore = false,
+  loadMoreError = null,
 }: {
   subEra: SubEra;
   compact: boolean;
@@ -241,6 +213,9 @@ export function SubEraSection({
   saved: string[];
   onActive: (id: string) => void;
   hideSubHeading?: boolean;
+  onLoadMoreNodes?: (sub: SubEra) => void;
+  loadingMore?: boolean;
+  loadMoreError?: string | null;
 }) {
   const sectionRef = useRef<HTMLElement>(null);
   const nearViewport = useInView(sectionRef, { once: true, margin: LAZY_MOUNT_MARGIN });
@@ -259,14 +234,26 @@ export function SubEraSection({
 
   const totalNodes = activeSub.timeNodes.length;
   const totalStageItems = Math.max(activeSub.totalItemCount ?? 0, totalNodes);
-  const hasMore = totalNodes > visibleLimit;
+  const hasMoreLocal = totalNodes > visibleLimit;
+  const hasMoreServer = Boolean(onLoadMoreNodes) && totalStageItems > totalNodes;
+  const hasMore = hasMoreLocal || hasMoreServer;
+  const remainingCount = hasMoreLocal ? totalNodes - visibleLimit : totalStageItems - totalNodes;
   const isExpanded = visibleLimit > INITIAL_NODES_PER_SUB_ERA;
   const visibleNodes = activeSub.timeNodes.slice(0, visibleLimit);
-  const placeholderHeight = LAZY_PLACEHOLDER_HEIGHT_PX;
   const showStagePortalBtn =
     Boolean(activeSub.slug) &&
     (totalStageItems > INITIAL_NODES_PER_SUB_ERA || totalStageItems > totalNodes);
   const panelId = `timeline-tabpanel-${s.id}`;
+  const handleLoadMoreClick = () => {
+    if (hasMoreLocal) {
+      setLimitState({ tabId: activeSub.id, limit: Math.min(visibleLimit + STEP_NODES_PER_SUB_ERA, totalNodes) });
+      return;
+    }
+    if (hasMoreServer && onLoadMoreNodes) {
+      setLimitState({ tabId: activeSub.id, limit: visibleLimit + STEP_NODES_PER_SUB_ERA });
+      onLoadMoreNodes(activeSub);
+    }
+  };
 
   return (
     <motion.section
@@ -331,29 +318,35 @@ export function SubEraSection({
               );
             })
           ) : (
-            <div aria-hidden="true" style={{ minHeight: placeholderHeight }} />
+            <div aria-hidden="true" style={{ minHeight: LAZY_PLACEHOLDER_HEIGHT_PX }} />
           )}
         </div>
 
         {nearViewport &&
           (totalNodes > INITIAL_NODES_PER_SUB_ERA ||
+            hasMoreServer ||
             showStagePortalBtn ||
             Boolean(activeSub.topicId)) && (
             <div className="sk-load-more pt-4 pb-2 flex flex-wrap items-center justify-center gap-2">
               {hasMore && (
                 <button
                   type="button"
-                  className="sk-button !rounded-full !px-4 !py-2 text-xs font-bold text-[#7A1F24] border border-[#D4AE67] bg-[#FAF5E6] hover:bg-[#F5EEDC] cursor-pointer"
-                  onClick={() =>
-                    setLimitState({
-                      tabId: activeSub.id,
-                      limit: Math.min(visibleLimit + STEP_NODES_PER_SUB_ERA, totalNodes),
-                    })
-                  }
+                  disabled={loadingMore}
+                  className="sk-button !inline-flex !items-center !gap-1.5 !rounded-full !px-4 !py-2 text-xs font-bold text-[#7A1F24] border border-[#D4AE67] bg-[#FAF5E6] hover:bg-[#F5EEDC] cursor-pointer disabled:opacity-60"
+                  onClick={handleLoadMoreClick}
                 >
-                  + Xem thêm {Math.min(STEP_NODES_PER_SUB_ERA, totalNodes - visibleLimit)} mốc tiếp
-                  theo
+                  {loadingMore && <Loader2 size={13} className="animate-spin" />}
+                  <span>
+                    {loadingMore
+                      ? 'Đang tải thêm mốc...'
+                      : `+ Xem thêm ${Math.min(STEP_NODES_PER_SUB_ERA, Math.max(1, remainingCount))} mốc tiếp theo`}
+                  </span>
                 </button>
+              )}
+              {loadMoreError && (
+                <p role="alert" className="w-full text-center text-xs font-medium text-[#7A1F24]">
+                  {loadMoreError}
+                </p>
               )}
               {!hasMore && isExpanded && (
                 <button

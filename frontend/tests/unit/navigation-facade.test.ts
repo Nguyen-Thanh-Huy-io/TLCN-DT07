@@ -48,4 +48,46 @@ describe('NavigationFacade & Dashboard CMS navigation', () => {
       false,
     );
   });
+
+  it('tách nhóm Kiểm duyệt & Cộng đồng chứa Hàng chờ duyệt và Quản lý Blog giữa Kho dữ liệu và Hệ thống', () => {
+    const groups = navigationFacade.getNavGroups();
+    const knowledgeIndex = groups.findIndex(
+      (group) => group.id === NavGroupId.KNOWLEDGE,
+    );
+    const communityIndex = groups.findIndex(
+      (group) => group.id === NavGroupId.COMMUNITY,
+    );
+    const systemIndex = groups.findIndex(
+      (group) => group.id === NavGroupId.SYSTEM,
+    );
+
+    expect(communityIndex).toBe(knowledgeIndex + 1);
+    expect(systemIndex).toBe(communityIndex + 1);
+
+    const communityGroup = groups[communityIndex];
+    expect(communityGroup.label).toBe('KIỂM DUYỆT & CỘNG ĐỒNG');
+    expect(communityGroup.items.map((item) => item.id)).toEqual([
+      'nav-review',
+      'nav-blogs',
+    ]);
+    expect(communityGroup.items[1]).toMatchObject({
+      label: 'Quản lý Blog',
+      page: NavigationPageKey.BLOGS,
+      route: APP_ROUTES.BLOGS,
+    });
+
+    const systemGroup = groups[systemIndex];
+    expect(systemGroup.items.map((item) => item.id)).toEqual([
+      'nav-authors',
+      'nav-users',
+      'nav-gamification',
+    ]);
+
+    expect(
+      navigationFacade.resolveActiveSidebarPage(NavigationPageKey.BLOGS),
+    ).toBe(NavigationPageKey.BLOGS);
+    expect(
+      navigationFacade.resolveBreadcrumb(NavigationPageKey.BLOGS).pageTitle,
+    ).toBe('Quản lý Blog');
+  });
 });

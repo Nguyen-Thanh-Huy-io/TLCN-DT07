@@ -15,8 +15,10 @@ import { LessonProgressionStateEnum } from '@/constants/enums';
 import { RemoteImage } from '@/components/common/CommonUi';
 import type { LearningPathItem } from '@/services/entities/learner.service';
 import {
+  ARCHIVED_PATH_BADGE_LABEL,
   DEFAULT_COVER_IMAGES,
   PUBLIC_CURRICULUM_ROUTES,
+  isPathOrTrackArchived,
   publishedChapterLessons,
 } from '../facades/usePublicCurriculumFacade';
 import {
@@ -750,13 +752,20 @@ export function CurriculumZigZagWorkspace({
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <p
-                      className={`truncate text-[13px] font-bold ${
-                        isSelected ? 'text-[#7A1F24]' : 'text-[#2D1A10]'
-                      }`}
-                    >
-                      {path.title}
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <p
+                        className={`truncate text-[13px] font-bold ${
+                          isSelected ? 'text-[#7A1F24]' : 'text-[#2D1A10]'
+                        }`}
+                      >
+                        {path.title}
+                      </p>
+                      {isPathOrTrackArchived(path) && (
+                        <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800 whitespace-nowrap">
+                          {ARCHIVED_PATH_BADGE_LABEL}
+                        </span>
+                      )}
+                    </div>
                     <p className="mt-0.5 text-[11px] tabular-nums text-[#6E5D4C]">
                       {pDone}/{pLessons.length} bài đã hoàn thành
                     </p>
@@ -798,9 +807,16 @@ export function CurriculumZigZagWorkspace({
                 {activeStageIndex + 1}
               </span>
               <div>
-                <h3 className="font-[family-name:var(--font-heading)] text-xl font-extrabold text-[#2D1A10] sm:text-2xl">
-                  {activePath.title}
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-[family-name:var(--font-heading)] text-xl font-extrabold text-[#2D1A10] sm:text-2xl">
+                    {activePath.title}
+                  </h3>
+                  {isPathOrTrackArchived(activePath) && (
+                    <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 whitespace-nowrap">
+                      {ARCHIVED_PATH_BADGE_LABEL}
+                    </span>
+                  )}
+                </div>
                 <p className="mt-0.5 text-xs tabular-nums text-[#6E5D4C] sm:text-[13px]">
                   {flattenedLessons.length} bài học trong chặng này ·{' '}
                   <strong className="text-[#2D1A10]">
@@ -812,7 +828,7 @@ export function CurriculumZigZagWorkspace({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {loggedIn && !enrolled && !activeStageLocked && (
+              {loggedIn && !enrolled && !activeStageLocked && !isPathOrTrackArchived(activePath) && (
                 <button
                   type="button"
                   onClick={() => void onEnroll(activePath.id)}

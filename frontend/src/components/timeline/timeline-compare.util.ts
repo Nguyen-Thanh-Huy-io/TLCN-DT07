@@ -1,9 +1,11 @@
-import type { Era, SubEra, TimeNode, TimelineEvent } from './sk-adapter';
-
-export enum CompareYearFilterMode {
-  OVERLAP_ONLY = 'OVERLAP_ONLY',
-  ALL_YEARS = 'ALL_YEARS',
-}
+import type { HierarchyTreeOption } from '@/components/common/hierarchy-tree-picker.util';
+import type {
+  PublicTimelineCompareNodeItem,
+  PublicTimelineCompareRow,
+} from '@/services/public/public-timeline-query.service';
+import type { Era, SubEra, TimelineEvent } from './sk-adapter';
+import type { TimelineDetailPayload } from './TimelineNodes';
+import type { TimelineRealmSummary } from './TimelineRealmSwitch';
 
 export enum CompareCellDisplayKind {
   EMPTY = 'EMPTY',
@@ -13,251 +15,67 @@ export enum CompareCellDisplayKind {
 
 export const COMPARE_INITIAL_EVENTS_PER_CELL = 5;
 export const COMPARE_EVENTS_STEP_PER_CELL = 10;
-export const COMPARE_INITIAL_YEARS_VISIBLE = 20;
-export const COMPARE_YEARS_PAGE_STEP = 20;
+export const COMPARE_YEARS_PAGE_SIZE = 20;
 
-const ROOT_OPTION_PREFIX = 'root:';
-const SUB_OPTION_PREFIX = 'sub:';
+const DEFAULT_COMPARE_CATEGORY_LABEL = 'Sự kiện lịch sử';
+const DEFAULT_COMPARE_CATEGORY_CODE = 'su-kien';
+const MIN_MONTH = 1;
+const MAX_MONTH = 12;
+const MIN_DAY = 1;
+const MAX_DAY = 31;
 
-export interface CompareScopeOption {
-  readonly id: string;
-  readonly rawId: string;
-  readonly eraId: string;
-  readonly parentId: string | null;
-  readonly rootId: string;
-  readonly parentTitle: string | null;
-  readonly hasChildren: boolean;
-  readonly title: string;
-  readonly periodLabel: string;
-  readonly depth: number;
-  readonly nodeCount: number;
-  readonly subEraIds: readonly string[];
-}
-
-export interface CompareEntry {
-  readonly event: TimelineEvent;
-  readonly node: TimeNode;
-  readonly subEraTitle: string;
+export interface CompareCellEntry {
+  readonly item: PublicTimelineCompareNodeItem;
   readonly monthDayKey: string | null;
   readonly monthDayLabel: string | null;
   readonly matchesOppositeDate: boolean;
 }
 
-export interface CompareYearRow {
+export interface CompareViewRow {
   readonly year: number;
   readonly yearLabel: string;
-  readonly left: readonly CompareEntry[];
-  readonly right: readonly CompareEntry[];
+  readonly left: readonly CompareCellEntry[];
+  readonly right: readonly CompareCellEntry[];
   readonly isOverlap: boolean;
   readonly sharedDateLabels: readonly string[];
 }
 
-export interface CompareSummary {
-  readonly totalYears: number;
-  readonly overlapYears: number;
-  readonly leftEventCount: number;
-  readonly rightEventCount: number;
-  readonly minYear: number | null;
-  readonly maxYear: number | null;
+export function parseOptionalYear(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '-') return undefined;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isFinite(parsed) && parsed !== 0 ? parsed : undefined;
 }
 
-export interface BuildCompareYearRowsParams {
-  readonly filterMode: CompareYearFilterMode;
-  readonly yearFrom?: number | null;
-  readonly yearTo?: number | null;
+function isValidDayMonth(day: number, month: number): boolean {
+  return month >= MIN_MONTH && month <= MAX_MONTH && day >= MIN_DAY && day <= MAX_DAY;
 }
 
-function collectSubEraDescendantIds(subs: readonly SubEra[], rootSubId: string): string[] {
-  const result = new Set<string>([rootSubId]);
-  let expanded = true;
-  while (expanded) {
-    expanded = false;
-    for (const sub of subs) {
-      if (sub.parentId && result.has(sub.parentId) && !result.has(sub.id)) {
-        result.add(sub.id);
-        expanded = true;
-      }
-    }
-  }
-  return [...result];
-}
-
-function countEventsInSubIds(era: Era, subIds: ReadonlySet<string>): number {
-  let count = 0;
-  for (const sub of era.subEras) {
-    if (!subIds.has(sub.id)) continue;
-    for (const node of sub.timeNodes) {
-      count += node.events.length;
-    }
-  }
-  return count;
-}
-
-function appendSubEraBranchOptions(
-  era: Era,
-  sourceSubs: readonly SubEra[],
-  parentRawId: string,
-  parentOptionId: string,
-  parentTitle: string,
-  rootOptionId: string,
-  depth: number,
-  knownIds: ReadonlySet<string>,
-  visited: Set<string>,
-  out: CompareScopeOption[],
-): void {
-  const direct = sourceSubs.filter((sub) => {
-    if (visited.has(sub.id)) return false;
-    if (sub.parentId === parentRawId) return true;
-    return (
-      depth === 1 &&
-      (!sub.parentId || !knownIds.has(sub.parentId)) &&
-      sub.id !== era.id
-    );
-  });
-
-  for (const sub of direct) {
-    visited.add(sub.id);
-    const descendantIds = collectSubEraDescendantIds(sourceSubs, sub.id);
-    const nodeCount = countEventsInSubIds(era, new Set(descendantIds));
-    const optionId = `${SUB_OPTION_PREFIX}${sub.id}`;
-    if (nodeCount > 0) {
-      out.push({
-        id: optionId,
-        rawId: sub.id,
-        eraId: era.id,
-        parentId: parentOptionId,
-        rootId: rootOptionId,
-        parentTitle,
-        hasChildren: false,
-        title: sub.title,
-        periodLabel: sub.periodLabel,
-        depth,
-        nodeCount,
-        subEraIds: descendantIds,
-      });
-    }
-    const nextParentOptionId = nodeCount > 0 ? optionId : parentOptionId;
-    const nextParentTitle = nodeCount > 0 ? sub.title : parentTitle;
-    appendSubEraBranchOptions(
-      era,
-      sourceSubs,
-      sub.id,
-      nextParentOptionId,
-      nextParentTitle,
-      rootOptionId,
-      depth + 1,
-      knownIds,
-      visited,
-      out,
-    );
-  }
-}
-
-/** Dựng danh sách lựa chọn cây phân cấp hoàn toàn động theo `rootEras` (không hardcode Việt Nam / Thế giới). */
-export function buildCompareScopeOptions(rootEras: readonly Era[]): CompareScopeOption[] {
-  const options: CompareScopeOption[] = [];
-
-  for (const era of rootEras) {
-    const allSubIds = era.subEras.map((s) => s.id);
-    const rootCount = countEventsInSubIds(era, new Set(allSubIds));
-    const rootOptionId = `${ROOT_OPTION_PREFIX}${era.id}`;
-    if (rootCount > 0) {
-      options.push({
-        id: rootOptionId,
-        rawId: era.id,
-        eraId: era.id,
-        parentId: null,
-        rootId: rootOptionId,
-        parentTitle: null,
-        hasChildren: false,
-        title: era.title,
-        periodLabel: era.periodLabel,
-        depth: 0,
-        nodeCount: rootCount,
-        subEraIds: allSubIds,
-      });
-    }
-
-    const sourceSubs =
-      era.tocSubEras && era.tocSubEras.length > 0 ? era.tocSubEras : era.subEras;
-    const knownIds = new Set(sourceSubs.map((s) => s.id));
-    appendSubEraBranchOptions(
-      era,
-      sourceSubs,
-      era.id,
-      rootOptionId,
-      era.title,
-      rootOptionId,
-      1,
-      knownIds,
-      new Set([era.id]),
-      options,
-    );
-  }
-
-  const parentIdsWithChildren = new Set<string>();
-  for (const opt of options) {
-    if (opt.parentId) {
-      parentIdsWithChildren.add(opt.parentId);
-    }
-  }
-
-  return options.map((opt) => ({
-    ...opt,
-    hasChildren: parentIdsWithChildren.has(opt.id),
-  }));
-}
-
-/** Chọn mặc định 2 nhánh gốc đầu tiên (hoặc 2 nhánh bất kỳ khác nhau nếu chỉ có 1 nhánh gốc). */
-export function resolveDefaultComparePair(
-  options: readonly CompareScopeOption[],
-): [string, string] {
-  const roots = options.filter((opt) => opt.depth === 0);
-  if (roots.length >= 2) {
-    return [roots[0].id, roots[1].id];
-  }
-  if (options.length >= 2) {
-    return [options[0].id, options[1].id];
-  }
-  const single = options[0]?.id ?? '';
-  return [single, single];
-}
-
-export function extractMonthDayKey(
+function extractMonthDayKey(
   dateLabel: string,
-  dateNote?: string,
+  dateText: string | null,
 ): { key: string; label: string } | null {
-  const source = `${dateNote ?? ''} ${dateLabel}`.trim();
+  const source = `${dateText ?? ''} ${dateLabel}`.trim();
   if (!source) return null;
 
-  const slashMatch = source.match(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/);
-  if (slashMatch) {
-    const day = Number.parseInt(slashMatch[1], 10);
-    const month = Number.parseInt(slashMatch[2], 10);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+  const dayMonth =
+    source.match(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/) ??
+    source.match(/\b(?:ngày\s+)?(\d{1,2})\s+tháng\s+(\d{1,2})\b/i);
+  if (dayMonth) {
+    const day = Number.parseInt(dayMonth[1], 10);
+    const month = Number.parseInt(dayMonth[2], 10);
+    if (isValidDayMonth(day, month)) {
       return { key: `${month}-${day}`, label: `${day}/${month}` };
     }
   }
 
-  const vnDayMonthMatch = source.match(
-    /\b(?:ngày\s+)?(\d{1,2})\s+tháng\s+(\d{1,2})\b/i,
-  );
-  if (vnDayMonthMatch) {
-    const day = Number.parseInt(vnDayMonthMatch[1], 10);
-    const month = Number.parseInt(vnDayMonthMatch[2], 10);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return { key: `${month}-${day}`, label: `${day}/${month}` };
-    }
-  }
-
-  const monthOnlyMatch = source.match(/\btháng\s+(\d{1,2})\b/i);
-  if (monthOnlyMatch) {
-    const month = Number.parseInt(monthOnlyMatch[1], 10);
-    if (month >= 1 && month <= 12) {
+  const monthOnly = source.match(/\btháng\s+(\d{1,2})\b/i);
+  if (monthOnly) {
+    const month = Number.parseInt(monthOnly[1], 10);
+    if (month >= MIN_MONTH && month <= MAX_MONTH) {
       return { key: `m${month}`, label: `Tháng ${month}` };
     }
   }
-
   return null;
 }
 
@@ -267,154 +85,202 @@ export function resolveCompareCellDisplayKind(count: number): CompareCellDisplay
   return CompareCellDisplayKind.COMPACT_LIST;
 }
 
-export function formatCompareYearLabel(year: number): string {
-  return year < 0 ? `${Math.abs(year).toLocaleString('vi-VN')} TCN` : String(year);
+function toCellEntry(item: PublicTimelineCompareNodeItem): CompareCellEntry {
+  const info = extractMonthDayKey(item.dateLabel, item.dateText);
+  return {
+    item,
+    monthDayKey: info?.key ?? null,
+    monthDayLabel: info?.label ?? null,
+    matchesOppositeDate: false,
+  };
 }
 
-export function collectCompareEntriesForScope(
-  rootEras: readonly Era[],
-  option: CompareScopeOption | undefined,
-  matchesPredicate: (event: TimelineEvent) => boolean,
-): CompareEntry[] {
-  if (!option) return [];
-  const era = rootEras.find((item) => item.id === option.eraId);
-  if (!era) return [];
-
-  const allowedSubIds = new Set(option.subEraIds);
-  const seenEventIds = new Set<string>();
-  const entries: CompareEntry[] = [];
-
-  for (const sub of era.subEras) {
-    if (!allowedSubIds.has(sub.id)) continue;
-    for (const node of sub.timeNodes) {
-      for (const event of node.events) {
-        if (seenEventIds.has(event.id) || !matchesPredicate(event)) continue;
-        seenEventIds.add(event.id);
-        const dateKeyInfo = extractMonthDayKey(event.dateLabel, event.dateNote);
-        entries.push({
-          event,
-          node,
-          subEraTitle: sub.title,
-          monthDayKey: dateKeyInfo?.key ?? null,
-          monthDayLabel: dateKeyInfo?.label ?? null,
-          matchesOppositeDate: false,
-        });
+/** Gắn cờ "Trùng thời điểm" cho từng ô dựa trên ngày/tháng trùng ở cột đối diện (cùng năm). */
+export function buildCompareViewRows(
+  rows: readonly PublicTimelineCompareRow[],
+): CompareViewRow[] {
+  return rows.map((row) => {
+    const left = row.left.map(toCellEntry);
+    const right = row.right.map(toCellEntry);
+    const rightKeys = new Set(right.map((e) => e.monthDayKey).filter(Boolean));
+    const shared = new Map<string, string>();
+    for (const entry of left) {
+      if (entry.monthDayKey && rightKeys.has(entry.monthDayKey)) {
+        shared.set(entry.monthDayKey, entry.monthDayLabel ?? entry.monthDayKey);
       }
     }
-  }
-
-  return entries;
-}
-
-function sortEntriesForDisplay(entries: readonly CompareEntry[]): CompareEntry[] {
-  return [...entries].sort((a, b) => {
-    const matchDiff = Number(b.matchesOppositeDate) - Number(a.matchesOppositeDate);
-    if (matchDiff !== 0) return matchDiff;
-    const imageDiff = Number(Boolean(b.event.imageUrl)) - Number(Boolean(a.event.imageUrl));
-    if (imageDiff !== 0) return imageDiff;
-    const relDiff =
-      (b.event.relatedArticles?.length ?? 0) - (a.event.relatedArticles?.length ?? 0);
-    if (relDiff !== 0) return relDiff;
-    return a.event.title.localeCompare(b.event.title, 'vi');
+    const mark = (entry: CompareCellEntry): CompareCellEntry => ({
+      ...entry,
+      matchesOppositeDate: Boolean(entry.monthDayKey && shared.has(entry.monthDayKey)),
+    });
+    return {
+      year: row.year,
+      yearLabel: row.yearLabel,
+      left: left.map(mark),
+      right: right.map(mark),
+      isOverlap: left.length > 0 && right.length > 0,
+      sharedDateLabels: [...shared.values()],
+    };
   });
 }
 
-function matchesYearBounds(
-  year: number,
-  yearFrom?: number | null,
-  yearTo?: number | null,
-): boolean {
-  if (yearFrom !== null && yearFrom !== undefined && year < yearFrom) return false;
-  if (yearTo !== null && yearTo !== undefined && year > yearTo) return false;
-  return true;
-}
-
-function findSharedDateMap(
-  left: readonly CompareEntry[],
-  right: readonly CompareEntry[],
-): Map<string, string> {
-  const rightKeyMap = new Map<string, string>();
-  for (const r of right) {
-    if (r.monthDayKey && r.monthDayLabel) {
-      rightKeyMap.set(r.monthDayKey, r.monthDayLabel);
-    }
-  }
-  const sharedDateMap = new Map<string, string>();
-  for (const l of left) {
-    if (l.monthDayKey && rightKeyMap.has(l.monthDayKey)) {
-      sharedDateMap.set(
-        l.monthDayKey,
-        l.monthDayLabel ?? rightKeyMap.get(l.monthDayKey)!,
-      );
-    }
-  }
-  return sharedDateMap;
-}
-
-function buildYearRowFromBucket(
-  year: number,
-  bucket: { left: CompareEntry[]; right: CompareEntry[] },
-): CompareYearRow {
-  const sharedDateMap = findSharedDateMap(bucket.left, bucket.right);
-  const markMatched = (entry: CompareEntry): CompareEntry => ({
-    ...entry,
-    matchesOppositeDate: Boolean(
-      entry.monthDayKey && sharedDateMap.has(entry.monthDayKey),
-    ),
-  });
-
-  return {
-    year,
-    yearLabel: formatCompareYearLabel(year),
-    left: sortEntriesForDisplay(bucket.left.map(markMatched)),
-    right: sortEntriesForDisplay(bucket.right.map(markMatched)),
-    isOverlap: bucket.left.length > 0 && bucket.right.length > 0,
-    sharedDateLabels: [...sharedDateMap.values()],
+/** Ánh xạ node rút gọn từ server sang payload chi tiết mà `onDetail` mong đợi. */
+export function mapCompareItemToDetailPayload(
+  item: PublicTimelineCompareNodeItem,
+): TimelineDetailPayload {
+  const event: TimelineEvent = {
+    id: item.id,
+    dateLabel: item.dateLabel,
+    dateNote: item.dateText ?? undefined,
+    year: item.year,
+    era: item.timelineTitle,
+    subEra: item.timelineTitle,
+    category: item.topicName ?? DEFAULT_COMPARE_CATEGORY_LABEL,
+    categoryCode: DEFAULT_COMPARE_CATEGORY_CODE,
+    title: item.title,
+    slug: item.primaryArticleSlug,
+    summary: item.description ?? '',
+    imageUrl: item.imageUrl ?? undefined,
+    tags: [],
+    tagItems: [],
+    relatedArticles: [],
+    endYear: item.endYear ?? undefined,
+    spanLabel: item.endYear !== null ? item.dateLabel : undefined,
   };
-}
-
-export function buildCompareYearRows(
-  leftEntries: readonly CompareEntry[],
-  rightEntries: readonly CompareEntry[],
-  params: BuildCompareYearRowsParams,
-): { rows: CompareYearRow[]; summary: CompareSummary } {
-  const buckets = new Map<number, { left: CompareEntry[]; right: CompareEntry[] }>();
-
-  const pushToBucket = (entry: CompareEntry, side: 'left' | 'right') => {
-    const year = entry.node.sortYear ?? entry.event.year;
-    if (!Number.isFinite(year) || !matchesYearBounds(year, params.yearFrom, params.yearTo)) {
-      return;
-    }
-    const existing = buckets.get(year) ?? { left: [], right: [] };
-    existing[side].push(entry);
-    buckets.set(year, existing);
-  };
-
-  for (const entry of leftEntries) pushToBucket(entry, 'left');
-  for (const entry of rightEntries) pushToBucket(entry, 'right');
-
-  const sortedYears = [...buckets.keys()].sort((a, b) => a - b);
-  const allRows = sortedYears.map((year) =>
-    buildYearRowFromBucket(year, buckets.get(year)!),
-  );
-  const overlapYears = allRows.filter((row) => row.isOverlap).length;
-  const leftEventCount = allRows.reduce((sum, row) => sum + row.left.length, 0);
-  const rightEventCount = allRows.reduce((sum, row) => sum + row.right.length, 0);
-
-  const rows =
-    params.filterMode === CompareYearFilterMode.OVERLAP_ONLY
-      ? allRows.filter((row) => row.isOverlap)
-      : allRows;
-
   return {
-    rows,
-    summary: {
-      totalYears: allRows.length,
-      overlapYears,
-      leftEventCount,
-      rightEventCount,
-      minYear: sortedYears.length > 0 ? sortedYears[0] : null,
-      maxYear: sortedYears.length > 0 ? sortedYears[sortedYears.length - 1] : null,
+    event,
+    node: {
+      id: item.id,
+      subEraId: item.timelineId,
+      dateLabel: item.dateLabel,
+      sortYear: item.year,
+      events: [event],
     },
   };
+}
+
+export interface CompareScopeOption extends HierarchyTreeOption {
+  readonly isRealmSummary?: boolean;
+}
+
+function scopeIdOfSub(sub: SubEra): string {
+  return (sub.topicId ?? sub.id).trim();
+}
+
+function markParentHasChildren(out: HierarchyTreeOption[], parentIds: ReadonlySet<string>): void {
+  for (let i = 0; i < out.length; i += 1) {
+    if (parentIds.has(out[i].id) && !out[i].hasChildren) {
+      out[i] = { ...out[i], hasChildren: true };
+    }
+  }
+}
+
+function resolveSubParentId(
+  sub: SubEra,
+  scopeId: string,
+  eraId: string,
+  scopeById: ReadonlyMap<string, string>,
+  seenIds: ReadonlySet<string>,
+  nodeById: ReadonlyMap<string, CompareScopeOption>,
+): string {
+  const parentRaw = sub.parentId?.trim() || null;
+  if (!parentRaw || parentRaw === sub.id) return eraId;
+  const parentScope = scopeById.get(parentRaw);
+  if (!parentScope || parentScope === scopeId || !seenIds.has(parentScope)) return eraId;
+  const candidate = nodeById.get(parentScope);
+  return candidate?.rootId === eraId ? candidate.id : eraId;
+}
+
+function appendEraChildren(
+  era: Era,
+  out: CompareScopeOption[],
+  seenIds: Set<string>,
+  nodeById: Map<string, CompareScopeOption>,
+): void {
+  const eraId = era.id.trim();
+  if (!eraId || !seenIds.has(eraId)) return;
+
+  const subs = era.tocSubEras && era.tocSubEras.length > 0 ? era.tocSubEras : era.subEras;
+  const scopeById = new Map(subs.map((sub) => [sub.id, scopeIdOfSub(sub)]));
+  const parentIds = new Set<string>();
+
+  for (const sub of subs) {
+    const scopeId = scopeIdOfSub(sub);
+    if (!scopeId || seenIds.has(scopeId)) continue;
+
+    const parentId = resolveSubParentId(sub, scopeId, eraId, scopeById, seenIds, nodeById);
+    const option: CompareScopeOption = {
+      id: scopeId,
+      parentId,
+      rootId: eraId,
+      title: sub.title,
+      parentTitle: parentId === eraId ? era.title : undefined,
+      subtitle: sub.periodLabel || undefined,
+      depth: (nodeById.get(parentId)?.depth ?? 0) + 1,
+    };
+
+    seenIds.add(scopeId);
+    nodeById.set(scopeId, option);
+    parentIds.add(parentId);
+    out.push(option);
+  }
+  markParentHasChildren(out, parentIds);
+}
+
+/**
+ * Dựng cây chọn phạm vi so sánh từ danh sách realm nhẹ (`realmSummaries`) + `rootEras` đã tải.
+ * Realm luôn chọn được ngay cả khi chưa tải node; id realm/giai đoạn được gửi thẳng lên server.
+ * Bảo đảm toàn bộ `id` duy nhất trên cả nhánh gốc lẫn nhánh con và không có vòng lặp tự tham chiếu.
+ */
+export function buildCompareScopeOptions(
+  rootEras: readonly Era[],
+  realmSummaries: readonly TimelineRealmSummary[] = [],
+): CompareScopeOption[] {
+  const out: CompareScopeOption[] = [];
+  const seenIds = new Set<string>();
+  const nodeById = new Map<string, CompareScopeOption>();
+
+  const pushRoot = (
+    rawId: string,
+    title: string,
+    periodLabel: string,
+    isRealmSummary: boolean,
+  ) => {
+    const id = rawId.trim();
+    if (!id || seenIds.has(id)) return;
+    const option: CompareScopeOption = {
+      id,
+      parentId: null,
+      rootId: id,
+      title,
+      subtitle: periodLabel || undefined,
+      depth: 0,
+      ...(isRealmSummary ? { isRealmSummary: true } : {}),
+    };
+    seenIds.add(id);
+    nodeById.set(id, option);
+    out.push(option);
+  };
+
+  for (const realm of realmSummaries) pushRoot(realm.id, realm.title, realm.periodLabel, true);
+  for (const era of rootEras) pushRoot(era.id, era.title, era.periodLabel, false);
+  for (const era of rootEras) appendEraChildren(era, out, seenIds, nodeById);
+  return out;
+}
+
+/**
+ * Mặc định chọn 2 nhánh gốc khác nhau; ưu tiên các nhánh thuộc `realmSummaries`
+ * hoặc đã có nhánh con trước các dòng thời gian đơn lẻ chưa phân nhóm.
+ */
+export function resolveDefaultComparePair(
+  options: readonly CompareScopeOption[],
+): [string, string] {
+  const roots = options.filter((opt) => opt.depth === 0);
+  const majorRoots = roots.filter((opt) => Boolean(opt.isRealmSummary || opt.hasChildren));
+  const otherRoots = roots.filter((opt) => !opt.isRealmSummary && !opt.hasChildren);
+  const orderedRoots = [...majorRoots, ...otherRoots];
+  if (orderedRoots.length >= 2) return [orderedRoots[0].id, orderedRoots[1].id];
+  if (options.length >= 2) return [options[0].id, options[1].id];
+  const single = options[0]?.id ?? '';
+  return [single, single];
 }

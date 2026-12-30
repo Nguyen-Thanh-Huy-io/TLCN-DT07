@@ -1,5 +1,6 @@
 import api, { parsePaginatedResponse, type PaginatedResult } from '../api';
 import { ContentStatus, UserRole, UserStatus } from '@/constants/enums';
+import type { RevisionContentType } from './content-revision.service';
 
 /** Khớp DashboardContentType ở backend/src/dashboard/dashboard.constant.ts. */
 export enum DashboardContentType {
@@ -24,6 +25,7 @@ export enum DashboardActivityType {
   LESSON = 'LESSON',
   TOPIC = 'TOPIC',
   ARTICLE = 'ARTICLE',
+  TIMELINE = 'TIMELINE',
 }
 
 export interface ContentStat {
@@ -33,12 +35,30 @@ export interface ContentStat {
   byStatus: Record<ContentStatus, number> | null;
 }
 
+export type MyWorkItemType =
+  | ReviewQueueType.REVISION
+  | ReviewQueueType.ARTICLE
+  | ReviewQueueType.LESSON
+  | ReviewQueueType.LEARNING_PATH
+  | ReviewQueueType.TIMELINE;
+
 export interface MyRejectedItem {
   id: string;
-  type: ReviewQueueType.ARTICLE | ReviewQueueType.LESSON;
+  type: MyWorkItemType;
   title: string;
   rejectionReason: string | null;
   updatedAt: string;
+  contentType?: RevisionContentType;
+  contentId?: string;
+}
+
+export interface MyPendingItem {
+  id: string;
+  type: MyWorkItemType;
+  title: string;
+  updatedAt: string;
+  contentType?: RevisionContentType;
+  contentId?: string;
 }
 
 export interface MyWork {
@@ -46,6 +66,7 @@ export interface MyWork {
   pending: number;
   rejectedCount: number;
   rejected: MyRejectedItem[];
+  pendingItems?: MyPendingItem[];
 }
 
 export interface RecentActivityItem {
@@ -70,6 +91,7 @@ export interface ReviewQueueItem {
   id: string;
   type: ReviewQueueType;
   title: string;
+  submitterId?: string | null;
   submitterName: string;
   submittedAt: string;
 }
@@ -79,6 +101,96 @@ export interface ReviewQueueData {
   total: number;
   /** Chờ lâu nhất trước. */
   items: ReviewQueueItem[];
+}
+
+/** Khớp AuthorContentType ở backend/src/dashboard/dto/author-directory.dto.ts. */
+export enum AuthorDirectoryContentType {
+  ALL = 'ALL',
+  ARTICLE = 'ARTICLE',
+  LEARNING_PATH = 'LEARNING_PATH',
+  LESSON = 'LESSON',
+  TIMELINE = 'TIMELINE',
+}
+
+export interface AuthorDirectoryCounts {
+  articles: number;
+  learningPaths: number;
+  lessons: number;
+  timelines: number;
+  total: number;
+}
+
+export interface AuthorDirectorySummary {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  avatarUrl: string | null;
+  counts: AuthorDirectoryCounts;
+}
+
+export interface AuthorDirectoryResponse {
+  authors: AuthorDirectorySummary[];
+  totals: AuthorDirectoryCounts;
+}
+
+export interface AuthorDirectoryChapterLesson {
+  id: string;
+  title: string;
+  slug: string;
+  status: ContentStatus;
+}
+
+export interface AuthorDirectoryChapter {
+  id: string;
+  title: string;
+  displayOrder: number;
+  lessons: AuthorDirectoryChapterLesson[];
+}
+
+export interface AuthorDirectoryItem {
+  id: string;
+  type: AuthorDirectoryContentType;
+  title: string;
+  slug: string;
+  status: ContentStatus;
+  updatedAt: string;
+  publishedAt: string | null;
+  authorId: string | null;
+  authorName: string;
+  authorRole: UserRole | null;
+  reviewerName?: string | null;
+  isFeatured?: boolean;
+  topicName?: string | null;
+  trackId?: string | null;
+  trackTitle?: string | null;
+  trackStatus?: ContentStatus | null;
+  trackCreatedBy?: string | null;
+  displayOrder?: number;
+  pathType?: string | null;
+  isSequential?: boolean;
+  prerequisitePathId?: string | null;
+  prerequisitePathTitle?: string | null;
+  lessonCount?: number;
+  nodeCount?: number;
+  chapters?: AuthorDirectoryChapter[];
+}
+
+export interface AuthorDirectoryContentsQuery {
+  authorId?: string;
+  type?: AuthorDirectoryContentType;
+  status?: ContentStatus;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface AuthorDirectoryContentsResponse {
+  items: AuthorDirectoryItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export class DashboardApiService {
@@ -91,6 +203,23 @@ export class DashboardApiService {
   /** Hàng chờ duyệt gộp mọi loại — chỉ người duyệt gọi được. */
   static async getReviewQueue(): Promise<ReviewQueueData> {
     const res = await api.get<{ data: ReviewQueueData }>('/dashboard/review-queue');
+    return res.data.data;
+  }
+
+  /** Danh bạ tác giả và số lượng nội dung nhìn thấy được theo vai trò người xem. */
+  static async getAuthorDirectory(): Promise<AuthorDirectoryResponse> {
+    const res = await api.get<{ data: AuthorDirectoryResponse }>('/dashboard/authors');
+    return res.data.data;
+  }
+
+  /** Danh sách nội dung của một tác giả hoặc toàn bộ tác giả theo loại nội dung. */
+  static async getAuthorContents(
+    params: AuthorDirectoryContentsQuery,
+  ): Promise<AuthorDirectoryContentsResponse> {
+    const res = await api.get<{ data: AuthorDirectoryContentsResponse }>(
+      '/dashboard/authors/contents',
+      { params },
+    );
     return res.data.data;
   }
 }
@@ -109,11 +238,35 @@ export interface BlogPostItem {
   contentBlocks?: unknown;
   postType?: 'QUICK_POST' | 'LONG_FORM';
   status: ContentStatus;
+  rejectionReason?: string | null;
   isFeatured: boolean;
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
-  author: { id: string; username: string } | null;
+  author: {
+    id: string;
+    username: string;
+    role?: string;
+    displayName?: string | null;
+    avatarUrl?: string | null;
+  } | null;
+}
+
+export interface BlogManageListParams {
+  status?: ContentStatus;
+  postType?: 'QUICK_POST' | 'LONG_FORM';
+  featuredOnly?: boolean;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface BlogManageListResponse {
+  items: BlogPostItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 const unwrapBlog = <T,>(res: { data: { data?: T } & T }): T => (res.data?.data ?? res.data) as T;
@@ -123,8 +276,25 @@ export const BlogApiService = {
     const res = await api.get(REVIEW_QUEUE_PATH, { params: { status, limit: REVIEW_QUEUE_LIMIT } });
     return unwrapBlog<BlogPostItem[]>(res);
   },
+  async listForManagement(params: BlogManageListParams = {}): Promise<BlogManageListResponse> {
+    const res = await api.get(`${POSTS_PATH}/manage`, { params });
+    return unwrapBlog<BlogManageListResponse>(res);
+  },
+  async getForEdit(id: string): Promise<BlogPostItem> {
+    const res = await api.get(`${POSTS_PATH}/id/${encodeURIComponent(id)}`);
+    return unwrapBlog<BlogPostItem>(res);
+  },
   async create(payload: Partial<BlogPostItem>): Promise<BlogPostItem> {
     return unwrapBlog(await api.post(POSTS_PATH, payload));
+  },
+  async update(id: string, payload: Record<string, unknown>): Promise<BlogPostItem> {
+    return unwrapBlog(await api.patch(`${POSTS_PATH}/${encodeURIComponent(id)}`, payload));
+  },
+  async remove(id: string, reason?: string): Promise<void> {
+    const trimmedReason = reason?.trim();
+    await api.delete(`${POSTS_PATH}/${encodeURIComponent(id)}`, {
+      params: trimmedReason ? { reason: trimmedReason } : undefined,
+    });
   },
   async review(
     id: string,

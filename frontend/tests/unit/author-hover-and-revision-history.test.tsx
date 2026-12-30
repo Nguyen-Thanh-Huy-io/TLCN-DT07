@@ -9,7 +9,8 @@ import {
   PublicRevisionContentKind,
   type PublicRevisionHistoryResponse,
 } from '@/services/public/public-content.service';
-import { UserRole } from '@/constants/enums';
+import { RevisionFieldKind, UserRole } from '@/constants/enums';
+import { LessonBlockType } from '@/features/lessons/types/editor.types';
 
 const fetchHistoryMock = vi.fn();
 const fetchDiffMock = vi.fn();
@@ -115,10 +116,11 @@ describe('ContentRevisionHistoryTrigger', () => {
         title: 'Chiến thắng Bạch Đằng năm 938',
         summary: 'Tóm tắt bản mới v2',
         dateText: '938',
-        coverImageUrl: null,
+        coverImageUrl: 'https://example.com/bach-dang.jpg',
         blocks: [
-          { id: 'b1', heading: 'Bối cảnh', content: 'Quân Nam Hán tiến vào sông Bạch Đằng.' },
-          { id: 'b2', heading: 'Kết quả', content: 'Đoạn kết mới được bổ sung.' },
+          { id: 'b1', type: LessonBlockType.TEXT, content: '<p>Quân Nam Hán tiến vào sông Bạch Đằng.</p>' },
+          { id: 'b2', type: LessonBlockType.TEXT, content: '<p>Đoạn kết mới được bổ sung.</p>' },
+          { id: 'img-1', type: LessonBlockType.IMAGE, src: 'https://example.com/coc.jpg', caption: 'Cọc gỗ Bạch Đằng' },
         ],
         sources: ['Đại Việt sử ký toàn thư'],
       },
@@ -128,12 +130,46 @@ describe('ContentRevisionHistoryTrigger', () => {
         dateText: '938',
         coverImageUrl: null,
         blocks: [
-          { id: 'b1', heading: 'Bối cảnh', content: 'Quân Nam Hán tiến vào sông Bạch Đằng.' },
+          { id: 'b1', type: LessonBlockType.TEXT, content: '<p>Quân Nam Hán tiến vào sông Bạch Đằng.</p>' },
         ],
         sources: ['Đại Việt sử ký toàn thư'],
       },
-      changes: [],
-      labels: {},
+      changes: [
+        {
+          key: 'summary',
+          label: 'Tóm tắt',
+          kind: RevisionFieldKind.LONGTEXT,
+          before: 'Tóm tắt bản cũ v1',
+          after: 'Tóm tắt bản mới v2',
+        },
+        {
+          key: 'categoryId',
+          label: 'Chuyên mục',
+          kind: RevisionFieldKind.REF,
+          before: 'cat-1',
+          after: 'cat-2',
+        },
+        {
+          key: 'contentBlocks',
+          label: 'Nội dung',
+          kind: RevisionFieldKind.BLOCKS,
+          before: [
+            { id: 'b1', type: LessonBlockType.TEXT, content: '<p>Quân Nam Hán tiến vào sông Bạch Đằng.</p>' },
+          ],
+          after: [
+            { id: 'b1', type: LessonBlockType.TEXT, content: '<p>Quân Nam Hán tiến vào sông Bạch Đằng.</p>' },
+            { id: 'b2', type: LessonBlockType.TEXT, content: '<p>Đoạn kết mới được bổ sung.</p>' },
+          ],
+        },
+        {
+          key: 'displayOrder',
+          label: 'Thứ tự hiển thị',
+          kind: RevisionFieldKind.TEXT,
+          before: '1',
+          after: '2',
+        },
+      ],
+      labels: { 'cat-1': 'Sự kiện', 'cat-2': 'Chiến thắng' },
     });
 
     render(
@@ -164,7 +200,7 @@ describe('ContentRevisionHistoryTrigger', () => {
       '/cong-dong/thanh-vien/editor_lan',
     );
 
-    // Mở chế độ đọc toàn văn kiểu Britannica cho v2
+    // Mở chế độ xem thay đổi qua RevisionDiff (2 khu Thông tin + Nội dung) cho v2
     fireEvent.click(screen.getByRole('button', { name: /Xem thay đổi/i }));
 
     await waitFor(() => {
@@ -174,16 +210,25 @@ describe('ContentRevisionHistoryTrigger', () => {
         2,
       );
       expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByText('bị bỏ')).toBeInTheDocument();
+      expect(screen.getByText('được thêm')).toBeInTheDocument();
+      expect(screen.queryByText('Nội dung thêm mới')).not.toBeInTheDocument();
+      expect(screen.queryByText('Nội dung đã bỏ')).not.toBeInTheDocument();
+      expect(screen.queryByText('Thứ tự hiển thị')).not.toBeInTheDocument();
+      expect(screen.getByText('Thông tin')).toBeInTheDocument();
+      expect(screen.getByText('Chiến thắng')).toBeInTheDocument();
       expect(screen.getByText('Đoạn kết mới được bổ sung.')).toBeInTheDocument();
-      expect(screen.getByText('cũ', { selector: 'del' })).toBeInTheDocument();
-      expect(screen.getByText('mới', { selector: 'ins' })).toBeInTheDocument();
     });
 
-    // Tắt công tắc Hiện thay đổi -> ẩn đánh dấu xóa cũ
+    // Tắt công tắc Hiện thay đổi -> render toàn bài phiên bản qua ContentDocumentPreviewRenderer
     fireEvent.click(screen.getByRole('switch'));
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
-    expect(screen.queryByText('cũ', { selector: 'del' })).not.toBeInTheDocument();
+    expect(screen.queryByText('bị bỏ')).not.toBeInTheDocument();
+    expect(screen.getByText('Chiến thắng Bạch Đằng năm 938')).toBeInTheDocument();
     expect(screen.getByText('Tóm tắt bản mới v2')).toBeInTheDocument();
+    expect(screen.getByText('Đại Việt sử ký toàn thư')).toBeInTheDocument();
+    expect(screen.getByText('Cọc gỗ Bạch Đằng')).toBeInTheDocument();
+    expect(document.querySelector('img[src="https://example.com/coc.jpg"]')).not.toBeNull();
 
     // Quay lại danh sách
     fireEvent.click(screen.getByRole('button', { name: /Danh sách/i }));

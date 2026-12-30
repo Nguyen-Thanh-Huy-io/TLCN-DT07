@@ -39,6 +39,8 @@ export interface StandaloneQuizItem {
   questions: QuizQuestion[];
   quizQuestions?: StandaloneQuizQuestionLink[];
   status: 'ACTIVE' | 'DRAFT';
+  createdBy?: string | null;
+  creatorName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -308,6 +310,8 @@ export interface QuestionBankItem {
   topics?: Array<{ id: string; name: string }>;
   _count?: { quizQuestions: number };
   answerStats?: QuestionAnswerStats;
+  createdBy?: string | null;
+  creatorName?: string | null;
   createdAt: string;
   updatedAt: string;
 }

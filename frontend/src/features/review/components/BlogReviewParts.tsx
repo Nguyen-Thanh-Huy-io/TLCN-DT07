@@ -1,115 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
-import { resolveBackendAssetUrl } from '@/constants/api-url';
-import { BORDER_LIGHT, type ContentBlockData, type ArticleReferenceData, type ReviewConfirmAction, type ReviewPost } from './ReviewHubView';
+import { BORDER_LIGHT, type ContentBlockData, type ReviewConfirmAction, type ReviewPost } from './ReviewHubView';
 import { ContentStatus } from '@/constants/enums';
 import { type BlogPostItem } from '@/services/entities/dashboard.service';
 import { extractMetadataFromBlocks } from '@/features/blog/facades/useBlogCreateFacade';
 import { renderBlogBlocksToHtml } from '@/features/blog/utils/blog-block.strategy';
-import { getSafeExternalHref, sanitizeRichHtml } from '@/utils/common';
-
-// --- BlogReviewBlockRenderer.tsx ---
-interface BlogReviewBlockRendererProps {
-  blocks?: ContentBlockData[];
-  fallbackSummary?: string;
-}
-
-const renderParagraphs = (value: string) =>
-  (value || '')
-    .split(/\n{2,}|\r\n\r\n/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => part.replace(/\r\n/g, '\n'));
-
-export function BlogReviewBlockRenderer({
-  blocks,
-  fallbackSummary,
-}: BlogReviewBlockRendererProps) {
-  const renderedHtml = renderBlogBlocksToHtml(blocks);
-
-  if (!renderedHtml) {
-    return (
-      <div style={{ color: '#58646d', lineHeight: 1.8, fontSize: 18 }}>
-        {fallbackSummary || 'Bài viết này chưa có nội dung chi tiết để hiển thị ở chế độ xem trước.'}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="hisgo-lesson-content tiptap-content-box !p-0 space-y-6"
-      style={{ color: '#2f3c3d', fontSize: 18, lineHeight: 1.9 }}
-      dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(renderedHtml) }}
-    />
-  );
-}
-
-// --- BlogReviewReferences.tsx ---
-interface BlogReviewReferencesProps {
-  references: ArticleReferenceData[];
-}
-
-export function BlogReviewReferences({ references }: BlogReviewReferencesProps) {
-  const validRefs = references.filter((ref) => ref?.title || ref?.source || ref?.url);
-  if (validRefs.length === 0) return null;
-
-  return (
-    <div style={{ borderTop: BORDER_LIGHT, paddingTop: 18, display: 'grid', gap: 12 }}>
-      <p
-        style={{
-          margin: 0,
-          fontSize: 11,
-          letterSpacing: '0.2em',
-          textTransform: 'uppercase',
-          color: '#7d5d3d',
-          fontWeight: 700,
-        }}
-      >
-        Tài liệu tham khảo
-      </p>
-      <ul
-        style={{
-          margin: 0,
-          paddingLeft: 20,
-          display: 'grid',
-          gap: 8,
-          color: '#2f3c3d',
-          fontSize: 15,
-          lineHeight: 1.7,
-        }}
-      >
-        {validRefs.map((reference, index) => {
-          const safeHref = getSafeExternalHref(reference?.url);
-          return (
-            <li key={`${reference?.title || reference?.source || index}`}>
-              {safeHref ? (
-                <a
-                  href={safeHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{
-                    color: '#1f2a37',
-                    textDecoration: 'underline',
-                    textUnderlineOffset: 2,
-                  }}
-                >
-                  {reference.title || 'Nguồn tham khảo'}
-                </a>
-              ) : (
-                <span>{reference?.title || 'Nguồn tham khảo'}</span>
-              )}
-              {reference?.source ? (
-                <span style={{ color: '#58646d' }}> — {reference.source}</span>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
+import { BlogArticlePreviewBody } from '@/features/blog/components/BlogArticlePreviewBody';
 
 // --- BlogReviewConfirmModal.tsx ---
 interface BlogReviewConfirmModalProps {
@@ -164,6 +61,8 @@ export function BlogReviewConfirmModal({
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         style={{
           width: '100%',
           maxWidth: 520,
@@ -307,8 +206,8 @@ export function BlogReviewPreviewModal({
   if (!selectedItem || !previewArticle) return null;
 
   const metadata = extractMetadataFromBlocks(previewArticle.contentBlocks);
-  const tags = metadata.tags;
-  const references = metadata.references as ArticleReferenceData[];
+  const bodyHtml = renderBlogBlocksToHtml(previewArticle.contentBlocks as ContentBlockData[] | undefined);
+  const cleanExcerpt = stripHtml(previewArticle.excerpt || selectedItem.summary);
 
   return (
     <div
@@ -324,12 +223,14 @@ export function BlogReviewPreviewModal({
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         style={{
           width: '100%',
           maxWidth: 1120,
           maxHeight: '88vh',
           overflowY: 'auto',
-          background: '#fffdf9',
+          background: '#FAF6EE',
           border: BORDER_LIGHT,
           borderRadius: 24,
           boxShadow: '0 18px 45px rgba(15, 23, 42, 0.18)',
@@ -364,9 +265,9 @@ export function BlogReviewPreviewModal({
             </div>
             <h3
               style={{
-                margin: '8px 0 0',
-                fontSize: 24,
-                lineHeight: 1.2,
+                margin: '6px 0 0',
+                fontSize: 20,
+                lineHeight: 1.25,
                 color: '#1f2a37',
                 fontWeight: 800,
               }}
@@ -425,84 +326,20 @@ export function BlogReviewPreviewModal({
           </div>
         </div>
 
-        <div style={{ padding: '24px 22px 32px' }}>
-          <article style={{ display: 'grid', gap: 24 }}>
-            {previewArticle.coverImageUrl && (
-              <div
-                style={{
-                  position: 'relative',
-                  width: '100%',
-                  height: 320,
-                  overflow: 'hidden',
-                  borderRadius: 20,
-                  border: BORDER_LIGHT,
-                  background: '#f4f2ee',
-                }}
-              >
-                <Image
-                  src={resolveBackendAssetUrl(previewArticle.coverImageUrl)}
-                  alt={previewArticle.title}
-                  fill
-                  unoptimized
-                  style={{ objectFit: 'cover' }}
-                />
-              </div>
-            )}
-
-            {tags.filter(Boolean).length > 0 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {tags
-                  .filter(Boolean)
-                  .map((tag: string, index: number) => (
-                    <span
-                      key={`${tag}-${index}`}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        borderRadius: 999,
-                        border: BORDER_LIGHT,
-                        background: '#f7f5f2',
-                        padding: '7px 10px',
-                        fontSize: 11,
-                        letterSpacing: '0.16em',
-                        textTransform: 'uppercase',
-                        color: '#6d5635',
-                        fontWeight: 700,
-                      }}
-                    >
-                      #{tag.replace(/^#/, '')}
-                    </span>
-                  ))}
-              </div>
-            ) : null}
-
-            {(previewArticle.excerpt || selectedItem.summary) ? (
-              <div style={{ display: 'grid', gap: 12 }}>
-                {renderParagraphs(
-                  stripHtml(previewArticle.excerpt || selectedItem.summary || '') ||
-                    'Tóm tắt ngắn sẽ hiển thị ở đây.',
-                ).map((paragraph, index) => (
-                  <p
-                    key={`excerpt-${index}`}
-                    style={{ margin: 0, fontSize: 18, lineHeight: 1.9, color: '#34414d' }}
-                  >
-                    {paragraph}
-                  </p>
-                ))}
-              </div>
-            ) : null}
-
-            <BlogReviewBlockRenderer
-              blocks={previewArticle.contentBlocks as ContentBlockData[] | undefined}
-              fallbackSummary={previewArticle.excerpt || selectedItem.summary}
-            />
-
-            <BlogReviewReferences references={references} />
-          </article>
+        <div style={{ padding: '28px 24px 36px' }}>
+          <BlogArticlePreviewBody
+            coverImageUrl={previewArticle.coverImageUrl}
+            title={previewArticle.title}
+            excerpt={cleanExcerpt || null}
+            tags={metadata.tags}
+            bodyHtml={bodyHtml}
+            references={metadata.references}
+            authorName={selectedItem.author}
+            dateLabel={selectedItem.createdAt}
+            showEmptyReferences
+          />
         </div>
       </div>
     </div>
   );
 }
-
-export { BlogReviewTable } from './BlogReviewTable';

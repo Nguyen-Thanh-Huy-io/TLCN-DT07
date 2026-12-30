@@ -38,9 +38,11 @@ export const APP_ROUTES = {
   },
   QUIZZES: '/quizzes',
   REVIEW: '/review',
+  BLOGS: '/blogs',
   BLOG_REVIEW: '/blog-review',
   MODERATION: '/moderation',
   USERS: '/users',
+  AUTHORS: '/authors',
   GAMIFICATION: '/gamification',
   LOGIN: '/login',
   REGISTER: '/dang-ky',
@@ -65,6 +67,30 @@ export const quizWorkspaceRoute = (tab: QuizWorkspaceTab): string =>
 export const REVIEW_HUB_TAB_PARAM = 'tab';
 export const REVIEW_HUB_ALL_TAB = 'ALL';
 export const reviewHubRoute = (tab: string): string => `${APP_ROUTES.REVIEW}?${REVIEW_HUB_TAB_PARAM}=${tab}`;
+
+export enum ReviewDetailRouteSegment {
+  REVISION = 'revision',
+  ARTICLE = 'article',
+  LESSON = 'lesson',
+  TIMELINE = 'timeline',
+  LEARNING_PATH = 'learning-path',
+  BLOG = 'blog',
+}
+
+const REVIEW_TYPE_TO_SEGMENT: Readonly<Record<string, ReviewDetailRouteSegment>> = {
+  REVISION: ReviewDetailRouteSegment.REVISION,
+  ARTICLE: ReviewDetailRouteSegment.ARTICLE,
+  LESSON: ReviewDetailRouteSegment.LESSON,
+  TIMELINE: ReviewDetailRouteSegment.TIMELINE,
+  LEARNING_PATH: ReviewDetailRouteSegment.LEARNING_PATH,
+  BLOG: ReviewDetailRouteSegment.BLOG,
+};
+
+export function buildReviewDetailRoute(type: string, id: string): string | null {
+  const segment = REVIEW_TYPE_TO_SEGMENT[type];
+  if (!segment) return null;
+  return `${APP_ROUTES.REVIEW}/${segment}/${encodeURIComponent(id)}`;
+}
 
 /** Đường dẫn công khai thuộc trụ cột Học tập HISGO. */
 export const PRACTICE_WORKSPACE_TAB_PARAM = 'tab';
@@ -198,9 +224,11 @@ export enum NavigationPageKey {
   TAGS = 'tags',
   QUIZZES = 'quizzes',
   REVIEW = 'review',
+  BLOGS = 'blogs',
   BLOG_REVIEW = 'blog-review',
   MODERATION = 'moderation',
   USERS = 'users',
+  AUTHORS = 'authors',
   GAMIFICATION = 'gamification',
 }
 

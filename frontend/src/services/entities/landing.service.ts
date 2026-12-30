@@ -175,6 +175,7 @@ export function mapSummaryToLibraryItem(
     linkedEventsCount: 0,
     linkedFigureNames: [],
     linkedLocationNames: [],
+    isFeatured: Boolean(a.isFeatured),
   };
 }
 

@@ -146,6 +146,7 @@ export enum CurriculumTreeFilter {
   ROOT_ONLY = 'ROOT_ONLY',
   HAS_LESSONS = 'HAS_LESSONS',
   NO_QUIZ = 'NO_QUIZ',
+  ARCHIVED = 'ARCHIVED',
 }
 
 /**

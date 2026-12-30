@@ -118,10 +118,13 @@ export type UserQuizAnswer =
   | string[] // MULTIPLE_CHOICE (selected optionIds) | ORDERING (ordered itemIds)
   | Record<string, string | boolean>; // MATCHING (leftId -> rightId) | PASSAGE_GROUP (subId -> optionId|boolean)
 
-export const QUIZ_QUESTION_TYPE_META: Record<
-  QuizQuestionType,
-  { label: string; shortLabel: string; color: string }
-> = {
+interface QuizQuestionTypeMeta {
+  label: string;
+  shortLabel: string;
+  color: string;
+}
+
+export const QUIZ_QUESTION_TYPE_META: Record<QuizQuestionType, QuizQuestionTypeMeta> = {
   [QuizQuestionType.SINGLE_CHOICE]: {
     label: 'Chọn 1 đáp án',
     shortLabel: '1 đáp án',
@@ -158,6 +161,114 @@ export const QUIZ_QUESTION_TYPE_META: Record<
     color: 'text-amber-700 bg-amber-50 border-amber-200',
   },
 };
+
+export const FALLBACK_QUIZ_QUESTION_TYPE_META: QuizQuestionTypeMeta = {
+  label: 'Dạng câu hỏi khác',
+  shortLabel: 'Khác',
+  color: 'text-slate-700 bg-slate-50 border-slate-200',
+};
+
+const QUIZ_QUESTION_TYPE_VALUES: ReadonlySet<string> = new Set(Object.values(QuizQuestionType));
+
+const QUIZ_QUESTION_TYPE_ALIASES: Record<string, QuizQuestionType> = {
+  MCQ: QuizQuestionType.SINGLE_CHOICE,
+  SINGLE: QuizQuestionType.SINGLE_CHOICE,
+  MULTI: QuizQuestionType.MULTIPLE_CHOICE,
+  TF: QuizQuestionType.TRUE_FALSE,
+  ORDER: QuizQuestionType.ORDERING,
+  MATCH: QuizQuestionType.MATCHING,
+  FILL: QuizQuestionType.FILL_IN_BLANK,
+  PASSAGE: QuizQuestionType.PASSAGE_GROUP,
+};
+
+export function normalizeQuizQuestionType(raw: unknown): QuizQuestionType | null {
+  if (typeof raw !== 'string') return null;
+  const key = raw.trim().toUpperCase();
+  if (!key) return null;
+  const mapped = QUIZ_QUESTION_TYPE_ALIASES[key];
+  if (mapped) return mapped;
+  if (QUIZ_QUESTION_TYPE_VALUES.has(key)) {
+    return Object.values(QuizQuestionType).find((t) => t === key) ?? null;
+  }
+  return null;
+}
+
+export function getQuizQuestionTypeMeta(rawType: unknown): QuizQuestionTypeMeta {
+  const normalized = normalizeQuizQuestionType(rawType);
+  if (!normalized) return FALLBACK_QUIZ_QUESTION_TYPE_META;
+  return QUIZ_QUESTION_TYPE_META[normalized] ?? FALLBACK_QUIZ_QUESTION_TYPE_META;
+}
+
+function readArrayField<T>(record: Record<string, unknown>, key: string): T[] {
+  const val = record[key];
+  return Array.isArray(val) ? (val as T[]) : [];
+}
+
+interface BaseQuestionCommon {
+  id: string;
+  prompt: string;
+  explanation?: string;
+}
+
+const QUESTION_COERCERS: Record<
+  QuizQuestionType,
+  (raw: Record<string, unknown>, base: BaseQuestionCommon) => QuizQuestion
+> = {
+  [QuizQuestionType.SINGLE_CHOICE]: (raw, base) => ({
+    ...base,
+    type: QuizQuestionType.SINGLE_CHOICE,
+    options: readArrayField<MultipleChoiceOption>(raw, 'options'),
+  }),
+  [QuizQuestionType.MULTIPLE_CHOICE]: (raw, base) => ({
+    ...base,
+    type: QuizQuestionType.MULTIPLE_CHOICE,
+    options: readArrayField<MultipleChoiceOption>(raw, 'options'),
+  }),
+  [QuizQuestionType.TRUE_FALSE]: (raw, base) => ({
+    ...base,
+    type: QuizQuestionType.TRUE_FALSE,
+    correctAnswer: typeof raw.correctAnswer === 'boolean' ? raw.correctAnswer : true,
+  }),
+  [QuizQuestionType.ORDERING]: (raw, base) => ({
+    ...base,
+    type: QuizQuestionType.ORDERING,
+    items: readArrayField<OrderingItem>(raw, 'items'),
+    correctOrder: readArrayField<string>(raw, 'correctOrder'),
+  }),
+  [QuizQuestionType.MATCHING]: (raw, base) => ({
+    ...base,
+    type: QuizQuestionType.MATCHING,
+    leftItems: readArrayField<MatchingItem>(raw, 'leftItems'),
+    rightItems: readArrayField<MatchingItem>(raw, 'rightItems'),
+    correctPairs: readArrayField<MatchingPair>(raw, 'correctPairs'),
+  }),
+  [QuizQuestionType.FILL_IN_BLANK]: (raw, base) => ({
+    ...base,
+    type: QuizQuestionType.FILL_IN_BLANK,
+    acceptedAnswers: readArrayField<string>(raw, 'acceptedAnswers'),
+    caseSensitive: typeof raw.caseSensitive === 'boolean' ? raw.caseSensitive : false,
+  }),
+  [QuizQuestionType.PASSAGE_GROUP]: (raw, base) => ({
+    ...base,
+    type: QuizQuestionType.PASSAGE_GROUP,
+    passageSource: typeof raw.passageSource === 'string' ? raw.passageSource : '',
+    subQuestions: readArrayField<PassageSubQuestion>(raw, 'subQuestions'),
+  }),
+};
+
+export function coerceQuizQuestionForType(
+  question: QuizQuestion | null | undefined,
+  normalizedType: QuizQuestionType,
+): QuizQuestion {
+  const raw: Record<string, unknown> =
+    question && typeof question === 'object' ? { ...question } : {};
+  const base: BaseQuestionCommon = {
+    id: typeof raw.id === 'string' ? raw.id : '',
+    prompt: typeof raw.prompt === 'string' ? raw.prompt : '',
+    explanation: typeof raw.explanation === 'string' ? raw.explanation : undefined,
+  };
+  return QUESTION_COERCERS[normalizedType](raw, base);
+}
 
 let quizIdCounter = 0;
 export const generateQuizId = (prefix: string): string => {
@@ -225,23 +336,7 @@ export function createDefaultQuestion(type: QuizQuestionType): QuizQuestion {
         type,
         prompt: '',
         passageSource: '',
-        subQuestions: [
-          {
-            id: generateQuizId('sub'),
-            type: QuizQuestionType.SINGLE_CHOICE,
-            prompt: '',
-            options: [
-              { id: generateQuizId('opt'), text: '', isCorrect: true },
-              { id: generateQuizId('opt'), text: '', isCorrect: false },
-            ],
-          },
-          {
-            id: generateQuizId('sub'),
-            type: QuizQuestionType.TRUE_FALSE,
-            prompt: '',
-            correctAnswer: true,
-          },
-        ],
+        subQuestions: [],
       };
 
     default:

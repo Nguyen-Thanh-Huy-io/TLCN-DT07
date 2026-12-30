@@ -7,7 +7,6 @@ import {
 } from '@/components/common/CmsFeatureSlots';
 import { ContentReviewWorkspaceModal } from '@/features/revisions/ContentReviewWorkspaceModal';
 import {
-  QUICK_REJECTION_REASONS,
   ReviewPreviewSurface,
   extractPlainSummaryFromContent,
   resolveReviewPreviewModel,
@@ -35,7 +34,7 @@ describe('review-preview.registry', () => {
     expect(summary).not.toContain('{"id"');
   });
 
-  it('maps LESSON/ARTICLE to DOCUMENT surface and TIMELINE/TOPIC to ENTITY_CARD surface via registry', () => {
+  it('maps LESSON/ARTICLE to DOCUMENT, TIMELINE to TIMELINE, and TOPIC to ENTITY_CARD via registry', () => {
     const lessonModel = resolveReviewPreviewModel('LESSON', { title: 'Bài 1' });
     expect(lessonModel.surface).toBe(ReviewPreviewSurface.DOCUMENT);
     if (lessonModel.surface === ReviewPreviewSurface.DOCUMENT) {
@@ -57,11 +56,22 @@ describe('review-preview.registry', () => {
       },
       { 't-1': 'Lịch sử Hiện đại' },
     );
-    expect(timelineModel.surface).toBe(ReviewPreviewSurface.ENTITY_CARD);
-    if (timelineModel.surface === ReviewPreviewSurface.ENTITY_CARD) {
-      expect(timelineModel.childItems).toEqual(['1945 — Tuyên ngôn Độc lập']);
-      expect(timelineModel.metaChips.some((c) => c.value === 'Lịch sử Hiện đại')).toBe(true);
+    expect(timelineModel.surface).toBe(ReviewPreviewSurface.TIMELINE);
+    if (timelineModel.surface === ReviewPreviewSurface.TIMELINE) {
+      expect(timelineModel.topicName).toBe('Lịch sử Hiện đại');
+      expect(timelineModel.nodes).toEqual([
+        {
+          dateLabel: '1945',
+          title: 'Tuyên ngôn Độc lập',
+          description: '',
+          imageUrl: '',
+          linkedArticles: [],
+        },
+      ]);
     }
+
+    const topicModel = resolveReviewPreviewModel('TOPIC', { title: 'Thời Trần' });
+    expect(topicModel.surface).toBe(ReviewPreviewSurface.ENTITY_CARD);
   });
 });
 
@@ -69,7 +79,7 @@ const SAMPLE_LESSON_TITLE = 'Chiến thắng Bạch Đằng';
 const REVIEW_MODE_DIFF_ID = 'review-mode-diff';
 
 describe('ContentReviewWorkspaceModal', () => {
-  it('renders 3-mode Preview/Split/Diff bar for revisions and supports quick rejection chips', () => {
+  it('renders 2-tab Thay đổi / Xem toàn bài bar (defaulting to Thay đổi when diffCount > 0) and clean rejection form', () => {
     registerContentDocumentPreview(({ record }) => (
       <div data-testid="mock-doc-preview">Xem trước: {String(record.title ?? '')}</div>
     ));
@@ -92,23 +102,30 @@ describe('ContentReviewWorkspaceModal', () => {
       />,
     );
 
-    expect(screen.getByTestId('review-mode-preview')).toBeInTheDocument();
-    expect(screen.getByTestId('review-mode-split')).toBeInTheDocument();
-    expect(screen.getByTestId(REVIEW_MODE_DIFF_ID)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId(REVIEW_MODE_DIFF_ID));
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Thay đổi (2)',
+      'Xem toàn bài',
+    ]);
+    expect(screen.queryByText(/So sánh 2 bản/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId(REVIEW_MODE_DIFF_ID)).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('mock-diff-slot')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('review-mode-preview'));
     expect(screen.getByTestId('mock-doc-preview')).toHaveTextContent(SAMPLE_LESSON_TITLE);
 
+    fireEvent.click(screen.getByTestId(REVIEW_MODE_DIFF_ID));
+    expect(screen.getByTestId('mock-diff-slot')).toBeInTheDocument();
+
     fireEvent.click(screen.getByTestId('review-open-reject'));
-    fireEvent.click(screen.getByText(`+ ${QUICK_REJECTION_REASONS[0]}`));
+    expect(screen.queryByText(/Lý do nhanh/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Nhập lý do từ chối cụ thể/i), {
+      target: { value: 'Cần bổ sung trích dẫn sử liệu' },
+    });
     fireEvent.click(screen.getByTestId('review-confirm-reject'));
-    expect(onReject).toHaveBeenCalledWith(QUICK_REJECTION_REASONS[0]);
+    expect(onReject).toHaveBeenCalledWith('Cần bổ sung trích dẫn sử liệu');
   });
 
-  it('disables approve button when reviewer is the content owner (4-eyes rule)', () => {
+  it('disables approve button with clean copy when reviewer is the content owner', () => {
     render(
       <ContentReviewWorkspaceModal
         isOpen
@@ -122,6 +139,8 @@ describe('ContentReviewWorkspaceModal', () => {
       />,
     );
 
+    expect(screen.getByText('Đây là nội dung do bạn gửi — không thể tự phê duyệt.')).toBeInTheDocument();
+    expect(screen.queryByText(/Quy trình duyệt 2 người/i)).not.toBeInTheDocument();
     expect(screen.getByTestId('review-approve-btn')).toBeDisabled();
     expect(screen.queryByTestId(REVIEW_MODE_DIFF_ID)).not.toBeInTheDocument();
   });

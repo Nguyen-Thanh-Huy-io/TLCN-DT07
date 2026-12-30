@@ -161,22 +161,13 @@ export class KnowledgeNavStrategy implements INavigationGroupStrategy {
 }
 
 /**
- * Strategy 4: System Administration & Governance (Hệ thống & Phân quyền)
+ * Strategy 4: Review & Community (Kiểm duyệt & Cộng đồng)
  */
-export class SystemNavStrategy implements INavigationGroupStrategy {
-  readonly groupId = NavGroupId.SYSTEM;
-  readonly title = NAV_GROUP_TITLES[NavGroupId.SYSTEM];
+export class CommunityNavStrategy implements INavigationGroupStrategy {
+  readonly groupId = NavGroupId.COMMUNITY;
+  readonly title = NAV_GROUP_TITLES[NavGroupId.COMMUNITY];
 
   private readonly items: NavItemConfig[] = [
-    {
-      id: 'nav-users',
-      label: NAV_ITEM_LABELS.USERS,
-      icon: IconName.SHIELD,
-      page: NavigationPageKey.USERS,
-      route: APP_ROUTES.USERS,
-      groupId: this.groupId,
-      subtitle: 'Tài khoản, vai trò & bảo mật',
-    },
     {
       id: 'nav-review',
       label: NAV_ITEM_LABELS.REVIEW,
@@ -185,6 +176,66 @@ export class SystemNavStrategy implements INavigationGroupStrategy {
       route: APP_ROUTES.REVIEW,
       groupId: this.groupId,
       subtitle: 'Bản sửa, bài viết, bài học, blog và báo cáo cộng đồng chờ xử lý',
+    },
+    {
+      id: 'nav-blogs',
+      label: NAV_ITEM_LABELS.BLOGS,
+      icon: IconName.FILE,
+      page: NavigationPageKey.BLOGS,
+      route: APP_ROUTES.BLOGS,
+      groupId: this.groupId,
+      subtitle: 'Danh sách bài Blog chuyên khảo, ghim nổi bật và quản trị trạng thái',
+    },
+  ];
+
+  getItems(): NavItemConfig[] {
+    return this.items;
+  }
+
+  matchesPage(pageKey: string): boolean {
+    return [
+      NavigationPageKey.REVIEW,
+      NavigationPageKey.BLOGS,
+      NavigationPageKey.BLOG_REVIEW,
+      NavigationPageKey.MODERATION,
+    ].includes(pageKey as NavigationPageKey);
+  }
+
+  getItemByPage(pageKey: string): NavItemConfig | undefined {
+    const normalized =
+      pageKey === NavigationPageKey.BLOG_REVIEW ||
+      pageKey === NavigationPageKey.MODERATION
+        ? NavigationPageKey.REVIEW
+        : (pageKey as NavigationPageKey);
+    return this.items.find((item) => item.page === normalized) ?? this.items[0];
+  }
+}
+
+/**
+ * Strategy 5: System Administration & Governance (Hệ thống & Phân quyền)
+ */
+export class SystemNavStrategy implements INavigationGroupStrategy {
+  readonly groupId = NavGroupId.SYSTEM;
+  readonly title = NAV_GROUP_TITLES[NavGroupId.SYSTEM];
+
+  private readonly items: NavItemConfig[] = [
+    {
+      id: 'nav-authors',
+      label: NAV_ITEM_LABELS.AUTHORS,
+      icon: IconName.USERS,
+      page: NavigationPageKey.AUTHORS,
+      route: APP_ROUTES.AUTHORS,
+      groupId: this.groupId,
+      subtitle: 'Giám sát nội dung theo Quản lý nội dung và Biên tập viên',
+    },
+    {
+      id: 'nav-users',
+      label: NAV_ITEM_LABELS.USERS,
+      icon: IconName.SHIELD,
+      page: NavigationPageKey.USERS,
+      route: APP_ROUTES.USERS,
+      groupId: this.groupId,
+      subtitle: 'Tài khoản, vai trò & bảo mật',
     },
     {
       id: 'nav-gamification',
@@ -203,28 +254,14 @@ export class SystemNavStrategy implements INavigationGroupStrategy {
 
   matchesPage(pageKey: string): boolean {
     return [
+      NavigationPageKey.AUTHORS,
       NavigationPageKey.USERS,
-      NavigationPageKey.REVIEW,
-      NavigationPageKey.BLOG_REVIEW,
-      NavigationPageKey.MODERATION,
       NavigationPageKey.GAMIFICATION,
     ].includes(pageKey as NavigationPageKey);
   }
 
   getItemByPage(pageKey: string): NavItemConfig | undefined {
-    switch (pageKey) {
-      case NavigationPageKey.USERS:
-        return this.items[0];
-      // Duyệt blog và kiểm duyệt báo cáo đã gộp vào Hàng chờ duyệt.
-      case NavigationPageKey.REVIEW:
-      case NavigationPageKey.BLOG_REVIEW:
-      case NavigationPageKey.MODERATION:
-        return this.items[1];
-      case NavigationPageKey.GAMIFICATION:
-        return this.items[2];
-      default:
-        return this.items[0];
-    }
+    return this.items.find((item) => item.page === pageKey) ?? this.items[0];
   }
 }
 
@@ -240,6 +277,7 @@ export class NavigationFacade {
       new DashboardNavStrategy(),
       new LearningNavStrategy(),
       new KnowledgeNavStrategy(),
+      new CommunityNavStrategy(),
       new SystemNavStrategy(),
     ];
   }
@@ -284,10 +322,14 @@ export class NavigationFacade {
         return NavigationPageKey.CATEGORIES;
       case NavigationPageKey.TAGS:
         return NavigationPageKey.TAGS;
+      case NavigationPageKey.AUTHORS:
+        return NavigationPageKey.AUTHORS;
       case NavigationPageKey.USERS:
         return NavigationPageKey.USERS;
       case NavigationPageKey.GAMIFICATION:
         return NavigationPageKey.GAMIFICATION;
+      case NavigationPageKey.BLOGS:
+        return NavigationPageKey.BLOGS;
       case NavigationPageKey.REVIEW:
       case NavigationPageKey.BLOG_REVIEW:
       case NavigationPageKey.MODERATION:

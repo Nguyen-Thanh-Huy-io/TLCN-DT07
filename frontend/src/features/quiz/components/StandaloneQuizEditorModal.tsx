@@ -21,7 +21,7 @@ import { TopicApiService } from '@/services/entities/topic.service';
 import {
   QuizQuestion,
   QuizQuestionType,
-  QUIZ_QUESTION_TYPE_META,
+  getQuizQuestionTypeMeta,
 } from '@/features/lessons/types/editor.types';
 import { QuestionBankPickerModal } from './QuestionBankPickerModal';
 import { TopicCategoryModalPicker } from './QuestionBankModal';
@@ -419,8 +419,8 @@ export function StandaloneQuizEditorModal({
               ) : (
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
                   {questions.map((q, idx) => {
-                    const TypeIcon = TYPE_ICONS[q.type] || CircleDot;
-                    const meta = QUIZ_QUESTION_TYPE_META[q.type];
+                    const TypeIcon = TYPE_ICONS[q?.type] || CircleDot;
+                    const meta = getQuizQuestionTypeMeta(q?.type);
 
                     return (
                       <div
@@ -434,10 +434,10 @@ export function StandaloneQuizEditorModal({
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${meta?.color || 'text-slate-600 bg-slate-100'}`}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${meta.color}`}
                             >
                               <TypeIcon size={11} />
-                              <span>{meta?.label || q.type}</span>
+                              <span>{meta.label}</span>
                             </span>
                             <span className="text-xs text-slate-400 font-mono">
                               Mã: {q.id ? q.id.slice(0, 8) : 'Tự tạo'}

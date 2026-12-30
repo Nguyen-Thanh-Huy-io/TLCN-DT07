@@ -8,7 +8,6 @@ import {
   CreateStandaloneQuizDto,
   UpdateStandaloneQuizDto,
 } from '@/services/entities/quiz.service';
-import { QuizQuestionType } from '@/features/lessons/types/editor.types';
 import { LessonApiService } from '@/services/entities/learner.service';
 import { LessonItem } from '@/types/models';
 import { TopicApiService } from '@/services/entities/topic.service';
@@ -465,16 +464,6 @@ export function useQuestionBankView() {
   const isAllSelected =
     paginatedQuestions.length > 0 && paginatedQuestions.every((q) => selectedIds.includes(q.id));
 
-  const stats = useMemo(() => {
-    const singleChoiceCount = questions.filter((q) => q.type === QuizQuestionType.SINGLE_CHOICE).length;
-    const usedInQuizCount = questions.filter((q) => (q._count?.quizQuestions ?? 0) > 0).length;
-    return {
-      total: questions.length,
-      singleChoice: singleChoiceCount,
-      usedInQuiz: usedInQuizCount,
-    };
-  }, [questions]);
-
   return {
     topics,
     loading,
@@ -511,7 +500,6 @@ export function useQuestionBankView() {
     handleSelectAll,
     handleToggleSelectOne,
     isAllSelected,
-    stats,
   };
 }
 

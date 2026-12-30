@@ -2,57 +2,30 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Plus,
-  Search,
-  X,
-} from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Plus, Search, X } from 'lucide-react';
 import { APP_ROUTES } from '@/constants/routes';
 import { ConfirmDeleteModal } from '@/components/common/CommonUi';
 import { appToast } from '@/components/common/AppToastHost';
-import {
-  DEFAULT_PAGE_SIZE,
-  TablePaginationBar,
-  paginateItems,
-} from '@/components/common/TablePaginationBar';
+import { DEFAULT_PAGE_SIZE, TablePaginationBar, paginateItems } from '@/components/common/TablePaginationBar';
 import { useRouteScrollRestoration } from '@/hooks/useSmartBack';
-import {
-  buildUrlWithReturnTo,
-  getCurrentRelativeUrl,
-  replaceCurrentUrlParams,
-  saveRouteScroll,
-} from '@/utils/navigation-state.util';
+import { buildUrlWithReturnTo, getCurrentRelativeUrl, replaceCurrentUrlParams, saveRouteScroll } from '@/utils/navigation-state.util';
 import { extractErrorMessage } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
-import {
-  isTaxonomyManagerRole,
-  USER_ROLE,
-} from '@/services/auth/public-auth.service';
-import {
-  CmsOwnershipScope,
-  useCmsAccess,
-} from '@/services/auth/use-cms-access';
-import {
-  TimelineApiService,
-  TopicApiService,
-  type TimelineItem,
-} from '@/services/entities/topic.service';
+import { USER_ROLE } from '@/services/auth/public-auth.service';
+import { CmsAction, CmsResource, useCmsAccess } from '@/services/auth/use-cms-access';
+import { usePendingRevisionMap } from '@/features/revisions/usePendingRevisionMap';
+import { TimelineApiService, TopicApiService, type TimelineItem } from '@/services/entities/topic.service';
 import type { TopicItem } from '@/types/models';
-import {
-  TimelineStatusFilter,
-  buildTimelineTree,
-  collectCollapsibleNodeIds,
-  filterTimelines,
-  flattenTimelineTree,
-} from '../utils/timeline-hierarchy.util';
+import { TimelineStatusFilter, buildTimelineTree, collectCollapsibleNodeIds, filterTimelines, flattenTimelineTree } from '../utils/timeline-hierarchy.util';
 import { TimelineTreeRow } from './TimelineTreeRow';
 
 const STATUS_FILTER_TABS: ReadonlyArray<readonly [TimelineStatusFilter, string]> = [
   [TimelineStatusFilter.ALL, 'Tất cả'],
   [TimelineStatusFilter.PUBLISHED, 'Đã xuất bản'],
+  [TimelineStatusFilter.PENDING_REVIEW, 'Chờ duyệt'],
   [TimelineStatusFilter.DRAFT, 'Bản nháp'],
+  [TimelineStatusFilter.REJECTED, 'Cần sửa'],
+  [TimelineStatusFilter.ARCHIVED, 'Đã lưu trữ'],
   [TimelineStatusFilter.EMPTY_NODES, 'Chưa có mốc'],
 ];
 
@@ -67,20 +40,14 @@ function resolveInitialStatusFilter(raw: string | null): TimelineStatusFilter {
   return matched ?? TimelineStatusFilter.ALL;
 }
 
-async function fetchAllTimelines(): Promise<TimelineItem[]> {
-  const firstPage = await TimelineApiService.list({
-    page: 1,
-    limit: TIMELINE_API_PAGE_LIMIT,
-  });
-  const totalPages = Math.max(1, firstPage.totalPages);
-  if (totalPages === 1) return firstPage.items;
-
+/** Chỉ tải dòng thời gian của chính người đăng nhập (lọc ở server, phân trang khi > 100). */
+async function fetchMyTimelines(): Promise<TimelineItem[]> {
+  const query = { mine: true, limit: TIMELINE_API_PAGE_LIMIT };
+  const firstPage = await TimelineApiService.list({ ...query, page: 1 });
+  if (firstPage.totalPages <= 1) return firstPage.items;
   const rest = await Promise.all(
-    Array.from({ length: totalPages - 1 }, (_, idx) =>
-      TimelineApiService.list({
-        page: idx + 2,
-        limit: TIMELINE_API_PAGE_LIMIT,
-      }),
+    Array.from({ length: firstPage.totalPages - 1 }, (_, i) =>
+      TimelineApiService.list({ ...query, page: i + 2 }),
     ),
   );
   return [firstPage, ...rest].flatMap((res) => res.items);
@@ -92,13 +59,11 @@ export function TimelineList() {
   const searchParams = useSearchParams();
   const user = useAuthSession();
   const access = useCmsAccess();
-  const isReviewer = Boolean(user && isTaxonomyManagerRole(user.role));
+  const canCreate = access.can(CmsAction.CREATE, CmsResource.TIMELINE);
+  const canArchive = access.can(CmsAction.ARCHIVE, CmsResource.TIMELINE);
   const isSuperAdmin = user?.role === USER_ROLE.SUPERADMIN;
   const currentUserId = user?.id ?? null;
-  const [scopeOverride, setScopeOverride] = useState<CmsOwnershipScope | null>(null);
-  const mineOnly =
-    isReviewer &&
-    (scopeOverride ?? access.defaultScope()) === CmsOwnershipScope.MINE;
+  const pendingRevisions = usePendingRevisionMap('TIMELINE');
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [topicTree, setTopicTree] = useState<TopicItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -131,10 +96,11 @@ export function TimelineList() {
   };
 
   const navigateToCreate = (topicId?: string | null) => {
-    const target = topicId
-      ? `${APP_ROUTES.TIMELINES.CREATE}?${TOPIC_ID_QUERY_PARAM}=${encodeURIComponent(topicId)}`
-      : APP_ROUTES.TIMELINES.CREATE;
-    navigateWithReturn(target);
+    navigateWithReturn(
+      topicId
+        ? `${APP_ROUTES.TIMELINES.CREATE}?${TOPIC_ID_QUERY_PARAM}=${encodeURIComponent(topicId)}`
+        : APP_ROUTES.TIMELINES.CREATE,
+    );
   };
 
   const load = useCallback(async () => {
@@ -142,7 +108,7 @@ export function TimelineList() {
     setError(null);
     try {
       const [allTimelines, treeRes] = await Promise.all([
-        fetchAllTimelines(),
+        fetchMyTimelines(),
         TopicApiService.getTopicTree().catch(() => [] as TopicItem[]),
       ]);
       setItems(allTimelines);
@@ -161,16 +127,17 @@ export function TimelineList() {
   }, [load]);
 
   const scopedItems = useMemo(() => {
-    if (!mineOnly) return items;
     if (!currentUserId) return [];
     return items.filter((t) => t.authorId === currentUserId);
-  }, [items, mineOnly, currentUserId]);
+  }, [items, currentUserId]);
 
   const stats = useMemo(() => {
-    const totalTimelines = scopedItems.length;
-    const totalNodes = scopedItems.reduce((sum, t) => sum + (t._count?.nodes ?? 0), 0);
-    const emptyTimelines = scopedItems.filter((t) => (t._count?.nodes ?? 0) === 0).length;
-    return { totalTimelines, totalNodes, emptyTimelines };
+    const nodeCounts = scopedItems.map((t) => t._count?.nodes ?? 0);
+    return {
+      totalTimelines: scopedItems.length,
+      totalNodes: nodeCounts.reduce((sum, n) => sum + n, 0),
+      emptyTimelines: nodeCounts.filter((n) => n === 0).length,
+    };
   }, [scopedItems]);
 
   const filteredItems = useMemo(
@@ -212,15 +179,9 @@ export function TimelineList() {
   };
 
   const toggleAllGroups = () => {
-    if (areAllCollapsed) {
-      setCollapsedIds({});
-      return;
-    }
-    const next: Record<string, boolean> = {};
-    for (const id of collapsibleIds) {
-      next[id] = true;
-    }
-    setCollapsedIds(next);
+    setCollapsedIds(
+      areAllCollapsed ? {} : Object.fromEntries(collapsibleIds.map((id) => [id, true])),
+    );
   };
 
   const handleDelete = async () => {
@@ -253,7 +214,7 @@ export function TimelineList() {
             Tổ chức dòng thời gian theo cây Thời kỳ / Chủ đề và liên kết sự kiện lịch sử trên HISGO.
           </p>
         </div>
-        {isReviewer && (
+        {canCreate && (
           <button
             type="button"
             onClick={() => navigateToCreate()}
@@ -264,24 +225,11 @@ export function TimelineList() {
         )}
       </div>
 
-      {/* 3 thẻ thống kê tổng quan */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
-          {
-            value: pad2(stats.totalTimelines),
-            label: 'Dòng thời gian',
-            tone: DEFAULT_STAT_TONE,
-          },
-          {
-            value: stats.totalNodes.toLocaleString('vi-VN'),
-            label: 'Mốc sự kiện',
-            tone: DEFAULT_STAT_TONE,
-          },
-          {
-            value: pad2(stats.emptyTimelines),
-            label: 'Chưa có mốc',
-            tone: stats.emptyTimelines > 0 ? 'text-amber-600' : DEFAULT_STAT_TONE,
-          },
+          { value: pad2(stats.totalTimelines), label: 'Dòng thời gian', tone: DEFAULT_STAT_TONE },
+          { value: stats.totalNodes.toLocaleString('vi-VN'), label: 'Mốc sự kiện', tone: DEFAULT_STAT_TONE },
+          { value: pad2(stats.emptyTimelines), label: 'Chưa có mốc', tone: stats.emptyTimelines > 0 ? 'text-amber-600' : DEFAULT_STAT_TONE },
         ].map((card) => (
           <div
             key={card.label}
@@ -303,115 +251,64 @@ export function TimelineList() {
         </div>
       )}
 
-      {/* Bảng cây phân cấp N tầng */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-        <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3.5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {STATUS_FILTER_TABS.map(([key, label]) => (
+        <div className="flex flex-col gap-2.5 border-b border-slate-100 px-5 py-3.5 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Tìm tiêu đề, chủ đề..."
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-8 text-xs sm:text-sm text-slate-800 outline-none focus:border-slate-400 focus:bg-white"
+            />
+            {search && (
               <button
-                key={key}
                 type="button"
+                aria-label="Xoá tìm kiếm"
                 onClick={() => {
-                  setStatusFilter(key);
+                  setSearch('');
                   setPage(1);
                 }}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
-                  statusFilter === key
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-white'
-                }`}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
-                {label}
+                <X size={14} />
               </button>
-            ))}
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-            {isReviewer && (
-              <div
-                role="group"
-                aria-label="Phạm vi dòng thời gian"
-                className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScopeOverride(CmsOwnershipScope.MINE);
-                    setPage(1);
-                  }}
-                  className={`h-full rounded-md px-2.5 transition cursor-pointer ${
-                    mineOnly
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Của tôi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScopeOverride(CmsOwnershipScope.ALL);
-                    setPage(1);
-                  }}
-                  className={`h-full rounded-md px-2.5 transition cursor-pointer ${
-                    !mineOnly
-                      ? 'bg-white text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Tất cả
-                </button>
-              </div>
-            )}
-            {collapsibleIds.length > 0 && !search.trim() && (
-              <button
-                type="button"
-                onClick={toggleAllGroups}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer whitespace-nowrap"
-              >
-                {areAllCollapsed ? (
-                  <>
-                    <ChevronsUpDown size={13} />
-                    <span>Mở rộng</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronsDownUp size={13} />
-                    <span>Thu gọn</span>
-                  </>
-                )}
-              </button>
-            )}
-            <div className="relative w-full sm:w-72">
-              <Search
-                size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Tìm tiêu đề, chủ đề..."
-                className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-7 text-xs text-slate-800 outline-none focus:border-slate-400 focus:bg-white"
-              />
-              {search && (
-                <button
-                  type="button"
-                  aria-label="Xoá tìm kiếm"
-                  onClick={() => {
-                    setSearch('');
-                    setPage(1);
-                  }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          </div>
+          <select
+            aria-label="Lọc theo trạng thái"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as TimelineStatusFilter);
+              setPage(1);
+            }}
+            className="h-9 shrink-0 rounded-lg border border-slate-200 bg-white px-3 text-xs sm:text-sm font-medium text-slate-700 outline-none focus:border-slate-400 cursor-pointer"
+          >
+            {STATUS_FILTER_TABS.map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          {collapsibleIds.length > 0 && !search.trim() && (
+            <button
+              type="button"
+              onClick={toggleAllGroups}
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer whitespace-nowrap"
+            >
+              {areAllCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
+              <span>{areAllCollapsed ? 'Mở rộng' : 'Thu gọn'}</span>
+            </button>
+          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -426,18 +323,14 @@ export function TimelineList() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {loading ? (
+              {loading || paginated.pageItems.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="p-8 text-center text-slate-500">
-                    Đang tải danh sách dòng thời gian…
-                  </td>
-                </tr>
-              ) : paginated.pageItems.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="p-8 text-center text-slate-500">
-                    {items.length === 0
-                      ? 'Chưa có dòng thời gian nào.'
-                      : 'Không có dòng thời gian nào phù hợp.'}
+                    {loading
+                      ? 'Đang tải danh sách dòng thời gian…'
+                      : scopedItems.length === 0
+                        ? 'Chưa có dòng thời gian nào của bạn.'
+                        : 'Không có dòng thời gian nào phù hợp.'}
                   </td>
                 </tr>
               ) : (
@@ -445,14 +338,14 @@ export function TimelineList() {
                   <TimelineTreeRow
                     key={row.key}
                     row={row}
-                    isReviewer={isReviewer}
+                    pendingRevision={row.timeline ? pendingRevisions.get(row.timeline.id) : undefined}
+                    isReviewer={canArchive}
+                    canCreate={canCreate}
                     currentUserId={currentUserId}
                     isSuperAdmin={isSuperAdmin}
                     onToggleCollapse={toggleNodeCollapse}
                     onCreateUnderTopic={(topicId) => navigateToCreate(topicId)}
-                    onEditTimeline={(id) =>
-                      navigateWithReturn(APP_ROUTES.TIMELINES.DETAIL(id))
-                    }
+                    onEditTimeline={(id) => navigateWithReturn(APP_ROUTES.TIMELINES.DETAIL(id))}
                     onDeleteTimeline={(tl) => setDeleting(tl)}
                   />
                 ))

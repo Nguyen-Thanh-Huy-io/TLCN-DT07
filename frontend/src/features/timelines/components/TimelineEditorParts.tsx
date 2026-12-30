@@ -1,23 +1,15 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import React from 'react';
 import {
   AlertCircle, AlertTriangle, ArrowDown, ArrowLeft, ArrowUp,
-  ExternalLink, History, MapPin, Save, Search, Trash2, Upload, X,
+  CheckCircle2, ExternalLink, History, MapPin, Save, Trash2, Upload,
 } from 'lucide-react';
-import { APP_ROUTES } from '@/constants/routes';
 import { ContentStatus } from '@/constants/enums';
-import { extractErrorMessage, UploadApiService } from '@/services/api';
-import {
-  ArticleApiService,
-  type ArticleItem,
-  type ContentStatusValue,
-} from '@/services/entities/article.service';
+import type { ContentStatusValue } from '@/services/entities/article.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { StatusPill, YearInput } from '@/features/articles/components/ArticleList';
 import { ArchiveStatusButton } from '@/components/common/CommonUi';
-import { appToast } from '@/components/common/AppToastHost';
 import { LoadingButton, LoadingButtonVariant } from '@/components/common/LoadingButton';
 import type { validateTimelineEditor } from '../utils/timeline-editor-validation.util';
 import {
@@ -26,107 +18,22 @@ import {
   getSaveButtonLabel,
   type NodeDraft,
 } from '../utils/timeline-editor.util';
+import {
+  TimelineNodeArticlesField,
+  TimelineNodeImageField,
+} from './TimelineNodeMediaFields';
+import {
+  NodeArticleSearchBox,
+  TimelineCoverImageField,
+} from './TimelineEditorInputs';
+
+export { NodeArticleSearchBox, TimelineCoverImageField };
 
 const NODE_INPUT_CLS =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-400';
 const NODE_INPUT_ERROR_CLS =
   'w-full rounded-lg border border-red-400 bg-red-50/40 px-3 py-2 text-sm text-slate-800 outline-none focus:border-red-500';
 const NODE_LABEL_CLS = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-600';
-
-export function NodeArticleSearchBox({
-  onPick,
-  placeholder = 'Tìm và thêm bài viết vào mốc...',
-}: {
-  onPick: (article: ArticleItem) => void;
-  placeholder?: string;
-}) {
-  const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(false);
-  const [results, setResults] = useState<ArticleItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      try {
-        setResults(
-          (
-            await ArticleApiService.list({
-              search: query.trim() || undefined,
-              limit: 10,
-              sort: 'title',
-            })
-          ).items,
-        );
-      } catch {
-        setResults([]);
-      } finally {
-        setLoading(false);
-      }
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [query, open]);
-
-  useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, []);
-
-  return (
-    <div ref={boxRef} className="relative">
-      <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-        <Search size={14} className="text-slate-400" />
-        <input
-          value={query}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setOpen(true);
-          }}
-          placeholder={placeholder}
-          className="w-full text-sm outline-none"
-        />
-      </div>
-      {open && (
-        <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-          {loading && <li className="px-3 py-2 text-sm text-slate-500">Đang tìm…</li>}
-          {!loading && results.length === 0 && (
-            <li className="px-3 py-2 text-sm text-slate-500">Không có bài viết phù hợp.</li>
-          )}
-          {results.map((a) => (
-            <li key={a.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  onPick(a);
-                  setOpen(false);
-                  setQuery('');
-                }}
-                className="flex w-full flex-col items-start px-3 py-2 text-left hover:bg-slate-50"
-              >
-                <span className="text-sm font-medium text-slate-800">{a.title}</span>
-                <span className="text-xs text-slate-500">
-                  {[
-                    a.category?.name,
-                    a.dateText || a.startYear,
-                    a.status !== ContentStatus.PUBLISHED ? 'chưa xuất bản' : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 export function TimelineEditorTabBar({
   activeTab,
@@ -174,10 +81,13 @@ export function TimelineEditorToolbar({
   title,
   timelineId,
   status,
+  reviewerName,
   savedSlug,
   isArchived,
   canEdit,
   isReviewer,
+  canPublish = false,
+  canArchive,
   saving,
   savingAction,
   onBack,
@@ -187,10 +97,13 @@ export function TimelineEditorToolbar({
   title: string;
   timelineId?: string;
   status: ContentStatusValue;
+  reviewerName?: string | null;
   savedSlug: string | null;
   isArchived: boolean;
   canEdit: boolean;
   isReviewer: boolean;
+  canPublish?: boolean;
+  canArchive?: boolean;
   saving: boolean;
   savingAction: TimelineSaveAction | null;
   onBack: () => void;
@@ -198,6 +111,8 @@ export function TimelineEditorToolbar({
   onOpenHistory: () => void;
 }) {
   const isPublished = status === ContentStatus.PUBLISHED;
+  const effectiveCanArchive = canArchive ?? isReviewer;
+  const showPendingBanner = status === ContentStatus.PENDING_REVIEW && !canPublish;
   return (
     <div className="sticky top-2 z-20 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur-sm">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -212,6 +127,12 @@ export function TimelineEditorToolbar({
           {title || 'Dòng thời gian mới'}
         </h1>
         {timelineId && <StatusPill status={status} />}
+        {timelineId && reviewerName?.trim() && (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/70 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+            <CheckCircle2 size={12} className="shrink-0 text-emerald-600" />
+            <span className="max-w-[180px] truncate">Duyệt bởi: {reviewerName.trim()}</span>
+          </span>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -236,56 +157,75 @@ export function TimelineEditorToolbar({
         )}
         {!isArchived && canEdit && (
           <>
-            <LoadingButton
-              variant={isPublished ? LoadingButtonVariant.PRIMARY : LoadingButtonVariant.SECONDARY}
-              loading={
-                savingAction === TimelineSaveAction.SAVE ||
-                savingAction === TimelineSaveAction.DRAFT
-              }
-              loadingText="Đang lưu..."
-              disabled={saving}
-              icon={<Save size={15} />}
-              onClick={() =>
-                onSave(
-                  isPublished ? undefined : ContentStatus.DRAFT,
-                  isPublished ? TimelineSaveAction.SAVE : TimelineSaveAction.DRAFT,
-                )
-              }
-              className="!h-9 !text-xs sm:!text-sm"
-            >
-              {getSaveButtonLabel(isPublished)}
-            </LoadingButton>
-            {!isPublished && (
-              <LoadingButton
-                variant={LoadingButtonVariant.PRIMARY}
-                loading={savingAction === TimelineSaveAction.PUBLISHED}
-                loadingText="Đang xuất bản..."
-                disabled={saving}
-                icon={<Upload size={15} />}
-                onClick={() => onSave(ContentStatus.PUBLISHED, TimelineSaveAction.PUBLISHED)}
-                className="!h-9 !text-xs sm:!text-sm"
-              >
-                Xuất bản
-              </LoadingButton>
-            )}
-            {isPublished && (
-              <LoadingButton
-                variant={LoadingButtonVariant.SECONDARY}
-                loading={savingAction === TimelineSaveAction.DRAFT}
-                loadingText="Đang chuyển..."
-                disabled={saving}
-                onClick={() => onSave(ContentStatus.DRAFT, TimelineSaveAction.DRAFT)}
-                className="!h-9 !text-xs sm:!text-sm"
-              >
-                Chuyển về nháp
-              </LoadingButton>
+            {showPendingBanner ? (
+              <div className="flex items-center gap-2">
+                <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800">
+                  Đang chờ duyệt
+                </span>
+                <LoadingButton
+                  variant={LoadingButtonVariant.SECONDARY}
+                  loading={savingAction === TimelineSaveAction.DRAFT}
+                  loadingText="Đang rút..."
+                  disabled={saving}
+                  onClick={() => onSave(ContentStatus.DRAFT, TimelineSaveAction.DRAFT)}
+                  className="!h-9 !text-xs sm:!text-sm"
+                >
+                  Rút về nháp
+                </LoadingButton>
+              </div>
+            ) : (
+              <>
+                <LoadingButton
+                  variant={isPublished ? LoadingButtonVariant.PRIMARY : LoadingButtonVariant.SECONDARY}
+                  loading={
+                    savingAction === TimelineSaveAction.SAVE ||
+                    savingAction === TimelineSaveAction.DRAFT
+                  }
+                  loadingText="Đang lưu..."
+                  disabled={saving}
+                  icon={<Save size={15} />}
+                  onClick={() =>
+                    onSave(
+                      isPublished ? undefined : ContentStatus.DRAFT,
+                      isPublished ? TimelineSaveAction.SAVE : TimelineSaveAction.DRAFT,
+                    )
+                  }
+                  className="!h-9 !text-xs sm:!text-sm"
+                >
+                  {getSaveButtonLabel(isPublished)}
+                </LoadingButton>
+                {!isPublished && (
+                  <LoadingButton
+                    variant={LoadingButtonVariant.PRIMARY}
+                    loading={
+                      canPublish
+                        ? savingAction === TimelineSaveAction.PUBLISHED
+                        : savingAction === TimelineSaveAction.PENDING_REVIEW
+                    }
+                    loadingText={canPublish ? 'Đang xuất bản...' : 'Đang gửi duyệt...'}
+                    disabled={saving}
+                    icon={<Upload size={15} />}
+                    onClick={() =>
+                      onSave(
+                        canPublish ? ContentStatus.PUBLISHED : ContentStatus.PENDING_REVIEW,
+                        canPublish
+                          ? TimelineSaveAction.PUBLISHED
+                          : TimelineSaveAction.PENDING_REVIEW,
+                      )
+                    }
+                    className="!h-9 !text-xs sm:!text-sm"
+                  >
+                    {canPublish ? 'Xuất bản' : 'Gửi duyệt'}
+                  </LoadingButton>
+                )}
+              </>
             )}
           </>
         )}
-        {timelineId && canEdit && (
+        {timelineId && effectiveCanArchive && (
           <ArchiveStatusButton
             status={status}
-            isReviewer={isReviewer}
+            isReviewer={effectiveCanArchive}
             disabled={saving}
             loading={savingAction === TimelineSaveAction.ARCHIVE}
             onChangeStatus={(next) => onSave(next, TimelineSaveAction.ARCHIVE)}
@@ -296,7 +236,12 @@ export function TimelineEditorToolbar({
   );
 }
 
-export function TimelineReadOnlyBanner({ isReviewer }: { isReviewer: boolean }) {
+export function TimelineReadOnlyBanner({
+  isSuperAdmin = false,
+}: {
+  isReviewer: boolean;
+  isSuperAdmin?: boolean;
+}) {
   return (
     <div
       role="status"
@@ -304,9 +249,9 @@ export function TimelineReadOnlyBanner({ isReviewer }: { isReviewer: boolean }) 
     >
       <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
       <span>
-        {isReviewer
-          ? 'Dòng thời gian này thuộc người tạo khác — bạn đang xem ở chế độ chỉ đọc.'
-          : 'Dòng thời gian & Bản đồ lịch sử do Người duyệt (Admin) quản lý. Bạn đang ở chế độ chỉ xem để tham khảo.'}
+        {isSuperAdmin
+          ? 'Tài khoản Quản trị hệ thống không trực tiếp tạo hoặc chỉnh sửa dòng thời gian — chỉ xem và thực hiện thao tác quản trị (lưu trữ / xóa khẩn cấp).'
+          : 'Dòng thời gian này thuộc người tạo khác — bạn đang xem ở chế độ chỉ đọc. Chỉ tác giả gốc mới được chỉnh sửa.'}
       </span>
     </div>
   );
@@ -318,6 +263,7 @@ export function TimelineNodeDraftCard({
   totalNodes,
   nodeValidation,
   submitted,
+  publishAttempted = false,
   titleTouched,
   onMarkTouched,
   onUpdate,
@@ -331,6 +277,7 @@ export function TimelineNodeDraftCard({
   totalNodes: number;
   nodeValidation: ReturnType<typeof validateTimelineEditor>['nodesByKey'][string];
   submitted: boolean;
+  publishAttempted?: boolean;
   titleTouched: boolean;
   onMarkTouched: (key: string) => void;
   onUpdate: (key: string, patch: Partial<NodeDraft>) => void;
@@ -341,12 +288,16 @@ export function TimelineNodeDraftCard({
 }) {
   const showNodeTitleError =
     submitted || titleTouched ? nodeValidation.errors.title : undefined;
+  const showPublishDateError = publishAttempted
+    ? nodeValidation.publishDateError
+    : null;
   const logicErrors = [
     nodeValidation.errors.year,
     nodeValidation.errors.endYear,
     nodeValidation.errors.month,
     nodeValidation.errors.day,
     nodeValidation.errors.imageUrl,
+    showPublishDateError,
   ].filter((msg): msg is string => Boolean(msg));
   const hasVisibleNodeError = Boolean(showNodeTitleError || logicErrors.length > 0);
   const cardBorderClass = hasVisibleNodeError
@@ -448,7 +399,7 @@ export function TimelineNodeDraftCard({
         <YearInput
           label="Năm"
           value={n.year}
-          invalid={Boolean(nodeValidation.errors.year)}
+          invalid={Boolean(nodeValidation.errors.year || showPublishDateError)}
           error={nodeValidation.errors.year}
           onChange={(v) => onUpdate(n.key, { year: v })}
         />
@@ -496,7 +447,8 @@ export function TimelineNodeDraftCard({
         <div>
           <label className={NODE_LABEL_CLS}>Nhãn niên đại</label>
           <input
-            className={NODE_INPUT_CLS}
+            className={showPublishDateError ? NODE_INPUT_ERROR_CLS : NODE_INPUT_CLS}
+            aria-invalid={Boolean(showPublishDateError) || undefined}
             value={n.dateText ?? ''}
             onChange={(e) => onUpdate(n.key, { dateText: e.target.value })}
             placeholder="trống = ghép từ số"
@@ -510,80 +462,33 @@ export function TimelineNodeDraftCard({
             onChange={(e) => onUpdate(n.key, { description: e.target.value })}
           />
         </div>
-        <div className="sm:col-span-2">
-          <label className={NODE_LABEL_CLS}>
-            Bài viết gắn với mốc ({n.linkedArticles.length})
-          </label>
-          {n.linkedArticles.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {n.linkedArticles.map((art) => (
-                <span key={art.id} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
-                  <Link href={APP_ROUTES.ARTICLES.DETAIL(art.id)} className="hover:underline">{art.title}</Link>
-                  <button
-                    type="button"
-                    aria-label={`Bỏ bài ${art.title}`}
-                    onClick={() => {
-                      const next = n.linkedArticles.filter((x) => x.id !== art.id);
-                      onUpdate(n.key, { linkedArticles: next, articleId: next[0]?.id ?? null });
-                    }}
-                    className="text-slate-400 hover:text-red-600"
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          <NodeArticleSearchBox
-            onPick={(a) => {
-              if (n.linkedArticles.some((x) => x.id === a.id)) return;
-              const next = [...n.linkedArticles, { id: a.id, title: a.title }];
-              onUpdate(n.key, { linkedArticles: next, articleId: next[0]?.id ?? null, ...(!n.title.trim() ? { title: a.title } : {}) });
-            }}
-          />
-        </div>
-        <div className="sm:col-span-2">
-          <label className={NODE_LABEL_CLS}>Ảnh minh họa mốc</label>
-          <div className="flex items-center gap-2">
-            <input
-              className={`${nodeValidation.errors.imageUrl ? NODE_INPUT_ERROR_CLS : NODE_INPUT_CLS} flex-1`}
-              aria-invalid={Boolean(nodeValidation.errors.imageUrl) || undefined}
-              value={n.imageUrl ?? ''}
-              onChange={(e) => onUpdate(n.key, { imageUrl: e.target.value })}
-              placeholder="Dán URL hoặc tải ảnh lên..."
+        <TimelineNodeArticlesField
+          linkedArticles={n.linkedArticles}
+          onDetach={(articleId) => {
+            const next = n.linkedArticles.filter((x) => x.id !== articleId);
+            onUpdate(n.key, { linkedArticles: next, articleId: next[0]?.id ?? null });
+          }}
+          searchBox={
+            <NodeArticleSearchBox
+              onPick={(a) => {
+                if (n.linkedArticles.some((x) => x.id === a.id)) return;
+                const next = [...n.linkedArticles, { id: a.id, title: a.title }];
+                onUpdate(n.key, {
+                  linkedArticles: next,
+                  articleId: next[0]?.id ?? null,
+                  ...(!n.title.trim() ? { title: a.title } : {}),
+                });
+              }}
             />
-            <label className="secondary-button !h-9 !px-3 !text-xs shrink-0 cursor-pointer">
-              <Upload size={13} />
-              <span>Tải ảnh</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  try {
-                    const uploaded = await appToast.promise(UploadApiService.uploadImage(file), {
-                      loading: { title: 'Đang tải ảnh mốc lên...', message: file.name },
-                      success: { title: 'Đã tải ảnh mốc thành công' },
-                      error: (err) => ({ title: 'Tải ảnh thất bại', message: extractErrorMessage(err, 'Không tải được ảnh mốc lên máy chủ.') }),
-                    });
-                    if (uploaded?.url) onUpdate(n.key, { imageUrl: uploaded.url });
-                  } catch (err) {
-                    onError(extractErrorMessage(err, 'Không tải được ảnh mốc lên máy chủ.'));
-                  }
-                }}
-              />
-            </label>
-          </div>
-          {nodeValidation.errors.imageUrl && (
-            <p className="mt-1 flex items-center gap-1 text-xs font-medium text-red-600">
-              <AlertCircle size={13} className="shrink-0" />
-              {nodeValidation.errors.imageUrl}
-            </p>
-          )}
-        </div>
+          }
+        />
+        <TimelineNodeImageField
+          value={n.imageUrl}
+          alt={n.title || 'Ảnh minh họa mốc'}
+          error={nodeValidation.errors.imageUrl}
+          onChange={(url) => onUpdate(n.key, { imageUrl: url })}
+          onError={onError}
+        />
       </div>
     </li>
   );

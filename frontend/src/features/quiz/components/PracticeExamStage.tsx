@@ -4,18 +4,23 @@ import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Clock, Compass, Layers } from 'lucide-react';
-import { topicLabelOf } from '@/features/quiz/utils/practice-quiz.helper';
+import {
+  buildExamDisplayUnits,
+  computeQuestionStartNumbers,
+  topicLabelOf,
+  type ExamDisplayUnit,
+} from '@/features/quiz/utils/practice-quiz.helper';
 import {
   EXAM_QUESTIONS_PER_PAGE,
   ExamMobileBar,
   ExamPaginationBar,
-  ExamQuestionFilter,
   ExamReturnBanner,
   PracticeExamSidebar,
   PracticeQuestionCard,
   QuizBriefingCard,
   type CurriculumReturnContext,
 } from '@/features/quiz/components/PracticeQuizParts';
+import { QuizQuestionType } from '@/features/lessons/types/editor.types';
 import {
   QuizBriefingAttemptsCard,
   QuizSidebarAttemptsList,
@@ -47,22 +52,6 @@ export interface PracticeExamStageProps {
   onOpenStatistics: () => void;
 }
 
-const EMPTY_FILTER_MESSAGE: Record<ExamQuestionFilter, string> = {
-  [ExamQuestionFilter.ALL]: 'Không có câu hỏi nào trong đề này.',
-  [ExamQuestionFilter.UNANSWERED]: 'Bạn đã trả lời tất cả câu hỏi!',
-  [ExamQuestionFilter.FLAGGED]: 'Chưa có câu hỏi nào được ghim.',
-};
-
-function matchesActiveExamFilter(
-  filter: ExamQuestionFilter,
-  isAnswered: boolean,
-  isFlagged: boolean,
-): boolean {
-  if (filter === ExamQuestionFilter.UNANSWERED) return !isAnswered;
-  if (filter === ExamQuestionFilter.FLAGGED) return isFlagged;
-  return true;
-}
-
 /** Màn chuẩn bị trước giờ làm, hoặc phòng thi (câu hỏi + bảng điều khiển) khi đã bắt đầu / đã nộp. */
 export function PracticeExamStage({
   quiz,
@@ -86,7 +75,6 @@ export function PracticeExamStage({
     fallbackBestScore: bestQuizScore,
     refreshKey: result?.attemptId ?? null,
   });
-  const [questionFilter, setQuestionFilter] = useState<ExamQuestionFilter>(ExamQuestionFilter.ALL);
   const [currentPage, setCurrentPage] = useState(1);
   const questionListRef = useRef<HTMLDivElement | null>(null);
 
@@ -100,21 +88,32 @@ export function PracticeExamStage({
   };
 
   const passed = Boolean(result && result.scorePercent >= passingScorePercent);
-  const questionIds = useMemo(() => questions.map((q) => q.id), [questions]);
-  const isCorrectAt = (index: number) => Boolean(result?.results[questions[index]?.id]);
+  const startNumbers = useMemo(() => computeQuestionStartNumbers(questions), [questions]);
+  const hasPassageQuestions = useMemo(
+    () => questions.some((q) => q.type === QuizQuestionType.PASSAGE_GROUP),
+    [questions],
+  );
+  const displayUnits = useMemo(
+    () =>
+      buildExamDisplayUnits({
+        questions,
+        answers: exam.answers,
+        answeredFlags: exam.answered,
+        flaggedIds: exam.flaggedIds,
+        result,
+      }),
+    [questions, exam.answers, exam.answered, exam.flaggedIds, result],
+  );
+  const answeredUnitsCount = useMemo(
+    () => displayUnits.filter((unit) => unit.isAnswered).length,
+    [displayUnits],
+  );
   const visibleQuestions = useMemo(
     () =>
       questions
         .map((question, index) => ({ question, index }))
-        .filter(({ question, index }) => {
-          if (submitted) return !exam.showWrongOnly || !result?.results[question.id];
-          return matchesActiveExamFilter(
-            questionFilter,
-            Boolean(exam.answered[index]),
-            exam.flaggedIds.has(question.id),
-          );
-        }),
-    [questions, submitted, exam.showWrongOnly, result, questionFilter, exam.answered, exam.flaggedIds],
+        .filter(({ question }) => !submitted || !exam.showWrongOnly || !result?.results[question.id]),
+    [questions, submitted, exam.showWrongOnly, result],
   );
 
   const totalPages = Math.max(1, Math.ceil(visibleQuestions.length / EXAM_QUESTIONS_PER_PAGE));
@@ -141,50 +140,31 @@ export function PracticeExamStage({
     scrollQuestionListTop();
   };
 
-  const handleFilterChange = (nextFilter: ExamQuestionFilter) => {
-    setQuestionFilter(nextFilter);
-    setCurrentPage(1);
-  };
-
   const toggleWrongOnly = () => {
     exam.setShowWrongOnly((prev) => !prev);
     setCurrentPage(1);
   };
 
   const handleResetExam = () => {
-    setQuestionFilter(ExamQuestionFilter.ALL);
     setCurrentPage(1);
     exam.reset();
   };
 
-  const handleJumpToQuestion = (index: number) => {
+  const handleJumpToUnit = (unit: ExamDisplayUnit) => {
     let targetList = visibleQuestions;
-    if (submitted && exam.showWrongOnly && isCorrectAt(index)) {
+    if (submitted && exam.showWrongOnly && result?.results[unit.questionId]) {
       exam.setShowWrongOnly(false);
       targetList = questions.map((question, idx) => ({ question, index: idx }));
-    } else if (!submitted) {
-      const targetQuestion = questions[index];
-      const matchesCurrent =
-        Boolean(targetQuestion) &&
-        matchesActiveExamFilter(
-          questionFilter,
-          Boolean(exam.answered[index]),
-          exam.flaggedIds.has(targetQuestion.id),
-        );
-      if (!matchesCurrent) {
-        setQuestionFilter(ExamQuestionFilter.ALL);
-        targetList = questions.map((question, idx) => ({ question, index: idx }));
-      }
     }
 
-    const posInList = targetList.findIndex((entry) => entry.index === index);
+    const posInList = targetList.findIndex((entry) => entry.index === unit.questionIndex);
     const targetPage =
       posInList >= 0 ? Math.floor(posInList / EXAM_QUESTIONS_PER_PAGE) + 1 : 1;
     setCurrentPage(targetPage);
 
     // Đợi React vẽ lại trang chứa câu hỏi (hoặc bỏ lọc) rồi mới cuộn tới.
     setTimeout(() => {
-      document.getElementById(questionBoxId(index))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById(unit.domId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 0);
   };
 
@@ -202,7 +182,6 @@ export function PracticeExamStage({
           guestName={guestName}
           onGuestNameChange={onGuestNameChange}
           onStartExam={() => {
-            setQuestionFilter(ExamQuestionFilter.ALL);
             setCurrentPage(1);
             exam.start();
           }}
@@ -243,7 +222,7 @@ export function PracticeExamStage({
               scorePercent={result.scorePercent}
               passingScorePercent={passingScorePercent}
               correctCount={result.correctCount}
-              totalQuestions={questions.length}
+              totalQuestions={result.totalQuestions}
             />
           )}
 
@@ -293,19 +272,20 @@ export function PracticeExamStage({
           {pagedQuestions.length === 0 ? (
             <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/70 p-8 text-center">
               <p className="text-sm font-medium text-stone-600">
-                {submitted ? 'Không có câu sai nào để hiển thị.' : EMPTY_FILTER_MESSAGE[questionFilter]}
+                {submitted ? 'Không có câu sai nào để hiển thị.' : 'Không có câu hỏi nào trong đề này.'}
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  if (submitted) exam.setShowWrongOnly(false);
-                  else setQuestionFilter(ExamQuestionFilter.ALL);
-                  setCurrentPage(1);
-                }}
-                className="mt-3 rounded-full bg-[#8B261E]/10 px-4 py-1.5 text-xs font-bold text-[#8B261E] hover:bg-[#8B261E]/20 cursor-pointer"
-              >
-                Xem tất cả câu hỏi
-              </button>
+              {submitted && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    exam.setShowWrongOnly(false);
+                    setCurrentPage(1);
+                  }}
+                  className="mt-3 rounded-full bg-[#8B261E]/10 px-4 py-1.5 text-xs font-bold text-[#8B261E] hover:bg-[#8B261E]/20 cursor-pointer"
+                >
+                  Xem tất cả câu hỏi
+                </button>
+              )}
             </div>
           ) : (
             pagedQuestions.map(({ question, index }) => (
@@ -314,6 +294,7 @@ export function PracticeExamStage({
                 domId={questionBoxId(index)}
                 question={question}
                 index={index}
+                startNumber={startNumbers[index]}
                 answer={exam.answers[question.id]}
                 submitted={submitted}
                 isCorrect={result?.results[question.id]}
@@ -346,19 +327,16 @@ export function PracticeExamStage({
         onStartExam={exam.start}
         onSubmitExam={exam.requestSubmit}
         onResetExam={handleResetExam}
-        answered={exam.answered}
-        questionIds={questionIds}
-        flaggedIds={exam.flaggedIds}
-        activeFilter={questionFilter}
-        onFilterChange={handleFilterChange}
+        displayUnits={displayUnits}
         currentPageQuestionIndices={currentPageQuestionIndices}
-        correctness={result ? questions.map((_, index) => isCorrectAt(index)) : null}
         scorePercent={result?.scorePercent ?? 0}
         correctCount={result?.correctCount ?? 0}
         wrongCount={exam.wrongCount}
+        totalGradableQuestions={result?.totalQuestions}
+        hasPassageQuestions={hasPassageQuestions}
         showWrongOnly={exam.showWrongOnly}
         onToggleWrongOnly={toggleWrongOnly}
-        onJumpToQuestion={handleJumpToQuestion}
+        onJumpToUnit={handleJumpToUnit}
         isStaff={isStaff}
         onOpenStatistics={onOpenStatistics}
         returnHref={returnContext?.href ?? null}
@@ -379,8 +357,8 @@ export function PracticeExamStage({
 
       <ExamMobileBar
         timeLeft={exam.timeLeft}
-        answeredCount={exam.answered.filter(Boolean).length}
-        totalQuestions={questions.length}
+        answeredCount={answeredUnitsCount}
+        totalQuestions={submitted && result ? result.totalQuestions : displayUnits.length}
         submitted={submitted}
         submitting={exam.submitting}
         onSubmit={exam.requestSubmit}

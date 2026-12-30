@@ -5,8 +5,12 @@ import { useRouter } from 'next/navigation';
 import { APP_ROUTES } from '@/constants/routes';
 import { ContentStatus } from '@/constants/enums';
 import { extractErrorMessage } from '@/services/api';
-import { useAuthSession } from '@/services/auth/use-auth-session';
-import { isTaxonomyManagerRole, USER_ROLE } from '@/services/auth/public-auth.service';
+import {
+  CmsAction,
+  CmsResource,
+  useCmsAccess,
+} from '@/services/auth/use-cms-access';
+import { USER_ROLE } from '@/services/auth/public-auth.service';
 import type { ContentStatusValue } from '@/services/entities/article.service';
 import {
   TimelineApiService,
@@ -15,6 +19,11 @@ import {
 } from '@/services/entities/topic.service';
 import { appToast } from '@/components/common/AppToastHost';
 import { useSmartBack } from '@/hooks/useSmartBack';
+import {
+  TIMELINE_DRAFT_KEY_PREFIX,
+  readStoredDraft,
+  useLocalDraftAutosave,
+} from '@/hooks/useLocalDraftAutosave';
 import {
   RETURN_TO_QUERY_PARAM,
   buildUrlWithReturnTo,
@@ -41,22 +50,69 @@ import {
   type NodeDraft,
 } from '../utils/timeline-editor.util';
 
+function getTimelineToastTitles(action: TimelineSaveAction): {
+  createLoading: string;
+  createSuccess: string;
+  updateLoading: string;
+} {
+  if (action === TimelineSaveAction.PUBLISHED) {
+    return {
+      createLoading: 'Đang xuất bản dòng thời gian...',
+      createSuccess: 'Đã xuất bản dòng thời gian',
+      updateLoading: 'Đang xuất bản dòng thời gian...',
+    };
+  }
+  if (action === TimelineSaveAction.PENDING_REVIEW) {
+    return {
+      createLoading: 'Đang gửi duyệt dòng thời gian...',
+      createSuccess: 'Đã gửi duyệt dòng thời gian',
+      updateLoading: 'Đang lưu dòng thời gian...',
+    };
+  }
+  return {
+    createLoading: 'Đang tạo dòng thời gian...',
+    createSuccess: 'Đã tạo dòng thời gian',
+    updateLoading:
+      action === TimelineSaveAction.ARCHIVE
+        ? 'Đang cập nhật trạng thái lưu trữ...'
+        : 'Đang lưu dòng thời gian...',
+  };
+}
+
+interface TimelineDraftSnapshot {
+  title: string;
+  topic: PickedTopic | null;
+  slug: string;
+  description: string;
+  coverImageUrl: string;
+  displayOrder: number;
+  nodes: NodeDraft[];
+}
+
 export function useTimelineEditor(timelineId?: string) {
   const router = useRouter();
-  const user = useAuthSession();
-  const isReviewer = Boolean(user && isTaxonomyManagerRole(user.role));
+  const access = useCmsAccess();
+  const user = access.user;
+  const isSuperAdmin = user?.role === USER_ROLE.SUPERADMIN;
+  const canPublish = access.can(CmsAction.REVIEW, CmsResource.TIMELINE);
+  const draftStorageKey = `${TIMELINE_DRAFT_KEY_PREFIX}${timelineId ?? 'new'}`;
 
-  const [title, setTitle] = useState('');
-  const [topic, setTopic] = useState<PickedTopic | null>(null);
-  const [slug, setSlug] = useState('');
-  const [description, setDescription] = useState('');
-  const [coverImageUrl, setCoverImageUrl] = useState('');
-  const [displayOrder, setDisplayOrder] = useState(0);
+  const [initialCreateDraft] = useState<TimelineDraftSnapshot | null>(() =>
+    timelineId ? null : (readStoredDraft<TimelineDraftSnapshot>(draftStorageKey)?.data ?? null),
+  );
+  const [title, setTitleState] = useState(() => initialCreateDraft?.title ?? '');
+  const [topic, setTopicState] = useState<PickedTopic | null>(() => initialCreateDraft?.topic ?? null);
+  const [slug, setSlug] = useState(() => initialCreateDraft?.slug ?? '');
+  const [description, setDescriptionState] = useState(() => initialCreateDraft?.description ?? '');
+  const [coverImageUrl, setCoverImageUrlState] = useState(() => initialCreateDraft?.coverImageUrl ?? '');
+  const [displayOrder, setDisplayOrder] = useState(() => initialCreateDraft?.displayOrder ?? 0);
   const [status, setStatus] = useState<ContentStatusValue>(ContentStatus.DRAFT);
+  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [savedSlug, setSavedSlug] = useState<string | null>(null);
-  const [nodes, setNodes] = useState<NodeDraft[]>([]);
+  const [nodes, setNodes] = useState<NodeDraft[]>(() => initialCreateDraft?.nodes ?? []);
   const [author, setAuthor] = useState<TimelineItem['author']>(null);
   const [authorId, setAuthorId] = useState<string | null>(null);
+  const [reviewerName, setReviewerName] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [loading, setLoading] = useState(Boolean(timelineId));
   const [savingAction, setSavingAction] = useState<TimelineSaveAction | null>(null);
@@ -68,6 +124,24 @@ export function useTimelineEditor(timelineId?: string) {
   const [publishAttempted, setPublishAttempted] = useState(false);
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState<TimelineEditorTab>(TimelineEditorTab.CONTENT);
+  const [isDirty, setIsDirty] = useState(false);
+
+  const setTitle = useCallback((next: string) => {
+    setIsDirty(true);
+    setTitleState(next);
+  }, []);
+  const setTopic = useCallback((next: PickedTopic | null) => {
+    setIsDirty(true);
+    setTopicState(next);
+  }, []);
+  const setDescription = useCallback((next: string) => {
+    setIsDirty(true);
+    setDescriptionState(next);
+  }, []);
+  const setCoverImageUrl = useCallback((next: string) => {
+    setIsDirty(true);
+    setCoverImageUrlState(next);
+  }, []);
 
   const markTouched = useCallback((fieldKey: string) => {
     setTouchedFields((prev) => (prev[fieldKey] ? prev : { ...prev, [fieldKey]: true }));
@@ -99,28 +173,44 @@ export function useTimelineEditor(timelineId?: string) {
     [nodes],
   );
 
-  const load = useCallback(async (id: string) => {
+  const load = useCallback(async (id: string, applyLocalDraft = true) => {
     setLoading(true);
     setError(null);
     try {
       const detail = await TimelineApiService.get(id);
+      const localDraft = applyLocalDraft
+        ? (readStoredDraft<TimelineDraftSnapshot>(draftStorageKey)?.data ?? null)
+        : null;
       setAuthor(detail.author ?? null);
       setAuthorId(detail.authorId ?? null);
-      setTitle(detail.title);
-      setTopic(resolvePickedTopic(detail));
-      setSlug(detail.slug);
+      setReviewerName(detail.reviewerName ?? null);
       setSavedSlug(detail.slug);
-      setDescription(detail.description ?? '');
-      setCoverImageUrl(detail.coverImageUrl ?? '');
-      setDisplayOrder(detail.displayOrder);
       setStatus(detail.status);
-      setNodes(mapTimelineNodesToDrafts(detail.nodes));
+      setRejectionReason(detail.rejectionReason ?? null);
+      if (localDraft) {
+        setTitleState(localDraft.title);
+        setTopicState(localDraft.topic);
+        setSlug(localDraft.slug);
+        setDescriptionState(localDraft.description);
+        setCoverImageUrlState(localDraft.coverImageUrl);
+        setDisplayOrder(localDraft.displayOrder);
+        setNodes(localDraft.nodes);
+      } else {
+        setTitleState(detail.title);
+        setTopicState(resolvePickedTopic(detail));
+        setSlug(detail.slug);
+        setDescriptionState(detail.description ?? '');
+        setCoverImageUrlState(detail.coverImageUrl ?? '');
+        setDisplayOrder(detail.displayOrder);
+        setNodes(mapTimelineNodesToDrafts(detail.nodes));
+      }
+      setIsDirty(false);
     } catch (err) {
       setError(extractErrorMessage(err, 'Không tải được dòng thời gian.'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [draftStorageKey]);
 
   useEffect(() => {
     if (timelineId) {
@@ -132,19 +222,28 @@ export function useTimelineEditor(timelineId?: string) {
     const preselectTopicId = readCurrentSearchParams().get('topicId');
     if (preselectTopicId) {
       void TopicApiService.getTopicById(preselectTopicId)
-        .then((t) => setTopic({ id: t.id, name: t.name }))
+        .then((t) => setTopicState({ id: t.id, name: t.name }))
         .catch(() => {});
     }
   }, [timelineId, load]);
 
-  const updateNode = (key: string, patch: Partial<NodeDraft>) =>
+  const updateNode = (key: string, patch: Partial<NodeDraft>) => {
+    setIsDirty(true);
     setNodes((list) => list.map((n) => (n.key === key ? { ...n, ...patch } : n)));
+  };
 
-  const addNode = () => setNodes((l) => [...l, emptyNode()]);
+  const addNode = () => {
+    setIsDirty(true);
+    setNodes((l) => [...l, emptyNode()]);
+  };
 
-  const removeNode = (key: string) => setNodes((l) => l.filter((x) => x.key !== key));
+  const removeNode = (key: string) => {
+    setIsDirty(true);
+    setNodes((l) => l.filter((x) => x.key !== key));
+  };
 
-  const moveNode = (index: number, delta: number) =>
+  const moveNode = (index: number, delta: number) => {
+    setIsDirty(true);
     setNodes((list) => {
       const target = index + delta;
       if (target < 0 || target >= list.length) return list;
@@ -152,8 +251,10 @@ export function useTimelineEditor(timelineId?: string) {
       [next[index], next[target]] = [next[target], next[index]];
       return next;
     });
+  };
 
-  const sortByYear = () =>
+  const sortByYear = () => {
+    setIsDirty(true);
     setNodes((list) =>
       [...list].sort(
         (a, b) =>
@@ -162,19 +263,64 @@ export function useTimelineEditor(timelineId?: string) {
           (a.day ?? 0) - (b.day ?? 0),
       ),
     );
+  };
+
+  const canEditCurrent = resolveCanEditTimeline({
+    isEditMode: Boolean(timelineId),
+    role: user?.role ?? null,
+    currentUserId: user?.id ?? null,
+    authorId,
+  });
+
+  const draftSnapshot = useMemo<TimelineDraftSnapshot>(
+    () => ({ title, topic, slug, description, coverImageUrl, displayOrder, nodes }),
+    [title, topic, slug, description, coverImageUrl, displayOrder, nodes],
+  );
+
+  const autosave = useLocalDraftAutosave<TimelineDraftSnapshot>({
+    storageKey: draftStorageKey,
+    data: draftSnapshot,
+    enabled: canEditCurrent && status !== ContentStatus.ARCHIVED && !loading,
+    isDirty,
+  });
+
+  const discardRestoredDraft = useCallback(() => {
+    autosave.discardRestoredDraft();
+    setIsDirty(false);
+    if (!timelineId) {
+      setTitleState('');
+      setTopicState(null);
+      setSlug('');
+      setDescriptionState('');
+      setCoverImageUrlState('');
+      setDisplayOrder(0);
+      setNodes([]);
+      return;
+    }
+    void load(timelineId, false);
+  }, [autosave, timelineId, load]);
 
   const save = async (nextStatus?: ContentStatusValue, actionKey?: TimelineSaveAction) => {
     setSubmitted(true);
-    const publishing = nextStatus === ContentStatus.PUBLISHED;
+    const publishing =
+      nextStatus === ContentStatus.PENDING_REVIEW ||
+      nextStatus === ContentStatus.PUBLISHED;
     setPublishAttempted(publishing);
     if (validation.hasBlockingErrors) {
       return setError(formatBlockingValidationSummary(validation.blockingErrors));
     }
-    if (publishing && validation.publishTopicError) {
-      return setError(validation.publishTopicError);
+    if (publishing) {
+      const reviewBlockingErrors = [
+        ...(validation.publishTopicError ? [validation.publishTopicError] : []),
+        ...validation.publishNodeDateErrors,
+      ];
+      if (reviewBlockingErrors.length > 0) {
+        return setError(formatBlockingValidationSummary(reviewBlockingErrors));
+      }
     }
 
     const resolvedAction = resolveTimelineSaveAction(nextStatus, actionKey);
+    const toastTitles = getTimelineToastTitles(resolvedAction);
     setSavingAction(resolvedAction);
     setError(null);
     setNotice(null);
@@ -193,25 +339,22 @@ export function useTimelineEditor(timelineId?: string) {
         const created = await appToast.promise(
           TimelineApiService.create({ ...payload, status: nextStatus ?? ContentStatus.DRAFT }),
           {
-            loading: { title: 'Đang tạo dòng thời gian...' },
-            success: { title: 'Đã tạo dòng thời gian', message: payload.title },
+            loading: { title: toastTitles.createLoading },
+            success: { title: toastTitles.createSuccess, message: payload.title },
             error: (err) => ({
               title: TIMELINE_SAVE_ERROR_TITLE,
               message: extractErrorMessage(err, TIMELINE_SAVE_FAILED_MSG),
             }),
           },
         );
+        autosave.clearDraft();
+        setIsDirty(false);
         const returnTo = readCurrentSearchParams().get(RETURN_TO_QUERY_PARAM);
         router.replace(buildUrlWithReturnTo(APP_ROUTES.TIMELINES.DETAIL(created.id), returnTo));
         return;
       }
       const saved = await appToast.promise(TimelineApiService.update(timelineId, payload), {
-        loading: {
-          title:
-            resolvedAction === TimelineSaveAction.ARCHIVE
-              ? 'Đang cập nhật trạng thái lưu trữ...'
-              : 'Đang lưu dòng thời gian...',
-        },
+        loading: { title: toastTitles.updateLoading },
         success: () => buildUpdateToastSuccess(resolvedAction, savedSlug ?? payload.title),
         error: (err) => ({
           title: TIMELINE_SAVE_ERROR_TITLE,
@@ -219,10 +362,14 @@ export function useTimelineEditor(timelineId?: string) {
         }),
       });
       if (!('status' in saved)) return;
+      autosave.clearDraft();
+      setIsDirty(false);
       setStatus(saved.status);
+      setRejectionReason(saved.rejectionReason ?? null);
       setSavedSlug(saved.slug);
       if (saved.author !== undefined) setAuthor(saved.author ?? null);
       if (saved.authorId !== undefined) setAuthorId(saved.authorId ?? null);
+      if (saved.reviewerName !== undefined) setReviewerName(saved.reviewerName ?? null);
       if (Array.isArray(saved.nodes)) {
         setNodes((prev) => mapTimelineNodesToDrafts(saved.nodes, prev));
       }
@@ -239,17 +386,19 @@ export function useTimelineEditor(timelineId?: string) {
     validation.nodesByKey,
     submitted,
     touchedFields,
+    publishAttempted,
   );
-  const canEditCurrent = resolveCanEditTimeline({
-    isEditMode: Boolean(timelineId),
-    isReviewer,
-    isSuperAdmin: user?.role === USER_ROLE.SUPERADMIN,
-    currentUserId: user?.id ?? null,
-    authorId,
-  });
+  const canArchive = timelineId
+    ? access.can(CmsAction.ARCHIVE, CmsResource.TIMELINE, {
+        createdBy: authorId,
+      })
+    : access.can(CmsAction.ARCHIVE, CmsResource.TIMELINE);
 
   return {
-    isReviewer,
+    isReviewer: canArchive,
+    canPublish,
+    canArchive,
+    isSuperAdmin,
     title,
     setTitle,
     topic,
@@ -259,9 +408,11 @@ export function useTimelineEditor(timelineId?: string) {
     coverImageUrl,
     setCoverImageUrl,
     status,
+    rejectionReason,
     savedSlug,
     nodes,
     author,
+    reviewerName,
     historyOpen,
     setHistoryOpen,
     loading,
@@ -291,5 +442,7 @@ export function useTimelineEditor(timelineId?: string) {
     moveNode,
     sortByYear,
     save,
+    restoredDraftAt: autosave.restoredAt,
+    discardRestoredDraft,
   };
 }

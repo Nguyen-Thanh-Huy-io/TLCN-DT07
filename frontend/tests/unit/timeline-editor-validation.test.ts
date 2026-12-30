@@ -167,4 +167,45 @@ describe('validateTimelineEditor', () => {
     expect(result.hasBlockingErrors).toBe(false);
     expect(result.warningsCount).toBe(0);
   });
+
+  it('mốc thiếu cả year và dateText chỉ sinh publishDateError, không chặn Lưu nháp', () => {
+    const result = validateTimelineEditor({
+      title: 'Nháp mốc trống ngày',
+      slug: '',
+      topic: { id: 't1', name: 'Thời kỳ' },
+      nodes: [
+        makeNode({ key: 'n1', title: 'Mốc thiếu ngày', year: null, dateText: null }),
+        makeNode({ key: 'n2', title: 'Mốc chỉ khoảng trắng', year: null, dateText: '   ' }),
+      ],
+    });
+
+    expect(result.hasBlockingErrors).toBe(false);
+    expect(result.nodesByKey.n1.publishDateError).toBe(
+      TIMELINE_VALIDATION_MESSAGES.PUBLISH_NODE_DATE_REQUIRED,
+    );
+    expect(result.nodesByKey.n2.publishDateError).toBe(
+      TIMELINE_VALIDATION_MESSAGES.PUBLISH_NODE_DATE_REQUIRED,
+    );
+    expect(result.publishNodeDateErrors).toEqual([
+      `Mốc #1: ${TIMELINE_VALIDATION_MESSAGES.PUBLISH_NODE_DATE_REQUIRED}`,
+      `Mốc #2: ${TIMELINE_VALIDATION_MESSAGES.PUBLISH_NODE_DATE_REQUIRED}`,
+    ]);
+  });
+
+  it('chấp nhận mốc chỉ có dateText hoặc chỉ có year khi kiểm tra gửi duyệt', () => {
+    const result = validateTimelineEditor({
+      title: 'Đủ ngày',
+      slug: '',
+      topic: { id: 't1', name: 'Thời kỳ' },
+      nodes: [
+        makeNode({ key: 'n1', title: 'Mốc theo nhãn', year: null, dateText: 'Thế kỷ X' }),
+        makeNode({ key: 'n2', title: 'Mốc theo năm', year: 938, dateText: null }),
+      ],
+    });
+
+    expect(result.hasBlockingErrors).toBe(false);
+    expect(result.nodesByKey.n1.publishDateError).toBeNull();
+    expect(result.nodesByKey.n2.publishDateError).toBeNull();
+    expect(result.publishNodeDateErrors).toEqual([]);
+  });
 });

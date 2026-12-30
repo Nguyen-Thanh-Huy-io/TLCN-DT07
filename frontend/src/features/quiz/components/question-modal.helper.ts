@@ -13,6 +13,8 @@ import React from 'react';
 
 export type QuestionDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
 
+export const DEFAULT_QUESTION_POINTS = 10;
+
 export interface OptionItemState {
   id: string;
   text: string;
@@ -74,20 +76,7 @@ export const QUESTION_TYPE_CARDS: QuestionTypeCardConfig[] = [
 ];
 
 export function createDefaultPassageSubQuestions(): PassageSubQuestion[] {
-  return [
-    {
-      id: generateQuizId('sub'),
-      type: QuizQuestionType.SINGLE_CHOICE,
-      prompt: '',
-      options: createDefaultOptions(),
-    },
-    {
-      id: generateQuizId('sub'),
-      type: QuizQuestionType.TRUE_FALSE,
-      prompt: '',
-      correctAnswer: true,
-    },
-  ];
+  return [];
 }
 
 export function createDefaultMatchingPairs(): MatchingPairsValue {
@@ -372,7 +361,7 @@ export function parseInitialQuestionState(
       prompt: '',
       explanation: '',
       difficulty: 'MEDIUM',
-      points: 1,
+      points: DEFAULT_QUESTION_POINTS,
       topicIds: [],
       correctAnswer: true,
       orderingItems: createDefaultOrderingItems(),
@@ -392,7 +381,7 @@ export function parseInitialQuestionState(
     prompt: initialQuestion.prompt || '',
     explanation: initialQuestion.explanation || '',
     difficulty: initialQuestion.difficulty || 'MEDIUM',
-    points: initialQuestion.points ?? 1,
+    points: initialQuestion.points ?? DEFAULT_QUESTION_POINTS,
     topicIds: initialQuestion.topics?.map((t) => t.id) || [],
     correctAnswer:
       typeof initialQuestion.data?.correctAnswer === 'boolean'

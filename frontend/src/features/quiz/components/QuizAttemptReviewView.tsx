@@ -477,7 +477,7 @@ export function QuizAttemptReviewView({
               onToggleWrongOnly={handleToggleWrongOnly}
             />
             <ReviewQuestionNavigator
-              totalQuestions={detail.questions.length}
+              totalQuestions={detail.totalQuestions}
               resultsByQuestionId={detail.results}
               questionIds={detail.questions.map((q) => q.id)}
               currentPageQuestionIds={currentPageQuestionIds}

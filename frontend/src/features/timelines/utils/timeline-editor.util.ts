@@ -1,4 +1,10 @@
 import { ContentStatus } from '@/constants/enums';
+import {
+  canCmsAccess,
+  CmsAction,
+  CmsResource,
+} from '@/services/auth/cms-rbac.policy';
+import { USER_ROLE } from '@/services/auth/public-auth.service';
 import type { ContentStatusValue } from '@/services/entities/article.service';
 import type {
   TimelineItem,
@@ -14,6 +20,7 @@ export enum TimelineEditorTab {
 
 export enum TimelineSaveAction {
   DRAFT = 'DRAFT',
+  PENDING_REVIEW = 'PENDING_REVIEW',
   PUBLISHED = 'PUBLISHED',
   SAVE = 'SAVE',
   ARCHIVE = 'ARCHIVE',
@@ -49,6 +56,9 @@ export function resolveTimelineSaveAction(
   actionKey?: TimelineSaveAction,
 ): TimelineSaveAction {
   if (actionKey) return actionKey;
+  if (nextStatus === ContentStatus.PENDING_REVIEW) {
+    return TimelineSaveAction.PENDING_REVIEW;
+  }
   if (nextStatus === ContentStatus.PUBLISHED) return TimelineSaveAction.PUBLISHED;
   if (nextStatus === ContentStatus.DRAFT) return TimelineSaveAction.DRAFT;
   return TimelineSaveAction.SAVE;
@@ -99,6 +109,12 @@ export function buildSaveSuccessNotice(
   savedStatus: ContentStatusValue,
   hasTopic: boolean,
 ): string {
+  if (savedStatus === ContentStatus.PUBLISHED) {
+    return 'Đã xuất bản dòng thời gian.';
+  }
+  if (savedStatus === ContentStatus.PENDING_REVIEW) {
+    return 'Đã gửi duyệt dòng thời gian. Quản trị nội dung khác sẽ kiểm duyệt và xuất bản.';
+  }
   if (savedStatus === ContentStatus.DRAFT && !hasTopic) {
     return 'Đã lưu bản nháp. Bạn có thể mở tab "Bản đồ địa danh" để gắn ghim và ranh giới (dữ liệu bản đồ lưu độc lập). Chủ đề / Thời kỳ chỉ bắt buộc trước khi xuất bản.';
   }
@@ -196,12 +212,14 @@ export function countVisibleNodeErrors(
   nodesByKey: ReturnType<typeof validateTimelineEditor>['nodesByKey'],
   submitted: boolean,
   touchedFields: Readonly<Record<string, boolean>>,
+  publishAttempted = false,
 ): number {
   return nodes.reduce((sum, n) => {
     const nv = nodesByKey[n.key];
     if (!nv) return sum;
     const titleErr =
       submitted || touchedFields[`nodeTitle:${n.key}`] ? nv.errors.title : undefined;
+    const publishDateErr = publishAttempted ? nv.publishDateError : null;
     return (
       sum +
       [
@@ -211,40 +229,52 @@ export function countVisibleNodeErrors(
         nv.errors.month,
         nv.errors.day,
         nv.errors.imageUrl,
+        publishDateErr,
       ].filter(Boolean).length
     );
   }, 0);
 }
 
 export function getSaveButtonLabel(isPublished: boolean): string {
-  return isPublished ? 'Lưu thay đổi' : 'Lưu nháp';
+  return isPublished ? 'Lưu thay đổi' : 'Lưu bản nháp';
 }
 
 export function buildUpdateToastSuccess(
   resolvedAction: TimelineSaveAction,
   fallbackMessage: string,
 ): { title: string; message: string } {
+  const title =
+    resolvedAction === TimelineSaveAction.PUBLISHED
+      ? 'Đã xuất bản dòng thời gian'
+      : resolvedAction === TimelineSaveAction.PENDING_REVIEW
+        ? 'Đã gửi duyệt dòng thời gian'
+        : 'Đã lưu dòng thời gian';
   return {
-    title:
-      resolvedAction === TimelineSaveAction.PUBLISHED
-        ? 'Đã xuất bản dòng thời gian'
-        : 'Đã lưu dòng thời gian',
+    title,
     message: fallbackMessage,
   };
 }
 
 export function resolveCanEditTimeline(params: {
   isEditMode: boolean;
-  isReviewer: boolean;
-  isSuperAdmin: boolean;
+  role?: string | null;
+  isReviewer?: boolean;
+  isSuperAdmin?: boolean;
   currentUserId: string | null;
   authorId: string | null;
 }): boolean {
-  if (!params.isEditMode) return params.isReviewer;
-  if (params.isSuperAdmin) return true;
-  return Boolean(
-    params.isReviewer &&
-      params.currentUserId &&
-      params.authorId === params.currentUserId,
-  );
+  const effectiveRole =
+    params.role ??
+    (params.isSuperAdmin
+      ? USER_ROLE.SUPERADMIN
+      : params.isReviewer
+        ? USER_ROLE.ADMIN
+        : USER_ROLE.MODERATOR);
+  const actor = { id: params.currentUserId, role: effectiveRole };
+  if (!params.isEditMode) {
+    return canCmsAccess(actor, CmsAction.CREATE, CmsResource.TIMELINE);
+  }
+  return canCmsAccess(actor, CmsAction.EDIT, CmsResource.TIMELINE, {
+    createdBy: params.authorId,
+  });
 }

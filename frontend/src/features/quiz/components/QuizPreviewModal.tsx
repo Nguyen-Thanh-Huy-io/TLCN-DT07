@@ -20,7 +20,7 @@ import { StandaloneQuizItem } from '@/services/entities/quiz.service';
 import {
   QuizQuestion,
   QuizQuestionType,
-  QUIZ_QUESTION_TYPE_META,
+  getQuizQuestionTypeMeta,
 } from '@/features/lessons/types/editor.types';
 import { QuestionBankModal } from './QuestionBankModal';
 import { useQuestionBankView } from '../facades/useQuizManagementFacade';
@@ -102,8 +102,8 @@ export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProp
             </div>
           ) : (
             questions.map((question, idx) => {
-              const meta = QUIZ_QUESTION_TYPE_META[question.type];
-              const IconComp = TYPE_ICONS[question.type] || CircleDot;
+              const meta = getQuizQuestionTypeMeta(question?.type);
+              const IconComp = TYPE_ICONS[question?.type] || CircleDot;
 
               return (
                 <div
@@ -118,7 +118,7 @@ export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProp
                       </span>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-600">
                         <IconComp size={12} />
-                        {meta?.label || question.type}
+                        {meta.label}
                       </span>
                     </div>
                   </div>
@@ -175,6 +175,26 @@ export function QuizPreviewModal({ isOpen, onClose, quiz }: QuizPreviewModalProp
                           }`}
                         >
                           SAI {question.correctAnswer === false && '✓'}
+                        </div>
+                      </div>
+                    )}
+
+                    {question.type === QuizQuestionType.FILL_IN_BLANK && (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          Đáp án chấp nhận:
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(question.acceptedAnswers || [])
+                            .filter((ans) => Boolean(ans && ans.trim()))
+                            .map((ans, aIdx) => (
+                              <span
+                                key={`${ans}-${aIdx}`}
+                                className="inline-flex items-center rounded-md border border-emerald-400 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"
+                              >
+                                {ans}
+                              </span>
+                            ))}
                         </div>
                       </div>
                     )}

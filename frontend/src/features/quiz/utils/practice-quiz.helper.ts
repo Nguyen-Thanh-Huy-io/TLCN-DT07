@@ -2,8 +2,28 @@
  * Lọc / tìm kiếm đề luyện tập (đề thi thuộc Chủ đề — một đề có thể bao nhiều chủ đề).
  */
 import type { PracticeQuizItem } from '@/services/entities/quiz.service';
+import { USER_ROLE } from '@/services/auth/public-auth.service';
 import { QuizQuestionType, type QuizQuestion } from '@/features/lessons/types/editor.types';
 import type { UserQuizAnswer } from '@/features/public-curriculum/strategies/public-curriculum.strategies';
+
+export const DEFAULT_CREATOR_LABEL = 'Hệ thống';
+export const QUIZ_READONLY_TOOLTIP = 'Chỉ người tạo mới được chỉnh sửa hoặc xóa đề này.';
+export const QUESTION_READONLY_TOOLTIP = 'Chỉ người tạo mới được chỉnh sửa hoặc xóa câu hỏi này.';
+
+export function canMutateQuizEntity(
+  actor: { id?: string | null; role?: string | null } | null | undefined,
+  createdBy?: string | null,
+): boolean {
+  return Boolean(actor?.id && createdBy && createdBy === actor.id);
+}
+
+export function canDeleteQuizEntity(
+  actor: { id?: string | null; role?: string | null } | null | undefined,
+  createdBy?: string | null,
+): boolean {
+  if (actor?.role === USER_ROLE.SUPERADMIN) return true;
+  return canMutateQuizEntity(actor, createdBy);
+}
 
 export const ALL_TOPICS_ID = 'ALL';
 /** Tham số URL chọn sẵn chủ đề, vd. `/luyen-tap?topic=<id>` từ trang đọc bài học. */
@@ -208,6 +228,91 @@ export function formatExamTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+}
+
+export interface ExamDisplayUnit {
+  displayNumber: number;
+  questionIndex: number;
+  questionId: string;
+  domId: string;
+  isAnswered: boolean;
+  isFlagged: boolean;
+  isCorrect: boolean | undefined;
+}
+
+export function computeQuestionStartNumbers(questions: QuizQuestion[]): number[] {
+  let cursor = 1;
+  return questions.map((question) => {
+    const start = cursor;
+    cursor +=
+      question.type === QuizQuestionType.PASSAGE_GROUP
+        ? question.subQuestions.length
+        : 1;
+    return start;
+  });
+}
+
+function isSubQuestionAnswered(answer: UserQuizAnswer | undefined, subId: string): boolean {
+  if (!answer || typeof answer !== 'object' || Array.isArray(answer)) return false;
+  const value = answer[subId];
+  return value !== undefined && value !== null && value !== '';
+}
+
+export function buildExamDisplayUnits(params: {
+  questions: QuizQuestion[];
+  answers: Record<string, UserQuizAnswer>;
+  answeredFlags: boolean[];
+  flaggedIds: ReadonlySet<string>;
+  result: {
+    results: Record<string, boolean>;
+    subResults?: Record<string, Record<string, boolean>>;
+  } | null;
+}): ExamDisplayUnit[] {
+  const { questions, answers, answeredFlags, flaggedIds, result } = params;
+  const units: ExamDisplayUnit[] = [];
+  let displayNumber = 1;
+
+  questions.forEach((question, questionIndex) => {
+    const isFlagged = flaggedIds.has(question.id);
+
+    if (question.type === QuizQuestionType.PASSAGE_GROUP) {
+      const parentAnswer = answers[question.id];
+      const subResultMap = result?.subResults?.[question.id];
+      question.subQuestions.forEach((sub) => {
+        const subOutcome = subResultMap?.[sub.id];
+        const isCorrect = result
+          ? typeof subOutcome === 'boolean'
+            ? subOutcome
+            : Boolean(result.results[question.id])
+          : undefined;
+
+        units.push({
+          displayNumber,
+          questionIndex,
+          questionId: question.id,
+          domId: `question-sub-${sub.id}`,
+          isAnswered: isSubQuestionAnswered(parentAnswer, sub.id),
+          isFlagged,
+          isCorrect,
+        });
+        displayNumber += 1;
+      });
+      return;
+    }
+
+    units.push({
+      displayNumber,
+      questionIndex,
+      questionId: question.id,
+      domId: `question-box-${questionIndex}`,
+      isAnswered: Boolean(answeredFlags[questionIndex]),
+      isFlagged,
+      isCorrect: result ? Boolean(result.results[question.id]) : undefined,
+    });
+    displayNumber += 1;
+  });
+
+  return units;
 }
 
 export enum QuestionTopicMode {

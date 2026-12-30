@@ -84,8 +84,6 @@ export function QuestionTypeCardSelector({
 
 // --- QuestionCategorySection.tsx ---
 export interface QuestionCategorySectionProps {
-  points: number;
-  onChangePoints: (val: number) => void;
   topicIds: string[];
   topicsList: TopicItem[];
   onOpenTopicModal: () => void;
@@ -94,8 +92,6 @@ export interface QuestionCategorySectionProps {
 }
 
 export function QuestionCategorySection({
-  points,
-  onChangePoints,
   topicIds,
   topicsList,
   onOpenTopicModal,
@@ -107,21 +103,6 @@ export function QuestionCategorySection({
 
   return (
     <div className="lg:col-span-4 space-y-2.5">
-      <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1">
-          Điểm số
-        </label>
-        <input
-          type="number"
-          min={1}
-          max={100}
-          value={points}
-          onChange={(e) => onChangePoints(Math.max(1, parseInt(e.target.value) || 1))}
-          className="w-full text-xs font-semibold px-3 py-2 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          placeholder="1"
-        />
-      </div>
-
       {strategy.collapsedByDefault ? (
         <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 px-3 py-2.5 space-y-1.5">
           <div className="flex items-center justify-between gap-2">

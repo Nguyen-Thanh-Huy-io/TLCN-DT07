@@ -18,6 +18,7 @@ import { currentUser } from '../common/access/roles.guard';
 import {
   CreateTimelineDto,
   QueryTimelineDto,
+  ReviewTimelineDto,
   UpdateTimelineDto,
 } from './dto/timeline.dto';
 import {
@@ -41,29 +42,27 @@ export class TimelineController {
   @Get()
   @RequireRoles(...ROLE_GROUPS.STAFF)
   @ApiOperation({ summary: 'Danh sách dòng thời gian (kèm số mốc)' })
-  findAll(@Query() query: QueryTimelineDto) {
-    return this.timelineService.findAll(query);
+  findAll(@Query() query: QueryTimelineDto, @Req() req: Request) {
+    return this.timelineService.findAll(query, currentUser(req));
   }
 
   @Get(':id')
   @RequireRoles(...ROLE_GROUPS.STAFF)
   @ApiOperation({ summary: 'Chi tiết dòng thời gian kèm toàn bộ mốc' })
-  findOne(@Param('id') id: string) {
-    return this.timelineService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: Request) {
+    return this.timelineService.findOne(id, currentUser(req));
   }
 
   @Post()
   @ContentWrite({ model: 'timeline' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequireRoles(...ROLE_GROUPS.CONTENT_AUTHORS)
   @ApiOperation({ summary: 'Tạo dòng thời gian (có thể kèm mốc)' })
   create(@Body() dto: CreateTimelineDto, @Req() req: Request) {
-    const user = currentUser(req);
-    return this.timelineService.create(dto, user?.userId ?? user?.id);
+    return this.timelineService.create(dto, currentUser(req));
   }
 
   @Patch(':id')
   @ContentWrite({ model: 'timeline', idParam: 'id', versioned: true })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({
     summary: 'Cập nhật dòng thời gian; gửi `nodes` để thay toàn bộ mốc',
   })
@@ -75,9 +74,21 @@ export class TimelineController {
     return this.timelineService.update(id, dto, currentUser(req));
   }
 
+  @Patch(':id/review')
+  @RequireRoles(...ROLE_GROUPS.CONTENT_REVIEWERS)
+  @ApiOperation({
+    summary: 'Duyệt hoặc từ chối dòng thời gian đang chờ duyệt (4-Eyes)',
+  })
+  review(
+    @Param('id') id: string,
+    @Body() dto: ReviewTimelineDto,
+    @Req() req: Request,
+  ) {
+    return this.timelineService.review(id, dto, currentUser(req));
+  }
+
   @Delete(':id')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
   @ApiOperation({ summary: 'Xoá dòng thời gian' })
   remove(@Param('id') id: string, @Req() req: Request) {
     return this.timelineService.remove(id, currentUser(req));
@@ -92,7 +103,7 @@ export class TimelineController {
 
   @Post(':id/map-pins')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequireRoles(...ROLE_GROUPS.CONTENT_AUTHORS)
   @ApiOperation({ summary: 'Tạo ghim bản đồ mới gắn với dòng thời gian' })
   createMapPin(
     @Param('id') id: string,
@@ -104,7 +115,7 @@ export class TimelineController {
 
   @Patch(':id/map-pins/:pinId')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequireRoles(...ROLE_GROUPS.CONTENT_AUTHORS)
   @ApiOperation({ summary: 'Cập nhật ghim bản đồ của dòng thời gian' })
   updateMapPin(
     @Param('id') id: string,
@@ -117,7 +128,7 @@ export class TimelineController {
 
   @Delete(':id/map-pins/:pinId')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequireRoles(...ROLE_GROUPS.CONTENT_AUTHORS)
   @ApiOperation({ summary: 'Xoá ghim bản đồ khỏi dòng thời gian' })
   removeMapPin(
     @Param('id') id: string,
@@ -138,7 +149,7 @@ export class TimelineController {
 
   @Put(':id/map-territories')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequireRoles(...ROLE_GROUPS.CONTENT_AUTHORS)
   @ApiOperation({
     summary: 'Lưu toàn bộ vùng ranh giới lãnh thổ (GeoJSON) của dòng thời gian',
   })
@@ -166,7 +177,7 @@ export class TimelineController {
 
   @Put(':id/map-routes')
   @ContentWrite({ model: 'timeline', idParam: 'id' })
-  @RequireRoles(...ROLE_GROUPS.REVIEWERS)
+  @RequireRoles(...ROLE_GROUPS.CONTENT_AUTHORS)
   @ApiOperation({
     summary: 'Lưu toàn bộ tuyến đường / mũi tên diễn tiến của dòng thời gian',
   })

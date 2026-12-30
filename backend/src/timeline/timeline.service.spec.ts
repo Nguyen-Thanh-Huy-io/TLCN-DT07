@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { ContentStatus } from '@prisma/client';
+import { ContentStatus, UserRole } from '@prisma/client';
+import { ACCESS_MESSAGES } from '../common/access/access.constant';
 import {
   CONTENT_REVIEW_EVENTS,
   ReviewDecision,
@@ -14,6 +15,7 @@ import {
 } from '../common/constants/content-review-events.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
+import { ReviewTimelineStatus } from './dto/timeline.dto';
 import { TimelineService } from './timeline.service';
 
 describe('TimelineService', () => {
@@ -37,9 +39,14 @@ describe('TimelineService', () => {
       count: jest.fn().mockResolvedValue(0),
       findUnique: jest.fn(),
       create: jest.fn().mockResolvedValue({ id: 'tl-1' }),
+      update: jest.fn().mockResolvedValue({ id: 'tl-1' }),
       delete: jest.fn(),
     },
     article: { count: jest.fn() },
+    authUser: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+    },
     $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) =>
       fn(tx),
     ),
@@ -162,21 +169,69 @@ describe('TimelineService', () => {
       );
     });
 
-    it('xuất bản mà chưa gắn Chủ đề thì báo 400', async () => {
+    it('create chặn 403 khi cố tạo thẳng với status PUBLISHED (bắt buộc duyệt chéo)', async () => {
       await expect(
         service.create({ title: 'Chưa gắn', status: ContentStatus.PUBLISHED }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.timeline.create).not.toHaveBeenCalled();
+    });
+
+    it('gửi duyệt (PENDING_REVIEW) thiếu Chủ đề thì chặn 400', async () => {
+      await expect(
+        service.create({
+          title: 'Thiếu chủ đề',
+          status: ContentStatus.PENDING_REVIEW,
+        }),
       ).rejects.toThrow(BadRequestException);
       expect(prisma.timeline.create).not.toHaveBeenCalled();
     });
 
-    it('xuất bản kèm Chủ đề thì tạo được', async () => {
+    it('gửi duyệt (PENDING_REVIEW) kèm Chủ đề thì tạo được', async () => {
       await expect(
         service.create({
           title: 'Có chủ đề',
           topicId: 'topic-moi',
-          status: ContentStatus.PUBLISHED,
+          status: ContentStatus.PENDING_REVIEW,
         }),
       ).resolves.toBeDefined();
+    });
+
+    it('DRAFT cho phép mốc thiếu cả year lẫn dateText', async () => {
+      await expect(
+        service.create({
+          title: 'Bản nháp chưa có năm',
+          status: ContentStatus.DRAFT,
+          nodes: [{ title: 'Mốc tạm', year: null, dateText: null }],
+        }),
+      ).resolves.toBeDefined();
+      expect(prisma.timeline.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('gửi duyệt (PENDING_REVIEW) chặn 400 khi mốc thiếu cả year lẫn dateText', async () => {
+      await expect(
+        service.create({
+          title: 'Gửi duyệt thiếu năm',
+          topicId: 'topic-1',
+          status: ContentStatus.PENDING_REVIEW,
+          nodes: [{ title: 'Mốc trống năm', year: null, dateText: '   ' }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timeline.create).not.toHaveBeenCalled();
+    });
+
+    it('gửi duyệt (PENDING_REVIEW) thành công khi mốc chỉ có dateText hoặc chỉ có year', async () => {
+      await expect(
+        service.create({
+          title: 'Đủ thông tin niên đại',
+          topicId: 'topic-1',
+          status: ContentStatus.PENDING_REVIEW,
+          nodes: [
+            { title: 'Mốc theo nhãn', year: null, dateText: 'Thế kỷ X' },
+            { title: 'Mốc theo năm', year: 938, dateText: null },
+          ],
+        }),
+      ).resolves.toBeDefined();
+      expect(prisma.timeline.create).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -378,30 +433,42 @@ describe('TimelineService', () => {
       });
     });
 
-    it('xuất bản mà chưa có Chủ đề (cũ lẫn mới đều không) thì báo 400', async () => {
+    it('duyệt xuất bản mà chưa có Chủ đề thì báo 400', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-1',
+        topicId: null,
+        status: ContentStatus.PENDING_REVIEW,
+        authorId: 'editor-1',
+        title: 'Chưa có chủ đề',
+      });
       await expect(
-        service.update('tl-1', { status: ContentStatus.PUBLISHED }),
+        service.review(
+          'tl-1',
+          { status: ReviewTimelineStatus.PUBLISHED },
+          'reviewer-2',
+        ),
       ).rejects.toThrow(BadRequestException);
-      expect(tx.timeline.update).not.toHaveBeenCalled();
+      expect(prisma.timeline.update).not.toHaveBeenCalled();
     });
 
-    it('xuất bản khi Timeline đã có sẵn Chủ đề từ trước thì cập nhật được', async () => {
-      prisma.timeline.findUnique.mockImplementation(
-        ({ where }: { where: { id?: string; topicId?: string } }) => {
-          if (where.topicId) return null;
-          return {
-            id: where.id,
-            slug: 'dong-thoi-gian',
-            topicId: 'topic-cu',
-            status: ContentStatus.DRAFT,
-          };
-        },
-      );
+    it('duyệt xuất bản khi Timeline đã có sẵn Chủ đề từ trước thì cập nhật được', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-1',
+        slug: 'dong-thoi-gian',
+        topicId: 'topic-cu',
+        status: ContentStatus.PENDING_REVIEW,
+        authorId: 'editor-1',
+        title: 'Có sẵn chủ đề',
+      });
 
       await expect(
-        service.update('tl-1', { status: ContentStatus.PUBLISHED }),
+        service.review(
+          'tl-1',
+          { status: ReviewTimelineStatus.PUBLISHED },
+          'reviewer-2',
+        ),
       ).resolves.toBeDefined();
-      expect(tx.timeline.update).toHaveBeenCalled();
+      expect(prisma.timeline.update).toHaveBeenCalled();
     });
   });
 
@@ -442,26 +509,28 @@ describe('TimelineService', () => {
       );
     });
 
-    it('từ chối duyệt (PENDING_REVIEW -> DRAFT) lưu lý do và phát sự kiện REJECTED sau transaction', async () => {
+    it('từ chối duyệt (PENDING_REVIEW -> REJECTED) qua review lưu REJECTED kèm lý do và phát sự kiện REJECTED', async () => {
       prisma.timeline.findUnique.mockResolvedValueOnce({
         slug: 'tl-cho-duyet',
         topicId: 'topic-1',
         status: ContentStatus.PENDING_REVIEW,
         authorId: 'editor-1',
         title: 'Kháng chiến chống Nguyên',
-        rejectionReason: null,
       });
 
-      await service.update(
+      await service.review(
         'tl-1',
-        { status: ContentStatus.DRAFT, rejectionReason: '  Thiếu mốc 1285  ' },
+        {
+          status: ReviewTimelineStatus.REJECTED,
+          rejectionReason: '  Thiếu mốc 1285  ',
+        },
         'reviewer-1',
       );
 
-      expect(tx.timeline.update).toHaveBeenCalledWith({
+      expect(prisma.timeline.update).toHaveBeenCalledWith({
         where: { id: 'tl-1' },
         data: {
-          status: ContentStatus.DRAFT,
+          status: ContentStatus.REJECTED,
           rejectionReason: 'Thiếu mốc 1285',
         },
       });
@@ -480,23 +549,49 @@ describe('TimelineService', () => {
       );
     });
 
-    it('duyệt (PENDING_REVIEW -> PUBLISHED) xoá rejectionReason và phát sự kiện APPROVED', async () => {
+    it('tương thích ngược: review gửi DRAFT vẫn lưu REJECTED kèm lý do', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-cho-duyet',
+        topicId: 'topic-1',
+        status: ContentStatus.PENDING_REVIEW,
+        authorId: 'editor-1',
+        title: 'Kháng chiến chống Nguyên',
+      });
+
+      await service.review(
+        'tl-1',
+        {
+          status: ReviewTimelineStatus.DRAFT,
+          rejectionReason: 'Cần bổ sung',
+        },
+        'reviewer-1',
+      );
+
+      expect(prisma.timeline.update).toHaveBeenCalledWith({
+        where: { id: 'tl-1' },
+        data: {
+          status: ContentStatus.REJECTED,
+          rejectionReason: 'Cần bổ sung',
+        },
+      });
+    });
+
+    it('duyệt (PENDING_REVIEW -> PUBLISHED) qua review xoá rejectionReason và phát sự kiện APPROVED', async () => {
       prisma.timeline.findUnique.mockResolvedValueOnce({
         slug: 'tl-cho-duyet',
         topicId: 'topic-1',
         status: ContentStatus.PENDING_REVIEW,
         authorId: 'editor-1',
         title: 'Thời Lý',
-        rejectionReason: 'Lý do cũ',
       });
 
-      await service.update(
+      await service.review(
         'tl-1',
-        { status: ContentStatus.PUBLISHED },
+        { status: ReviewTimelineStatus.PUBLISHED },
         'reviewer-2',
       );
 
-      expect(tx.timeline.update).toHaveBeenCalledWith({
+      expect(prisma.timeline.update).toHaveBeenCalledWith({
         where: { id: 'tl-1' },
         data: {
           status: ContentStatus.PUBLISHED,
@@ -518,7 +613,55 @@ describe('TimelineService', () => {
       );
     });
 
-    it('gửi lại duyệt từ DRAFT -> PENDING_REVIEW xoá rejectionReason nhưng không phát sự kiện duyệt', async () => {
+    it('review chặn 4-Eyes (403) và từ chối thiếu lý do (400); update chặn tự đặt PUBLISHED (403)', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-self',
+        topicId: 'topic-1',
+        status: ContentStatus.PENDING_REVIEW,
+        authorId: 'reviewer-1',
+        title: 'Timeline tự duyệt',
+      });
+      await expect(
+        service.review(
+          'tl-1',
+          { status: ReviewTimelineStatus.PUBLISHED },
+          'reviewer-1',
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-reject',
+        topicId: 'topic-1',
+        status: ContentStatus.PENDING_REVIEW,
+        authorId: 'editor-1',
+        title: 'Timeline thiếu lý do',
+      });
+      await expect(
+        service.review(
+          'tl-1',
+          { status: ReviewTimelineStatus.DRAFT, rejectionReason: '   ' },
+          'reviewer-2',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-draft',
+        topicId: 'topic-1',
+        status: ContentStatus.DRAFT,
+        authorId: 'reviewer-1',
+        title: 'Timeline nháp',
+        rejectionReason: null,
+      });
+      await expect(
+        service.update(
+          'tl-1',
+          { status: ContentStatus.PUBLISHED },
+          'reviewer-1',
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('gửi duyệt từ DRAFT/REJECTED -> PENDING_REVIEW xoá rejectionReason và phát sự kiện SUBMITTED', async () => {
       prisma.timeline.findUnique.mockResolvedValueOnce({
         slug: 'tl-draft',
         topicId: 'topic-1',
@@ -537,7 +680,90 @@ describe('TimelineService', () => {
           rejectionReason: null,
         },
       });
-      expect(eventEmitter.emit).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.SUBMITTED,
+        {
+          kind: ReviewedContentKind.TIMELINE,
+          contentId: 'tl-1',
+          title: 'Thời Lê Sơ',
+          authorId: 'editor-1',
+          linkUrl: '/review?tab=TIMELINE',
+        },
+      );
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-rejected',
+        topicId: 'topic-1',
+        status: ContentStatus.REJECTED,
+        authorId: 'editor-1',
+        title: 'Thời Lý',
+        rejectionReason: 'Thiếu nguồn',
+        nodes: [],
+      });
+
+      await service.update('tl-1', { status: ContentStatus.PENDING_REVIEW });
+
+      expect(tx.timeline.update).toHaveBeenLastCalledWith({
+        where: { id: 'tl-1' },
+        data: {
+          status: ContentStatus.PENDING_REVIEW,
+          rejectionReason: null,
+        },
+      });
+    });
+
+    it('update DRAFT -> PENDING_REVIEW khi thiếu cả topicId gửi lên và current.topicId thì chặn 400', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-no-topic',
+        topicId: null,
+        status: ContentStatus.DRAFT,
+        authorId: 'editor-1',
+        title: 'Timeline thiếu chủ đề',
+        rejectionReason: null,
+        nodes: [],
+      });
+
+      await expect(
+        service.update('tl-1', { status: ContentStatus.PENDING_REVIEW }),
+      ).rejects.toThrow(BadRequestException);
+      expect(tx.timeline.update).not.toHaveBeenCalled();
+    });
+
+    it('update DRAFT -> PENDING_REVIEW không gửi nodes vẫn kiểm tra current.nodes và chặn 400 nếu thiếu cả year và dateText', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-draft',
+        topicId: 'topic-1',
+        status: ContentStatus.DRAFT,
+        authorId: 'editor-1',
+        title: 'Timeline có mốc thiếu ngày',
+        rejectionReason: null,
+        nodes: [{ title: 'Mốc thiếu ngày', year: null, dateText: null }],
+      });
+
+      await expect(
+        service.update('tl-1', { status: ContentStatus.PENDING_REVIEW }),
+      ).rejects.toThrow(BadRequestException);
+      expect(tx.timeline.update).not.toHaveBeenCalled();
+    });
+
+    it('review duyệt lên PUBLISHED chặn 400 nếu current.nodes có mốc thiếu cả year và dateText', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        slug: 'tl-pending',
+        topicId: 'topic-1',
+        status: ContentStatus.PENDING_REVIEW,
+        authorId: 'editor-1',
+        title: 'Timeline chờ duyệt thiếu ngày',
+        nodes: [{ title: 'Mốc thiếu ngày', year: null, dateText: '  ' }],
+      });
+
+      await expect(
+        service.review(
+          'tl-1',
+          { status: ReviewTimelineStatus.PUBLISHED },
+          'reviewer-2',
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.timeline.update).not.toHaveBeenCalled();
     });
   });
 
@@ -566,12 +792,12 @@ describe('TimelineService', () => {
       );
     });
 
-    it('ADMIN chính chủ và SUPERADMIN sửa/xóa thành công', async () => {
+    it('ADMIN chính chủ sửa/xóa thành công; SUPERADMIN bị chặn sửa nội dung nhưng xóa/lưu trữ thuần trạng thái được', async () => {
       prisma.timeline.findUnique.mockResolvedValue({
         id: 'tl-1',
         slug: 'tl-own',
         topicId: 'topic-1',
-        status: ContentStatus.PUBLISHED,
+        status: ContentStatus.DRAFT,
         authorId: 'reviewer-2',
         title: 'Timeline của reviewer2',
         rejectionReason: null,
@@ -583,13 +809,264 @@ describe('TimelineService', () => {
       ).resolves.toBeDefined();
       await expect(
         service.update('tl-1', { title: 'SuperAdmin sửa' }, superAdmin),
-      ).resolves.toBeDefined();
+      ).rejects.toThrow(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
+      await expect(
+        service.update(
+          'tl-1',
+          { status: ContentStatus.ARCHIVED, title: 'Sửa kèm lưu trữ' },
+          superAdmin,
+        ),
+      ).rejects.toThrow(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
       await expect(service.remove('tl-1', admin2)).resolves.toEqual({
         success: true,
       });
       await expect(service.remove('tl-1', superAdmin)).resolves.toEqual({
         success: true,
       });
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-pub',
+        slug: 'tl-pub',
+        topicId: 'topic-1',
+        status: ContentStatus.PUBLISHED,
+        authorId: 'reviewer-2',
+        title: 'Timeline đang xuất bản',
+        rejectionReason: null,
+        nodes: [],
+      });
+      await expect(
+        service.update(
+          'tl-pub',
+          { status: ContentStatus.ARCHIVED },
+          superAdmin,
+        ),
+      ).resolves.toBeDefined();
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-arch',
+        slug: 'tl-arch',
+        topicId: 'topic-1',
+        status: ContentStatus.ARCHIVED,
+        authorId: 'reviewer-2',
+        title: 'Timeline đã lưu trữ',
+        rejectionReason: null,
+        nodes: [],
+      });
+      await expect(
+        service.update('tl-arch', { status: ContentStatus.DRAFT }, superAdmin),
+      ).resolves.toBeDefined();
+    });
+
+    it('phân cấp lưu trữ: ADMIN lưu trữ timeline của MODERATOR/legacy được, chặn của ADMIN khác/SUPERADMIN', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-mod',
+        slug: 'tl-mod',
+        topicId: 'topic-1',
+        status: ContentStatus.PUBLISHED,
+        authorId: 'mod-1',
+        title: 'Timeline của MOD',
+        rejectionReason: null,
+        nodes: [],
+      });
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.MODERATOR,
+      });
+      await expect(
+        service.update('tl-mod', { status: ContentStatus.ARCHIVED }, admin1),
+      ).resolves.toBeDefined();
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-legacy',
+        slug: 'tl-legacy',
+        topicId: 'topic-1',
+        status: ContentStatus.PUBLISHED,
+        authorId: null,
+        title: 'Timeline legacy',
+        rejectionReason: null,
+        nodes: [],
+      });
+      await expect(
+        service.update('tl-legacy', { status: ContentStatus.ARCHIVED }, admin1),
+      ).resolves.toBeDefined();
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-admin2',
+        slug: 'tl-admin2',
+        topicId: 'topic-1',
+        status: ContentStatus.PUBLISHED,
+        authorId: 'reviewer-2',
+        title: 'Timeline của ADMIN 2',
+        rejectionReason: null,
+        nodes: [],
+      });
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.ADMIN,
+      });
+      await expect(
+        service.update('tl-admin2', { status: ContentStatus.ARCHIVED }, admin1),
+      ).rejects.toThrow(ForbiddenException);
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-admin2',
+        slug: 'tl-admin2',
+        topicId: 'topic-1',
+        status: ContentStatus.PUBLISHED,
+        authorId: 'reviewer-2',
+        title: 'Timeline của ADMIN 2',
+        rejectionReason: null,
+        nodes: [],
+      });
+      await expect(
+        service.update(
+          'tl-admin2',
+          { status: ContentStatus.ARCHIVED },
+          superAdmin,
+        ),
+      ).resolves.toBeDefined();
+    });
+
+    it('RBAC 2 tầng: ADMIN xuất bản thẳng create/update được (vẫn validate topic & ngày mốc), MODERATOR bị chặn 403', async () => {
+      const mod = { userId: 'mod-1', role: UserRole.MODERATOR };
+      await expect(
+        service.create(
+          {
+            title: 'MOD tự đăng',
+            topicId: 'topic-1',
+            status: ContentStatus.PUBLISHED,
+          },
+          mod,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(
+        service.create(
+          { title: 'ADMIN thiếu topic', status: ContentStatus.PUBLISHED },
+          admin1,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.create(
+          {
+            title: 'ADMIN thiếu ngày mốc',
+            topicId: 'topic-1',
+            status: ContentStatus.PUBLISHED,
+            nodes: [{ title: 'Mốc lỗi', year: null, dateText: '' }],
+          },
+          admin1,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.create(
+          {
+            title: 'ADMIN đăng thẳng',
+            topicId: 'topic-1',
+            status: ContentStatus.PUBLISHED,
+            nodes: [{ title: 'Mốc hợp lệ', year: 938 }],
+          },
+          admin1,
+        ),
+      ).resolves.toBeDefined();
+      expect(prisma.timeline.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: ContentStatus.PUBLISHED,
+            rejectionReason: null,
+            authorId: 'reviewer-1',
+          }),
+        }),
+      );
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-own-rej',
+        slug: 'tl-own-rej',
+        topicId: 'topic-1',
+        status: ContentStatus.REJECTED,
+        authorId: 'reviewer-1',
+        title: 'Timeline của ADMIN',
+        rejectionReason: 'Cần chỉnh sửa',
+        nodes: [{ title: 'Mốc 1', year: 1288, dateText: null }],
+      });
+      await expect(
+        service.update(
+          'tl-own-rej',
+          { status: ContentStatus.PUBLISHED },
+          admin1,
+        ),
+      ).resolves.toBeDefined();
+      expect(tx.timeline.update).toHaveBeenCalledWith({
+        where: { id: 'tl-own-rej' },
+        data: { status: ContentStatus.PUBLISHED, rejectionReason: null },
+      });
+    });
+
+    it('findAll mine=true ép authorId = actor.userId trong where', async () => {
+      const mod = { userId: 'mod-1', role: UserRole.MODERATOR };
+      await service.findAll({ mine: true }, mod);
+      expect(prisma.timeline.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ authorId: 'mod-1' }),
+        }),
+      );
+      await service.findAll({}, mod);
+      expect(
+        (prisma.timeline.findMany as jest.Mock).mock.calls.at(-1)[0].where,
+      ).not.toHaveProperty('authorId');
+    });
+
+    it('cách ly tầm nhìn bản nháp findAll và chặn đọc DRAFT của người khác ở findOne', async () => {
+      const mod = { userId: 'mod-1', role: UserRole.MODERATOR };
+      await service.findAll({}, mod);
+      expect(prisma.timeline.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              {
+                OR: [
+                  { authorId: 'mod-1' },
+                  { status: ContentStatus.PUBLISHED },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+
+      await service.findAll({}, admin1);
+      expect(prisma.timeline.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              {
+                OR: [
+                  { authorId: 'reviewer-1' },
+                  { status: { not: ContentStatus.DRAFT } },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-other-draft',
+        authorId: 'mod-2',
+        status: ContentStatus.DRAFT,
+        nodes: [],
+      });
+      await expect(service.findOne('tl-other-draft', admin1)).rejects.toThrow(
+        ForbiddenException,
+      );
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-other-draft',
+        authorId: 'mod-2',
+        status: ContentStatus.DRAFT,
+        nodes: [],
+      });
+      await expect(
+        service.findOne('tl-other-draft', superAdmin),
+      ).resolves.toBeDefined();
     });
   });
 
@@ -675,12 +1152,30 @@ describe('TimelineService', () => {
     });
 
     it('findAll trả author null khi mock không có authUser.findMany', async () => {
+      const svc = await createWithAuth(undefined);
+      const moduleRef = await Test.createTestingModule({
+        providers: [
+          TimelineService,
+          SlugService,
+          {
+            provide: PrismaService,
+            useValue: {
+              timeline: prisma.timeline,
+              article: prisma.article,
+              $transaction: prisma.$transaction,
+            },
+          },
+          { provide: EventEmitter2, useValue: eventEmitter },
+        ],
+      }).compile();
+      const svcWithoutAuth = moduleRef.get(TimelineService);
+      expect(svc).toBeDefined();
       prisma.timeline.findMany.mockResolvedValueOnce([
         { id: 'tl-1', title: 'TL 1', authorId: 'author-1' },
       ]);
       prisma.timeline.count.mockResolvedValueOnce(1);
 
-      const res = await service.findAll({});
+      const res = await svcWithoutAuth.findAll({});
       expect(res.items[0].author).toBeNull();
     });
 
@@ -720,6 +1215,96 @@ describe('TimelineService', () => {
 
       const missingUser = await service.findOne('tl-1');
       expect(missingUser.author).toBeNull();
+      expect(missingUser.reviewerName).toBeNull();
+    });
+
+    it('findOne giải quyết reviewerName từ contentRevision và trả null khi không có user', async () => {
+      const findFirst = jest
+        .fn()
+        .mockResolvedValueOnce({ reviewerId: 'rev-1' })
+        .mockResolvedValueOnce({ reviewerId: 'rev-deleted' });
+      const findMany = jest
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            id: 'rev-1',
+            username: 'rev1',
+            role: UserRole.ADMIN,
+            userProfile: {
+              lastName: 'Lê',
+              firstName: 'Duyệt',
+              avatarUrl: null,
+              bio: null,
+            },
+          },
+        ])
+        .mockResolvedValueOnce([]);
+      const moduleRef = await Test.createTestingModule({
+        providers: [
+          TimelineService,
+          SlugService,
+          {
+            provide: PrismaService,
+            useValue: {
+              ...prisma,
+              contentRevision: { findFirst },
+              authUser: { ...prisma.authUser, findMany },
+            },
+          },
+          { provide: EventEmitter2, useValue: eventEmitter },
+        ],
+      }).compile();
+      const enriched = moduleRef.get(TimelineService);
+
+      const found = await enriched.findOne('tl-1');
+      expect(found.reviewerName).toBe('Lê Duyệt');
+      expect(findFirst).toHaveBeenCalledWith({
+        where: {
+          contentType: ReviewedContentKind.TIMELINE,
+          contentId: 'tl-1',
+          reviewerId: { not: null },
+        },
+        orderBy: { reviewedAt: 'desc' },
+        select: { reviewerId: true },
+      });
+
+      const deletedReviewer = await enriched.findOne('tl-1');
+      expect(deletedReviewer.reviewerName).toBeNull();
+    });
+  });
+
+  describe('remove', () => {
+    it('chặn xóa dòng thời gian đang xuất bản (PUBLISHED)', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-pub',
+        authorId: 'u-1',
+        status: ContentStatus.PUBLISHED,
+        nodes: [],
+      });
+
+      await expect(
+        service.remove('tl-pub', { userId: 'u-1', role: UserRole.ADMIN }),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.timeline.delete).not.toHaveBeenCalled();
+    });
+
+    it('cho phép xóa dòng thời gian đã lưu trữ (ARCHIVED) hoặc bản nháp (DRAFT)', async () => {
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-arch',
+        authorId: 'u-1',
+        status: ContentStatus.ARCHIVED,
+        nodes: [],
+      });
+      prisma.timeline.delete.mockResolvedValueOnce({ id: 'tl-arch' });
+
+      const result = await service.remove('tl-arch', {
+        userId: 'u-1',
+        role: UserRole.ADMIN,
+      });
+      expect(result).toEqual({ success: true });
+      expect(prisma.timeline.delete).toHaveBeenCalledWith({
+        where: { id: 'tl-arch' },
+      });
     });
   });
 });

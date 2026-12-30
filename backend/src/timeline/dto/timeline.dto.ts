@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { ContentStatus } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -161,11 +162,32 @@ export class CreateTimelineDto {
 export class UpdateTimelineDto extends PartialType(CreateTimelineDto) {
   @ApiPropertyOptional({
     nullable: true,
-    description: 'Lý do từ chối khi người duyệt trả dòng thời gian về DRAFT',
+    description: 'Lý do từ chối khi người duyệt từ chối dòng thời gian',
   })
   @IsOptional()
   @IsString()
   @MaxLength(2000)
+  rejectionReason?: string | null;
+}
+
+export enum ReviewTimelineStatus {
+  PUBLISHED = 'PUBLISHED',
+  REJECTED = 'REJECTED',
+  DRAFT = 'DRAFT',
+}
+
+export class ReviewTimelineDto {
+  @ApiProperty({ enum: ReviewTimelineStatus })
+  @IsEnum(ReviewTimelineStatus)
+  status: ReviewTimelineStatus;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Lý do từ chối (bắt buộc khi từ chối)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
   rejectionReason?: string | null;
 }
 
@@ -199,4 +221,12 @@ export class QueryTimelineDto {
   @IsOptional()
   @IsUUID('4')
   topicId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Chỉ lấy dòng thời gian của chính người đăng nhập',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  mine?: boolean;
 }

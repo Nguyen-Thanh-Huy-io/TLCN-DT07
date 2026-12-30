@@ -345,7 +345,7 @@ export function StudioHeader({ activeTab, onTabChange, currentPath }: StudioHead
               : STUDIO_TAB_INACTIVE_CLASS
           }`}
         >
-          <span>Cây Chủ đề</span>
+          <span>Chủ đề</span>
         </button>
 
         <button

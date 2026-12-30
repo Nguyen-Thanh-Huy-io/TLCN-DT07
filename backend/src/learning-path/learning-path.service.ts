@@ -179,6 +179,31 @@ export class LearningPathService {
       },
     );
 
+    if (dto.status === ContentStatus.ARCHIVED) {
+      return this.prisma.$transaction(async (tx) => {
+        const updated = await tx.curriculumTrack.update({
+          where: { id },
+          data: {
+            title: dto.title ? dto.title.trim() : undefined,
+            description:
+              dto.description !== undefined
+                ? dto.description?.trim()
+                : undefined,
+            coverImageUrl: dto.coverImageUrl,
+            displayOrder: dto.displayOrder,
+            status: dto.status,
+          },
+        });
+        if (typeof tx.learningPath?.updateMany === 'function') {
+          await tx.learningPath.updateMany({
+            where: { trackId: id, status: ContentStatus.PUBLISHED },
+            data: { status: ContentStatus.ARCHIVED },
+          });
+        }
+        return updated;
+      });
+    }
+
     return this.prisma.curriculumTrack.update({
       where: { id },
       data: {

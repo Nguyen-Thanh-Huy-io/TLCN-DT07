@@ -18,6 +18,10 @@ export interface CurriculumTreeProps {
   onSelectNode: (node: AnyCurriculumNode) => void;
   onAddTopic: (parentId?: string) => void;
   onAddLesson: (topicId: string) => void;
+  onEditNode?: (node: AnyCurriculumNode) => void;
+  onDeleteNode?: (node: AnyCurriculumNode) => void;
+  onChangeTopicStatus?: (topic: CurriculumTopicNode, nextStatus: ContentStatus) => void;
+  topicArchiveBusy?: boolean;
   isReviewer?: boolean;
   pendingRevisions?: ReadonlyMap<string, ContentRevisionItem>;
 }

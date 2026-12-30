@@ -316,7 +316,7 @@ export function ArticleGridCard({
             {item.isFeatured && (
               <span className="inline-flex items-center gap-1 rounded-full border border-[#D8A84E]/60 bg-[#FFF5DF] px-2 py-0.5 text-[11px] font-bold text-[#8B5A12]">
                 <Star size={11} className="fill-[#D49A2A] text-[#D49A2A]" aria-hidden="true" />
-                Tiêu biểu
+                Nổi bật
               </span>
             )}
           </div>
@@ -361,7 +361,7 @@ export function ArticleListItem({ row: { item } }: { row: ArticleRow }) {
         {item.isFeatured && (
           <span className="inline-flex items-center gap-1 rounded-full border border-[#D8A84E]/60 bg-[#FFF5DF] px-2 py-0.5 text-[11px] font-bold text-[#8B5A12]">
             <Star size={11} className="fill-[#D49A2A] text-[#D49A2A]" aria-hidden="true" />
-            Tiêu biểu
+            Nổi bật
           </span>
         )}
       </div>

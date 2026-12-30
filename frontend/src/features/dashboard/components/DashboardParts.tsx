@@ -245,7 +245,7 @@ export function ContentStockCard({ stat }: { stat: ContentStat }) {
           </div>
         </>
       ) : (
-        <p className="mt-3 text-[11px] text-slate-400">Đề thi chưa có trạng thái xuất bản riêng.</p>
+        <p className="mt-3 text-[11px] text-slate-400">Tổng số đề thi trong kho luyện tập &amp; lộ trình.</p>
       )}
     </Link>
   );

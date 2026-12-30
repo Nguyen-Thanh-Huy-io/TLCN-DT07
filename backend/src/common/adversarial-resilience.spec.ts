@@ -428,7 +428,7 @@ describe('Adversarial & Resilience Suite (Backend)', () => {
         },
       ]);
       await expect(service.deleteTrack('track-pub', editor)).rejects.toThrow(
-        ConflictException,
+        ForbiddenException,
       );
     });
   });

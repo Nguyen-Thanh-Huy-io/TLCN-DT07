@@ -48,7 +48,7 @@ function SuperAdminStudioHeader() {
           aria-current="page"
           className="inline-flex items-center gap-2 border-b-2 border-slate-900 pb-3 text-sm font-semibold text-slate-900 whitespace-nowrap"
         >
-          Cây Chủ đề
+          Chủ đề
         </span>
       </nav>
     </header>
@@ -92,7 +92,7 @@ function FrameworkReadOnlyBanner() {
     >
       <Info size={15} className="mt-0.5 shrink-0 text-sky-600" />
       <span>
-        Cây Chủ đề / Thời kỳ do Quản lý nội dung thiết lập. Bạn vẫn có thể tự tạo và đề xuất Lộ trình / Chuyên đề ở tab Chương trình học.
+        Chủ đề / Thời kỳ do Quản lý nội dung thiết lập. Bạn vẫn có thể tự tạo và đề xuất Lộ trình / Chuyên đề ở tab Chương trình học.
       </span>
     </div>
   );

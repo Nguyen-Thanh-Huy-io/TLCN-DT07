@@ -302,6 +302,9 @@ export const BlogApiService = {
   ): Promise<BlogPostItem> {
     return unwrapBlog(await api.patch(`${POSTS_PATH}/${id}/review`, payload));
   },
+  async incrementView(id: string): Promise<void> {
+    await api.patch(`${POSTS_PATH}/${encodeURIComponent(id)}/view`);
+  },
 };
 
 // --- Merged from discussion.service.ts ---

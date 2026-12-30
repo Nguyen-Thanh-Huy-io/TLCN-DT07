@@ -69,12 +69,6 @@ export const STATUS_LABEL_MAP: Record<ContentStatus, string> = {
   [ContentStatus.ARCHIVED]: 'Lưu trữ',
 };
 
-export const DIFFICULTY_TONE_MAP: Record<DifficultyLevel, BadgeTone> = {
-  [DifficultyLevel.EASY]: 'green',
-  [DifficultyLevel.MEDIUM]: 'blue',
-  [DifficultyLevel.HARD]: 'red',
-};
-
 export const DIFFICULTY_LABEL_MAP: Record<DifficultyLevel, string> = {
   [DifficultyLevel.EASY]: 'Dễ',
   [DifficultyLevel.MEDIUM]: 'Trung bình',

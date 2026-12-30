@@ -24,6 +24,9 @@ describe('Frontend CMS_RBAC_POLICY (Single Source of Truth)', () => {
     expect(canCmsAccess(SUPERADMIN, CmsAction.DELETE, CmsResource.ARTICLE, { createdBy: 'editor-1' })).toBe(true);
     expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE)).toBe(true);
     expect(canCmsAccess(SUPERADMIN, CmsAction.FEATURE, CmsResource.ARTICLE)).toBe(true);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.CREATE, CmsResource.TOPIC)).toBe(false);
+    expect(canCmsAccess(EDITOR_1, CmsAction.CREATE, CmsResource.TOPIC)).toBe(false);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.CREATE, CmsResource.TOPIC)).toBe(true);
     expect(getDefaultOwnershipScope(SUPERADMIN)).toBe(CmsOwnershipScope.ALL);
   });
 
@@ -66,7 +69,7 @@ describe('Frontend CMS_RBAC_POLICY (Single Source of Truth)', () => {
     expect(canAccessCmsPageByPolicy(NavigationPageKey.TIMELINES, USER_ROLE.ADMIN)).toBe(true);
     expect(canAccessCmsPageByPolicy(NavigationPageKey.TIMELINES, USER_ROLE.SUPERADMIN)).toBe(false);
 
-    expect(canAccessCmsPageByPolicy(NavigationPageKey.CURRICULUM, USER_ROLE.SUPERADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.CURRICULUM, USER_ROLE.SUPERADMIN)).toBe(false);
     expect(canAccessCmsPageByPolicy(NavigationPageKey.CURRICULUM, USER_ROLE.ADMIN)).toBe(true);
     expect(canAccessCmsPageByPolicy(NavigationPageKey.CURRICULUM, USER_ROLE.MODERATOR)).toBe(true);
 

@@ -429,6 +429,33 @@ describe('LearningPathService', () => {
       ).resolves.toMatchObject({ success: true, deletedStageCount: 0 });
 
       prisma.curriculumTrack.findUnique.mockResolvedValueOnce({
+        id: 'track-archive-cascade',
+        status: ContentStatus.PUBLISHED,
+        createdBy: 'admin-1',
+      });
+      prisma.curriculumTrack.update.mockResolvedValueOnce({
+        id: 'track-archive-cascade',
+        status: ContentStatus.ARCHIVED,
+      });
+      await expect(
+        service.updateTrack(
+          'track-archive-cascade',
+          { status: ContentStatus.ARCHIVED },
+          { userId: 'admin-1', role: UserRole.ADMIN },
+        ),
+      ).resolves.toMatchObject({
+        id: 'track-archive-cascade',
+        status: ContentStatus.ARCHIVED,
+      });
+      expect(prisma.learningPath.updateMany).toHaveBeenCalledWith({
+        where: {
+          trackId: 'track-archive-cascade',
+          status: ContentStatus.PUBLISHED,
+        },
+        data: { status: ContentStatus.ARCHIVED },
+      });
+
+      prisma.curriculumTrack.findUnique.mockResolvedValueOnce({
         id: 'track-cascade',
         status: ContentStatus.ARCHIVED,
         createdBy: 'editor-1',

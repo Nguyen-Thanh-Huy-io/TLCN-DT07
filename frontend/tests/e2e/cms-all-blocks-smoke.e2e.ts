@@ -112,7 +112,7 @@ test.describe('CMS All Blocks Comprehensive Audit (Zero Console Errors)', () => 
     await modeGroup.getByRole('button', { name: 'Đúng / Sai', exact: true }).click();
     await cp0.getByRole('button', { name: 'Sai', exact: true }).click();
     await modeGroup.getByRole('button', { name: 'Điền khuyết', exact: true }).click();
-    await cp0.getByPlaceholder(/Đáp án chấp nhận/i).fill('938, năm 938');
+    await cp0.getByPlaceholder(/Đáp án đúng/i).fill('938, năm 938');
     await modeGroup.getByRole('button', { name: 'Thẻ chú giải sử liệu', exact: true }).click();
     await cp0.getByPlaceholder(/Tiêu đề chú giải/i).fill('Chiến thuật cọc ngầm');
     await modeGroup.getByRole('button', { name: 'Trắc nghiệm 1 đáp án', exact: true }).click();

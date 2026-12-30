@@ -88,9 +88,9 @@ export const CMS_RBAC_POLICY: Record<
   },
   [CmsResource.TOPIC]: {
     [CmsAction.READ]: ROLE_STAFF,
-    [CmsAction.CREATE]: ROLE_STAFF,
-    [CmsAction.EDIT]: ROLE_STAFF,
-    [CmsAction.DELETE]: ROLE_STAFF,
+    [CmsAction.CREATE]: ROLE_REVIEWERS,
+    [CmsAction.EDIT]: ROLE_REVIEWERS,
+    [CmsAction.DELETE]: ROLE_REVIEWERS,
   },
   [CmsResource.TIMELINE]: {
     [CmsAction.READ]: ROLE_STAFF,
@@ -189,8 +189,8 @@ export const CMS_PAGE_POLICY: Partial<
     action: CmsAction.CREATE,
   },
   [NavigationPageKey.CURRICULUM]: {
-    resource: CmsResource.TOPIC,
-    action: CmsAction.READ,
+    resource: CmsResource.LESSON,
+    action: CmsAction.CREATE,
   },
   [NavigationPageKey.QUIZZES]: {
     resource: CmsResource.QUIZ,

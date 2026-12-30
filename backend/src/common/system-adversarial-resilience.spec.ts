@@ -7,6 +7,7 @@ import {
   DiscussionTargetType,
   NoteKind,
   NoteTargetType,
+  QuizStatus,
   SavedMaterialKind,
   UserRole,
   UserStatus,
@@ -91,6 +92,7 @@ describe('system-adversarial-resilience (Backend)', () => {
       const prisma = {
         quiz: {
           findUnique: jest.fn().mockResolvedValue({
+            status: QuizStatus.ACTIVE,
             passingScorePercent: 50,
             quizQuestions: [
               {
@@ -205,6 +207,7 @@ describe('system-adversarial-resilience (Backend)', () => {
       const failingPrisma = {
         quiz: {
           findUnique: jest.fn().mockResolvedValue({
+            status: QuizStatus.ACTIVE,
             passingScorePercent: 50,
             quizQuestions: [],
           }),

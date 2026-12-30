@@ -25,6 +25,7 @@ import { useLessonAnnotations } from '@/features/lessons/hooks/useLessonAnnotati
 import { useLessonMedia } from '@/features/public-curriculum/components/hub/LessonQuizIslands';
 import type { LessonTocEntry } from '@/features/lessons/utils/lesson-toc.util';
 import type { PublicBlogPostSummary } from '@/services/public/public-content.service';
+import { BlogApiService } from '@/services/entities/dashboard.service';
 import type { BlogMetadataReference } from '../utils/blog-metadata.util';
 import {
   formatPublishedDate,
@@ -419,7 +420,16 @@ export function BlogReaderWorkspace({
   accentPalette,
 }: BlogReaderWorkspaceProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const viewedPostIdRef = useRef<string | null>(null);
   const { prefs, focusMode, setFocusMode, readingControls } = useReadingControls();
+
+  useEffect(() => {
+    if (!post.id || viewedPostIdRef.current === post.id) return;
+    viewedPostIdRef.current = post.id;
+    void BlogApiService.incrementView(post.id).catch((err) => {
+      console.warn('Không ghi nhận được lượt xem bài Blog:', err);
+    });
+  }, [post.id]);
 
   useLessonMedia(contentRef, htmlWithIds);
   const annotationTooltip = useLessonAnnotations(contentRef, htmlWithIds);

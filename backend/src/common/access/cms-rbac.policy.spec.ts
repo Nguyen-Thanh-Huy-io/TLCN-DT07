@@ -7,8 +7,18 @@ import {
 } from './cms-rbac.policy';
 
 describe('CMS_RBAC_POLICY (Single Source of Truth)', () => {
-  it('Category & Tag: chỉ Quản lý nội dung (ADMIN) & Quản trị hệ thống (SUPERADMIN) được tạo/sửa/xóa', () => {
-    for (const resource of [CmsResource.CATEGORY, CmsResource.TAG]) {
+  it('Category, Tag & Topic: chỉ Quản lý nội dung (ADMIN) được tạo/sửa/xóa; MODERATOR & SUPERADMIN chỉ đọc', () => {
+    for (const resource of [
+      CmsResource.CATEGORY,
+      CmsResource.TAG,
+      CmsResource.TOPIC,
+    ]) {
+      expect(
+        roleAllowsPolicy(UserRole.MODERATOR, resource, CmsAction.READ),
+      ).toBe(true);
+      expect(
+        roleAllowsPolicy(UserRole.SUPERADMIN, resource, CmsAction.READ),
+      ).toBe(true);
       for (const action of [
         CmsAction.CREATE,
         CmsAction.UPDATE,
@@ -19,7 +29,7 @@ describe('CMS_RBAC_POLICY (Single Source of Truth)', () => {
         );
         expect(roleAllowsPolicy(UserRole.ADMIN, resource, action)).toBe(true);
         expect(roleAllowsPolicy(UserRole.SUPERADMIN, resource, action)).toBe(
-          true,
+          false,
         );
       }
     }

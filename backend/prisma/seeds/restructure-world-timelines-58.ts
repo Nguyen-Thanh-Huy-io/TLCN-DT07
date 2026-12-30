@@ -301,6 +301,7 @@ async function run(): Promise<void> {
                   description: spec.description,
                   parentId,
                   displayOrder: spec.displayOrder,
+                  status: ContentStatus.PUBLISHED,
                 },
                 select: { id: true },
               }));

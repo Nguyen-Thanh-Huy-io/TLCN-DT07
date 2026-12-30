@@ -42,6 +42,11 @@ describe('isInternalUploadUrl & maskInternalUrlForInput', () => {
       'http://localhost:5000/uploads/video-abc.mp4',
       'https://127.0.0.1:5001/uploads/image-xyz.png',
       `${API_BASE_URL}/uploads/doc-999.pdf`,
+      'https://pub-4523172aa6914648873478c4f0fc3f2d.r2.dev/hisgo/uploads/history/history-123.png',
+      'https://bucket.account.r2.cloudflarestorage.com/uploads/timeline-1.webp',
+      'https://res.cloudinary.com/demo/image/upload/v1/hisgo/uploads/a.png',
+      'https://storage.googleapis.com/hisgo-bucket/hisgo/uploads/a.png',
+      'https://cdn.hisgo.io.vn/hisgo/uploads/history/cover.jpg',
     ];
 
     for (const url of internalCases) {

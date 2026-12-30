@@ -37,11 +37,13 @@ interface CreateChapterModalProps {
   onSearchChange: (value: string) => void;
   allLessons: LessonItem[];
   filteredLessons: LessonItem[];
+  existingPathLessonTitleById?: ReadonlyMap<string, string>;
   selectedLessonIds: string[];
   onToggleLesson: (lessonId: string) => void;
   onMoveSelectedLesson: (lessonId: string, direction: 'UP' | 'DOWN') => void;
   availableQuizzes?: StandaloneQuizItem[];
   selectedQuizItems?: ChapterQuizInputDto[];
+  usedQuizLabels?: ReadonlyMap<string, string>;
   onChangeQuizItems?: (items: ChapterQuizInputDto[]) => void;
 }
 
@@ -60,11 +62,13 @@ export function CreateChapterModal({
   onSearchChange,
   allLessons,
   filteredLessons,
+  existingPathLessonTitleById,
   selectedLessonIds,
   onToggleLesson,
   onMoveSelectedLesson,
   availableQuizzes,
   selectedQuizItems,
+  usedQuizLabels,
   onChangeQuizItems,
 }: CreateChapterModalProps) {
   if (!isOpen) return null;
@@ -167,24 +171,40 @@ export function CreateChapterModal({
                 </div>
               ) : (
                 filteredLessons.map((lesson) => {
+                  const existingChapterTitle = existingPathLessonTitleById?.get(lesson.id);
+                  const isLocked = Boolean(existingChapterTitle);
                   const isChecked = selectedLessonIds.includes(lesson.id);
                   return (
                     <label
                       key={lesson.id}
-                      className={`flex cursor-pointer items-center justify-between px-3.5 py-2.5 transition-colors hover:bg-slate-50 ${
-                        isChecked ? 'bg-slate-100/70' : ''
+                      className={`flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors ${
+                        isLocked
+                          ? 'cursor-not-allowed bg-slate-50/80 opacity-75'
+                          : isChecked
+                            ? 'cursor-pointer bg-slate-100/70 hover:bg-slate-100'
+                            : 'cursor-pointer hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          onChange={() => onToggleLesson(lesson.id)}
-                          className={CHECKBOX_CLASS}
+                          disabled={isLocked}
+                          onChange={() => {
+                            if (!isLocked) onToggleLesson(lesson.id);
+                          }}
+                          className={`${CHECKBOX_CLASS} disabled:cursor-not-allowed disabled:opacity-60`}
                         />
-                        <span className="truncate text-sm font-medium text-slate-900">
-                          {lesson.title}
-                        </span>
+                        <div className="min-w-0">
+                          <span className="block truncate text-sm font-medium text-slate-900">
+                            {lesson.title}
+                          </span>
+                          {existingChapterTitle && (
+                            <span className="mt-0.5 block truncate text-[11px] font-medium text-amber-700">
+                              Đã có ở {existingChapterTitle}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <StatusPill status={lesson.status} />
                     </label>
@@ -198,6 +218,7 @@ export function CreateChapterModal({
             <ChapterQuizSelectionEditor
               availableQuizzes={availableQuizzes}
               selectedItems={selectedQuizItems ?? []}
+              usedQuizLabels={usedQuizLabels}
               onChange={onChangeQuizItems}
             />
           )}

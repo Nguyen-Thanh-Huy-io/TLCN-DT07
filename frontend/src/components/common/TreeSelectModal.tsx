@@ -13,6 +13,10 @@ export interface TreeSelectNode {
   label: string;
   /** Cho phép chọn node này hay chỉ dùng làm nhánh gập/mở (mặc định: true) */
   selectable?: boolean;
+  /** Khóa không cho chọn node (vd. đề thi đã gắn ở chương/chặng khác trong cùng mạch). */
+  disabled?: boolean;
+  /** Chú thích ngắn hiển thị ngay dưới nhãn (vd. lý do bị khóa). */
+  hint?: string;
   /** Nếu là nhánh nhóm (group), khi click có chọn tất cả con bên trong không */
   selectChildrenOnClick?: boolean;
   children?: TreeSelectNode[];
@@ -157,6 +161,8 @@ export function TreeSelectModal({
       return;
     }
 
+    if (node.disabled) return;
+
     // Trường hợp node chỉ làm thư mục đóng/mở, không cho phép chọn
     if (node.selectable === false) {
       setExpandedNodes((prev) => ({ ...prev, [node.id]: !prev[node.id] }));
@@ -199,10 +205,12 @@ export function TreeSelectModal({
         <div
           onClick={() => handleNodeClick(node)}
           style={{ paddingLeft: `${indentPx}px` }}
-          className={`group flex items-center gap-2 py-2.5 pr-4 text-sm transition-colors cursor-pointer border-l-4 ${
-            isSelected
-              ? 'border-emerald-700 bg-emerald-100/70 text-slate-900 font-medium'
-              : 'border-transparent text-slate-800 hover:bg-slate-50'
+          className={`group flex items-center gap-2 py-2.5 pr-4 text-sm transition-colors border-l-4 ${
+            node.disabled
+              ? 'border-transparent bg-slate-50/70 text-slate-400 cursor-not-allowed opacity-75'
+              : isSelected
+                ? 'border-emerald-700 bg-emerald-100/70 text-slate-900 font-medium cursor-pointer'
+                : 'border-transparent text-slate-800 hover:bg-slate-50 cursor-pointer'
           }`}
         >
           {hasChildren ? (
@@ -217,7 +225,14 @@ export function TreeSelectModal({
             <span className="w-5 shrink-0" />
           )}
 
-          <span className="flex-1 leading-snug">{node.label}</span>
+          <div className="min-w-0 flex-1">
+            <span className="block leading-snug">{node.label}</span>
+            {node.hint && (
+              <span className="mt-0.5 block truncate text-[11px] font-medium text-amber-700">
+                {node.hint}
+              </span>
+            )}
+          </div>
 
           {selectedIds.includes(node.id) && (
             <Check size={15} strokeWidth={2.5} className="text-emerald-700 shrink-0" />

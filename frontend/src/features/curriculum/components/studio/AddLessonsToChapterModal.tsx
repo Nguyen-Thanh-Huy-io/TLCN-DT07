@@ -37,6 +37,8 @@ interface AddLessonsToChapterModalProps {
   searchTerm: string;
   onSearchChange: (value: string) => void;
   filteredLessons: LessonItem[];
+  existingLessonIds?: ReadonlySet<string>;
+  otherChapterTitleByLessonId?: ReadonlyMap<string, string>;
   selectedLessonIds: string[];
   onToggleLesson: (lessonId: string) => void;
   onMoveSelectedLesson: (lessonId: string, direction: 'UP' | 'DOWN') => void;
@@ -60,6 +62,8 @@ export function AddLessonsToChapterModal({
   searchTerm,
   onSearchChange,
   filteredLessons,
+  existingLessonIds,
+  otherChapterTitleByLessonId,
   selectedLessonIds,
   onToggleLesson,
   onMoveSelectedLesson,
@@ -146,7 +150,7 @@ export function AddLessonsToChapterModal({
           {selectedLessons.length > 0 && (
             <div className="max-h-44 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/40 p-3">
               <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Thứ tự bài học trong chương ({selectedLessons.length} bài)
+                Bài học mới sẽ thêm ({selectedLessons.length} bài)
               </div>
               <SelectedLessonSequence
                 selectedLessons={selectedLessons}
@@ -177,26 +181,50 @@ export function AddLessonsToChapterModal({
                 </div>
               ) : (
                 filteredLessons.map((lesson) => {
-                  const isChecked = selectedLessonIds.includes(lesson.id);
+                  const isAlreadyInChapter = Boolean(existingLessonIds?.has(lesson.id));
+                  const otherChapterTitle = otherChapterTitleByLessonId?.get(lesson.id);
+                  const isLocked = isAlreadyInChapter || Boolean(otherChapterTitle);
+                  const isChecked = isAlreadyInChapter || selectedLessonIds.includes(lesson.id);
                   return (
                     <label
                       key={lesson.id}
-                      className={`flex cursor-pointer items-center justify-between px-3.5 py-2.5 transition-colors hover:bg-slate-50 ${
-                        isChecked ? 'bg-slate-100/70' : ''
+                      className={`flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors ${
+                        isLocked
+                          ? 'cursor-not-allowed bg-slate-50/80 opacity-75'
+                          : isChecked
+                            ? 'cursor-pointer bg-slate-100/70 hover:bg-slate-100'
+                            : 'cursor-pointer hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          onChange={() => onToggleLesson(lesson.id)}
-                          className={CHECKBOX_CLASS}
+                          disabled={isLocked}
+                          onChange={() => {
+                            if (!isLocked) onToggleLesson(lesson.id);
+                          }}
+                          className={`${CHECKBOX_CLASS} disabled:cursor-not-allowed disabled:opacity-60`}
                         />
-                        <span className="line-clamp-1 text-sm font-medium text-slate-900">
-                          {lesson.title}
-                        </span>
+                        <div className="min-w-0">
+                          <span className="line-clamp-1 text-sm font-medium text-slate-900">
+                            {lesson.title}
+                          </span>
+                          {otherChapterTitle && !isAlreadyInChapter && (
+                            <span className="mt-0.5 block truncate text-[11px] font-medium text-amber-700">
+                              Đã có ở {otherChapterTitle}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <StatusPill status={lesson.status} />
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {isAlreadyInChapter && (
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            Đã thêm
+                          </span>
+                        )}
+                        <StatusPill status={lesson.status} />
+                      </div>
                     </label>
                   );
                 })
@@ -207,11 +235,11 @@ export function AddLessonsToChapterModal({
 
         <div className="flex shrink-0 items-center justify-between border-t border-slate-200 bg-slate-50/70 px-6 py-3.5">
           <span className="text-xs text-slate-600">
-            Đã chọn:{' '}
+            Chọn thêm:{' '}
             <strong className="font-semibold text-slate-900">
               {selectedLessonIds.length}
             </strong>{' '}
-            bài học
+            bài học mới
           </span>
           <div className="flex items-center gap-2.5">
             <button
@@ -224,9 +252,9 @@ export function AddLessonsToChapterModal({
             <button
               type="button"
               id="btn-confirm-add-lessons"
-              disabled={actionLoading}
+              disabled={actionLoading || selectedLessonIds.length === 0}
               onClick={onConfirm}
-              className={SUBMIT_BTN_CLASS}
+              className={`${SUBMIT_BTN_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
             >
               {actionLoading ? 'Đang lưu...' : 'Xác nhận thêm vào chương'}
             </button>

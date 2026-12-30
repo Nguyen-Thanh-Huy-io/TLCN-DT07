@@ -146,6 +146,7 @@ export function useHisgoStudio() {
 
   const lessonLibrary = useStudioLessonLibrary({
     currentPath,
+    learningPaths,
     setLearningPaths,
     setActionLoading,
     loadLearningPaths,

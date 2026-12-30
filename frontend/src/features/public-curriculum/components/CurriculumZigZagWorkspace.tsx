@@ -103,43 +103,70 @@ function isStageLockedByPrereq(
   return !(completedRegularly || passedSkipExam);
 }
 
-function flattenStageNodes(
+interface ChapterStageGroup {
+  readonly chapterId: string;
+  readonly chapterNumber: number;
+  readonly chapterTitle: string;
+  readonly lessonsCount: number;
+  readonly doneCount: number;
+  readonly nodes: FlattenedStageNode[];
+}
+
+function buildChapterStageGroups(
   path: LearningPathItem,
   isCompleted: (id: string) => boolean,
   isQuizPassed: (id: string) => boolean,
   bestQuizScores: Record<string, number>,
-): FlattenedStageNode[] {
+): ChapterStageGroup[] {
   const journeyMap = evaluatePathJourney(path, {
     isCompleted,
     isQuizPassed,
     bestQuizScores,
   });
-  const items: FlattenedStageNode[] = [];
-  let lessonOrder = 0;
-  for (const ch of path.chapters || []) {
+  const groups: ChapterStageGroup[] = [];
+  const chapters = path.chapters || [];
+  for (let cIdx = 0; cIdx < chapters.length; cIdx += 1) {
+    const ch = chapters[cIdx];
     const chEval = journeyMap.get(ch.id);
+    const nodes: FlattenedStageNode[] = [];
+    let lessonOrder = 0;
+    let doneCount = 0;
     for (const cl of publishedChapterLessons(ch)) {
       lessonOrder += 1;
-      items.push({
+      const status: EvaluatedJourneyLesson = chEval?.lessons.get(cl.lesson.id) ?? {
+        lessonId: cl.lesson.id,
+        state: LessonProgressionStateEnum.CURRENT_UNLOCKED,
+      };
+      if (status.state === LessonProgressionStateEnum.COMPLETED) {
+        doneCount += 1;
+      }
+      nodes.push({
         kind: StageNodeKind.LESSON,
         lessonOrder,
         lesson: cl.lesson,
         chapterTitle: ch.title,
-        status: chEval?.lessons.get(cl.lesson.id) ?? {
-          lessonId: cl.lesson.id,
-          state: LessonProgressionStateEnum.CURRENT_UNLOCKED,
-        },
+        status,
       });
     }
     for (const quiz of chEval?.quizzes ?? []) {
-      items.push({
+      nodes.push({
         kind: StageNodeKind.CHAPTER_QUIZ,
         quiz,
         chapterTitle: ch.title,
       });
     }
+    if (nodes.length > 0) {
+      groups.push({
+        chapterId: ch.id,
+        chapterNumber: cIdx + 1,
+        chapterTitle: ch.title,
+        lessonsCount: lessonOrder,
+        doneCount,
+        nodes,
+      });
+    }
   }
-  return items;
+  return groups;
 }
 
 function LessonStatusCaption({
@@ -155,7 +182,7 @@ function LessonStatusCaption({
 }) {
   if (isLocked) {
     const reason = stageLocked
-      ? 'Hoàn thành chặng trước để mở'
+      ? 'Chưa mở khóa'
       : lockedReason || 'Hoàn thành bài trước để mở';
     return (
       <span className="inline-flex items-center gap-1.5 text-[#7A6B57]">
@@ -225,14 +252,7 @@ function ZigZagLessonNode({
           <span className="mt-0.5 text-[11px] font-extrabold tabular-nums">{numLabel}</span>
         </>
       ) : (
-        <>
-          <span className="text-lg font-extrabold tabular-nums leading-none">{numLabel}</span>
-          {isLocked && (
-            <span className="mt-0.5 text-[9.5px] font-bold tracking-wider uppercase text-[#8A7864]">
-              KHÓA
-            </span>
-          )}
-        </>
+        <span className="text-lg font-extrabold tabular-nums leading-none">{numLabel}</span>
       )}
     </div>
   );
@@ -636,19 +656,21 @@ export function CurriculumZigZagWorkspace({
   );
   const activeStageIndex = activePath ? paths.findIndex((p) => p.id === activePath.id) : 0;
 
-  const flattenedNodes = useMemo(
+  const chapterGroups = useMemo(
     () =>
       activePath
-        ? flattenStageNodes(activePath, isCompleted, isQuizPassed, bestQuizScores)
+        ? buildChapterStageGroups(activePath, isCompleted, isQuizPassed, bestQuizScores)
         : [],
     [activePath, isCompleted, isQuizPassed, bestQuizScores],
   );
   const flattenedLessons = useMemo(
     () =>
-      flattenedNodes.filter(
-        (node): node is FlattenedStageLesson => node.kind === StageNodeKind.LESSON,
+      chapterGroups.flatMap((group) =>
+        group.nodes.filter(
+          (node): node is FlattenedStageLesson => node.kind === StageNodeKind.LESSON,
+        ),
       ),
-    [flattenedNodes],
+    [chapterGroups],
   );
 
   if (!paths.length || !activePath) {
@@ -861,41 +883,60 @@ export function CurriculumZigZagWorkspace({
             bestQuizScores={bestQuizScores}
           />
 
-          {/* Nội dung chính: Lộ trình bài học Zig-Zag 01 -> 02 -> 03 -> 04 (hoặc Đề cương) */}
+          {/* Nội dung chính: Lộ trình bài học Zig-Zag chia theo từng chương (hoặc Đề cương) */}
           <div className="mt-7">
             {showSyllabus ? (
               <HubSyllabus path={activePath} isCompleted={isCompleted} />
-            ) : flattenedNodes.length === 0 ? (
+            ) : chapterGroups.length === 0 ? (
               <p className="py-10 text-center text-sm text-[#6E5D4C]">
                 Chặng học này chưa có bài học nào được xuất bản.
               </p>
             ) : (
-              <div className="w-full space-y-4 md:space-y-0">
-                {flattenedNodes.map((node, idx) =>
-                  node.kind === StageNodeKind.CHAPTER_QUIZ ? (
-                    <ZigZagChapterQuizNode
-                      key={`quiz-${node.quiz.id || node.quiz.quizId}`}
-                      quiz={node.quiz}
-                      chapterTitle={node.chapterTitle}
-                      index={idx}
-                      isLast={idx === flattenedNodes.length - 1}
-                      pathId={activePath.id}
-                      stageLocked={activeStageLocked}
-                      unlockedBySkipExam={activeStageExamPassed}
-                    />
-                  ) : (
-                    <ZigZagLessonNode
-                      key={node.lesson.id}
-                      item={node}
-                      index={idx}
-                      isLast={idx === flattenedNodes.length - 1}
-                      pathId={activePath.id}
-                      stageCoverUrl={activePath.coverImageUrl}
-                      stageLocked={activeStageLocked}
-                      unlockedBySkipExam={activeStageExamPassed}
-                    />
-                  ),
-                )}
+              <div className="w-full space-y-8">
+                {chapterGroups.map((group) => (
+                  <div key={group.chapterId} className="space-y-4">
+                    <div className="flex items-center gap-3">
+                      <span className="h-px flex-1 bg-[#DFD1B8]" aria-hidden="true" />
+                      <div className="flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#DFD1B8] bg-[#FAF5EA] px-4 py-1 text-center">
+                        <span className="text-[11px] font-extrabold tracking-[0.08em] text-[#7A1F24] uppercase">
+                          Chương {group.chapterNumber}. {group.chapterTitle}
+                        </span>
+                        <span className="text-[11px] font-semibold tabular-nums text-[#6E5D4C]">
+                          · {group.doneCount}/{group.lessonsCount} bài
+                        </span>
+                      </div>
+                      <span className="h-px flex-1 bg-[#DFD1B8]" aria-hidden="true" />
+                    </div>
+
+                    <div className="w-full space-y-4 md:space-y-0">
+                      {group.nodes.map((node, idx) =>
+                        node.kind === StageNodeKind.CHAPTER_QUIZ ? (
+                          <ZigZagChapterQuizNode
+                            key={`quiz-${group.chapterId}-${node.quiz.id || node.quiz.quizId}`}
+                            quiz={node.quiz}
+                            chapterTitle={node.chapterTitle}
+                            index={idx}
+                            isLast={idx === group.nodes.length - 1}
+                            pathId={activePath.id}
+                            stageLocked={activeStageLocked}
+                            unlockedBySkipExam={activeStageExamPassed}
+                          />
+                        ) : (
+                          <ZigZagLessonNode
+                            key={`${group.chapterId}-${node.lesson.id}`}
+                            item={node}
+                            index={idx}
+                            isLast={idx === group.nodes.length - 1}
+                            pathId={activePath.id}
+                            stageCoverUrl={activePath.coverImageUrl}
+                            stageLocked={activeStageLocked}
+                            unlockedBySkipExam={activeStageExamPassed}
+                          />
+                        ),
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

@@ -183,7 +183,7 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
   });
 
   describe('DELETE /lessons/:id', () => {
-    it('người duyệt khác không xoá được bài của tác giả; SuperAdmin xoá được', async () => {
+    it('người duyệt khác và SuperAdmin không xoá được bài của tác giả; sau khi lưu trữ về nháp thì tác giả xoá được', async () => {
       await http()
         .delete(`/lessons/${lessonId}`)
         .set('Authorization', reviewer.auth)
@@ -191,6 +191,20 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
       await http()
         .delete(`/lessons/${lessonId}`)
         .set('Authorization', superadmin.auth)
+        .expect(403);
+      await http()
+        .patch(`/lessons/${lessonId}`)
+        .set('Authorization', reviewer.auth)
+        .send({ status: ContentStatus.ARCHIVED })
+        .expect(200);
+      await http()
+        .patch(`/lessons/${lessonId}`)
+        .set('Authorization', reviewer.auth)
+        .send({ status: ContentStatus.DRAFT })
+        .expect(200);
+      await http()
+        .delete(`/lessons/${lessonId}`)
+        .set('Authorization', editor.auth)
         .expect(200);
       await http()
         .get(`/lessons/${lessonId}`)

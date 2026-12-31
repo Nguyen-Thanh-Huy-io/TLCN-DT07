@@ -48,7 +48,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ eras }, { headers });
   }
 
-  const matched = eras.find((era) => era.id === resolvedRealmId || era.slug === realmParam);
+  const matched = eras.find(
+    (era) => era.id === resolvedRealmId || era.slug === realmParam || era.topicId === realmParam,
+  );
   if (!matched) {
     return NextResponse.json({ message: ERROR_MESSAGES.NOT_FOUND }, { status: 404 });
   }

@@ -9,6 +9,11 @@ export interface PublicPeriodDto {
   id: string;
   parentId: string | null;
   topicId?: string | null;
+  topicName?: string | null;
+  topicSlug?: string | null;
+  topicDescription?: string | null;
+  topicDisplayOrder?: number | null;
+  isVirtualTopic?: boolean;
   slug: string;
   name: string;
   timeLabel: string;

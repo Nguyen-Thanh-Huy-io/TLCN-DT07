@@ -73,7 +73,7 @@ function makeTimeline(overrides: Partial<TimelineItem>): TimelineItem {
 }
 
 describe('timeline-hierarchy.util', () => {
-  it('dựng cây N tầng, gộp dòng trùng tên vào node cha và hỗ trợ thu/mở nhánh con độc lập', () => {
+  it('dựng cây 2 tầng đồng nhất: mọi Topic đều là hàng NODE, mọi Timeline đều là EXTRA_TIMELINE ở depth + 1', () => {
     const items = [
       makeTimeline({
         id: 'tl-vn',
@@ -120,56 +120,59 @@ describe('timeline-hierarchy.util', () => {
       UNCATEGORIZED_TIMELINE_GROUP_ID,
     ]);
 
-    // Nhánh gốc Việt Nam: gộp timeline trùng tên lên chính node và tính tổng đệ quy
+    // Mọi Topic (kể cả gốc, trung gian và lá) đều là thư mục NODE với primaryTimeline = null
     const vnNode = tree[0];
-    expect(vnNode.primaryTimeline?.id).toBe('tl-vn');
+    expect(vnNode.primaryTimeline).toBeNull();
+    expect(vnNode.extraTimelines.map((t) => t.id)).toEqual(['tl-vn']);
     expect(vnNode.hasCollapsibleChildren).toBe(true);
     expect(vnNode.totalTimelines).toBe(4);
     expect(vnNode.totalNodes).toBe(15);
 
-    // Nhánh con trung gian "Lịch sử Cổ đại & Trung đại" cũng thu/mở được độc lập
     const ancientNode = vnNode.children[0];
-    expect(ancientNode.primaryTimeline?.id).toBe('tl-ancient');
+    expect(ancientNode.primaryTimeline).toBeNull();
+    expect(ancientNode.extraTimelines.map((t) => t.id)).toEqual(['tl-ancient']);
     expect(ancientNode.hasCollapsibleChildren).toBe(true);
     expect(ancientNode.children.map((c) => c.id)).toEqual([
       'topic-van-lang',
       'topic-primitive',
     ]);
+    expect(ancientNode.children[0].primaryTimeline).toBeNull();
+    expect(ancientNode.children[0].extraTimelines.map((t) => t.id)).toEqual(['tl-hung']);
+    expect(ancientNode.children[1].primaryTimeline).toBeNull();
+    expect(ancientNode.children[1].extraTimelines.map((t) => t.id)).toEqual(['tl-primitive']);
 
     expect(collectCollapsibleNodeIds(tree)).toEqual([
       'era-vn',
       'era-vn-ancient',
+      'topic-van-lang',
+      'topic-primitive',
       'era-world',
       UNCATEGORIZED_TIMELINE_GROUP_ID,
     ]);
 
-    // Khi mở hết
+    // Khi mở hết: mọi Topic là NODE, mọi Timeline là EXTRA_TIMELINE ở depth + 1
     const expandedRows = flattenTimelineTree(tree, {});
-    expect(expandedRows.map((r) => r.title)).toEqual([
-      'Lịch sử Việt Nam',
-      'Lịch sử Cổ đại & Trung đại',
-      'Thời đại Hùng Vương',
-      'Thời kỳ Nguyên thủy',
-      'Lịch sử Thế giới',
-      'Cách mạng Công nghiệp',
-      'Chưa gắn chủ đề',
-      'Chưa gắn thời kỳ',
+    expect(expandedRows.map((r) => [r.rowKind, r.title, r.depth])).toEqual([
+      [TimelineRowKind.NODE, 'Lịch sử Việt Nam', 0],
+      [TimelineRowKind.EXTRA_TIMELINE, 'Lịch sử Việt Nam', 1],
+      [TimelineRowKind.NODE, 'Lịch sử Cổ đại & Trung đại', 1],
+      [TimelineRowKind.EXTRA_TIMELINE, 'Lịch sử Cổ đại & Trung đại', 2],
+      [TimelineRowKind.NODE, 'Văn Lang – Âu Lạc', 2],
+      [TimelineRowKind.EXTRA_TIMELINE, 'Thời đại Hùng Vương', 3],
+      [TimelineRowKind.NODE, 'Thời kỳ Nguyên thủy', 2],
+      [TimelineRowKind.EXTRA_TIMELINE, 'Thời kỳ Nguyên thủy', 3],
+      [TimelineRowKind.NODE, 'Lịch sử Thế giới', 0],
+      [TimelineRowKind.EXTRA_TIMELINE, 'Cách mạng Công nghiệp', 1],
+      [TimelineRowKind.NODE, 'Chưa gắn chủ đề', 0],
+      [TimelineRowKind.EXTRA_TIMELINE, 'Chưa gắn thời kỳ', 1],
     ]);
 
-    // Không lặp badge tên cha khi tiêu đề trùng tên topic
-    const vnRow = expandedRows.find((r) => r.nodeId === 'era-vn');
-    expect(vnRow?.showParentBadge).toBe(false);
-    // Khi tên khác (Thời đại Hùng Vương thuộc Văn Lang - Âu Lạc) thì hiện ngữ cảnh
-    const hungRow = expandedRows.find((r) => r.nodeId === 'topic-van-lang');
-    expect(hungRow?.showParentBadge).toBe(true);
-    expect(hungRow?.parentName).toBe('Văn Lang – Âu Lạc');
-    expect(hungRow?.depth).toBe(2);
-
-    // Thu gọn riêng nhánh con trung gian era-vn-ancient -> ẩn 2 con của nó nhưng giữ era-vn mở
+    // Thu gọn riêng nhánh con trung gian era-vn-ancient -> ẩn timeline trực tiếp & con của nó
     const partialCollapsed = flattenTimelineTree(tree, {
       'era-vn-ancient': true,
     });
     expect(partialCollapsed.map((r) => r.title)).toEqual([
+      'Lịch sử Việt Nam',
       'Lịch sử Việt Nam',
       'Lịch sử Cổ đại & Trung đại',
       'Lịch sử Thế giới',

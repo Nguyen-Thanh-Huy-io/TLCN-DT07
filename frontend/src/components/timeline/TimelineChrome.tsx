@@ -4,7 +4,7 @@ import { KeyboardKey } from '@/constants/enums';
 import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X, Bookmark, Compass, LayoutList, Search, SlidersHorizontal, ChevronDown, Layers, ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { TimelineFacetKey, type Era, type TimeNode, type TimelineEvent } from './sk-adapter';
+import { TimelineFacetKey, type Era, type SubEra, type TimeNode, type TimelineEvent } from './sk-adapter';
 import { AttachedArticlesList } from './AttachedArticlesList';
 import { ArticlePreviewContent } from './ArticlePreviewContent';
 import type { PublicRelatedArticleChipDto } from '@/services/entities/landing.dto';
@@ -410,6 +410,101 @@ export function compactPeriod(label: string): string {
   return `${from}${fromEra ? ` ${fromEra}` : ""}–${to}${toEra ? ` ${toEra}` : ""}`;
 }
 
+const MINIMAP_MAX_INDENT_DEPTH = 4;
+const MINIMAP_INDENT_STEP_PX = 12;
+
+function isMinimapBranchActive(
+  sub: SubEra,
+  activeId: string,
+  childrenMap: ReadonlyMap<string, SubEra[]>,
+  visited: Set<string>,
+): boolean {
+  if (sub.id === activeId || sub.alternateTimelines?.some((alt) => alt.id === activeId)) {
+    return true;
+  }
+  if (visited.has(sub.id)) return false;
+  visited.add(sub.id);
+  const children = childrenMap.get(sub.id) ?? [];
+  return children.some((child) => isMinimapBranchActive(child, activeId, childrenMap, visited));
+}
+
+function buildMinimapTreeData(era: Era): {
+  roots: SubEra[];
+  childrenMap: Map<string, SubEra[]>;
+  activeNodeCountById: Map<string, number>;
+} {
+  const sourceSubs = era.tocSubEras && era.tocSubEras.length > 0 ? era.tocSubEras : era.subEras;
+  const byId = new Set(sourceSubs.map((s) => s.id));
+  const childrenMap = new Map<string, SubEra[]>();
+  const roots: SubEra[] = [];
+  const activeNodeCountById = new Map<string, number>();
+
+  for (const s of sourceSubs) {
+    activeNodeCountById.set(s.id, s.timeNodes.length);
+    const parentId = s.parentId ?? null;
+    if (!parentId || parentId === era.id || !byId.has(parentId) || parentId === s.id) {
+      roots.push(s);
+      continue;
+    }
+    const list = childrenMap.get(parentId) ?? [];
+    list.push(s);
+    childrenMap.set(parentId, list);
+  }
+  return { roots, childrenMap, activeNodeCountById };
+}
+
+function renderMinimapSubBranch(
+  nodes: readonly SubEra[],
+  depth: number,
+  active: string,
+  childrenMap: ReadonlyMap<string, SubEra[]>,
+  activeNodeCountById: ReadonlyMap<string, number>,
+  visited: Set<string>,
+  onJumpSubEra: (subEraId: string) => void,
+): ReactNode {
+  return nodes.map((s) => {
+    if (visited.has(s.id)) return null;
+    visited.add(s.id);
+    const children = childrenMap.get(s.id) ?? [];
+    const representsTopic =
+      Boolean(s.isVirtualTopic) || Boolean(s.alternateTimelines && s.alternateTimelines.length > 1);
+    const label = representsTopic ? s.topicName?.trim() || s.title : s.title;
+    const isActive = isMinimapBranchActive(s, active, childrenMap, new Set());
+    const directCount = activeNodeCountById.get(s.id) ?? s.timeNodes.length;
+    const indentPx = Math.min(depth, MINIMAP_MAX_INDENT_DEPTH) * MINIMAP_INDENT_STEP_PX;
+
+    return (
+      <div key={s.id}>
+        <Button
+          className={isActive ? "sk-active" : ""}
+          style={indentPx > 0 ? { paddingLeft: indentPx } : undefined}
+          onClick={() => onJumpSubEra(s.id)}
+          title={`${label} — ${directCount} mốc`}
+        >
+          <span className="sk-tree-dot" />
+          <span className="sk-tree-name">
+            {sidebarName(label)}
+            <small>
+              {s.periodLabel ? `${compactPeriod(s.periodLabel)} · ` : ''}
+              {directCount} mốc
+            </small>
+          </span>
+        </Button>
+        {children.length > 0 &&
+          renderMinimapSubBranch(
+            children,
+            depth + 1,
+            active,
+            childrenMap,
+            activeNodeCountById,
+            visited,
+            onJumpSubEra,
+          )}
+      </div>
+    );
+  });
+}
+
 export function Minimap({
   eras,
   active,
@@ -437,6 +532,7 @@ export function Minimap({
       {eras.map((e, i) => {
         const open = isOpen(e.id);
         const nodeCount = e.subEras.reduce((n, s) => n + s.timeNodes.length, 0);
+        const treeData = open ? buildMinimapTreeData(e) : null;
         return (
           <div className={`sk-tree-era ${open ? "sk-open" : ""}`} key={e.id}>
             <div className="sk-tree-parent-row">
@@ -459,25 +555,17 @@ export function Minimap({
                 <ChevronDown size={14} />
               </Button>
             </div>
-            {open && (
+            {open && treeData && (
               <div className="sk-tree-children">
-                {e.subEras.map((s) => (
-                  <Button
-                    key={s.id}
-                    className={active === s.id ? "sk-active" : ""}
-                    onClick={() => onJumpSubEra(s.id)}
-                    title={`${s.title} — ${s.timeNodes.length} mốc`}
-                  >
-                    <span className="sk-tree-dot" />
-                    <span className="sk-tree-name">
-                      {sidebarName(s.title)}
-                      <small>
-                        {s.periodLabel ? `${compactPeriod(s.periodLabel)} · ` : ''}
-                        {s.timeNodes.length} mốc
-                      </small>
-                    </span>
-                  </Button>
-                ))}
+                {renderMinimapSubBranch(
+                  treeData.roots,
+                  0,
+                  active,
+                  treeData.childrenMap,
+                  treeData.activeNodeCountById,
+                  new Set([e.id]),
+                  onJumpSubEra,
+                )}
               </div>
             )}
           </div>

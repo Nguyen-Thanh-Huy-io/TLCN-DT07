@@ -257,15 +257,42 @@ export async function fetchPeriodBySlug(slug: string): Promise<PublicPeriodDetai
   );
 
   const parent = period.parentId ? (allPeriods.find((p) => p.id === period.parentId) ?? null) : null;
-  const directChildPeriods = allPeriods
+  const rawDirectChildren = allPeriods
     .filter((p) => p.parentId === period.id)
     .sort(comparePeriodOrder);
+  const seenChildTopics = new Set<string>();
+  const directChildPeriods = rawDirectChildren.filter((p) => {
+    const key = p.topicId?.trim() || p.id;
+    if (seenChildTopics.has(key)) return false;
+    seenChildTopics.add(key);
+    return true;
+  });
 
   const childBranchMeta = directChildPeriods.map((c) => {
-    const branchSlugs = new Set([c.slug, ...collectDescendantPeriods(allPeriods, c.id).map((sub) => sub.slug)]);
+    const childTopicKey = c.topicId?.trim();
+    const siblingChildren = childTopicKey
+      ? rawDirectChildren.filter((item) => item.topicId?.trim() === childTopicKey)
+      : [c];
+    const branchSlugs = new Set<string>();
+    for (const sib of siblingChildren) {
+      if (sib.slug) branchSlugs.add(sib.slug);
+      for (const sub of collectDescendantPeriods(allPeriods, sib.id)) {
+        if (sub.slug) branchSlugs.add(sub.slug);
+      }
+    }
     const childTimeline = summaryTimelines.find((t) => t.id === c.id);
-    const branchTopicIds = collectDescendantTopicIds(topics, childTimeline?.topicId);
-    return { child: c, branchSlugs, branchTopicIds };
+    const branchTopicIds = collectDescendantTopicIds(
+      topics,
+      childTimeline?.topicId ?? c.topicId,
+    );
+    return {
+      child: {
+        ...c,
+        name: c.topicName?.trim() || c.name,
+      },
+      branchSlugs,
+      branchTopicIds,
+    };
   });
 
   const attachStageId = (item: PublicEventSummaryDto): PublicEventSummaryDto => {

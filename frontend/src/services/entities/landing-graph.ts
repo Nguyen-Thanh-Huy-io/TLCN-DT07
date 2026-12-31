@@ -250,9 +250,74 @@ export function buildDefaultTimelineByTopicId(
   return byTopicId;
 }
 
+interface TopicMetaFields {
+  eyebrow: string | null;
+  description: string | null;
+  displayOrder: number | null;
+}
+
+function readTopicMeta(topic: PublicTopicRef | undefined): TopicMetaFields {
+  if (!topic) return { eyebrow: null, description: null, displayOrder: null };
+  const rec = topic as unknown as Record<string, unknown>;
+  const eyebrow = typeof rec.eyebrow === 'string' ? rec.eyebrow : null;
+  const description = typeof rec.description === 'string' ? rec.description : null;
+  const displayOrder =
+    typeof rec.displayOrder === 'number' && Number.isFinite(rec.displayOrder)
+      ? rec.displayOrder
+      : null;
+  return { eyebrow, description, displayOrder };
+}
+
+function createVirtualTopicPeriod(topic: PublicTopicRef): PublicPeriodDto {
+  const meta = readTopicMeta(topic);
+  return {
+    id: topic.id,
+    parentId: null,
+    slug: '',
+    name: topic.name,
+    timeLabel: meta.eyebrow?.trim() ?? '',
+    displayOrder: meta.displayOrder ?? 0,
+    startYear: 0,
+    endYear: null,
+    description: meta.description,
+    coverImageUrl: null,
+    totalArticleCount: 0,
+    topicId: topic.id,
+    topicName: topic.name,
+    topicSlug: topic.slug,
+    topicDescription: meta.description,
+    topicDisplayOrder: meta.displayOrder,
+    isVirtualTopic: true,
+  };
+}
+
+function collectMissingAncestorTopics(
+  timelines: readonly PublicTimeline[],
+  topicById: ReadonlyMap<string, PublicTopicRef>,
+  periodIdByTopicId: ReadonlyMap<string, string>,
+): PublicTopicRef[] {
+  const virtualTopics = new Map<string, PublicTopicRef>();
+  for (const t of timelines) {
+    const linkedTopic = t.topic ?? (t.topicId ? topicById.get(t.topicId) : undefined);
+    let curId = linkedTopic?.parentId ?? null;
+    const seen = new Set<string>();
+    while (curId && !seen.has(curId)) {
+      seen.add(curId);
+      const ancestor = topicById.get(curId);
+      if (!ancestor) break;
+      if (!periodIdByTopicId.has(ancestor.id) && !virtualTopics.has(ancestor.id)) {
+        virtualTopics.set(ancestor.id, ancestor);
+      }
+      curId = ancestor.parentId ?? null;
+    }
+  }
+  return Array.from(virtualTopics.values());
+}
+
 /**
- * Period cha/con suy đệ quy theo cây Topic (`Timeline.topic.parentId` leo lên tổ tiên gần nhất có Timeline),
- * sắp xếp hoàn toàn theo `displayOrder` CMS và lấy nhãn phụ `timeLabel` từ `topic.eyebrow` (không tự quét năm).
+ * Period cha/con suy đệ quy theo cây Topic (`Timeline.topic.parentId` leo lên tổ tiên gần nhất có Timeline
+ * hoặc Topic tổ tiên ảo khi Topic cha có 0 Timeline trực tiếp),
+ * sắp xếp hoàn toàn theo `displayOrder` CMS và lấy nhãn phụ `timeLabel` từ `topic.eyebrow`.
  */
 export function buildPeriods(timelines: PublicTimeline[], topics: PublicTopicRef[] = []): PublicPeriodDto[] {
   const topicById = new Map<string, PublicTopicRef>(topics.map((t) => [t.id, t]));
@@ -265,19 +330,45 @@ export function buildPeriods(timelines: PublicTimeline[], topics: PublicTopicRef
   const periodIdByTopicId = new Map<string, string>(
     Array.from(defaultTimelineByTopicId.entries(), ([topicId, tl]) => [topicId, tl.id]),
   );
-  return timelines
-    .map((t) => {
-      const linkedTopic = t.topic ?? (t.topicId ? topicById.get(t.topicId) : undefined);
-      const parentTopicId = linkedTopic?.parentId ?? null;
-      const parentId = findNearestTimelinePeriodId(parentTopicId, topicById, periodIdByTopicId, t.topicId);
-      const topicEyebrow = (linkedTopic as { eyebrow?: string | null } | undefined)?.eyebrow;
-      return {
-        ...periodFromTimeline(t, topicEyebrow),
-        parentId,
-        topicId: t.topicId ?? linkedTopic?.id ?? null,
-      };
-    })
-    .sort(comparePeriodOrder);
+
+  const missingAncestors = collectMissingAncestorTopics(timelines, topicById, periodIdByTopicId);
+  for (const ancestor of missingAncestors) {
+    periodIdByTopicId.set(ancestor.id, ancestor.id);
+  }
+
+  const realPeriods: PublicPeriodDto[] = timelines.map((t) => {
+    const linkedTopic = t.topic ?? (t.topicId ? topicById.get(t.topicId) : undefined);
+    const parentTopicId = linkedTopic?.parentId ?? null;
+    const resolvedTopicId = t.topicId ?? linkedTopic?.id ?? null;
+    const parentId = findNearestTimelinePeriodId(
+      parentTopicId,
+      topicById,
+      periodIdByTopicId,
+      resolvedTopicId,
+    );
+    const meta = readTopicMeta(linkedTopic);
+    return {
+      ...periodFromTimeline(t, meta.eyebrow),
+      parentId,
+      topicId: resolvedTopicId,
+      topicName: linkedTopic?.name ?? null,
+      topicSlug: linkedTopic?.slug ?? null,
+      topicDescription: meta.description,
+      topicDisplayOrder: meta.displayOrder,
+    };
+  });
+
+  const virtualPeriods: PublicPeriodDto[] = missingAncestors.map((ancestor) => ({
+    ...createVirtualTopicPeriod(ancestor),
+    parentId: findNearestTimelinePeriodId(
+      ancestor.parentId ?? null,
+      topicById,
+      periodIdByTopicId,
+      ancestor.id,
+    ),
+  }));
+
+  return [...realPeriods, ...virtualPeriods].sort(comparePeriodOrder);
 }
 
 export function countUniqueNodeArticleSlugs(t: Pick<PublicTimeline, 'nodes'>): number {

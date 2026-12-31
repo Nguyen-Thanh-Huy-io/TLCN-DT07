@@ -6,6 +6,8 @@ import { Landmark } from "lucide-react";
 import { TocDrawer } from "@/components/common/TocDrawer";
 import { EventDetailModal, FilterBar, FilterSheet, Minimap } from "./TimelineChrome";
 import { TimelineRealmSwitch } from "./TimelineRealmSwitch";
+import { TimelineStickyProgressBar } from "./TimelineStickyProgressBar";
+import { TimelineViewMode } from "./timeline-tree.strategy";
 import {
   TimelineExplorerIntroHeader,
   TimelineExplorerMainView,
@@ -118,6 +120,18 @@ export function TimelineExplorer({
           )}
 
           <main className="sk-timeline-main" ref={canvasRef} data-tour="timeline-canvas">
+            {state.viewMode === TimelineViewMode.VERTICAL &&
+              !state.isServerSearchActive &&
+              !state.isBlockingRealmLoading &&
+              !state.isBlockingRealmError &&
+              state.eras.length > 0 && (
+                <TimelineStickyProgressBar
+                  eras={state.eras}
+                  active={state.active}
+                  progress={progress}
+                  onFocusToc={state.handleFocusFromToc}
+                />
+              )}
             <TimelineExplorerMainView
               viewMode={state.viewMode}
               isRealmLoading={state.isBlockingRealmLoading}
@@ -146,6 +160,7 @@ export function TimelineExplorer({
               onSave={state.toggleSaved}
               onSelectNode={state.setSelected}
               onActive={state.setActive}
+              onFocusToc={state.handleFocusFromToc}
               onReset={state.reset}
               loadingSubSlug={state.loadingSubSlug}
               nodeLoadErrorBySlug={state.nodeLoadErrorBySlug}

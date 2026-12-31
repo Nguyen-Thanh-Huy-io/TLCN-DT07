@@ -26,6 +26,7 @@ import {
   buildCompareScopeOptions,
   buildCompareViewRows,
   parseOptionalYear,
+  resolveCompareOptionAncestorPath,
   resolveDefaultComparePair,
   type CompareScopeOption,
 } from './timeline-compare.util';
@@ -189,6 +190,8 @@ export function TimelineCompareView({
   const viewRows = useMemo(() => buildCompareViewRows(data.rows), [data.rows]);
   const leftTitle = optionTitle(leftScopeId);
   const rightTitle = optionTitle(rightScopeId);
+  const leftAncestorPath = resolveCompareOptionAncestorPath(leftScopeId, optionById);
+  const rightAncestorPath = resolveCompareOptionAncestorPath(rightScopeId, optionById);
 
   if (options.length === 0) {
     return (
@@ -287,11 +290,32 @@ export function TimelineCompareView({
       <div className="sk-cmp-grid">
         <div className="sk-cmp-head">
           <div className="sk-cmp-head-side is-left">
-            <strong>{leftTitle}</strong>
+            <div className="min-w-0">
+              {leftAncestorPath && (
+                <span className="block truncate text-[10px] font-medium text-[#7A5B44]">
+                  {leftAncestorPath}
+                </span>
+              )}
+              <strong>{leftTitle}</strong>
+            </div>
           </div>
-          <div className="sk-cmp-head-axis">Năm</div>
+          <div className="sk-cmp-head-axis">
+            <span>Năm</span>
+            {data.totalYears > 0 && (
+              <span className="block text-[10px] font-semibold tracking-normal text-[#8C7056] tabular-nums">
+                {viewRows.length}/{data.totalYears}
+              </span>
+            )}
+          </div>
           <div className="sk-cmp-head-side is-right">
-            <strong>{rightTitle}</strong>
+            <div className="min-w-0">
+              {rightAncestorPath && (
+                <span className="block truncate text-[10px] font-medium text-[#7A5B44]">
+                  {rightAncestorPath}
+                </span>
+              )}
+              <strong>{rightTitle}</strong>
+            </div>
           </div>
         </div>
 

@@ -301,9 +301,15 @@ export function buildCompareScopeOptions(
     out.push(option);
   };
 
-  for (const realm of realmSummaries) pushRoot(realm.id, realm.title, realm.periodLabel, true);
-  for (const era of rootEras) pushRoot(era.id, era.title, era.periodLabel, false);
-  for (const era of rootEras) appendEraChildren(era, out, seenIds, nodeById);
+  for (const realm of realmSummaries) {
+    pushRoot(realm.topicId ?? realm.id, realm.title, realm.periodLabel, true);
+  }
+  for (const era of rootEras) {
+    pushRoot(era.topicId ?? era.id, era.title, era.periodLabel, false);
+  }
+  for (const era of rootEras) {
+    appendEraChildren({ ...era, id: era.topicId ?? era.id }, out, seenIds, nodeById);
+  }
   return orderHierarchyPreOrder(out);
 }
 
@@ -340,7 +346,7 @@ function appendPeriodDescendants(
       id: scopeId,
       parentId: parentScopeId,
       rootId: ctx.rootId,
-      title: child.name,
+      title: child.topicName?.trim() || child.name,
       parentTitle: parentNode?.title,
       subtitle: child.timeLabel || undefined,
       depth: (parentNode?.depth ?? 0) + 1,
@@ -389,39 +395,51 @@ export function buildCompareScopeOptionsFromPeriods(
   const childrenByParent = groupPeriodsByParent(periods);
 
   for (const realm of realmSummaries) {
-    const rootId = realm.id.trim();
-    if (!rootId || seenIds.has(rootId)) continue;
+    const rootScopeId = (realm.topicId ?? realm.id).trim();
+    if (!rootScopeId || seenIds.has(rootScopeId)) continue;
     const option: CompareScopeOption = {
-      id: rootId,
+      id: rootScopeId,
       parentId: null,
-      rootId,
+      rootId: rootScopeId,
       title: realm.title,
       subtitle: realm.periodLabel || undefined,
       depth: 0,
       isRealmSummary: true,
     };
-    seenIds.add(rootId);
-    nodeById.set(rootId, option);
+    seenIds.add(rootScopeId);
+    nodeById.set(rootScopeId, option);
     out.push(option);
   }
 
   for (const realm of realmSummaries) {
-    const rootId = realm.id.trim();
-    if (!rootId || !nodeById.has(rootId)) continue;
-    visitedPeriods.add(rootId);
-    appendPeriodDescendants(
-      {
-        childrenByParent,
-        out,
-        seenIds,
-        nodeById,
-        parentIds,
-        visitedPeriods,
-        rootId,
-      },
-      rootId,
-      rootId,
-    );
+    const rootScopeId = (realm.topicId ?? realm.id).trim();
+    if (!rootScopeId || !nodeById.has(rootScopeId)) continue;
+    const realmTopicKey = realm.topicId?.trim();
+    const siblingRootIds = periods
+      .filter(
+        (period) =>
+          !period.parentId &&
+          (period.id === realm.id || (realmTopicKey && period.topicId?.trim() === realmTopicKey)),
+      )
+      .map((period) => period.id);
+    const traversalRootIds = siblingRootIds.length > 0 ? siblingRootIds : [realm.id];
+    for (const startPeriodId of traversalRootIds) {
+      if (visitedPeriods.has(startPeriodId)) continue;
+      visitedPeriods.add(startPeriodId);
+      appendPeriodDescendants(
+        {
+          childrenByParent,
+          out,
+          seenIds,
+          nodeById,
+          parentIds,
+          visitedPeriods,
+          rootId: rootScopeId,
+        },
+        startPeriodId,
+        rootScopeId,
+      );
+    }
   }
 
   markParentHasChildren(out, parentIds);
@@ -432,6 +450,32 @@ export function buildCompareScopeOptionsFromPeriods(
  * Mặc định chọn 2 nhánh gốc khác nhau; ưu tiên các nhánh thuộc `realmSummaries`
  * hoặc đã có nhánh con trước các dòng thời gian đơn lẻ chưa phân nhóm.
  */
+export function resolveCompareOptionAncestorPath(
+  id: string,
+  optionById: ReadonlyMap<string, CompareScopeOption>,
+): string | null {
+  const current = optionById.get(id);
+  if (!current?.parentId) return null;
+
+  const ancestors: string[] = [];
+  const visited = new Set<string>([id]);
+  let parentId: string | null = current.parentId;
+  while (parentId && !visited.has(parentId)) {
+    visited.add(parentId);
+    const parent = optionById.get(parentId);
+    if (!parent) break;
+    ancestors.push(parent.title);
+    parentId = parent.parentId;
+  }
+
+  if (ancestors.length === 0) return null;
+  const ordered = ancestors.reverse();
+  if (ordered.length > 2) {
+    return `${ordered[0]} › … › ${ordered[ordered.length - 1]}`;
+  }
+  return ordered.join(' › ');
+}
+
 export function resolveDefaultComparePair(
   options: readonly CompareScopeOption[],
 ): [string, string] {

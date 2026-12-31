@@ -222,23 +222,23 @@ describe('Quiz & QuestionBank ownership UI', () => {
     lockedButtons.forEach((btn) => expect(btn).toBeDisabled());
   });
 
-  it('QuizManagementView enables emergency delete only (no edit) for SUPERADMIN', () => {
+  it('QuizManagementView keeps edit hidden and delete disabled for SUPERADMIN on others quizzes', () => {
     mockUseAuthSession.mockReturnValue({ id: 'sa-1', role: USER_ROLE.SUPERADMIN });
     render(<QuizManagementView />);
 
     expect(screen.queryByTitle('Chỉnh sửa đề thi')).toBeNull();
-    const deleteBtns = screen.getAllByTitle('Xóa khẩn cấp (Quản trị hệ thống)');
+    const deleteBtns = screen.getAllByTitle(QUIZ_READONLY_TOOLTIP);
     expect(deleteBtns).toHaveLength(2);
-    deleteBtns.forEach((btn) => expect(btn).not.toBeDisabled());
+    deleteBtns.forEach((btn) => expect(btn).toBeDisabled());
   });
 
-  it('QuestionBankTable enables emergency delete only (no edit) for SUPERADMIN', () => {
+  it('QuestionBankTable keeps edit hidden and delete disabled for SUPERADMIN on others questions', () => {
     mockUseAuthSession.mockReturnValue({ id: 'sa-1', role: USER_ROLE.SUPERADMIN });
     render(<QuestionBankTable facade={makeQuestionFacade()} />);
 
     expect(screen.queryByTitle('Sửa câu hỏi')).toBeNull();
-    const deleteBtns = screen.getAllByTitle('Xóa khẩn cấp (Quản trị hệ thống)');
+    const deleteBtns = screen.getAllByTitle(QUESTION_READONLY_TOOLTIP);
     expect(deleteBtns).toHaveLength(2);
-    deleteBtns.forEach((btn) => expect(btn).not.toBeDisabled());
+    deleteBtns.forEach((btn) => expect(btn).toBeDisabled());
   });
 });

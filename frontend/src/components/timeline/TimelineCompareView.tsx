@@ -27,6 +27,7 @@ import {
   buildCompareViewRows,
   parseOptionalYear,
   resolveDefaultComparePair,
+  type CompareScopeOption,
 } from './timeline-compare.util';
 
 export interface TimelineCompareViewProps {
@@ -36,6 +37,7 @@ export interface TimelineCompareViewProps {
   readonly onSave: (eventId: string) => void;
   readonly saved: readonly string[];
   readonly realmSummaries?: readonly TimelineRealmSummary[];
+  readonly compareScopeOptions?: readonly CompareScopeOption[];
   readonly searchQuery?: string;
   readonly categoryIds?: readonly string[];
   readonly tagIds?: readonly string[];
@@ -76,13 +78,17 @@ export function TimelineCompareView({
   onSave,
   saved,
   realmSummaries,
+  compareScopeOptions,
   searchQuery,
   categoryIds = EMPTY_IDS,
   tagIds = EMPTY_IDS,
 }: TimelineCompareViewProps) {
   const options = useMemo(
-    () => buildCompareScopeOptions(rootEras, realmSummaries),
-    [rootEras, realmSummaries],
+    () =>
+      compareScopeOptions && compareScopeOptions.length > 0
+        ? compareScopeOptions
+        : buildCompareScopeOptions(rootEras, realmSummaries),
+    [compareScopeOptions, rootEras, realmSummaries],
   );
   const [defaultLeft, defaultRight] = useMemo(
     () => resolveDefaultComparePair(options),
@@ -93,7 +99,7 @@ export function TimelineCompareView({
 
   const [pickedLeft, setLeftScopeId] = useState<string | null>(null);
   const [pickedRight, setRightScopeId] = useState<string | null>(null);
-  const [mode, setMode] = useState<TimelineCompareMode>(TimelineCompareMode.OVERLAP_ONLY);
+  const [mode, setMode] = useState<TimelineCompareMode>(TimelineCompareMode.ALL_YEARS);
   const [yearFromInput, setYearFromInput] = useState('');
   const [yearToInput, setYearToInput] = useState('');
   const [data, setData] = useState<CompareDataState>(INITIAL_DATA);
@@ -366,14 +372,14 @@ export function TimelineCompareView({
 
         <div className="sk-cmp-filter-bar">
           <div className="sk-cmp-mode-tabs" role="tablist" aria-label="Chế độ lọc năm">
-            {renderModeTab(TimelineCompareMode.OVERLAP_ONLY, `Chỉ năm giao thoa (${data.overlapYearsCount})`)}
-            {renderModeTab(TimelineCompareMode.ALL_YEARS, `Tất cả các năm (${data.totalYears})`)}
+            {renderModeTab(TimelineCompareMode.OVERLAP_ONLY, 'Chỉ năm giao thoa')}
+            {renderModeTab(TimelineCompareMode.ALL_YEARS, 'Tất cả các năm')}
           </div>
           <div className="sk-cmp-year-range">
             <CalendarRange size={14} className="sk-cmp-range-icon" />
-            <input type="number" inputMode="numeric" value={yearFromInput} onChange={(e) => setYearFromInput(e.target.value)} placeholder="Từ năm (vd. -500)" aria-label="So sánh từ năm" />
+            <input type="number" inputMode="numeric" value={yearFromInput} onChange={(e) => setYearFromInput(e.target.value)} placeholder="Từ năm" aria-label="So sánh từ năm" />
             <span>–</span>
-            <input type="number" inputMode="numeric" value={yearToInput} onChange={(e) => setYearToInput(e.target.value)} placeholder="Đến năm (vd. 1975)" aria-label="So sánh đến năm" />
+            <input type="number" inputMode="numeric" value={yearToInput} onChange={(e) => setYearToInput(e.target.value)} placeholder="Đến năm" aria-label="So sánh đến năm" />
             {hasYearBounds && (
               <button type="button" className="sk-cmp-clear-years" aria-label="Xóa lọc khoảng năm" onClick={() => { setYearFromInput(''); setYearToInput(''); }}>
                 <X size={13} />

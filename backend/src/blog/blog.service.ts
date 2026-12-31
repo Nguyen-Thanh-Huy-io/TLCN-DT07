@@ -316,7 +316,6 @@ export class BlogService {
         existing.postType,
         existing.status,
         existing.createdAt,
-        requesterRole,
       );
     }
     const effectiveDto = this.resolveEffectiveUpdateDto(

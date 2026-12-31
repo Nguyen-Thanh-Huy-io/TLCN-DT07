@@ -27,7 +27,6 @@ const OWNERSHIP_ENFORCED_MODELS: ReadonlySet<ManagedContentModel> = new Set([
 ]);
 
 const HTTP_PATCH_METHOD = 'PATCH';
-const HTTP_DELETE_METHOD = 'DELETE';
 const STATUS_FIELD_KEY = 'status';
 
 export function isOwnershipEnforcedModel(model?: ManagedContentModel): boolean {
@@ -140,7 +139,7 @@ export function canArchiveOwnedContent(
   ownerRole?: string | null,
 ): boolean {
   if (isSuperAdminActor(actor)) {
-    return true;
+    return false;
   }
   if (ownerId && actor?.userId && actor.userId === ownerId) {
     return true;
@@ -187,8 +186,7 @@ export async function resolveOwnerRoleForArchive(
 
 /**
  * Chặn ghi (`PATCH` / `DELETE` / đề xuất bản sửa `PROPOSE`) trên bài của tác giả khác:
- * - `SUPERADMIN` (Quản trị hệ thống): tách bạch biên tập — chỉ được xóa khẩn cấp (`DELETE`)
- *   hoặc lưu trữ / khôi phục lưu trữ thuần trạng thái; KHÔNG được chỉnh sửa nội dung.
+ * - `SUPERADMIN` (Quản trị hệ thống): tách bạch biên tập — chỉ đọc giám sát, KHÔNG được tạo/sửa/lưu trữ/xóa nội dung biên tập.
  * - `ADMIN` (Quản lý nội dung): được sửa/xóa bài của chính mình, hoặc lưu trữ / khôi phục lưu trữ
  *   thuần trạng thái trên bài của `MODERATOR` / `USER` / legacy (`createdBy = null`).
  * - `MODERATOR` (Biên tập viên): chỉ được sửa/xóa/đề xuất bản sửa trên bài của chính mình.
@@ -205,9 +203,6 @@ export function assertCanWriteManagedContent(
     record.status,
   );
   if (isSuperAdminActor(actor)) {
-    if (method === HTTP_DELETE_METHOD || isArchiveToggle) {
-      return;
-    }
     throw new ForbiddenException(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
   }
   if (isContentOwner(record, actor)) {

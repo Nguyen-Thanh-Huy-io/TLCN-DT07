@@ -40,6 +40,7 @@ export interface TimelineRealmSummaryDto {
 
 export interface TimelineRealmBundleDto {
   readonly periods: PublicPeriodDto[];
+  readonly summaryPeriods: PublicPeriodDto[];
   readonly events: PublicEventSummaryDto[];
   readonly availableRealms: TimelineRealmSummaryDto[];
   readonly categories: PublicCategory[];
@@ -165,7 +166,14 @@ export async function fetchTimelineRealmBundle(
   const availableRealms = buildAvailableRealmsFromSummary(summaryTimelines, summaryPeriods);
 
   if (availableRealms.length === 0) {
-    return { periods: [], events: [], availableRealms, categories, resolvedRealmId: null };
+    return {
+      periods: [],
+      summaryPeriods,
+      events: [],
+      availableRealms,
+      categories,
+      resolvedRealmId: null,
+    };
   }
 
   const normalizedTarget = targetRealmId?.trim();
@@ -174,6 +182,7 @@ export async function fetchTimelineRealmBundle(
     const graph = createLightweightGraph(fullTimelines, topics, categories);
     return {
       periods: graph.periods,
+      summaryPeriods,
       events: buildCuratedTimelineEvents(graph),
       availableRealms,
       categories,
@@ -193,7 +202,14 @@ export async function fetchTimelineRealmBundle(
       : undefined);
 
   if (!resolvedRealm) {
-    return { periods: [], events: [], availableRealms, categories, resolvedRealmId: null };
+    return {
+      periods: [],
+      summaryPeriods,
+      events: [],
+      availableRealms,
+      categories,
+      resolvedRealmId: null,
+    };
   }
 
   const rootPeriod = summaryPeriods.find((period) => period.id === resolvedRealm.id);
@@ -207,6 +223,7 @@ export async function fetchTimelineRealmBundle(
     const graph = createLightweightGraph(branchTimelines, topics, categories);
     return {
       periods: graph.periods,
+      summaryPeriods,
       events: buildCuratedTimelineEvents(graph),
       availableRealms,
       categories,
@@ -224,6 +241,7 @@ export async function fetchTimelineRealmBundle(
   const branchGraph = createLightweightGraph(branchTimelines, topics, categories);
   return {
     periods: branchGraph.periods,
+    summaryPeriods,
     events: buildCuratedTimelineEvents(branchGraph),
     availableRealms,
     categories,

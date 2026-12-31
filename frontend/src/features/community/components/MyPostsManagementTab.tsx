@@ -40,8 +40,7 @@ export function MyPostsManagementTab({
   onRefresh,
 }: MyPostsManagementTabProps) {
   const currentUser = useAuthSession();
-  const isReviewer =
-    currentUser?.role === UserRole.ADMIN || currentUser?.role === UserRole.SUPERADMIN;
+  const isReviewer = currentUser?.role === UserRole.ADMIN;
   const [filter, setFilter] = useState<MyPostsFilter>(MyPostsFilter.ALL);
   const [typeFilter, setTypeFilter] = useState<MyPostsTypeFilter>(MyPostsTypeFilter.ALL);
   const filterKey = `${filter}:${typeFilter}:${searchQuery.trim()}`;

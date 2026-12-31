@@ -1,4 +1,5 @@
 import type { HierarchyTreeOption } from '@/components/common/hierarchy-tree-picker.util';
+import type { PublicPeriodDto } from '@/services/entities/landing.dto';
 import type {
   PublicTimelineCompareNodeItem,
   PublicTimelineCompareRow,
@@ -227,10 +228,48 @@ function appendEraChildren(
   markParentHasChildren(out, parentIds);
 }
 
+function orderHierarchyPreOrder(
+  items: readonly CompareScopeOption[],
+): CompareScopeOption[] {
+  const childrenByParent = new Map<string, CompareScopeOption[]>();
+  const roots: CompareScopeOption[] = [];
+
+  for (const item of items) {
+    if (!item.parentId) {
+      roots.push(item);
+      continue;
+    }
+    const list = childrenByParent.get(item.parentId);
+    if (list) {
+      list.push(item);
+    } else {
+      childrenByParent.set(item.parentId, [item]);
+    }
+  }
+
+  const ordered: CompareScopeOption[] = [];
+  const visited = new Set<string>();
+  const visit = (node: CompareScopeOption) => {
+    if (visited.has(node.id)) return;
+    visited.add(node.id);
+    ordered.push(node);
+    const children = childrenByParent.get(node.id);
+    if (!children) return;
+    for (const child of children) {
+      visit(child);
+    }
+  };
+
+  for (const root of roots) visit(root);
+  for (const item of items) visit(item);
+  return ordered;
+}
+
 /**
  * Dựng cây chọn phạm vi so sánh từ danh sách realm nhẹ (`realmSummaries`) + `rootEras` đã tải.
  * Realm luôn chọn được ngay cả khi chưa tải node; id realm/giai đoạn được gửi thẳng lên server.
- * Bảo đảm toàn bộ `id` duy nhất trên cả nhánh gốc lẫn nhánh con và không có vòng lặp tự tham chiếu.
+ * Bảo đảm toàn bộ `id` duy nhất trên cả nhánh gốc lẫn nhánh con, không có vòng lặp tự tham chiếu,
+ * và sắp xếp theo thứ tự cây (pre-order DFS) để nhánh con luôn nằm ngay dưới nhánh cha.
  */
 export function buildCompareScopeOptions(
   rootEras: readonly Era[],
@@ -265,7 +304,128 @@ export function buildCompareScopeOptions(
   for (const realm of realmSummaries) pushRoot(realm.id, realm.title, realm.periodLabel, true);
   for (const era of rootEras) pushRoot(era.id, era.title, era.periodLabel, false);
   for (const era of rootEras) appendEraChildren(era, out, seenIds, nodeById);
-  return out;
+  return orderHierarchyPreOrder(out);
+}
+
+interface PeriodTreeContext {
+  readonly childrenByParent: ReadonlyMap<string, PublicPeriodDto[]>;
+  readonly out: CompareScopeOption[];
+  readonly seenIds: Set<string>;
+  readonly nodeById: Map<string, CompareScopeOption>;
+  readonly parentIds: Set<string>;
+  readonly visitedPeriods: Set<string>;
+  readonly rootId: string;
+}
+
+function appendPeriodDescendants(
+  ctx: PeriodTreeContext,
+  currentPeriodId: string,
+  parentScopeId: string,
+): void {
+  const children = ctx.childrenByParent.get(currentPeriodId);
+  if (!children) return;
+
+  for (const child of children) {
+    if (ctx.visitedPeriods.has(child.id)) continue;
+    ctx.visitedPeriods.add(child.id);
+
+    const scopeId = (child.topicId ?? child.id).trim();
+    if (!scopeId || ctx.seenIds.has(scopeId)) {
+      appendPeriodDescendants(ctx, child.id, parentScopeId);
+      continue;
+    }
+
+    const parentNode = ctx.nodeById.get(parentScopeId);
+    const option: CompareScopeOption = {
+      id: scopeId,
+      parentId: parentScopeId,
+      rootId: ctx.rootId,
+      title: child.name,
+      parentTitle: parentNode?.title,
+      subtitle: child.timeLabel || undefined,
+      depth: (parentNode?.depth ?? 0) + 1,
+    };
+
+    ctx.seenIds.add(scopeId);
+    ctx.nodeById.set(scopeId, option);
+    ctx.parentIds.add(parentScopeId);
+    ctx.out.push(option);
+
+    appendPeriodDescendants(ctx, child.id, scopeId);
+  }
+}
+
+function groupPeriodsByParent(
+  periods: readonly PublicPeriodDto[],
+): Map<string, PublicPeriodDto[]> {
+  const childrenByParent = new Map<string, PublicPeriodDto[]>();
+  for (const period of periods) {
+    const parentId = period.parentId?.trim();
+    if (!parentId || parentId === period.id) continue;
+    const list = childrenByParent.get(parentId);
+    if (list) {
+      list.push(period);
+    } else {
+      childrenByParent.set(parentId, [period]);
+    }
+  }
+  return childrenByParent;
+}
+
+/**
+ * Dựng cây chọn phạm vi so sánh đầy đủ cho mọi nhánh gốc từ `summaryPeriods` nhẹ (không cần tải node sự kiện).
+ * Bảo đảm mọi nhánh (`Việt Nam`, `Thế giới`, `Địa phương`) đều có mũi tên xổ xuống ngay từ lần mở đầu tiên,
+ * ID duy nhất, chống chu trình và sắp xếp đúng thứ tự pre-order DFS.
+ */
+export function buildCompareScopeOptionsFromPeriods(
+  periods: readonly PublicPeriodDto[],
+  realmSummaries: readonly TimelineRealmSummary[],
+): CompareScopeOption[] {
+  const out: CompareScopeOption[] = [];
+  const seenIds = new Set<string>();
+  const nodeById = new Map<string, CompareScopeOption>();
+  const parentIds = new Set<string>();
+  const visitedPeriods = new Set<string>();
+  const childrenByParent = groupPeriodsByParent(periods);
+
+  for (const realm of realmSummaries) {
+    const rootId = realm.id.trim();
+    if (!rootId || seenIds.has(rootId)) continue;
+    const option: CompareScopeOption = {
+      id: rootId,
+      parentId: null,
+      rootId,
+      title: realm.title,
+      subtitle: realm.periodLabel || undefined,
+      depth: 0,
+      isRealmSummary: true,
+    };
+    seenIds.add(rootId);
+    nodeById.set(rootId, option);
+    out.push(option);
+  }
+
+  for (const realm of realmSummaries) {
+    const rootId = realm.id.trim();
+    if (!rootId || !nodeById.has(rootId)) continue;
+    visitedPeriods.add(rootId);
+    appendPeriodDescendants(
+      {
+        childrenByParent,
+        out,
+        seenIds,
+        nodeById,
+        parentIds,
+        visitedPeriods,
+        rootId,
+      },
+      rootId,
+      rootId,
+    );
+  }
+
+  markParentHasChildren(out, parentIds);
+  return orderHierarchyPreOrder(out);
 }
 
 /**

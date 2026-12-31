@@ -825,7 +825,7 @@ describe('LearningPathService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('ADMIN chỉ được lưu trữ/khôi phục mạch/lộ trình của MODERATOR hoặc legacy null, chặn của ADMIN khác/SUPERADMIN; SUPERADMIN luôn được', async () => {
+    it('ADMIN chỉ được lưu trữ/khôi phục mạch/lộ trình của MODERATOR hoặc legacy null, chặn của ADMIN khác/SUPERADMIN; SUPERADMIN bị chặn lưu trữ/xóa', async () => {
       prisma.curriculumTrack.findUnique
         .mockResolvedValueOnce({
           id: 'track-other',
@@ -920,17 +920,17 @@ describe('LearningPathService', () => {
           { status: ContentStatus.ARCHIVED },
           superAdmin,
         ),
-      ).resolves.toBeDefined();
+      ).rejects.toThrow(ForbiddenException);
       await expect(
         service.updateTrack(
           'track-admin2',
           { status: ContentStatus.DRAFT },
           superAdmin,
         ),
-      ).resolves.toBeDefined();
+      ).rejects.toThrow(ForbiddenException);
       await expect(
         service.deleteTrack('track-other', superAdmin),
-      ).resolves.toMatchObject({ success: true });
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('findAllPaths lọc bản nháp riêng tư theo actor', async () => {

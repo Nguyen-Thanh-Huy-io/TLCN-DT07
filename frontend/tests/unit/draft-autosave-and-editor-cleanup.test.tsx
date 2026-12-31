@@ -240,12 +240,12 @@ describe('LessonInfoProfileTab cleanup & RBAC text', () => {
     expect(screen.queryByText(/Quy tắc duyệt 2 người/i)).not.toBeInTheDocument();
   });
 
-  it('shows Xuất bản trực tiếp for SUPERADMIN', () => {
+  it('does not show Xuất bản trực tiếp for SUPERADMIN', () => {
     mockRole = 'SUPERADMIN';
     renderLessonProfileTab();
 
-    expect(screen.getByText(/Xuất bản trực tiếp/)).toBeInTheDocument();
-    expect(screen.queryByText(/Gửi Admin phê duyệt/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Xuất bản trực tiếp/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Gửi Admin phê duyệt/)).toBeInTheDocument();
   });
 
   it('displays Duyệt bởi reviewer line when reviewerName is set and hides it when null', () => {

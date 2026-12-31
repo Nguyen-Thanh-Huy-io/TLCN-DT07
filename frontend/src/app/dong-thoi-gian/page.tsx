@@ -2,6 +2,7 @@ import { Header } from "@/components/hisgo/Header";
 import { Footer } from "@/components/hisgo/Footer";
 import { TimelineExplorer } from "@/components/timeline/TimelineExplorer";
 import { buildEraDataset } from "@/components/timeline/sk-adapter";
+import { buildCompareScopeOptionsFromPeriods } from "@/components/timeline/timeline-compare.util";
 import { fetchTimelineRealmBundle } from "@/services/entities/landing.service";
 import { extractEventCategories } from "@/services/public/public-content.service";
 import "@/components/timeline/sk-timeline.css";
@@ -28,12 +29,16 @@ export default async function DongThoiGianPage({ searchParams }: DongThoiGianPag
   const scopeParam = pickFirstQueryParam(resolvedSearchParams?.scope);
   const focusParam = pickFirstQueryParam(resolvedSearchParams?.focus);
 
-  const { periods, events, availableRealms, categories, resolvedRealmId } =
+  const { periods, summaryPeriods, events, availableRealms, categories, resolvedRealmId } =
     await fetchTimelineRealmBundle(scopeParam ?? undefined, {
       nodeLimit: INITIAL_SSR_NODE_LIMIT,
       fallbackToDefault: true,
     });
 
+  const compareScopeOptions = buildCompareScopeOptionsFromPeriods(
+    summaryPeriods,
+    availableRealms,
+  );
   const eras = buildEraDataset(periods, events, extractEventCategories(categories));
   const initialEra = resolvedRealmId
     ? eras.find((era) => era.id === resolvedRealmId) ?? eras[0]
@@ -46,6 +51,7 @@ export default async function DongThoiGianPage({ searchParams }: DongThoiGianPag
       <TimelineExplorer
         eras={initialEras}
         availableRealms={availableRealms}
+        compareScopeOptions={compareScopeOptions}
         categories={categories}
         initialScopeSlug={scopeParam}
         initialFocusTocId={focusParam}

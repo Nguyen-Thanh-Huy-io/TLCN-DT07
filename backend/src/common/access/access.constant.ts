@@ -5,8 +5,8 @@ import { ContentStatus, UserRole } from '@prisma/client';
  *  - USER        Học viên: đăng ký lộ trình, đọc bài, làm quiz.
  *  - MODERATOR   Biên tập viên: soạn/sửa nội dung của mình, dùng Category/Tag có sẵn, gửi duyệt.
  *  - ADMIN       Quản lý nội dung: soạn/sửa bài của mình, quản lý Category/Tag/Topic, duyệt & xuất bản (4-eyes).
- *  - SUPERADMIN  Quản trị hệ thống: quản lý tài khoản/role, Category/Tag/Topic, ghim nổi bật, lưu trữ/xóa khẩn cấp
- *                (tách bạch nghiệp vụ — không trực tiếp tạo/sửa bài học, bài viết, quiz hay duyệt bài).
+ *  - SUPERADMIN  Quản trị hệ thống: quản lý tài khoản/role, cấu hình Gamification, ghim bài nổi bật và giám sát hệ thống
+ *                (tách bạch nghiệp vụ — không trực tiếp tạo/sửa/lưu trữ/xóa nội dung biên tập hay kiểm duyệt).
  */
 export const ROLE_GROUPS = {
   STAFF: [UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPERADMIN],

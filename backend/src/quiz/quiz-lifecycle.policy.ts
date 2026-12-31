@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { QuizStatus, UserRole } from '@prisma/client';
+import { QuizStatus } from '@prisma/client';
 
 /** Thông báo lỗi tập trung cho vòng đời & toàn vẹn xóa đề Quiz (không magic string). */
 export const QUIZ_LIFECYCLE_MESSAGES = {
@@ -76,7 +76,7 @@ export function assertCanDeleteQuizByLifecycle(ctx: QuizDeleteContext): void {
       QUIZ_LIFECYCLE_MESSAGES.DELETE_IN_CURRICULUM(ctx.curriculumTitles),
     );
   }
-  if (ctx.attemptsCount > 0 && ctx.actorRole !== UserRole.SUPERADMIN) {
+  if (ctx.attemptsCount > 0) {
     throw new BadRequestException(QUIZ_LIFECYCLE_MESSAGES.DELETE_HAS_ATTEMPTS);
   }
 }

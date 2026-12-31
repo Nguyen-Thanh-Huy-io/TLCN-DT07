@@ -226,9 +226,7 @@ export class LearningPathService {
         `Mạch tiến trình với ID "${id}" không tồn tại`,
       );
     }
-    assertCanManageOwnedRecord(existing.createdBy, actor, 'mạch tiến trình', {
-      allowSuperAdminDelete: true,
-    });
+    assertCanManageOwnedRecord(existing.createdBy, actor, 'mạch tiến trình');
     const stages = await this.loadTrackStagesForDelete(id);
     this.assertTrackStagesDeletable(existing.status, stages, actor);
 
@@ -797,9 +795,7 @@ export class LearningPathService {
 
   async deletePath(id: string, actor?: ContentActor) {
     const existing = await this.findPathById(id);
-    assertCanManageOwnedRecord(existing.createdBy, actor, 'lộ trình học', {
-      allowSuperAdminDelete: true,
-    });
+    assertCanManageOwnedRecord(existing.createdBy, actor, 'lộ trình học');
     if (
       existing.status === ContentStatus.PUBLISHED &&
       actor?.role === UserRole.MODERATOR

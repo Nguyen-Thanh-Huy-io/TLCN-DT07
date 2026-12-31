@@ -11,6 +11,7 @@ import {
   type TimelineRealmSummary,
 } from "./TimelineRealmSwitch";
 import type { Era, SubEra, TimeNode, TimelineEvent } from "./sk-adapter";
+import type { CompareScopeOption } from "./timeline-compare.util";
 
 export const SAVED_STORAGE_KEY = "hisgo:timeline:saved-events";
 export const TIMELINE_REALM_API_PATH = "/bff/timeline-realm";
@@ -38,6 +39,7 @@ export interface TimelineRealmApiResponse {
 export interface TimelineExplorerProps {
   eras: Era[];
   availableRealms?: TimelineRealmSummary[];
+  compareScopeOptions?: readonly CompareScopeOption[];
   categories?: PublicCategory[];
   hero?: ReactNode;
   initialFocusTocId?: string | null;

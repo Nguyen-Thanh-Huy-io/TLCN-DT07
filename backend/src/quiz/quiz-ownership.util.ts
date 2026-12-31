@@ -27,16 +27,12 @@ export function assertCanMutateQuizAsset(
 
 /**
  * Quyền xóa Đề thi & Câu hỏi:
- * - `SUPERADMIN`: được xóa khẩn cấp mọi bản ghi (khi tác giả nghỉ việc / đề sai).
- * - `MODERATOR` & `ADMIN`: chỉ được xóa bản ghi do chính mình tạo.
+ * - Chỉ người tạo (`MODERATOR` & `ADMIN`) mới được xóa bản ghi do chính mình tạo.
  */
 export function assertCanDeleteQuizAsset(
   createdBy: string | null | undefined,
   actor?: ContentActor,
 ): void {
-  if (actor?.role === UserRole.SUPERADMIN) {
-    return;
-  }
   assertCanMutateQuizAsset(createdBy, actor);
 }
 

@@ -124,7 +124,7 @@ describe('ContentOwnershipPolicy', () => {
       ).toBe(false);
       expect(
         canArchiveOwnedContent(SUPERADMIN, 'admin-2', UserRole.ADMIN),
-      ).toBe(true);
+      ).toBe(false);
       expect(() =>
         assertCanWriteManagedContent(
           { status: ContentStatus.PUBLISHED, createdBy: OWNER_ID },
@@ -183,7 +183,7 @@ describe('ContentOwnershipPolicy', () => {
       ).toThrow(ForbiddenException);
     });
 
-    it('tách bạch quyền Quản trị hệ thống: SUPERADMIN không tạo/sửa bài biên tập, chỉ được lưu trữ hoặc xóa khẩn cấp', () => {
+    it('tách bạch quyền Quản trị hệ thống: SUPERADMIN không tạo/sửa/lưu trữ/xóa bài biên tập', () => {
       const draft = { status: ContentStatus.DRAFT, createdBy: OWNER_ID };
       const published = {
         status: ContentStatus.PUBLISHED,
@@ -211,12 +211,12 @@ describe('ContentOwnershipPolicy', () => {
           method: 'PATCH',
           body: { status: ContentStatus.ARCHIVED },
         }),
-      ).not.toThrow();
+      ).toThrow(ForbiddenException);
       expect(() =>
         assertCanWriteManagedContent(draft, SUPERADMIN, {
           method: 'DELETE',
         }),
-      ).not.toThrow();
+      ).toThrow(ForbiddenException);
     });
   });
 

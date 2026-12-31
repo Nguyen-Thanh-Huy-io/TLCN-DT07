@@ -43,9 +43,8 @@ const ADMIN_MODIFIABLE_AUTHOR_ROLES = new Set<string>([
 /**
  * Chuẩn RBAC gỡ bài trên /cong-dong (khớp với backend assertCanModifyBlogPost):
  * - Chủ bài viết: luôn được gỡ bài của mình.
- * - SUPERADMIN: gỡ được mọi bài.
  * - ADMIN (Reviewer): gỡ được bài của USER và MODERATOR (không gỡ bài của ADMIN khác hoặc SUPERADMIN).
- * - MODERATOR (Biên tập viên) & USER: chỉ gỡ được bài của chính mình.
+ * - SUPERADMIN, MODERATOR (Biên tập viên) & USER: chỉ gỡ được bài của chính mình.
  */
 export function canDeleteCommunityPost(
   requester: { id?: string | null; role?: string | null } | null | undefined,
@@ -54,7 +53,6 @@ export function canDeleteCommunityPost(
 ): boolean {
   if (!requester?.id) return false;
   if (isOwnPost || (author?.id && author.id === requester.id)) return true;
-  if (requester.role === UserRole.SUPERADMIN) return true;
   if (requester.role === UserRole.ADMIN) {
     return !author?.role || ADMIN_MODIFIABLE_AUTHOR_ROLES.has(author.role);
   }

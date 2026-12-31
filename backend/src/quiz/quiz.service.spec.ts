@@ -459,7 +459,7 @@ describe('QuizService — đề thi theo chủ đề, câu hỏi lấy từ Ngâ
       ).resolves.toBeDefined();
     });
 
-    it('chặn xóa khi gắn lộ trình hoặc đã có lượt làm bài (SUPERADMIN được xóa khẩn cấp nếu không gắn lộ trình)', async () => {
+    it('chặn xóa khi gắn lộ trình hoặc đã có lượt làm bài (kể cả SUPERADMIN)', async () => {
       const superAdmin = { userId: 'sa-1', role: UserRole.SUPERADMIN };
       prisma.quiz.findUnique.mockResolvedValueOnce(
         storedQuiz({
@@ -489,21 +489,19 @@ describe('QuizService — đề thi theo chủ đề, câu hỏi lấy từ Ngâ
           _count: { attempts: 2, quizQuestions: 2 },
         }),
       );
-      prisma.quiz.delete.mockResolvedValueOnce({ id: 'quiz-1' });
-      await expect(
-        service.removeById('quiz-1', superAdmin),
-      ).resolves.toMatchObject({ success: true });
+      await expect(service.removeById('quiz-1', superAdmin)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
-    it('SUPERADMIN được xóa khẩn cấp đề của người khác nhưng vẫn bị chặn 403 khi sửa', async () => {
+    it('SUPERADMIN bị chặn 403 khi xóa hoặc sửa đề của người khác', async () => {
       const superAdmin = { userId: 'sa-1', role: UserRole.SUPERADMIN };
       prisma.quiz.findUnique.mockResolvedValueOnce(
         storedQuiz({ createdBy: 'ed-2' }),
       );
-      prisma.quiz.delete.mockResolvedValueOnce({ id: 'quiz-1' });
-      await expect(
-        service.removeById('quiz-1', superAdmin),
-      ).resolves.toMatchObject({ success: true });
+      await expect(service.removeById('quiz-1', superAdmin)).rejects.toThrow(
+        ForbiddenException,
+      );
 
       prisma.quiz.findUnique.mockResolvedValueOnce(
         storedQuiz({ createdBy: 'ed-2' }),

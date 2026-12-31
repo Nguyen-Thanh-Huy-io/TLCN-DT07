@@ -266,15 +266,15 @@ describe('QuestionService — Ngân hàng câu hỏi', () => {
       );
     });
 
-    it('SUPERADMIN được xóa khẩn cấp câu hỏi của người khác nhưng vẫn bị chặn 403 khi sửa', async () => {
+    it('SUPERADMIN bị chặn 403 khi xóa hoặc sửa câu hỏi của người khác', async () => {
       const superAdmin = { userId: 'sa-1', role: UserRole.SUPERADMIN };
       prisma.question.findUnique.mockResolvedValueOnce({
         id: 'q-1',
         createdBy: 'ed-2',
       });
-      await expect(service.remove('q-1', superAdmin)).resolves.toMatchObject({
-        success: true,
-      });
+      await expect(service.remove('q-1', superAdmin)).rejects.toThrow(
+        ForbiddenException,
+      );
 
       prisma.question.findUnique.mockResolvedValueOnce({
         id: 'q-1',

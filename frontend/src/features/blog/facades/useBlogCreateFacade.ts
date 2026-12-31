@@ -26,7 +26,7 @@ export { type ReferenceItem, extractMetadataFromBlocks };
 
 const IMAGE_MIME_PREFIX = 'image/';
 const DRAFT_AUTOSAVE_DELAY_MS = 600;
-const REVIEWER_ROLES: ReadonlySet<string> = new Set([UserRole.ADMIN, UserRole.SUPERADMIN]);
+const REVIEWER_ROLES: ReadonlySet<string> = new Set([UserRole.ADMIN]);
 const subscribeNoop = () => () => {};
 
 const normalizeImageUrl = (url?: string | null) => resolveBackendAssetUrl(url);

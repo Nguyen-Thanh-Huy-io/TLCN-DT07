@@ -2574,7 +2574,8 @@ button.sk-split-control:hover { color: var(--accent); }
 }
 
 .sk-cmp-year-range input {
-  width: 112px;
+  width: 88px;
+  min-width: 72px;
   border: 0;
   background: transparent;
   color: #2D1A10;

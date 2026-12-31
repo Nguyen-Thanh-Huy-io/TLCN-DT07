@@ -249,7 +249,7 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
     expect(notificationService.notify).not.toHaveBeenCalled();
   });
 
-  it('cho phép SUPERADMIN gỡ mềm mọi bài viết kể cả bài của ADMIN khác khi có lý do', async () => {
+  it('chặn SUPERADMIN gỡ bài viết của người khác (kể cả ADMIN khác)', async () => {
     prisma.blogPost.findUnique.mockResolvedValueOnce({
       ...existingPost,
       authorId: 'admin-1',
@@ -262,22 +262,10 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
         UserRole.SUPERADMIN,
         '  Nội dung sai lệch  ',
       ),
-    ).resolves.toEqual({ success: true, id: 'post-1', archived: true });
-    expect(prisma.blogPost.update).toHaveBeenCalledWith({
-      where: { id: 'post-1' },
-      data: {
-        status: ContentStatus.ARCHIVED,
-        rejectionReason: 'Nội dung sai lệch',
-        isFeatured: false,
-      },
-    });
-    expect(notificationService.notify).toHaveBeenCalledWith(
-      'admin-1',
-      NotificationType.CONTENT_VIOLATION,
-      'Bài viết của bạn đã bị gỡ',
-      'Bài viết "Bài viết 1" của bạn đã bị quản trị viên gỡ bỏ. Lý do: Nội dung sai lệch',
-      '/me?tab=manage',
-    );
+    ).rejects.toThrow(ForbiddenException);
+    expect(prisma.blogPost.update).not.toHaveBeenCalled();
+    expect(prisma.blogPost.delete).not.toHaveBeenCalled();
+    expect(notificationService.notify).not.toHaveBeenCalled();
   });
 
   it('chặn người không phải tác giả và không phải STAFF xóa bài viết', async () => {

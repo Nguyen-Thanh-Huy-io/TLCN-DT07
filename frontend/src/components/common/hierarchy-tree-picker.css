@@ -189,11 +189,10 @@
 
 .htp-root-pills {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  overflow-x: auto;
   padding-bottom: 2px;
-  scrollbar-width: thin;
 }
 
 .htp-root-pill {

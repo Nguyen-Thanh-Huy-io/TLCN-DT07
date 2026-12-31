@@ -23,6 +23,7 @@ export type { TimelineExplorerProps };
 export function TimelineExplorer({
   eras: initialEras,
   availableRealms,
+  compareScopeOptions,
   categories = [],
   hero,
   initialFocusTocId = null,
@@ -124,6 +125,7 @@ export function TimelineExplorer({
               onRetryRealmLoad={state.handleRetryRealmLoad}
               rootEras={state.compareRootEras}
               realmSummaries={state.realmSummaries}
+              compareScopeOptions={compareScopeOptions}
               compareEventPredicate={state.compareEventPredicate}
               allNodesCount={state.allNodes.length}
               visibleNodes={state.visibleNodes}

@@ -375,9 +375,6 @@ export class TimelineService {
       current.status,
     );
     if (isSuperAdminActor(actor)) {
-      if (method === HTTP_DELETE_METHOD || isArchiveToggle) {
-        return;
-      }
       throw new ForbiddenException(
         ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE,
       );

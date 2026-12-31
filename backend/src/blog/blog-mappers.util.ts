@@ -258,9 +258,8 @@ const ADMIN_MODIFIABLE_AUTHOR_ROLES = new Set<string>([
 /**
  * Chuẩn RBAC sửa/gỡ bài viết trên Cộng đồng & Blog:
  * - Chủ bài viết: luôn được sửa/gỡ bài của chính mình.
- * - SUPERADMIN: được sửa/gỡ mọi bài.
  * - ADMIN (Reviewer): được sửa/gỡ bài của USER và MODERATOR (không gỡ bài của ADMIN khác hoặc SUPERADMIN).
- * - MODERATOR (Editor) & USER: chỉ được sửa/gỡ bài của chính mình.
+ * - SUPERADMIN, MODERATOR (Editor) & USER: chỉ được sửa/gỡ bài của chính mình.
  */
 export function assertCanModifyBlogPost(
   authorId: string,
@@ -269,9 +268,6 @@ export function assertCanModifyBlogPost(
   authorRole?: string | null,
 ): void {
   if (authorId === requesterId) {
-    return;
-  }
-  if (requesterRole === (UserRole.SUPERADMIN as string)) {
     return;
   }
   if (requesterRole === (UserRole.ADMIN as string)) {
@@ -291,11 +287,7 @@ export function assertWithinCommunityEditWindow(
   postType: PostType,
   status: ContentStatus,
   createdAt: Date,
-  requesterRole: string,
 ): void {
-  if (requesterRole === (UserRole.SUPERADMIN as string)) {
-    return;
-  }
   if (
     postType === PostType.QUICK_POST &&
     status === ContentStatus.PUBLISHED &&

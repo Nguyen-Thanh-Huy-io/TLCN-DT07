@@ -792,7 +792,7 @@ describe('TimelineService', () => {
       );
     });
 
-    it('ADMIN chính chủ sửa/xóa thành công; SUPERADMIN bị chặn sửa nội dung nhưng xóa/lưu trữ thuần trạng thái được', async () => {
+    it('ADMIN chính chủ sửa/xóa thành công; SUPERADMIN bị chặn sửa, xóa và lưu trữ timeline', async () => {
       prisma.timeline.findUnique.mockResolvedValue({
         id: 'tl-1',
         slug: 'tl-own',
@@ -820,9 +820,9 @@ describe('TimelineService', () => {
       await expect(service.remove('tl-1', admin2)).resolves.toEqual({
         success: true,
       });
-      await expect(service.remove('tl-1', superAdmin)).resolves.toEqual({
-        success: true,
-      });
+      await expect(service.remove('tl-1', superAdmin)).rejects.toThrow(
+        ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE,
+      );
 
       prisma.timeline.findUnique.mockResolvedValueOnce({
         id: 'tl-pub',
@@ -840,7 +840,7 @@ describe('TimelineService', () => {
           { status: ContentStatus.ARCHIVED },
           superAdmin,
         ),
-      ).resolves.toBeDefined();
+      ).rejects.toThrow(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
 
       prisma.timeline.findUnique.mockResolvedValueOnce({
         id: 'tl-arch',
@@ -854,7 +854,7 @@ describe('TimelineService', () => {
       });
       await expect(
         service.update('tl-arch', { status: ContentStatus.DRAFT }, superAdmin),
-      ).resolves.toBeDefined();
+      ).rejects.toThrow(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
     });
 
     it('phân cấp lưu trữ: ADMIN lưu trữ timeline của MODERATOR/legacy được, chặn của ADMIN khác/SUPERADMIN', async () => {
@@ -922,7 +922,7 @@ describe('TimelineService', () => {
           { status: ContentStatus.ARCHIVED },
           superAdmin,
         ),
-      ).resolves.toBeDefined();
+      ).rejects.toThrow(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
     });
 
     it('RBAC 2 tầng: ADMIN xuất bản thẳng create/update được (vẫn validate topic & ngày mốc), MODERATOR bị chặn 403', async () => {

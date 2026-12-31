@@ -12,8 +12,9 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ReportTargetType, UserRole } from '@prisma/client';
+import { ReportTargetType } from '@prisma/client';
 import type { Request } from 'express';
+import { ROLE_GROUPS } from '../common/access/access.constant';
 import { RequireRoles } from '../common/access/access.decorator';
 import {
   ListModerationReportsQueryDto,
@@ -25,7 +26,7 @@ type AuthedRequest = Request & { user: { userId: string; role: string } };
 
 @ApiTags('Moderation (AI Sentinel & CMS)')
 @Controller('moderation')
-@RequireRoles(UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPERADMIN)
+@RequireRoles(...ROLE_GROUPS.CONTENT_AUTHORS)
 export class ModerationController {
   constructor(private readonly moderationService: ModerationService) {}
 

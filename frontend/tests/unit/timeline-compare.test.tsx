@@ -3,12 +3,14 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
   CompareCellDisplayKind,
   buildCompareScopeOptions,
+  buildCompareScopeOptionsFromPeriods,
   buildCompareViewRows,
   mapCompareItemToDetailPayload,
   parseOptionalYear,
   resolveCompareCellDisplayKind,
   resolveDefaultComparePair,
 } from '@/components/timeline/timeline-compare.util';
+import type { PublicPeriodDto } from '@/services/entities/landing.dto';
 import {
   normalizeVietnameseText,
   filterAndFlattenHierarchy,
@@ -149,7 +151,7 @@ describe('timeline-compare.util & TimelineCompareView', () => {
     compareMock.mockResolvedValue(makeMockCompareResponse());
   });
 
-  it('supports arbitrary dynamic root eras and realmSummaries', () => {
+  it('supports arbitrary dynamic root eras and realmSummaries in pre-order DFS tree order', () => {
     const options = buildCompareScopeOptions(makeMockRootEras(), [
       { id: 'realm-only', slug: 'realm-only', title: 'Nhánh Chưa Tải', periodLabel: '', subEraCount: 0 },
     ]);
@@ -159,6 +161,17 @@ describe('timeline-compare.util & TimelineCompareView', () => {
       'Nhánh Alpha',
       'Nhánh Beta',
       'Nhánh Gamma',
+    ]);
+    // Con của từng nhánh gốc phải nằm ngay sau chính nhánh cha của nó (pre-order DFS),
+    // không bị dồn xuống cuối sau các nhánh gốc khác.
+    expect(options.map((o) => o.id)).toEqual([
+      'realm-only',
+      'era-alpha',
+      'sub-a1',
+      'era-beta',
+      'sub-b1',
+      'era-gamma',
+      'sub-g1',
     ]);
     expect(resolveDefaultComparePair(options)).toEqual(['realm-only', 'era-alpha']);
   });
@@ -442,5 +455,89 @@ describe('timeline-compare.util & TimelineCompareView', () => {
 
     const optionsWithoutRealms = buildCompareScopeOptions([standalone, alpha, beta]);
     expect(resolveDefaultComparePair(optionsWithoutRealms)).toEqual(['era-alpha', 'era-beta']);
+  });
+
+  it('buildCompareScopeOptionsFromPeriods dựng đủ mũi tên xổ xuống cho mọi nhánh gốc và giữ thứ tự pre-order DFS', async () => {
+    const realms = [
+      { id: 'r-vn', slug: 'vn', title: 'Lịch sử Việt Nam', periodLabel: 'Bộ 15 tập', subEraCount: 2 },
+      { id: 'r-world', slug: 'world', title: 'Lịch sử & Văn minh Thế giới', periodLabel: 'Nhân loại', subEraCount: 1 },
+      { id: 'r-local', slug: 'local', title: 'Lịch sử Địa phương Việt Nam', periodLabel: '34 tỉnh', subEraCount: 1 },
+    ];
+    const makePeriod = (
+      id: string,
+      name: string,
+      parentId: string | null,
+      topicId: string | null,
+      timeLabel = '',
+    ): PublicPeriodDto => ({
+      id,
+      slug: id,
+      name,
+      parentId,
+      topicId,
+      timeLabel,
+      summary: '',
+      eyebrow: null,
+      displayOrder: 0,
+      hasChildren: false,
+      coverImageUrl: null,
+      nodeCount: 0,
+      articleCount: 0,
+      children: [],
+    } as unknown as PublicPeriodDto);
+
+    const periods: PublicPeriodDto[] = [
+      makePeriod('r-vn', 'Lịch sử Việt Nam', null, 'topic-vn'),
+      makePeriod('r-world', 'Lịch sử & Văn minh Thế giới', null, 'topic-world'),
+      makePeriod('r-local', 'Lịch sử Địa phương Việt Nam', null, 'topic-local'),
+      // Nút trung gian trùng id với realm (phải không làm rớt nút con phía dưới)
+      makePeriod('vn-dup', 'Bản sao VN', 'r-vn', 'r-vn'),
+      makePeriod('vn-c1', 'Cổ đại & Trung đại', 'vn-dup', 'topic-vn-c1'),
+      makePeriod('w-c1', 'Thế giới Cận đại', 'r-world', 'topic-w-c1'),
+      makePeriod('w-c1-1', 'Cách mạng Pháp', 'w-c1', 'topic-w-c1-1'),
+      makePeriod('l-c1', 'Bắc Bộ', 'r-local', 'topic-l-c1'),
+    ];
+
+    const options = buildCompareScopeOptionsFromPeriods(periods, realms);
+    expect(options.map((o) => o.id)).toEqual([
+      'r-vn',
+      'topic-vn-c1',
+      'r-world',
+      'topic-w-c1',
+      'topic-w-c1-1',
+      'r-local',
+      'topic-l-c1',
+    ]);
+    expect(options.find((o) => o.id === 'r-vn')?.hasChildren).toBe(true);
+    expect(options.find((o) => o.id === 'r-world')?.hasChildren).toBe(true);
+    expect(options.find((o) => o.id === 'r-local')?.hasChildren).toBe(true);
+    expect(options.find((o) => o.id === 'topic-w-c1')?.hasChildren).toBe(true);
+    expect(options.find((o) => o.id === 'topic-w-c1-1')?.depth).toBe(2);
+    expect(options.filter((o) => o.parentId === o.id)).toEqual([]);
+
+    // Khi chỉ truyền 1 realm trong rootEras nhưng có compareScopeOptions đầy đủ,
+    // picker vẫn phải hiển thị nút Thu gọn/Mở rộng cho nhánh Thế giới ngay từ đầu.
+    render(
+      <TimelineCompareView
+        rootEras={[]}
+        realmSummaries={realms}
+        compareScopeOptions={options}
+        matchesEventPredicate={() => true}
+        onDetail={vi.fn()}
+        onSave={vi.fn()}
+        saved={[]}
+      />,
+    );
+
+    const leftTrigger = screen.getByRole('button', { name: 'Chọn dòng thời gian cột trái' });
+    fireEvent.click(leftTrigger);
+    const listbox = screen.getByRole('listbox', { name: 'Chọn dòng thời gian cột trái' });
+    expect(
+      within(listbox).getByRole('button', { name: 'Thu gọn Lịch sử & Văn minh Thế giới' }),
+    ).toBeTruthy();
+    expect(
+      within(listbox).getByRole('button', { name: 'Thu gọn Lịch sử Địa phương Việt Nam' }),
+    ).toBeTruthy();
+    await screen.findByText('Mốc Alpha 1945 #1');
   });
 });

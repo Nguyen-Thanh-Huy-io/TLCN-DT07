@@ -69,7 +69,7 @@ describe('TimelineCompareView (server-driven)', () => {
     compareMock.mockReset();
   });
 
-  it('gọi server với 2 scope đã chọn + mode, không dùng realm=all', async () => {
+  it('gọi server với 2 scope đã chọn + mode mặc định ALL_YEARS, tab không hiện số đếm', async () => {
     compareMock.mockResolvedValue(makePage([1945], false, 1));
     renderView();
     expect(screen.getByRole('status')).toBeTruthy();
@@ -79,22 +79,31 @@ describe('TimelineCompareView (server-driven)', () => {
       expect.objectContaining({
         leftScopeId: 'realm-vn',
         rightScopeId: 'realm-world',
-        mode: 'OVERLAP_ONLY',
+        mode: 'ALL_YEARS',
         offset: 0,
         limit: 20,
       }),
     );
+    expect(screen.getByRole('tab', { name: 'Chỉ năm giao thoa' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Tất cả các năm' })).toBeTruthy();
+    expect(screen.getByPlaceholderText('Từ năm')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Đến năm')).toBeTruthy();
     expect(JSON.stringify(compareMock.mock.calls[0][0])).not.toContain('realm=all');
   });
 
-  it('chuyển mode gọi lại server với ALL_YEARS', async () => {
-    compareMock.mockResolvedValue(makePage([1945], false, 1));
+  it('chuyển mode gọi lại server với OVERLAP_ONLY và hiện đúng thông báo khi chưa có năm giao thoa', async () => {
+    compareMock.mockResolvedValueOnce(makePage([1945], false, 5));
+    compareMock.mockResolvedValueOnce({ ...makePage([], false, 5), overlapYearsCount: 0 });
     renderView();
     await screen.findByText('Trái 1945');
-    fireEvent.click(screen.getByRole('tab', { name: /Tất cả các năm/ }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Chỉ năm giao thoa' }));
     await waitFor(() =>
-      expect(compareMock).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'ALL_YEARS' })),
+      expect(compareMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mode: 'OVERLAP_ONLY' }),
+      ),
     );
+    await screen.findByText('Hai dòng thời gian này chưa có năm nào trùng nhau trong bộ lọc hiện tại');
+    expect(screen.getByRole('button', { name: 'Xem tất cả 5 năm của hai bên' })).toBeTruthy();
   });
 
   it('hiển thị lỗi và cho phép thử lại', async () => {

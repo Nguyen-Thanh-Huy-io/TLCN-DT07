@@ -23,7 +23,7 @@ const STATUS_BADGE_META: Record<ContentStatus, { readonly label: string; readonl
   [ContentStatus.ARCHIVED]: { label: 'Đã bị gỡ', className: 'border-rose-300 bg-rose-100 text-rose-900' },
 };
 
-const REVIEWER_ROLES: ReadonlySet<string> = new Set([UserRole.ADMIN, UserRole.SUPERADMIN]);
+const REVIEWER_ROLES: ReadonlySet<string> = new Set([UserRole.ADMIN]);
 
 function formatVietnameseShortDate(iso?: string | null): string {
   if (!iso) return '';

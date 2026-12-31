@@ -55,21 +55,34 @@ describe('CMS_RBAC_POLICY (Single Source of Truth)', () => {
       expect(
         roleAllowsPolicy(UserRole.SUPERADMIN, resource, CmsAction.UPDATE),
       ).toBe(false);
-      // SuperAdmin vẫn có quyền đọc giám sát & xóa khẩn cấp
+      // SuperAdmin chỉ có quyền đọc giám sát, không tạo/sửa/xóa nội dung biên tập
       expect(
         roleAllowsPolicy(UserRole.SUPERADMIN, resource, CmsAction.READ),
       ).toBe(true);
       expect(
         roleAllowsPolicy(UserRole.SUPERADMIN, resource, CmsAction.DELETE),
-      ).toBe(true);
+      ).toBe(false);
     }
   });
 
-  it('Kiểm duyệt (Article, Lesson, Revision, Review Queue): chỉ Quản lý nội dung (ADMIN)', () => {
+  it('Kiểm duyệt & Lưu trữ & Lịch sử phiên bản: chỉ Quản lý nội dung / Biên tập viên (tách bạch SUPERADMIN)', () => {
     expect(resolvePolicyRoles(CmsResource.ARTICLE, CmsAction.REVIEW)).toEqual([
       UserRole.ADMIN,
     ]);
     expect(resolvePolicyRoles(CmsResource.LESSON, CmsAction.REVIEW)).toEqual([
+      UserRole.ADMIN,
+    ]);
+    expect(resolvePolicyRoles(CmsResource.ARTICLE, CmsAction.ARCHIVE)).toEqual([
+      UserRole.ADMIN,
+    ]);
+    expect(resolvePolicyRoles(CmsResource.LESSON, CmsAction.ARCHIVE)).toEqual([
+      UserRole.ADMIN,
+    ]);
+    expect(resolvePolicyRoles(CmsResource.TIMELINE, CmsAction.ARCHIVE)).toEqual(
+      [UserRole.ADMIN],
+    );
+    expect(resolvePolicyRoles(CmsResource.REVISION, CmsAction.READ)).toEqual([
+      UserRole.MODERATOR,
       UserRole.ADMIN,
     ]);
     expect(resolvePolicyRoles(CmsResource.REVISION, CmsAction.REVIEW)).toEqual([

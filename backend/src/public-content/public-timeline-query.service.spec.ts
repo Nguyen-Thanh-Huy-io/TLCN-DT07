@@ -257,14 +257,15 @@ describe('PublicTimelineQueryService', () => {
       expect(res.rows[1].right[0].timelineId).toBe(TL_B);
     });
 
-    it('OVERLAP_ONLY chỉ giữ các năm trùng', async () => {
+    it('OVERLAP_ONLY chỉ giữ các năm trùng nhưng vẫn trả totalYears là tổng năm cả hai bên', async () => {
       mockNodes();
       const res = await service.compareTimelines({
         leftScopeId: TL_A,
         rightScopeId: TL_B,
         mode: TimelineCompareMode.OVERLAP_ONLY,
       });
-      expect(res.totalYears).toBe(1);
+      expect(res.totalYears).toBe(3);
+      expect(res.overlapYearsCount).toBe(1);
       expect(res.hasMore).toBe(false);
       expect(res.rows).toHaveLength(1);
       expect(res.rows[0].yearLabel).toBe('Năm 1000');

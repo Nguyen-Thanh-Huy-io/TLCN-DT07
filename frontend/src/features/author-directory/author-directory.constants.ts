@@ -299,6 +299,8 @@ export function resolveAuthorItemPermissions(
       item.type === AuthorDirectoryContentType.ARTICLE &&
       item.status === ContentStatus.PUBLISHED &&
       can(CmsAction.FEATURE, CmsResource.ARTICLE),
-    canDelete: isSuperAdmin && item.status !== ContentStatus.PUBLISHED,
+    canDelete:
+      can(CmsAction.DELETE, config.resource, subject) &&
+      item.status !== ContentStatus.PUBLISHED,
   };
 }

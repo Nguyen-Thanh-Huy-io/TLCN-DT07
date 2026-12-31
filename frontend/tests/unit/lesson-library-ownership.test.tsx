@@ -70,7 +70,7 @@ describe('LessonLibraryPanel centralized RBAC', () => {
     expect(screen.queryByRole('link', { name: /Đội ngũ biên soạn/i })).not.toBeInTheDocument();
   });
 
-  it('mặc định hiển thị tất cả bài ở chế độ giám sát (ẩn tạo/sửa, giữ xem & xóa khẩn cấp) cho SuperAdmin', () => {
+  it('mặc định hiển thị tất cả bài ở chế độ giám sát (ẩn tạo/sửa/xóa, chỉ giữ xem) cho SuperAdmin', () => {
     render(
       <LessonLibraryPanel
         lessons={[MY_LESSON, OTHER_PUBLISHED]}
@@ -92,6 +92,6 @@ describe('LessonLibraryPanel centralized RBAC', () => {
     expect(screen.queryByRole('button', { name: /Soạn bài mới/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Mở soạn thảo/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Xem bài/i })).toHaveLength(2);
-    expect(screen.getAllByTitle('Xóa bài học')).toHaveLength(2);
+    expect(screen.queryByTitle('Xóa bài học')).not.toBeInTheDocument();
   });
 });

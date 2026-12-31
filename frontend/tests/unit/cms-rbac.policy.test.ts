@@ -16,13 +16,13 @@ const CONTENT_MGR = { id: 'cm-1', role: USER_ROLE.ADMIN };
 const SUPERADMIN = { id: 'sa-1', role: USER_ROLE.SUPERADMIN };
 
 describe('Frontend CMS_RBAC_POLICY (Single Source of Truth)', () => {
-  it('tách bạch quyền tạo/sửa của Quản trị hệ thống nhưng giữ quyền giám sát, ghim nổi bật và lưu trữ/xóa khẩn cấp', () => {
+  it('tách bạch quyền tạo/sửa/lưu trữ/xóa của Quản trị hệ thống, giữ quyền giám sát và ghim nổi bật', () => {
     expect(canCmsAccess(SUPERADMIN, CmsAction.CREATE, CmsResource.ARTICLE)).toBe(false);
     expect(canCmsAccess(SUPERADMIN, CmsAction.CREATE, CmsResource.LESSON)).toBe(false);
     expect(canCmsAccess(SUPERADMIN, CmsAction.CREATE, CmsResource.QUIZ)).toBe(false);
     expect(canCmsAccess(SUPERADMIN, CmsAction.EDIT, CmsResource.ARTICLE, { createdBy: 'sa-1' })).toBe(false);
-    expect(canCmsAccess(SUPERADMIN, CmsAction.DELETE, CmsResource.ARTICLE, { createdBy: 'editor-1' })).toBe(true);
-    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE)).toBe(true);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.DELETE, CmsResource.ARTICLE, { createdBy: 'editor-1' })).toBe(false);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE)).toBe(false);
     expect(canCmsAccess(SUPERADMIN, CmsAction.FEATURE, CmsResource.ARTICLE)).toBe(true);
     expect(canCmsAccess(SUPERADMIN, CmsAction.CREATE, CmsResource.TOPIC)).toBe(false);
     expect(canCmsAccess(EDITOR_1, CmsAction.CREATE, CmsResource.TOPIC)).toBe(false);
@@ -81,12 +81,12 @@ describe('Frontend CMS_RBAC_POLICY (Single Source of Truth)', () => {
     expect(canAccessCmsPageByPolicy(NavigationPageKey.USERS, USER_ROLE.ADMIN)).toBe(false);
 
     expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.ADMIN)).toBe(true);
-    expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.SUPERADMIN)).toBe(true);
+    expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.SUPERADMIN)).toBe(false);
     expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.MODERATOR)).toBe(false);
     expect(canAccessCmsPageByPolicy(NavigationPageKey.BLOGS, USER_ROLE.USER)).toBe(false);
   });
 
-  it('mở quyền Timeline cho Editor/Admin theo quyền sở hữu và giữ xóa khẩn cấp cho SuperAdmin', () => {
+  it('mở quyền Timeline cho Editor/Admin theo quyền sở hữu và tách bạch SuperAdmin chỉ đọc giám sát', () => {
     const timelineOfEditor1 = { createdBy: 'editor-1', createdByRole: USER_ROLE.MODERATOR };
     const timelineOfAdmin1 = { createdBy: 'cm-1', createdByRole: USER_ROLE.ADMIN };
 
@@ -106,8 +106,8 @@ describe('Frontend CMS_RBAC_POLICY (Single Source of Truth)', () => {
 
     expect(canCmsAccess(SUPERADMIN, CmsAction.CREATE, CmsResource.TIMELINE)).toBe(false);
     expect(canCmsAccess(SUPERADMIN, CmsAction.EDIT, CmsResource.TIMELINE, timelineOfEditor1)).toBe(false);
-    expect(canCmsAccess(SUPERADMIN, CmsAction.DELETE, CmsResource.TIMELINE, timelineOfEditor1)).toBe(true);
-    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.TIMELINE, timelineOfAdmin1)).toBe(true);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.DELETE, CmsResource.TIMELINE, timelineOfEditor1)).toBe(false);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.TIMELINE, timelineOfAdmin1)).toBe(false);
   });
 
   it('áp dụng phân cấp quyền Lưu trữ: Admin lưu trữ được Editor/legacy/chính mình nhưng không lưu trữ Admin khác hoặc SuperAdmin', () => {
@@ -123,8 +123,8 @@ describe('Frontend CMS_RBAC_POLICY (Single Source of Truth)', () => {
     expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.ARTICLE, otherAdminArticle)).toBe(false);
     expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.ARTICLE, superAdminArticle)).toBe(false);
 
-    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE, otherAdminArticle)).toBe(true);
-    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE, editorArticle)).toBe(true);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE, otherAdminArticle)).toBe(false);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.ARTICLE, editorArticle)).toBe(false);
     expect(canCmsAccess(EDITOR_1, CmsAction.ARCHIVE, CmsResource.ARTICLE, editorArticle)).toBe(false);
 
     expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.LESSON, otherAdminArticle)).toBe(false);

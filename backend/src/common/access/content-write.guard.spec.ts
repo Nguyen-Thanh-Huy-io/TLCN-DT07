@@ -171,7 +171,7 @@ describe('ContentWriteGuard', () => {
       ).result,
     ).rejects.toThrow(ForbiddenException);
 
-    // SUPERADMIN vẫn được xóa khẩn cấp hoặc lưu trữ thuần trạng thái, nhưng không tạo bài mới
+    // SUPERADMIN không được tạo, sửa, lưu trữ hoặc xóa bài biên tập
     await expect(
       run({ model: 'article' }, UserRole.SUPERADMIN, {
         method: 'POST',
@@ -185,7 +185,7 @@ describe('ContentWriteGuard', () => {
         method: 'DELETE',
         params: { id: 'a-1' },
       }).result,
-    ).resolves.toBe(true);
+    ).rejects.toThrow(ForbiddenException);
   });
 
   describe('lưu trữ: PUBLISHED → ARCHIVED → DRAFT', () => {
@@ -246,7 +246,7 @@ describe('ContentWriteGuard', () => {
           'other-admin',
           UserRole.ADMIN,
         ),
-      ).resolves.toBe(true);
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('biên tập viên không lưu trữ được, kể cả qua đường bản sửa chờ duyệt', async () => {

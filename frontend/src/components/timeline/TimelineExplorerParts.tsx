@@ -22,6 +22,7 @@ import { TourId } from "@/features/guided-tour/utils/tour.registry";
 import { Button, Heading } from "./TimelineChrome";
 import { EraSection, HorizontalExplorer, LazySubEraList, SubEraSection } from "./TimelineSections";
 import { TimelineCompareView } from "./TimelineCompareView";
+import type { CompareScopeOption } from "./timeline-compare.util";
 import type { TimelineRealmSummary } from "./TimelineRealmSwitch";
 import { TimelineViewMode } from "./timeline-tree.strategy";
 import type { PublicTimelineSearchNodeItem } from "@/services/public/public-content.service";
@@ -220,6 +221,7 @@ function TimelineServerSearchView({
 
 export function TimelineExplorerMainView({
   viewMode, isRealmLoading, realmLoadError, onRetryRealmLoad, rootEras, realmSummaries,
+  compareScopeOptions,
   compareEventPredicate, allNodesCount, visibleNodes, visibleSubs, selectedNode, eras,
   activeRealmId, hasAnyActiveFilter, query, categoryIds, tagIds, filterKey, bookmarksOnly,
   compact, saved, progress, onDetail, onSave, onSelectNode, onActive, onReset,
@@ -233,6 +235,7 @@ export function TimelineExplorerMainView({
   onRetryRealmLoad: () => void;
   rootEras: Era[];
   realmSummaries?: readonly TimelineRealmSummary[];
+  compareScopeOptions?: readonly CompareScopeOption[];
   compareEventPredicate: (ev: TimelineEvent) => boolean;
   allNodesCount: number;
   visibleNodes: TimeNode[];
@@ -273,6 +276,7 @@ export function TimelineExplorerMainView({
       <TimelineCompareView
         rootEras={rootEras}
         realmSummaries={realmSummaries}
+        compareScopeOptions={compareScopeOptions}
         searchQuery={query}
         categoryIds={categoryIds}
         tagIds={tagIds}

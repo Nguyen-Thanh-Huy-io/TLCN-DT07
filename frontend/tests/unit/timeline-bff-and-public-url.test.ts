@@ -133,6 +133,7 @@ describe('/bff/timeline-realm route handler', () => {
   it('trả về HTTP 404 khi không tìm thấy nhánh dòng thời gian', async () => {
     vi.spyOn(landingService, 'fetchTimelineRealmBundle').mockResolvedValueOnce({
       periods: [],
+      summaryPeriods: [],
       events: [],
       availableRealms: [],
       categories: [],
@@ -159,6 +160,7 @@ describe('/bff/timeline-realm route handler', () => {
 
     vi.spyOn(landingService, 'fetchTimelineRealmBundle').mockResolvedValueOnce({
       periods: [],
+      summaryPeriods: [],
       events: [],
       availableRealms: [],
       categories: MOCK_CATEGORIES,

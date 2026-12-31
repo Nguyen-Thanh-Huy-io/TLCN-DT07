@@ -285,7 +285,7 @@ describe('blog-mappers.util', () => {
     ).not.toThrow();
     expect(() =>
       assertCanModifyBlogPost('u1', 'sa', UserRole.SUPERADMIN),
-    ).not.toThrow();
+    ).toThrow(ForbiddenException);
     expect(() =>
       assertCanModifyBlogPost('u1', 'adm', UserRole.ADMIN, UserRole.USER),
     ).not.toThrow();
@@ -306,15 +306,13 @@ describe('blog-mappers.util', () => {
         PostType.QUICK_POST,
         ContentStatus.PUBLISHED,
         oldDate,
-        UserRole.SUPERADMIN,
       ),
-    ).not.toThrow();
+    ).toThrow(ForbiddenException);
     expect(() =>
       assertWithinCommunityEditWindow(
         PostType.QUICK_POST,
         ContentStatus.PUBLISHED,
         freshDate,
-        UserRole.USER,
       ),
     ).not.toThrow();
     expect(() =>
@@ -322,7 +320,6 @@ describe('blog-mappers.util', () => {
         PostType.QUICK_POST,
         ContentStatus.PUBLISHED,
         oldDate,
-        UserRole.USER,
       ),
     ).toThrow(ForbiddenException);
 

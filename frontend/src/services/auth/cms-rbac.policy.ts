@@ -96,16 +96,16 @@ export const CMS_RBAC_POLICY: Record<
     [CmsAction.READ]: ROLE_STAFF,
     [CmsAction.CREATE]: ROLE_AUTHORS,
     [CmsAction.EDIT]: ROLE_AUTHORS,
-    [CmsAction.DELETE]: ROLE_STAFF,
-    [CmsAction.ARCHIVE]: ROLE_TAXONOMY,
+    [CmsAction.DELETE]: ROLE_AUTHORS,
+    [CmsAction.ARCHIVE]: ROLE_REVIEWERS,
     [CmsAction.REVIEW]: ROLE_REVIEWERS,
   },
   [CmsResource.ARTICLE]: {
     [CmsAction.READ]: ROLE_STAFF,
     [CmsAction.CREATE]: ROLE_AUTHORS,
     [CmsAction.EDIT]: ROLE_AUTHORS,
-    [CmsAction.DELETE]: ROLE_STAFF,
-    [CmsAction.ARCHIVE]: ROLE_TAXONOMY,
+    [CmsAction.DELETE]: ROLE_AUTHORS,
+    [CmsAction.ARCHIVE]: ROLE_REVIEWERS,
     [CmsAction.REVIEW]: ROLE_REVIEWERS,
     [CmsAction.FEATURE]: ROLE_SUPERADMIN,
   },
@@ -113,31 +113,31 @@ export const CMS_RBAC_POLICY: Record<
     [CmsAction.READ]: ROLE_STAFF,
     [CmsAction.CREATE]: ROLE_AUTHORS,
     [CmsAction.EDIT]: ROLE_AUTHORS,
-    [CmsAction.DELETE]: ROLE_STAFF,
-    [CmsAction.ARCHIVE]: ROLE_TAXONOMY,
+    [CmsAction.DELETE]: ROLE_AUTHORS,
+    [CmsAction.ARCHIVE]: ROLE_REVIEWERS,
     [CmsAction.REVIEW]: ROLE_REVIEWERS,
   },
   [CmsResource.QUIZ]: {
     [CmsAction.READ]: ROLE_STAFF,
     [CmsAction.CREATE]: ROLE_AUTHORS,
     [CmsAction.EDIT]: ROLE_AUTHORS,
-    [CmsAction.DELETE]: ROLE_STAFF,
+    [CmsAction.DELETE]: ROLE_AUTHORS,
   },
   [CmsResource.QUESTION]: {
     [CmsAction.READ]: ROLE_STAFF,
     [CmsAction.CREATE]: ROLE_AUTHORS,
     [CmsAction.EDIT]: ROLE_AUTHORS,
-    [CmsAction.DELETE]: ROLE_STAFF,
+    [CmsAction.DELETE]: ROLE_AUTHORS,
   },
   [CmsResource.REVIEW_QUEUE]: {
     [CmsAction.READ]: ROLE_REVIEWERS,
     [CmsAction.REVIEW]: ROLE_REVIEWERS,
   },
   [CmsResource.BLOG]: {
-    [CmsAction.READ]: ROLE_TAXONOMY,
-    [CmsAction.EDIT]: ROLE_TAXONOMY,
-    [CmsAction.DELETE]: ROLE_TAXONOMY,
-    [CmsAction.FEATURE]: ROLE_TAXONOMY,
+    [CmsAction.READ]: ROLE_REVIEWERS,
+    [CmsAction.EDIT]: ROLE_REVIEWERS,
+    [CmsAction.DELETE]: ROLE_REVIEWERS,
+    [CmsAction.FEATURE]: ROLE_REVIEWERS,
   },
   [CmsResource.GAMIFICATION]: {
     [CmsAction.READ]: ROLE_TAXONOMY,
@@ -262,7 +262,7 @@ export function canCmsAccess(
   }
 
   if (action === CmsAction.DELETE) {
-    return role === USER_ROLE.SUPERADMIN || isOwner(actor, subject);
+    return isOwner(actor, subject);
   }
 
   return true;
@@ -302,7 +302,7 @@ export function getReadOnlyBannerMessage(
 ): string {
   const label = RESOURCE_VI_LABELS[resource] ?? 'nội dung';
   if (actor?.role === USER_ROLE.SUPERADMIN) {
-    return `Tài khoản Quản trị hệ thống không trực tiếp tạo hoặc chỉnh sửa ${label} — chỉ xem và thực hiện thao tác quản trị (lưu trữ / xóa khẩn cấp).`;
+    return `Tài khoản Quản trị hệ thống không trực tiếp tạo, chỉnh sửa, lưu trữ hoặc xóa ${label} — chỉ xem ở chế độ giám sát.`;
   }
   return `Nội dung ${label} này thuộc tác giả khác — bạn đang xem ở chế độ chỉ đọc. Chỉ tác giả gốc mới được chỉnh sửa.`;
 }

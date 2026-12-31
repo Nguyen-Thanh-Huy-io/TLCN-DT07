@@ -418,7 +418,7 @@ export class PublicTimelineQueryService {
 
     const pageYears = years.slice(offset, offset + limit);
     return {
-      totalYears: years.length,
+      totalYears: allYears.size,
       overlapYearsCount: overlap.length,
       offset,
       limit,

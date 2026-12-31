@@ -338,7 +338,7 @@ describe('AuthorDirectoryView', () => {
     expect(screen.getByTestId('cms-preview-modal')).toHaveTextContent('ARTICLE:art-editor');
   });
 
-  it('áp dụng phân quyền cho SUPERADMIN: hiện Ghim nổi bật/Lưu trữ trên bài PUBLISHED, Xóa trên bài chưa xuất bản, ẩn Sửa', async () => {
+  it('áp dụng phân quyền cho SUPERADMIN: chỉ hiện Ghim nổi bật trên bài PUBLISHED, ẩn Sửa, Lưu trữ và Xóa', async () => {
     mockUseAuthSession.mockReturnValue({ id: 'sa-1', role: UserRole.SUPERADMIN });
     render(<AuthorDirectoryView />);
     const sidebar = await screen.findByLabelText('Danh sách tác giả');
@@ -347,7 +347,7 @@ describe('AuthorDirectoryView', () => {
     const peerTitle = await screen.findByText('Nhà Lý dời đô của Lan');
     const peerRow = peerTitle.closest('li')!;
     expect(within(peerRow).queryByRole('link', { name: 'Sửa' })).toBeNull();
-    expect(within(peerRow).getByRole('button', { name: /Lưu trữ/i })).toBeInTheDocument();
+    expect(within(peerRow).queryByRole('button', { name: /Lưu trữ/i })).toBeNull();
     expect(within(peerRow).getByRole('button', { name: /Ghim nổi bật/i })).toBeInTheDocument();
     expect(within(peerRow).queryByRole('button', { name: 'Xóa' })).toBeNull();
 
@@ -359,7 +359,7 @@ describe('AuthorDirectoryView', () => {
     const draftRow = screen.getByText('Bản nháp trận Ngọc Hồi').closest('li')!;
     expect(within(draftRow).queryByRole('link', { name: 'Sửa' })).toBeNull();
     expect(within(draftRow).queryByRole('button', { name: /Ghim nổi bật/i })).toBeNull();
-    expect(within(draftRow).getByRole('button', { name: 'Xóa' })).toBeInTheDocument();
+    expect(within(draftRow).queryByRole('button', { name: 'Xóa' })).toBeNull();
   });
 
   it('bộ lọc trạng thái chỉ có Tất cả trạng thái, Xuất bản và Lưu trữ', async () => {

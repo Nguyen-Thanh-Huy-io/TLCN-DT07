@@ -2,7 +2,6 @@
  * Lọc / tìm kiếm đề luyện tập (đề thi thuộc Chủ đề — một đề có thể bao nhiều chủ đề).
  */
 import type { PracticeQuizItem } from '@/services/entities/quiz.service';
-import { USER_ROLE } from '@/services/auth/public-auth.service';
 import { QuizQuestionType, type QuizQuestion } from '@/features/lessons/types/editor.types';
 import type { UserQuizAnswer } from '@/features/public-curriculum/strategies/public-curriculum.strategies';
 
@@ -21,7 +20,6 @@ export function canDeleteQuizEntity(
   actor: { id?: string | null; role?: string | null } | null | undefined,
   createdBy?: string | null,
 ): boolean {
-  if (actor?.role === USER_ROLE.SUPERADMIN) return true;
   return canMutateQuizEntity(actor, createdBy);
 }
 

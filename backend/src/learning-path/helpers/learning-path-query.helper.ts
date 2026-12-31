@@ -122,7 +122,6 @@ export function resolveContentActor(actorOrUserId?: ContentActor | string): {
 export interface ManageOwnedRecordOptions {
   currentStatus?: ContentStatus;
   dto?: unknown;
-  allowSuperAdminDelete?: boolean;
   ownerRole?: string | null;
 }
 
@@ -139,9 +138,6 @@ export function assertCanManageOwnedRecord(
     options?.currentStatus !== undefined &&
     isArchiveStatusOnlyPatch('PATCH', options.dto, options.currentStatus);
   if (isSuperAdminActor(actor)) {
-    if (options?.allowSuperAdminDelete || isArchiveToggle) {
-      return;
-    }
     throw new ForbiddenException(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
   }
   if (actor.userId && createdBy === actor.userId) {

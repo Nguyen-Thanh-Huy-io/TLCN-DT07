@@ -1,15 +1,83 @@
-import { ContentStatus, Prisma } from '@prisma/client';
+import { ContentStatus, Prisma, QuizStatus } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import {
   ALL_AUTHORS_FILTER,
   AuthorContentChapterDto,
+  AuthorContentChapterQuizDto,
+  AuthorContentDependentPathDto,
   AuthorContentType,
   DIRECTORY_VISIBLE_STATUSES,
 } from './dto/author-directory.dto';
 
+export const DIRECTORY_VISIBLE_QUIZ_STATUSES: ReadonlyArray<QuizStatus> = [
+  QuizStatus.ACTIVE,
+  QuizStatus.ARCHIVED,
+];
+
+const DIRECTORY_VISIBLE_QUIZ_STATUS_SET: ReadonlySet<QuizStatus> = new Set(
+  DIRECTORY_VISIBLE_QUIZ_STATUSES,
+);
+
+const UNTITLED_QUIZ_LABEL = 'Đề kiểm tra trắc nghiệm';
+
 const DIRECTORY_VISIBLE_STATUS_SET: ReadonlySet<ContentStatus> = new Set(
   DIRECTORY_VISIBLE_STATUSES,
 );
+
+function mapQuizStatusToContentStatus(status: QuizStatus): ContentStatus {
+  return status === QuizStatus.ACTIVE
+    ? ContentStatus.PUBLISHED
+    : ContentStatus.ARCHIVED;
+}
+
+function isDirectoryVisibleQuizStatus(status: QuizStatus): boolean {
+  return DIRECTORY_VISIBLE_QUIZ_STATUS_SET.has(status);
+}
+
+/** Điều kiện Prisma lọc Bài học riêng lẻ (chưa gắn lộ trình đã xuất bản / lưu trữ). */
+export function buildStandaloneLessonWhere(): Prisma.LessonWhereInput {
+  return {
+    NOT: {
+      chapterLessons: {
+        some: {
+          chapter: {
+            learningPath: {
+              status: { in: [...DIRECTORY_VISIBLE_STATUSES] },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+/** Điều kiện Prisma lọc Đề kiểm tra riêng lẻ (chưa gắn chương hoặc cuối chặng lộ trình đã xuất bản / lưu trữ). */
+export function buildStandaloneQuizWhere(): Prisma.QuizWhereInput {
+  return {
+    NOT: {
+      OR: [
+        {
+          chapterQuizzes: {
+            some: {
+              chapter: {
+                learningPath: {
+                  status: { in: [...DIRECTORY_VISIBLE_STATUSES] },
+                },
+              },
+            },
+          },
+        },
+        {
+          stageExamPaths: {
+            some: {
+              status: { in: [...DIRECTORY_VISIBLE_STATUSES] },
+            },
+          },
+        },
+      ],
+    },
+  };
+}
 
 export type OwnerField = 'createdBy' | 'authorId';
 
@@ -32,11 +100,18 @@ export interface RawAuthorContentRow {
   isSequential?: boolean;
   prerequisitePathId?: string | null;
   prerequisitePathTitle?: string | null;
+  prerequisitePathStatus?: ContentStatus | null;
+  dependentPaths?: AuthorContentDependentPathDto[];
   displayOrder?: number;
   pathType?: string | null;
   lessonCount?: number;
+  quizCount?: number;
+  stageExamQuiz?: AuthorContentChapterQuizDto | null;
   chapters?: AuthorContentChapterDto[];
   nodeCount?: number;
+  quizScope?: string | null;
+  questionCount?: number;
+  attemptCount?: number;
 }
 
 export interface ContentQueryContext {
@@ -165,7 +240,22 @@ export async function loadLearningPathRows(
         displayOrder: true,
         isSequential: true,
         prerequisitePathId: true,
-        prerequisitePath: { select: { title: true } },
+        prerequisitePath: { select: { title: true, status: true } },
+        successorPaths: {
+          where: { status: { in: [...DIRECTORY_VISIBLE_STATUSES] } },
+          orderBy: [{ displayOrder: 'asc' }, { updatedAt: 'desc' }],
+          select: { id: true, title: true, status: true },
+        },
+        stageExamPassScore: true,
+        stageExamQuiz: {
+          select: {
+            id: true,
+            title: true,
+            scope: true,
+            status: true,
+            _count: { select: { quizQuestions: true } },
+          },
+        },
         track: {
           select: { id: true, title: true, status: true, createdBy: true },
         },
@@ -191,6 +281,26 @@ export async function loadLearningPathRows(
                 },
               },
             },
+            chapterQuizzes: {
+              where: {
+                quiz: { status: { in: [...DIRECTORY_VISIBLE_QUIZ_STATUSES] } },
+              },
+              orderBy: { displayOrder: 'asc' },
+              select: {
+                displayOrder: true,
+                passScore: true,
+                isRequired: true,
+                quiz: {
+                  select: {
+                    id: true,
+                    title: true,
+                    scope: true,
+                    status: true,
+                    _count: { select: { quizQuestions: true } },
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -208,8 +318,32 @@ export async function loadLearningPathRows(
           lessons: chapter.chapterLessons
             .map((cl) => cl.lesson)
             .filter((lesson) => isDirectoryVisibleStatus(lesson.status)),
+          quizzes: (chapter.chapterQuizzes ?? [])
+            .filter((cq) => isDirectoryVisibleQuizStatus(cq.quiz.status))
+            .map((cq) => ({
+              id: cq.quiz.id,
+              title: cq.quiz.title?.trim() || UNTITLED_QUIZ_LABEL,
+              status: mapQuizStatusToContentStatus(cq.quiz.status),
+              quizScope: cq.quiz.scope,
+              questionCount: cq.quiz._count.quizQuestions,
+              displayOrder: cq.displayOrder,
+              passScore: cq.passScore ?? null,
+              isRequired: cq.isRequired,
+            })),
         }),
       );
+      const rawStageExam = row.stageExamQuiz;
+      const stageExamQuiz: AuthorContentChapterQuizDto | null =
+        rawStageExam && isDirectoryVisibleQuizStatus(rawStageExam.status)
+          ? {
+              id: rawStageExam.id,
+              title: rawStageExam.title?.trim() || UNTITLED_QUIZ_LABEL,
+              status: mapQuizStatusToContentStatus(rawStageExam.status),
+              quizScope: rawStageExam.scope,
+              questionCount: rawStageExam._count.quizQuestions,
+              passScore: row.stageExamPassScore ?? null,
+            }
+          : null;
       return {
         id: row.id,
         type: AuthorContentType.LEARNING_PATH,
@@ -224,12 +358,24 @@ export async function loadLearningPathRows(
         isSequential: row.isSequential,
         prerequisitePathId: row.prerequisitePathId ?? null,
         prerequisitePathTitle: row.prerequisitePath?.title ?? null,
+        prerequisitePathStatus: row.prerequisitePath?.status ?? null,
+        dependentPaths: (row.successorPaths ?? [])
+          .filter((dep) => isDirectoryVisibleStatus(dep.status))
+          .map((dep) => ({
+            id: dep.id,
+            title: dep.title,
+            status: dep.status,
+          })),
         trackId: row.track?.id ?? null,
         trackTitle: row.track?.title ?? null,
         trackStatus: row.track?.status ?? null,
         trackCreatedBy: row.track?.createdBy ?? null,
         chapters,
         lessonCount: chapters.reduce((sum, ch) => sum + ch.lessons.length, 0),
+        stageExamQuiz,
+        quizCount:
+          chapters.reduce((sum, ch) => sum + ch.quizzes.length, 0) +
+          (stageExamQuiz ? 1 : 0),
       };
     }),
   };
@@ -238,10 +384,12 @@ export async function loadLearningPathRows(
 export async function loadLessonRows(
   ctx: ContentQueryContext,
 ): Promise<RawAuthorContentPage> {
-  const where = buildContentListWhere(
-    'createdBy',
-    ctx,
-  ) as Prisma.LessonWhereInput;
+  const where: Prisma.LessonWhereInput = {
+    AND: [
+      buildContentListWhere('createdBy', ctx) as Prisma.LessonWhereInput,
+      buildStandaloneLessonWhere(),
+    ],
+  };
   const { skip, take } = getPaginationArgs(ctx);
   const [rows, total] = await Promise.all([
     ctx.prisma.lesson.findMany({
@@ -324,6 +472,79 @@ export async function loadTimelineRows(
   };
 }
 
+function toQuizStatusFilter(status?: ContentStatus): QuizStatus | undefined {
+  if (status === ContentStatus.PUBLISHED) {
+    return QuizStatus.ACTIVE;
+  }
+  if (status === ContentStatus.ARCHIVED) {
+    return QuizStatus.ARCHIVED;
+  }
+  return undefined;
+}
+
+export async function loadQuizRows(
+  ctx: ContentQueryContext,
+): Promise<RawAuthorContentPage> {
+  const clauses: Prisma.QuizWhereInput[] = [
+    { status: { in: [...DIRECTORY_VISIBLE_QUIZ_STATUSES] } },
+    buildStandaloneQuizWhere(),
+  ];
+  const trimmedSearch = ctx.search?.trim();
+
+  if (ctx.authorId && ctx.authorId !== ALL_AUTHORS_FILTER) {
+    clauses.push({ createdBy: ctx.authorId });
+  }
+  const mappedStatus = toQuizStatusFilter(ctx.status);
+  if (mappedStatus) {
+    clauses.push({ status: mappedStatus });
+  }
+  if (trimmedSearch) {
+    clauses.push({ title: { contains: trimmedSearch, mode: 'insensitive' } });
+  }
+
+  const where: Prisma.QuizWhereInput = { AND: clauses };
+  const { skip, take } = getPaginationArgs(ctx);
+  const [rows, total] = await Promise.all([
+    ctx.prisma.quiz.findMany({
+      where,
+      orderBy: { updatedAt: 'desc' },
+      skip,
+      take,
+      select: {
+        id: true,
+        title: true,
+        scope: true,
+        status: true,
+        updatedAt: true,
+        createdBy: true,
+        topics: { select: { name: true } },
+        _count: { select: { quizQuestions: true, attempts: true } },
+      },
+    }),
+    ctx.prisma.quiz.count({ where }),
+  ]);
+  return {
+    total,
+    rows: rows.map((row) => {
+      const topicNames = row.topics.map((t) => t.name).filter(Boolean);
+      return {
+        id: row.id,
+        type: AuthorContentType.QUIZ,
+        title: row.title?.trim() || UNTITLED_QUIZ_LABEL,
+        slug: '',
+        status: mapQuizStatusToContentStatus(row.status),
+        updatedAt: row.updatedAt,
+        publishedAt: null,
+        authorId: row.createdBy,
+        topicName: topicNames.length > 0 ? topicNames.join(', ') : null,
+        quizScope: row.scope,
+        questionCount: row._count.quizQuestions,
+        attemptCount: row._count.attempts,
+      };
+    }),
+  };
+}
+
 export async function loadAllAuthorContents(
   ctx: ContentQueryContext,
 ): Promise<RawAuthorContentPage> {
@@ -332,19 +553,26 @@ export async function loadAllAuthorContents(
     page: 1,
     limit: ctx.page * ctx.limit,
   };
-  const [articlePage, pathPage, lessonPage, timelinePage] = await Promise.all([
-    loadArticleRows(expandedCtx),
-    loadLearningPathRows(expandedCtx),
-    loadLessonRows(expandedCtx),
-    loadTimelineRows(expandedCtx),
-  ]);
+  const [articlePage, pathPage, lessonPage, timelinePage, quizPage] =
+    await Promise.all([
+      loadArticleRows(expandedCtx),
+      loadLearningPathRows(expandedCtx),
+      loadLessonRows(expandedCtx),
+      loadTimelineRows(expandedCtx),
+      loadQuizRows(expandedCtx),
+    ]);
   const total =
-    articlePage.total + pathPage.total + lessonPage.total + timelinePage.total;
+    articlePage.total +
+    pathPage.total +
+    lessonPage.total +
+    timelinePage.total +
+    quizPage.total;
   const merged = [
     ...articlePage.rows,
     ...pathPage.rows,
     ...lessonPage.rows,
     ...timelinePage.rows,
+    ...quizPage.rows,
   ].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   const start = (ctx.page - 1) * ctx.limit;
   return {
@@ -359,4 +587,5 @@ export const CONTENT_LOADERS: Record<AuthorContentType, AuthorContentLoader> = {
   [AuthorContentType.LEARNING_PATH]: loadLearningPathRows,
   [AuthorContentType.LESSON]: loadLessonRows,
   [AuthorContentType.TIMELINE]: loadTimelineRows,
+  [AuthorContentType.QUIZ]: loadQuizRows,
 };

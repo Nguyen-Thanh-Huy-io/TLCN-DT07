@@ -8,6 +8,7 @@ export interface TimelineRealmSummary {
   readonly id: string;
   readonly slug: string;
   readonly title: string;
+  readonly topicId?: string | null;
   readonly periodLabel: string;
   readonly subEraCount: number;
 }
@@ -74,10 +75,11 @@ export function promoteRootEraToChildEras(rootEra: Era): Era[] {
 
     promoted.push({
       id: child.id,
-      slug: child.slug,
-      title: child.title,
+      topicId: child.topicId ?? null,
+      slug: child.isVirtualTopic ? '' : child.slug,
+      title: child.topicName?.trim() || child.title,
       periodLabel: child.periodLabel,
-      overview: child.summary || rootEra.overview,
+      overview: child.topicDescription?.trim() || child.summary || rootEra.overview,
       subEras: childActiveSubs,
       tocSubEras: childTocSubs,
     });
@@ -87,8 +89,9 @@ export function promoteRootEraToChildEras(rootEra: Era): Era[] {
   if (unclaimedDirectSubs.length > 0) {
     promoted.unshift({
       id: rootEra.id,
+      topicId: rootEra.topicId ?? null,
       slug: rootEra.slug,
-      title: rootEra.title,
+      title: promoted.length > 0 ? `Tổng quan ${rootEra.title}` : rootEra.title,
       periodLabel: rootEra.periodLabel,
       overview: rootEra.overview,
       subEras: unclaimedDirectSubs,

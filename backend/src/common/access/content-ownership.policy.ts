@@ -28,6 +28,7 @@ const OWNERSHIP_ENFORCED_MODELS: ReadonlySet<ManagedContentModel> = new Set([
 
 const HTTP_PATCH_METHOD = 'PATCH';
 const STATUS_FIELD_KEY = 'status';
+const ARCHIVE_REASON_FIELD_KEY = 'archiveReason';
 
 export function isOwnershipEnforcedModel(model?: ManagedContentModel): boolean {
   return Boolean(model && OWNERSHIP_ENFORCED_MODELS.has(model));
@@ -62,8 +63,9 @@ export function isContentOwner(
 }
 
 /**
- * Kiểm tra request PATCH chỉ đổi trạng thái lưu trữ (`PUBLISHED → ARCHIVED` hoặc `ARCHIVED → DRAFT`)
- * mà không kèm theo trường nội dung nào khác — thao tác kiểm duyệt được phép cho Người duyệt (`ADMIN`).
+ * Kiểm tra request PATCH chỉ đổi trạng thái lưu trữ (`PUBLISHED → ARCHIVED` hoặc `ARCHIVED → PUBLISHED`)
+ * kèm `archiveReason` tùy chọn (chuỗi) mà không kèm theo trường nội dung nào khác —
+ * thao tác kiểm duyệt được phép cho Người duyệt (`ADMIN`).
  */
 export function isArchiveStatusOnlyPatch(
   method: string | undefined,
@@ -79,20 +81,35 @@ export function isArchiveStatusOnlyPatch(
   const entries = Object.entries(body as Record<string, unknown>).filter(
     ([, value]) => value !== undefined,
   );
-  if (entries.length !== 1 || entries[0][0] !== STATUS_FIELD_KEY) {
+  if (entries.length === 0) {
     return false;
   }
-  const nextStatus = entries[0][1];
-  if (!isContentStatus(nextStatus)) {
+  let hasStatus = false;
+  let nextStatus: unknown;
+  for (const [key, value] of entries) {
+    if (key === STATUS_FIELD_KEY) {
+      hasStatus = true;
+      nextStatus = value;
+      continue;
+    }
+    if (key === ARCHIVE_REASON_FIELD_KEY) {
+      if (typeof value !== 'string') {
+        return false;
+      }
+      continue;
+    }
+    return false;
+  }
+  if (!hasStatus || !isContentStatus(nextStatus)) {
     return false;
   }
   const isArchivingPublished =
     currentStatus === ContentStatus.PUBLISHED &&
     nextStatus === ContentStatus.ARCHIVED;
-  const isRestoringArchived =
+  const isRepublishingArchived =
     currentStatus === ContentStatus.ARCHIVED &&
-    nextStatus === ContentStatus.DRAFT;
-  return isArchivingPublished || isRestoringArchived;
+    nextStatus === ContentStatus.PUBLISHED;
+  return isArchivingPublished || isRepublishingArchived;
 }
 
 /**

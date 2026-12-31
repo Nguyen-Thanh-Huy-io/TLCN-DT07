@@ -150,4 +150,111 @@ describe('ContentReviewListener', () => {
       '/curriculum?pathId=path-1',
     );
   });
+
+  it('gửi cả In-App và Email kèm lý do khi đề kiểm tra bị lưu trữ', async () => {
+    const { notificationService, emailQueueService, listener } = buildFixture();
+
+    await listener.handleArchiveChanged({
+      kind: ReviewedContentKind.QUIZ,
+      archived: true,
+      contentId: 'quiz-1',
+      title: 'Kiểm tra nhà Lý',
+      authorId: 'editor-1',
+      actorId: 'admin-1',
+      reason: '  Câu hỏi số 3 chưa chính xác  ',
+      linkUrl: '/quizzes',
+    });
+
+    expect(notificationService.notify).toHaveBeenCalledWith(
+      'editor-1',
+      NotificationType.CONTENT_REJECTED,
+      'Đề kiểm tra của bạn đã được lưu trữ',
+      '"Kiểm tra nhà Lý" đã được quản trị viên chuyển sang trạng thái lưu trữ. Lý do: Câu hỏi số 3 chưa chính xác',
+      '/quizzes',
+    );
+    expect(emailQueueService.sendContentReviewEmail).toHaveBeenCalledWith(
+      'editor@hisgo.vn',
+      '[HISGO CMS] Đề kiểm tra của bạn đã được lưu trữ',
+      '"Kiểm tra nhà Lý" đã được quản trị viên chuyển sang trạng thái lưu trữ. Lý do: Câu hỏi số 3 chưa chính xác',
+      '/quizzes',
+    );
+  });
+
+  it('gửi thông báo lưu trữ không kèm câu lý do khi reason trống', async () => {
+    const { notificationService, emailQueueService, listener } = buildFixture();
+
+    await listener.handleArchiveChanged({
+      kind: ReviewedContentKind.ARTICLE,
+      archived: true,
+      contentId: 'art-1',
+      title: 'Nhà Trần',
+      authorId: 'editor-1',
+      actorId: 'admin-1',
+      reason: '   ',
+      linkUrl: '/articles/art-1',
+    });
+
+    expect(notificationService.notify).toHaveBeenCalledWith(
+      'editor-1',
+      NotificationType.CONTENT_REJECTED,
+      'Bài viết của bạn đã được lưu trữ',
+      '"Nhà Trần" đã được quản trị viên chuyển sang trạng thái lưu trữ.',
+      '/articles/art-1',
+    );
+    expect(emailQueueService.sendContentReviewEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('gửi cả In-App và Email khi nội dung được xuất bản lại từ lưu trữ', async () => {
+    const { notificationService, emailQueueService, listener } = buildFixture();
+
+    await listener.handleArchiveChanged({
+      kind: ReviewedContentKind.QUIZ,
+      archived: false,
+      contentId: 'quiz-1',
+      title: 'Kiểm tra nhà Lý',
+      authorId: 'editor-1',
+      actorId: 'admin-1',
+      linkUrl: '/quizzes',
+    });
+
+    expect(notificationService.notify).toHaveBeenCalledWith(
+      'editor-1',
+      NotificationType.CONTENT_APPROVED,
+      'Đề kiểm tra của bạn đã được xuất bản lại',
+      '"Kiểm tra nhà Lý" đã được quản trị viên xuất bản lại và hiển thị trở lại trên hệ thống.',
+      '/quizzes',
+    );
+    expect(emailQueueService.sendContentReviewEmail).toHaveBeenCalledWith(
+      'editor@hisgo.vn',
+      '[HISGO CMS] Đề kiểm tra của bạn đã được xuất bản lại',
+      '"Kiểm tra nhà Lý" đã được quản trị viên xuất bản lại và hiển thị trở lại trên hệ thống.',
+      '/quizzes',
+    );
+  });
+
+  it('bỏ qua thông báo archive nếu không có authorId hoặc actorId trùng authorId', async () => {
+    const { notificationService, emailQueueService, listener } = buildFixture();
+
+    await listener.handleArchiveChanged({
+      kind: ReviewedContentKind.LESSON,
+      archived: true,
+      contentId: 'lesson-1',
+      title: 'Bạch Đằng',
+      authorId: 'admin-1',
+      actorId: 'admin-1',
+      linkUrl: '/lessons/lesson-1',
+    });
+    await listener.handleArchiveChanged({
+      kind: ReviewedContentKind.LESSON,
+      archived: false,
+      contentId: 'lesson-1',
+      title: 'Bạch Đằng',
+      authorId: null,
+      actorId: 'admin-1',
+      linkUrl: '/lessons/lesson-1',
+    });
+
+    expect(notificationService.notify).not.toHaveBeenCalled();
+    expect(emailQueueService.sendContentReviewEmail).not.toHaveBeenCalled();
+  });
 });

@@ -4,6 +4,7 @@ import React from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Info,
   Layers,
   Loader2,
   Search,
@@ -60,13 +61,16 @@ export interface AuthorDirectoryContentListProps {
   readonly onRetry: () => void;
   readonly onOpenPreview: (item: AuthorDirectoryItem) => void;
   readonly onOpenLessonPreview: (lessonId: string) => void;
+  readonly onOpenQuizPreview: (quizId: string) => void;
   readonly onArchiveStatusChange: (
     item: AuthorDirectoryItem,
     nextStatus: ContentStatus,
+    archiveReason?: string,
   ) => void;
   readonly onArchiveTrackStatus: (
     trackId: string,
     nextStatus: ContentStatus,
+    archiveReason?: string,
   ) => void;
   readonly onToggleFeatured: (item: AuthorDirectoryItem) => void;
   readonly onRequestDelete: (item: AuthorDirectoryItem) => void;
@@ -149,6 +153,7 @@ export function AuthorDirectoryContentList({
   onRetry,
   onOpenPreview,
   onOpenLessonPreview,
+  onOpenQuizPreview,
   onArchiveStatusChange,
   onArchiveTrackStatus,
   onToggleFeatured,
@@ -257,6 +262,30 @@ export function AuthorDirectoryContentList({
             );
           })}
         </div>
+
+        {(activeType === AuthorDirectoryContentType.LESSON ||
+          activeType === AuthorDirectoryContentType.QUIZ) && (
+          <div
+            role="note"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-sky-900"
+          >
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <Info size={14} className="mt-0.5 shrink-0 text-sky-700" />
+              <span>
+                {activeType === AuthorDirectoryContentType.LESSON
+                  ? AUTHOR_DIRECTORY_LABELS.STANDALONE_LESSON_NOTICE
+                  : AUTHOR_DIRECTORY_LABELS.STANDALONE_QUIZ_NOTICE}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onChangeType(AuthorDirectoryContentType.LEARNING_PATH)}
+              className="shrink-0 rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-800 transition hover:bg-sky-100 cursor-pointer"
+            >
+              {AUTHOR_DIRECTORY_LABELS.GO_TO_LEARNING_PATHS_ACTION}
+            </button>
+          </div>
+        )}
       </div>
 
       {error ? (
@@ -291,6 +320,7 @@ export function AuthorDirectoryContentList({
               can={can}
               onOpenPreview={onOpenPreview}
               onOpenLessonPreview={onOpenLessonPreview}
+              onOpenQuizPreview={onOpenQuizPreview}
               onArchiveStatusChange={onArchiveStatusChange}
               onArchiveTrackStatus={onArchiveTrackStatus}
               onToggleFeatured={onToggleFeatured}

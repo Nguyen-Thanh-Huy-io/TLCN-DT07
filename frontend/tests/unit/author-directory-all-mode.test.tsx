@@ -42,6 +42,8 @@ vi.mock('@/features/revisions/CmsContentPreviewModal', () => ({
     ARTICLE: 'ARTICLE',
     LESSON: 'LESSON',
     TIMELINE: 'TIMELINE',
+    LEARNING_PATH: 'LEARNING_PATH',
+    QUIZ: 'QUIZ',
   },
   CmsContentPreviewModal: () => null,
 }));
@@ -59,6 +61,7 @@ const MOCK_DIRECTORY: AuthorDirectoryResponse = {
         learningPaths: 1,
         lessons: 0,
         timelines: 0,
+        quizzes: 0,
         total: 3,
       },
     },
@@ -73,6 +76,7 @@ const MOCK_DIRECTORY: AuthorDirectoryResponse = {
         learningPaths: 0,
         lessons: 0,
         timelines: 0,
+        quizzes: 0,
         total: 1,
       },
     },
@@ -82,6 +86,7 @@ const MOCK_DIRECTORY: AuthorDirectoryResponse = {
     learningPaths: 1,
     lessons: 0,
     timelines: 0,
+    quizzes: 0,
     total: 4,
   },
 };
@@ -157,7 +162,7 @@ function buildManyEditors(count: number): AuthorDirectorySummary[] {
     displayName: `Biên tập viên ${idx + 1}`,
     role: UserRole.MODERATOR,
     avatarUrl: null,
-    counts: { articles: 0, learningPaths: 0, lessons: 0, timelines: 0, total: 0 },
+    counts: { articles: 0, learningPaths: 0, lessons: 0, timelines: 0, quizzes: 0, total: 0 },
   }));
 }
 
@@ -285,6 +290,19 @@ describe('AuthorDirectoryView ALL mode', () => {
     expect(
       screen.getByPlaceholderText(AUTHOR_DIRECTORY_LABELS.SEARCH_PLACEHOLDER),
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Bài học' }));
+    const lessonNotice = screen.getByRole('note');
+    expect(lessonNotice).toHaveTextContent('chỉ hiển thị các bài học riêng lẻ');
+    fireEvent.click(
+      within(lessonNotice).getByRole('button', {
+        name: AUTHOR_DIRECTORY_LABELS.GO_TO_LEARNING_PATHS_ACTION,
+      }),
+    );
+    expect(screen.getByRole('tab', { name: 'Lộ trình & Mạch' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('tôn trọng query param ?author= và ?type= hợp lệ, rơi về ALL nếu ?type= không hợp lệ', async () => {

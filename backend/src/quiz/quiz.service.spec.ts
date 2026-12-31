@@ -3,8 +3,14 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { ContentStatus, QuizStatus, UserRole } from '@prisma/client';
+import { ACCESS_MESSAGES } from '../common/access/access.constant';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewedContentKind,
+} from '../common/constants/content-review-events.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import {
   DEFAULT_QUESTION_POINTS,
@@ -67,18 +73,29 @@ describe('QuizService — đề thi theo chủ đề, câu hỏi lấy từ Ngâ
       delete: jest.fn(),
     },
     quizQuestion: { deleteMany: jest.fn(), createMany: jest.fn() },
-    authUser: { findMany: jest.fn().mockResolvedValue([]) },
+    authUser: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
     $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
       fn(prisma),
     ),
+  };
+  const eventEmitter = {
+    emit: jest.fn(),
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma.quiz.findUnique.mockResolvedValue(storedQuiz());
     prisma.quiz.create.mockResolvedValue({ id: 'quiz-1' });
+    prisma.authUser.findUnique.mockResolvedValue(null);
     const moduleRef = await Test.createTestingModule({
-      providers: [QuizService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        QuizService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: EventEmitter2, useValue: eventEmitter },
+      ],
     }).compile();
     service = moduleRef.get(QuizService);
   });
@@ -306,11 +323,41 @@ describe('QuizService — đề thi theo chủ đề, câu hỏi lấy từ Ngâ
       );
     });
 
-    it('ADMIN cũng bị chặn 403 khi xem/sửa/xóa đề của người khác hoặc createdBy = null', async () => {
+    it('ADMIN được đọc (chỉ đọc) đề ACTIVE/ARCHIVED của người khác nhưng bị chặn 403 với DRAFT, sửa/xóa', async () => {
       prisma.quiz.findUnique.mockResolvedValueOnce(
-        storedQuiz({ createdBy: 'ed-2' }),
+        storedQuiz({ createdBy: 'ed-2', status: QuizStatus.ACTIVE }),
+      );
+      await expect(service.findById('quiz-1', admin)).resolves.toMatchObject({
+        status: QuizStatus.ACTIVE,
+        createdBy: 'ed-2',
+      });
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({ createdBy: 'ed-2', status: QuizStatus.ARCHIVED }),
+      );
+      await expect(service.findById('quiz-1', admin)).resolves.toMatchObject({
+        status: QuizStatus.ARCHIVED,
+        createdBy: 'ed-2',
+      });
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({ createdBy: 'ed-2', status: QuizStatus.DRAFT }),
       );
       await expect(service.findById('quiz-1', admin)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({ createdBy: null, status: QuizStatus.DRAFT }),
+      );
+      await expect(service.findById('quiz-1', admin)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({ createdBy: 'ed-2', status: QuizStatus.ACTIVE }),
+      );
+      await expect(service.findById('quiz-1', editor)).rejects.toThrow(
         ForbiddenException,
       );
 
@@ -552,6 +599,293 @@ describe('QuizService — đề thi theo chủ đề, câu hỏi lấy từ Ngâ
         { id: 'quiz-2', createdBy: 'ed-2', creatorName: 'editor2' },
         { id: 'quiz-3', createdBy: null, creatorName: null },
       ]);
+    });
+  });
+
+  describe('archiveQuiz — lưu trữ & xuất bản lại đề thi', () => {
+    const admin = { userId: 'adm-1', role: UserRole.ADMIN };
+    const superAdmin = { userId: 'sa-1', role: UserRole.SUPERADMIN };
+    const moderator = { userId: 'mod-1', role: UserRole.MODERATOR };
+
+    it('trả 404 khi đề không tồn tại', async () => {
+      prisma.quiz.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        service.archiveQuiz('missing', { status: QuizStatus.ARCHIVED }, admin),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('ADMIN lưu trữ đề của MODERATOR: chỉ cập nhật status và phát ARCHIVE_CHANGED', async () => {
+      prisma.quiz.findUnique
+        .mockResolvedValueOnce(
+          storedQuiz({
+            title: 'Đề Nhà Trần',
+            status: QuizStatus.ACTIVE,
+            createdBy: 'mod-1',
+            _count: { attempts: 3, quizQuestions: 5 },
+          }),
+        )
+        .mockResolvedValueOnce(
+          storedQuiz({
+            title: 'Đề Nhà Trần',
+            status: QuizStatus.ARCHIVED,
+            createdBy: 'mod-1',
+          }),
+        );
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.MODERATOR,
+      });
+      prisma.quiz.update.mockResolvedValueOnce({ id: 'quiz-1' });
+
+      await expect(
+        service.archiveQuiz(
+          'quiz-1',
+          { status: QuizStatus.ARCHIVED, archiveReason: '  Nội dung cũ  ' },
+          admin,
+        ),
+      ).resolves.toMatchObject({ status: QuizStatus.ARCHIVED });
+
+      expect(prisma.quiz.update).toHaveBeenCalledWith({
+        where: { id: 'quiz-1' },
+        data: { status: QuizStatus.ARCHIVED },
+      });
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.QUIZ,
+          archived: true,
+          contentId: 'quiz-1',
+          title: 'Đề Nhà Trần',
+          authorId: 'mod-1',
+          actorId: 'adm-1',
+          reason: 'Nội dung cũ',
+          linkUrl: '/authors?type=QUIZ',
+        },
+      );
+    });
+
+    it('ADMIN được lưu trữ đề của chính mình, USER và đề legacy (createdBy = null)', async () => {
+      prisma.quiz.findUnique
+        .mockResolvedValueOnce(
+          storedQuiz({
+            title: null,
+            status: QuizStatus.ACTIVE,
+            createdBy: 'adm-1',
+            _count: { attempts: 0, quizQuestions: 1 },
+          }),
+        )
+        .mockResolvedValueOnce(storedQuiz({ status: QuizStatus.ARCHIVED }));
+      prisma.quiz.update.mockResolvedValue({ id: 'quiz-1' });
+
+      await service.archiveQuiz(
+        'quiz-1',
+        { status: QuizStatus.ARCHIVED },
+        admin,
+      );
+      expect(prisma.authUser.findUnique).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).toHaveBeenLastCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        expect.objectContaining({
+          title: 'Đề kiểm tra trắc nghiệm',
+          authorId: 'adm-1',
+          reason: null,
+        }),
+      );
+
+      prisma.quiz.findUnique
+        .mockResolvedValueOnce(
+          storedQuiz({
+            title: 'Đề legacy',
+            status: QuizStatus.ACTIVE,
+            createdBy: null,
+            _count: { attempts: 0, quizQuestions: 2 },
+          }),
+        )
+        .mockResolvedValueOnce(storedQuiz({ status: QuizStatus.ARCHIVED }));
+      await service.archiveQuiz(
+        'quiz-1',
+        { status: QuizStatus.ARCHIVED },
+        admin,
+      );
+      expect(eventEmitter.emit).toHaveBeenLastCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        expect.objectContaining({ authorId: null, archived: true }),
+      );
+
+      prisma.quiz.findUnique
+        .mockResolvedValueOnce(
+          storedQuiz({
+            title: 'Đề USER',
+            status: QuizStatus.ACTIVE,
+            createdBy: 'usr-1',
+            _count: { attempts: 0, quizQuestions: 2 },
+          }),
+        )
+        .mockResolvedValueOnce(storedQuiz({ status: QuizStatus.ARCHIVED }));
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.USER,
+      });
+      await service.archiveQuiz(
+        'quiz-1',
+        { status: QuizStatus.ARCHIVED },
+        admin,
+      );
+      expect(eventEmitter.emit).toHaveBeenLastCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        expect.objectContaining({ authorId: 'usr-1', archived: true }),
+      );
+    });
+
+    it('chặn phân cấp 403 khi ADMIN lưu trữ đề của ADMIN/SUPERADMIN khác hoặc SUPERADMIN/MODERATOR lưu trữ', async () => {
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({ status: QuizStatus.ACTIVE, createdBy: 'adm-2' }),
+      );
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.ADMIN,
+      });
+      await expect(
+        service.archiveQuiz('quiz-1', { status: QuizStatus.ARCHIVED }, admin),
+      ).rejects.toThrow(
+        new ForbiddenException(ACCESS_MESSAGES.ARCHIVE_HIERARCHY_FORBIDDEN),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({ status: QuizStatus.ACTIVE, createdBy: 'sa-1' }),
+      );
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.SUPERADMIN,
+      });
+      await expect(
+        service.archiveQuiz('quiz-1', { status: QuizStatus.ARCHIVED }, admin),
+      ).rejects.toThrow(
+        new ForbiddenException(ACCESS_MESSAGES.ARCHIVE_HIERARCHY_FORBIDDEN),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({ status: QuizStatus.ACTIVE, createdBy: 'mod-1' }),
+      );
+      await expect(
+        service.archiveQuiz(
+          'quiz-1',
+          { status: QuizStatus.ARCHIVED },
+          superAdmin,
+        ),
+      ).rejects.toThrow(
+        new ForbiddenException(ACCESS_MESSAGES.ARCHIVE_HIERARCHY_FORBIDDEN),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({ status: QuizStatus.ACTIVE, createdBy: 'mod-2' }),
+      );
+      await expect(
+        service.archiveQuiz(
+          'quiz-1',
+          { status: QuizStatus.ARCHIVED },
+          moderator,
+        ),
+      ).rejects.toThrow(
+        new ForbiddenException(ACCESS_MESSAGES.ARCHIVE_HIERARCHY_FORBIDDEN),
+      );
+
+      expect(prisma.quiz.update).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('chặn lưu trữ khi nằm trong lộ trình PUBLISHED và chặn xuất bản lại khi 0 câu hỏi', async () => {
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          status: QuizStatus.ACTIVE,
+          createdBy: 'mod-1',
+          _count: { attempts: 1, quizQuestions: 2 },
+          stageExamPaths: [
+            { title: 'Lộ trình Nhà Lý', status: ContentStatus.PUBLISHED },
+          ],
+        }),
+      );
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.MODERATOR,
+      });
+      await expect(
+        service.archiveQuiz('quiz-1', { status: QuizStatus.ARCHIVED }, admin),
+      ).rejects.toThrow(
+        new BadRequestException(
+          QUIZ_LIFECYCLE_MESSAGES.ARCHIVE_IN_PUBLISHED_PATH([
+            'Lộ trình Nhà Lý',
+          ]),
+        ),
+      );
+
+      prisma.quiz.findUnique.mockResolvedValueOnce(
+        storedQuiz({
+          status: QuizStatus.ARCHIVED,
+          createdBy: 'mod-1',
+          _count: { attempts: 0, quizQuestions: 0 },
+        }),
+      );
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.MODERATOR,
+      });
+      await expect(
+        service.archiveQuiz('quiz-1', { status: QuizStatus.ACTIVE }, admin),
+      ).rejects.toThrow(
+        new BadRequestException(QUIZ_LIFECYCLE_MESSAGES.PUBLISH_EMPTY),
+      );
+    });
+
+    it('xuất bản lại (ARCHIVED -> ACTIVE) khi có câu hỏi sẽ phát ARCHIVE_CHANGED với archived: false; không đổi trạng thái thì bỏ qua update & emit', async () => {
+      prisma.quiz.findUnique
+        .mockResolvedValueOnce(
+          storedQuiz({
+            title: 'Đề phục hồi',
+            status: QuizStatus.ARCHIVED,
+            createdBy: 'mod-1',
+            _count: { attempts: 2, quizQuestions: 4 },
+          }),
+        )
+        .mockResolvedValueOnce(
+          storedQuiz({
+            title: 'Đề phục hồi',
+            status: QuizStatus.ACTIVE,
+            createdBy: 'mod-1',
+          }),
+        );
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.MODERATOR,
+      });
+      prisma.quiz.update.mockResolvedValueOnce({ id: 'quiz-1' });
+
+      await service.archiveQuiz('quiz-1', { status: QuizStatus.ACTIVE }, admin);
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        expect.objectContaining({
+          kind: ReviewedContentKind.QUIZ,
+          archived: false,
+          contentId: 'quiz-1',
+          authorId: 'mod-1',
+          actorId: 'adm-1',
+          reason: null,
+          linkUrl: '/authors?type=QUIZ',
+        }),
+      );
+
+      jest.clearAllMocks();
+      prisma.quiz.findUnique
+        .mockResolvedValueOnce(
+          storedQuiz({
+            status: QuizStatus.ARCHIVED,
+            createdBy: 'adm-1',
+            _count: { attempts: 0, quizQuestions: 2 },
+          }),
+        )
+        .mockResolvedValueOnce(storedQuiz({ status: QuizStatus.ARCHIVED }));
+
+      await service.archiveQuiz(
+        'quiz-1',
+        { status: QuizStatus.ARCHIVED },
+        admin,
+      );
+      expect(prisma.quiz.update).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
     });
   });
 });

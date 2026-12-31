@@ -3,10 +3,14 @@
 import { AnimatePresence, motion, useInView } from 'framer-motion';
 import { ArrowUpRight, ChevronDown, HelpCircle, Landmark, Loader2 } from 'lucide-react';
 import Link from 'next/link';
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { EcosystemBridgeFacade } from '@/services/navigation/ecosystem-bridge.facade';
 import { PERIOD_ARCHIVE_HASH } from '@/features/period-detail/utils/period-detail-format.util';
 import { HorizontalTimelineRuler } from './HorizontalTimelineRuler';
+import {
+  collapseBreadcrumbSegments,
+  type BreadcrumbSegment,
+} from './timeline-breadcrumb.util';
 import { Badge, Heading } from './TimelineChrome';
 import { TimelineNodeItem, type TimelineDetailPayload } from './TimelineNodes';
 import { type SubEra } from './sk-adapter';
@@ -194,6 +198,102 @@ function TopicTimelineTabBar({
   );
 }
 
+function SubEraBreadcrumbNav({
+  ancestors,
+  onFocusToc,
+}: {
+  ancestors: readonly BreadcrumbSegment[];
+  onFocusToc?: (tocId: string) => void;
+}) {
+  const collapsedAncestors = useMemo(
+    () => collapseBreadcrumbSegments(ancestors),
+    [ancestors],
+  );
+  const first = collapsedAncestors.visible[0];
+  return (
+    <nav
+      aria-label="Phân cấp giai đoạn"
+      className="mb-1 flex flex-wrap items-center gap-1 text-[11px] font-medium text-[#7A5B44]"
+    >
+      {first && (
+        <button
+          type="button"
+          onClick={() => onFocusToc?.(first.tocId)}
+          className="cursor-pointer hover:text-[#7A1F24] hover:underline"
+        >
+          {first.title}
+        </button>
+      )}
+      {collapsedAncestors.collapsed.length > 0 && (
+        <>
+          <span aria-hidden="true" className="text-[#B89F7A]">›</span>
+          <span
+            title={collapsedAncestors.fullPathLabel}
+            aria-label={collapsedAncestors.fullPathLabel}
+            className="rounded px-0.5 text-[#8C7056]"
+          >
+            …
+          </span>
+        </>
+      )}
+      {collapsedAncestors.visible.slice(1).map((seg) => (
+        <span key={seg.id} className="inline-flex items-center gap-1">
+          <span aria-hidden="true" className="text-[#B89F7A]">›</span>
+          <button
+            type="button"
+            onClick={() => onFocusToc?.(seg.tocId)}
+            className="cursor-pointer hover:text-[#7A1F24] hover:underline"
+          >
+            {seg.title}
+          </button>
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+function SubEraHeading({
+  activeSub,
+  headingTitle,
+  totalStageItems,
+  totalNodes,
+  ancestors,
+  onFocusToc,
+}: {
+  activeSub: SubEra;
+  headingTitle: string;
+  totalStageItems: number;
+  totalNodes: number;
+  ancestors?: readonly BreadcrumbSegment[];
+  onFocusToc?: (tocId: string) => void;
+}) {
+  const hasAncestors = Boolean(ancestors && ancestors.length > 0);
+  const countLabel =
+    totalStageItems > totalNodes
+      ? `${totalStageItems.toLocaleString('vi-VN')} tư liệu`
+      : `${totalNodes} dấu mốc`;
+  return (
+    <div className="sk-sub-heading">
+      <div>
+        {hasAncestors && ancestors && (
+          <SubEraBreadcrumbNav ancestors={ancestors} onFocusToc={onFocusToc} />
+        )}
+        <span className={`sk-sub-marker ${hasAncestors ? 'sk-sub-marker-nested' : ''}`} />
+        <Link
+          href={`/giai-doan/${activeSub.slug}`}
+          className="sk-sub-link"
+          title="Xem chi tiết giai đoạn"
+        >
+          <Heading level={3}>{headingTitle}</Heading>
+          <ArrowUpRight size={14} />
+        </Link>
+        {activeSub.periodLabel && <Badge>{activeSub.periodLabel}</Badge>}
+        <span className="sk-sub-count">{countLabel}</span>
+      </div>
+    </div>
+  );
+}
+
 export function SubEraSection({
   subEra: s,
   compact,
@@ -202,6 +302,8 @@ export function SubEraSection({
   saved,
   onActive,
   hideSubHeading = false,
+  ancestors,
+  onFocusToc,
   onLoadMoreNodes,
   loadingMore = false,
   loadMoreError = null,
@@ -213,6 +315,8 @@ export function SubEraSection({
   saved: string[];
   onActive: (id: string) => void;
   hideSubHeading?: boolean;
+  ancestors?: readonly BreadcrumbSegment[];
+  onFocusToc?: (tocId: string) => void;
   onLoadMoreNodes?: (sub: SubEra) => void;
   loadingMore?: boolean;
   loadMoreError?: string | null;
@@ -255,6 +359,10 @@ export function SubEraSection({
     }
   };
 
+  const headingTitle = alternateList
+    ? activeSub.topicName?.trim() || activeSub.title
+    : activeSub.title;
+
   return (
     <motion.section
       ref={sectionRef}
@@ -264,25 +372,14 @@ export function SubEraSection({
       viewport={{ amount: 0.2 }}
     >
       {!hideSubHeading && (
-        <div className="sk-sub-heading">
-          <div>
-            <span className="sk-sub-marker" />
-            <Link
-              href={`/giai-doan/${activeSub.slug}`}
-              className="sk-sub-link"
-              title="Xem chi tiết giai đoạn"
-            >
-              <Heading level={3}>{activeSub.title}</Heading>
-              <ArrowUpRight size={14} />
-            </Link>
-            {activeSub.periodLabel && <Badge>{activeSub.periodLabel}</Badge>}
-            <span className="sk-sub-count">
-              {totalStageItems > totalNodes
-                ? `${totalStageItems.toLocaleString('vi-VN')} tư liệu`
-                : `${totalNodes} dấu mốc`}
-            </span>
-          </div>
-        </div>
+        <SubEraHeading
+          activeSub={activeSub}
+          headingTitle={headingTitle}
+          totalStageItems={totalStageItems}
+          totalNodes={totalNodes}
+          ancestors={ancestors}
+          onFocusToc={onFocusToc}
+        />
       )}
 
       {alternateList && (

@@ -25,6 +25,7 @@ import { TimelineCompareView } from "./TimelineCompareView";
 import type { CompareScopeOption } from "./timeline-compare.util";
 import type { TimelineRealmSummary } from "./TimelineRealmSwitch";
 import { TimelineViewMode } from "./timeline-tree.strategy";
+import { resolveSubEraAncestors } from "./timeline-breadcrumb.util";
 import type { PublicTimelineSearchNodeItem } from "@/services/public/public-content.service";
 import {
   SK_SELECTED_CLASS,
@@ -224,7 +225,7 @@ export function TimelineExplorerMainView({
   compareScopeOptions,
   compareEventPredicate, allNodesCount, visibleNodes, visibleSubs, selectedNode, eras,
   activeRealmId, hasAnyActiveFilter, query, categoryIds, tagIds, filterKey, bookmarksOnly,
-  compact, saved, progress, onDetail, onSave, onSelectNode, onActive, onReset,
+  compact, saved, progress, onDetail, onSave, onSelectNode, onActive, onFocusToc, onReset,
   loadingSubSlug, nodeLoadErrorBySlug, onLoadMoreNodes, isServerSearchActive,
   searchResults, searchTotal, searchHasMore, searchLoading, searchLoadingMore,
   searchError, onLoadMoreSearch,
@@ -256,6 +257,7 @@ export function TimelineExplorerMainView({
   onSave: (id: string) => void;
   onSelectNode: (id: string) => void;
   onActive: (id: string) => void;
+  onFocusToc?: (tocId: string) => void;
   onReset: () => void;
   loadingSubSlug: string | null;
   nodeLoadErrorBySlug: ReadonlyMap<string, string>;
@@ -328,7 +330,7 @@ export function TimelineExplorerMainView({
     <AnimatePresence mode="wait">
       <motion.div key={viewMode} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
         {viewMode === TimelineViewMode.HORIZONTAL ? (
-          <HorizontalExplorer visibleNodes={visibleNodes.filter((n) => n.events.length)} selectedNode={selectedNode!} onSelectNode={onSelectNode} subs={visibleSubs} onDetail={onDetail} onSave={onSave} saved={saved} />
+          <HorizontalExplorer visibleNodes={visibleNodes.filter((n) => n.events.length)} selectedNode={selectedNode!} onSelectNode={onSelectNode} subs={visibleSubs} eras={eras} onDetail={onDetail} onSave={onSave} saved={saved} />
         ) : (
           eras.map((e, ei) => {
             const isSingleSub = e.subEras.length === 1;
@@ -354,6 +356,8 @@ export function TimelineExplorerMainView({
                   renderSubEra={(s) => {
                     const isDuplicateTitle =
                       isSingleSub ||
+                      s.id === e.id ||
+                      Boolean(e.topicId && s.topicId === e.topicId) ||
                       s.title.trim().toLowerCase() === e.title.trim().toLowerCase();
                     return (
                       <SubEraSection
@@ -365,6 +369,8 @@ export function TimelineExplorerMainView({
                         saved={saved}
                         onActive={onActive}
                         hideSubHeading={isDuplicateTitle}
+                        ancestors={resolveSubEraAncestors(s, e)}
+                        onFocusToc={onFocusToc}
                         onLoadMoreNodes={onLoadMoreNodes}
                         loadingMore={loadingSubSlug === s.slug}
                         loadMoreError={nodeLoadErrorBySlug.get(s.slug) ?? null}

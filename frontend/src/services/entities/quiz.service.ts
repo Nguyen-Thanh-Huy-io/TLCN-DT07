@@ -209,6 +209,20 @@ export class QuizApiService {
     return res.data?.data || res.data;
   }
 
+  /** Lưu trữ hoặc xuất bản lại đề thi (chỉ Quản lý nội dung). */
+  static async archive(
+    id: string,
+    status: QuizStatusEnum.ACTIVE | QuizStatusEnum.ARCHIVED,
+    archiveReason?: string,
+  ): Promise<StandaloneQuizItem> {
+    const trimmedReason = archiveReason?.trim();
+    const payload = trimmedReason
+      ? { status, archiveReason: trimmedReason }
+      : { status };
+    const res = await api.patch(`/quizzes/${encodeURIComponent(id)}/archive`, payload);
+    return res.data?.data || res.data;
+  }
+
   /** Xóa đề thi độc lập theo ID */
   static async deleteStandaloneQuiz(id: string): Promise<{ success: boolean; message: string }> {
     const res = await api.delete(`/quizzes/${id}`);

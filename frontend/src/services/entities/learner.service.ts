@@ -256,6 +256,7 @@ export interface UpdateLessonDto {
   difficulty?: DifficultyLevel;
   displayOrder?: number;
   status?: ContentStatus;
+  archiveReason?: string;
 }
 
 export class LessonApiService {
@@ -524,7 +525,7 @@ export class LearningPathApiService {
 
   static async updateTrack(
     id: string,
-    dto: Partial<CreateCurriculumTrackDto>,
+    dto: Partial<CreateCurriculumTrackDto> & { archiveReason?: string },
   ): Promise<CurriculumTrackItem> {
     const res = await api.put(`/learning-paths/tracks/${id}`, dto);
     return res.data?.data || res.data;
@@ -567,7 +568,10 @@ export class LearningPathApiService {
     return res.data?.data || res.data;
   }
 
-  static async updateLearningPath(id: string, dto: Partial<CreateLearningPathDto>): Promise<LearningPathItem> {
+  static async updateLearningPath(
+    id: string,
+    dto: Partial<CreateLearningPathDto> & { archiveReason?: string },
+  ): Promise<LearningPathItem> {
     const res = await api.put(`/learning-paths/${id}`, dto);
     return res.data?.data || res.data;
   }

@@ -70,11 +70,12 @@ export function AuthorDirectoryView() {
           onRetry={() => void state.refreshAll()}
           onOpenPreview={state.openCmsPreview}
           onOpenLessonPreview={state.openLessonPreview}
-          onArchiveStatusChange={(item, nextStatus) =>
-            void state.handleChangeStatus(item, nextStatus)
+          onOpenQuizPreview={state.openQuizPreview}
+          onArchiveStatusChange={(item, nextStatus, archiveReason) =>
+            void state.handleChangeStatus(item, nextStatus, archiveReason)
           }
-          onArchiveTrackStatus={(trackId, nextStatus) =>
-            void state.handleChangeTrackStatus(trackId, nextStatus)
+          onArchiveTrackStatus={(trackId, nextStatus, archiveReason) =>
+            void state.handleChangeTrackStatus(trackId, nextStatus, archiveReason)
           }
           onToggleFeatured={(item) => void state.handleToggleFeatured(item)}
           onRequestDelete={state.setDeletingItem}

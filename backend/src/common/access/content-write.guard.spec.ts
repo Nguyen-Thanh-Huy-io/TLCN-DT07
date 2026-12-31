@@ -188,13 +188,14 @@ describe('ContentWriteGuard', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  describe('lưu trữ: PUBLISHED → ARCHIVED → DRAFT', () => {
+  describe('lưu trữ: PUBLISHED ⇄ ARCHIVED', () => {
     const articleWithStatus = (
       current: ContentStatus,
       next: ContentStatus,
       role: UserRole,
       createdBy = 'other-author',
       ownerRole: UserRole = UserRole.MODERATOR,
+      extraBody: Record<string, unknown> = {},
     ) => {
       prisma.article.findUnique.mockResolvedValue({
         status: current,
@@ -203,11 +204,11 @@ describe('ContentWriteGuard', () => {
       prisma.authUser.findUnique.mockResolvedValue({ role: ownerRole });
       return run({ model: 'article', idParam: 'id', versioned: true }, role, {
         params: { id: 'a-1' },
-        body: { status: next },
+        body: { status: next, ...extraBody },
       }).result;
     };
 
-    it('người duyệt lưu trữ bài đang xuất bản của MODERATOR được, chặn bài của ADMIN khác hoặc SUPERADMIN', async () => {
+    it('người duyệt lưu trữ bài đang xuất bản (kèm archiveReason tùy chọn) của MODERATOR được, chặn bài của ADMIN khác hoặc SUPERADMIN', async () => {
       await expect(
         articleWithStatus(
           ContentStatus.PUBLISHED,
@@ -215,8 +216,20 @@ describe('ContentWriteGuard', () => {
           UserRole.ADMIN,
           'other-editor',
           UserRole.MODERATOR,
+          { archiveReason: 'Cập nhật lại nội dung' },
         ),
       ).resolves.toBe(true);
+
+      await expect(
+        articleWithStatus(
+          ContentStatus.PUBLISHED,
+          ContentStatus.ARCHIVED,
+          UserRole.ADMIN,
+          'other-editor',
+          UserRole.MODERATOR,
+          { archiveReason: 'Cập nhật', title: 'Đổi tiêu đề' },
+        ),
+      ).rejects.toThrow(ForbiddenException);
 
       await expect(
         articleWithStatus(
@@ -278,21 +291,21 @@ describe('ContentWriteGuard', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('khôi phục từ lưu trữ về nháp được', async () => {
+    it('người duyệt xuất bản lại từ lưu trữ trực tiếp lên PUBLISHED được', async () => {
       await expect(
         articleWithStatus(
           ContentStatus.ARCHIVED,
-          ContentStatus.DRAFT,
+          ContentStatus.PUBLISHED,
           UserRole.ADMIN,
         ),
       ).resolves.toBe(true);
     });
 
-    it('từ lưu trữ không xuất bản lại thẳng', async () => {
+    it('chặn hạ trạng thái từ lưu trữ về bản nháp', async () => {
       await expect(
         articleWithStatus(
           ContentStatus.ARCHIVED,
-          ContentStatus.PUBLISHED,
+          ContentStatus.DRAFT,
           UserRole.ADMIN,
         ),
       ).rejects.toThrow(BadRequestException);

@@ -331,8 +331,8 @@ export function useTopicEditor(topicId?: string) {
     setDependentsModal((prev) => ({ ...prev, isOpen: false }));
   };
 
-  /** Lưu trữ / khôi phục về nháp: ở lại trang và nạp lại trạng thái mới. */
-  const changeArchiveStatus = async (next: ContentStatus) => {
+  /** Lưu trữ / xuất bản lại: ở lại trang và nạp lại trạng thái mới. */
+  const changeArchiveStatus = async (next: ContentStatus, archiveReason?: string) => {
     if (!isEditMode || !topicId) return;
     if (next !== ContentStatus.ARCHIVED) {
       setActionLoading(true);
@@ -351,6 +351,7 @@ export function useTopicEditor(topicId?: string) {
         parentId: parentId || null,
         displayOrder: Number(displayOrder || 0),
         status: next,
+        ...(archiveReason ? { archiveReason } : {}),
       });
       if (isRevisionPending(saved)) {
         setPendingRevision(saved.revision);

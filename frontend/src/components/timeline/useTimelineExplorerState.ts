@@ -434,7 +434,7 @@ export function useTimelineExplorerState({
   const serverSearch = useTimelineServerSearch({
     isActive: isServerSearchActive,
     query,
-    rootTopicId: hasRealmSwitch ? activeRealmId ?? undefined : undefined,
+    rootTopicId: hasRealmSwitch ? (activeRealm?.topicId ?? activeRealmId ?? undefined) : undefined,
     categoryIds: activeCategoryIds,
     tagIds: filters.tags,
   });

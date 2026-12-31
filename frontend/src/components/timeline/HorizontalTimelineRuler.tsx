@@ -6,10 +6,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Heading, shortTitle } from './TimelineChrome';
 import { NodeContent } from './TimelineNodes';
 import { formatTimelinePeriod } from './timeline-date-formatter';
+import { formatHorizontalSubLabel } from './timeline-breadcrumb.util';
 import { useHorizontalDragTrack } from './useHorizontalDragTrack';
 import { RemoteImage } from '@/components/common/CommonUi';
 import { KeyboardKey } from '@/constants/enums';
-import { SK_SELECTED_CLASS, type SubEra, type TimeNode } from './sk-adapter';
+import { SK_SELECTED_CLASS, type Era, type SubEra, type TimeNode } from './sk-adapter';
 import type { TimelineDetailPayload } from './TimelineNodes';
 
 const RULER_PIN_WIDTH_PX = 220;
@@ -39,6 +40,7 @@ interface HorizontalTimelineRulerProps {
   selectedNode: TimeNode | undefined;
   onSelectNode: (id: string) => void;
   subs: SubEra[];
+  eras?: readonly Era[];
   onDetail: (d: TimelineDetailPayload) => void;
   onSave: (id: string) => void;
   saved: string[];
@@ -49,6 +51,7 @@ export function HorizontalTimelineRuler({
   selectedNode,
   onSelectNode,
   subs,
+  eras,
   onDetail,
   onSave,
   saved,
@@ -70,6 +73,13 @@ export function HorizontalTimelineRuler({
   const index = ordered.length === 0 ? -1 : rawIndex >= 0 ? rawIndex : 0;
   const activeNode = index >= 0 ? ordered[index] : undefined;
   const selectedSub = groups.find((g) => g.nodes.some((n) => n.id === activeNode?.id))?.sub;
+  const selectedEra = selectedSub
+    ? eras?.find((era) => era.id === selectedSub.eraId)
+    : undefined;
+  const selectedLabels = selectedSub
+    ? formatHorizontalSubLabel(selectedSub, selectedEra)
+    : null;
+  const progressPercent = ordered.length > 0 ? ((index + 1) / ordered.length) * 100 : 0;
   const rulerWindow = useMemo(
     () => computeRulerWindow(ordered.length, scrollLeft),
     [ordered.length, scrollLeft],
@@ -124,14 +134,14 @@ export function HorizontalTimelineRuler({
   return (
     <section className="sk-museum-ruler-container" aria-label="Thước đo dòng thời gian lịch sử">
       {/* 1. Header Toolbar: Tiêu đề, số mốc và nút điều hướng Trước/Sau */}
-      <div className="sk-ruler-header">
+      <div className="sk-ruler-header relative overflow-hidden">
         <div className="sk-ruler-header-info">
           <span className="sk-ruler-compass-icon" aria-hidden="true">
             <Compass size={18} />
           </span>
           <div className="sk-ruler-header-titles">
             <span className="sk-ruler-sub-badge">
-              {selectedSub ? selectedSub.title : 'Dòng chảy lịch sử'}
+              {selectedLabels ? selectedLabels.pathLabel : 'Dòng chảy lịch sử'}
             </span>
             <span className="sk-ruler-node-counter">
               {ordered.length > 0 ? `Mốc ${index + 1} / ${ordered.length}` : '0 mốc'}
@@ -158,6 +168,17 @@ export function HorizontalTimelineRuler({
             <span>Sau</span>
             <ChevronRight size={18} />
           </Button>
+        </div>
+
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[2px] bg-[#E8DEC5]/70"
+        >
+          <div
+            data-testid="ruler-progress-bar"
+            className="h-full bg-[#7A1F24] transition-[width] duration-200"
+            style={{ width: `${progressPercent}%` }}
+          />
         </div>
       </div>
 
@@ -270,7 +291,7 @@ export function HorizontalTimelineRuler({
           >
             <div className="sk-panel-title">
               <div>
-                <Badge>{selectedSub ? shortTitle(selectedSub.title) : 'Không gian khám phá'}</Badge>
+                <Badge>{selectedLabels ? selectedLabels.badgeLabel : selectedSub ? shortTitle(selectedSub.title) : 'Không gian khám phá'}</Badge>
                 <Heading>{formatTimelinePeriod(activeNode.dateLabel)}</Heading>
               </div>
               <div className="sk-panel-nav">

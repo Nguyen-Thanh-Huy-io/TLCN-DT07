@@ -7,7 +7,10 @@ import {
   UNKNOWN_AUTHOR,
 } from '../common/utils/author-names';
 import {
+  buildStandaloneLessonWhere,
+  buildStandaloneQuizWhere,
   CONTENT_LOADERS,
+  DIRECTORY_VISIBLE_QUIZ_STATUSES,
   isDirectoryVisibleStatus,
   OwnerField,
   RawAuthorContentRow,
@@ -52,6 +55,7 @@ function emptyCounts(): AuthorContentCountsDto {
     learningPaths: 0,
     lessons: 0,
     timelines: 0,
+    quizzes: 0,
     total: 0,
   };
 }
@@ -110,6 +114,7 @@ function sumDirectoryTotals(
     totals.learningPaths += author.counts.learningPaths;
     totals.lessons += author.counts.lessons;
     totals.timelines += author.counts.timelines;
+    totals.quizzes += author.counts.quizzes;
     totals.total += author.counts.total;
   }
   return totals;
@@ -144,8 +149,13 @@ export class AuthorContentDirectoryService {
     }
 
     const authorIds = staff.map((user) => user.id);
-    const [articleCounts, pathCounts, lessonCounts, timelineCounts] =
-      await this.loadCountsByAuthor(authorIds);
+    const [
+      articleCounts,
+      pathCounts,
+      lessonCounts,
+      timelineCounts,
+      quizCounts,
+    ] = await this.loadCountsByAuthor(authorIds);
 
     const authors = sortAuthors(
       staff.map((user) => {
@@ -153,6 +163,7 @@ export class AuthorContentDirectoryService {
         const learningPaths = pathCounts.get(user.id) ?? 0;
         const lessons = lessonCounts.get(user.id) ?? 0;
         const timelines = timelineCounts.get(user.id) ?? 0;
+        const quizzes = quizCounts.get(user.id) ?? 0;
         return {
           id: user.id,
           username: user.username,
@@ -164,7 +175,8 @@ export class AuthorContentDirectoryService {
             learningPaths,
             lessons,
             timelines,
-            total: articles + learningPaths + lessons + timelines,
+            quizzes,
+            total: articles + learningPaths + lessons + timelines + quizzes,
           },
         };
       }),
@@ -263,10 +275,11 @@ export class AuthorContentDirectoryService {
       Map<string, number>,
       Map<string, number>,
       Map<string, number>,
+      Map<string, number>,
     ]
   > {
-    const [articleRows, pathRows, lessonRows, timelineRows] = await Promise.all(
-      [
+    const [articleRows, pathRows, lessonRows, timelineRows, quizRows] =
+      await Promise.all([
         this.prisma.article.groupBy({
           by: ['createdBy'],
           where: buildDirectoryCountWhere(
@@ -285,10 +298,15 @@ export class AuthorContentDirectoryService {
         }),
         this.prisma.lesson.groupBy({
           by: ['createdBy'],
-          where: buildDirectoryCountWhere(
-            'createdBy',
-            authorIds,
-          ) as Prisma.LessonWhereInput,
+          where: {
+            AND: [
+              buildDirectoryCountWhere(
+                'createdBy',
+                authorIds,
+              ) as Prisma.LessonWhereInput,
+              buildStandaloneLessonWhere(),
+            ],
+          },
           _count: { _all: true },
         }),
         this.prisma.timeline.groupBy({
@@ -299,8 +317,20 @@ export class AuthorContentDirectoryService {
           ) as Prisma.TimelineWhereInput,
           _count: { _all: true },
         }),
-      ],
-    );
+        this.prisma.quiz.groupBy({
+          by: ['createdBy'],
+          where: {
+            AND: [
+              {
+                createdBy: { in: authorIds },
+                status: { in: [...DIRECTORY_VISIBLE_QUIZ_STATUSES] },
+              },
+              buildStandaloneQuizWhere(),
+            ],
+          },
+          _count: { _all: true },
+        }),
+      ]);
 
     return [
       toCountMap(
@@ -324,6 +354,12 @@ export class AuthorContentDirectoryService {
       toCountMap(
         timelineRows.map((row) => ({
           ownerId: row.authorId,
+          count: row._count._all,
+        })),
+      ),
+      toCountMap(
+        quizRows.map((row) => ({
+          ownerId: row.createdBy,
           count: row._count._all,
         })),
       ),

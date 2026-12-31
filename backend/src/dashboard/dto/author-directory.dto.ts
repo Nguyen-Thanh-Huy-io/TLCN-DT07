@@ -19,6 +19,7 @@ export enum AuthorContentType {
   LEARNING_PATH = 'LEARNING_PATH',
   LESSON = 'LESSON',
   TIMELINE = 'TIMELINE',
+  QUIZ = 'QUIZ',
 }
 
 export const ALL_AUTHORS_FILTER = 'ALL' as const;
@@ -44,7 +45,10 @@ export class AuthorContentCountsDto {
   @ApiProperty({ description: 'Số dòng thời gian có thể xem' })
   timelines: number;
 
-  @ApiProperty({ description: 'Tổng số nội dung trên cả 4 loại' })
+  @ApiProperty({ description: 'Số đề kiểm tra có thể xem' })
+  quizzes: number;
+
+  @ApiProperty({ description: 'Tổng số nội dung trên cả 5 loại' })
   total: number;
 }
 
@@ -144,6 +148,43 @@ export class AuthorContentChapterLessonDto {
   status: ContentStatus;
 }
 
+export class AuthorContentDependentPathDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty({ enum: ContentStatus })
+  status: ContentStatus;
+}
+
+export class AuthorContentChapterQuizDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty({ enum: ContentStatus })
+  status: ContentStatus;
+
+  @ApiPropertyOptional({ nullable: true })
+  quizScope?: string | null;
+
+  @ApiProperty()
+  questionCount: number;
+
+  @ApiPropertyOptional()
+  displayOrder?: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  passScore?: number | null;
+
+  @ApiPropertyOptional()
+  isRequired?: boolean;
+}
+
 export class AuthorContentChapterDto {
   @ApiProperty()
   id: string;
@@ -156,6 +197,9 @@ export class AuthorContentChapterDto {
 
   @ApiProperty({ type: [AuthorContentChapterLessonDto] })
   lessons: AuthorContentChapterLessonDto[];
+
+  @ApiProperty({ type: [AuthorContentChapterQuizDto] })
+  quizzes: AuthorContentChapterQuizDto[];
 }
 
 export class AuthorContentItemDto {
@@ -219,6 +263,12 @@ export class AuthorContentItemDto {
   @ApiPropertyOptional({ nullable: true })
   prerequisitePathTitle?: string | null;
 
+  @ApiPropertyOptional({ enum: ContentStatus, nullable: true })
+  prerequisitePathStatus?: ContentStatus | null;
+
+  @ApiPropertyOptional({ type: [AuthorContentDependentPathDto] })
+  dependentPaths?: AuthorContentDependentPathDto[];
+
   @ApiPropertyOptional()
   displayOrder?: number;
 
@@ -228,11 +278,26 @@ export class AuthorContentItemDto {
   @ApiPropertyOptional()
   lessonCount?: number;
 
+  @ApiPropertyOptional()
+  quizCount?: number;
+
+  @ApiPropertyOptional({ type: AuthorContentChapterQuizDto, nullable: true })
+  stageExamQuiz?: AuthorContentChapterQuizDto | null;
+
   @ApiPropertyOptional({ type: [AuthorContentChapterDto] })
   chapters?: AuthorContentChapterDto[];
 
   @ApiPropertyOptional()
   nodeCount?: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  quizScope?: string | null;
+
+  @ApiPropertyOptional()
+  questionCount?: number;
+
+  @ApiPropertyOptional()
+  attemptCount?: number;
 }
 
 export class AuthorContentsResponseDto {

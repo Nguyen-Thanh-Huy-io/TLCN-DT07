@@ -638,11 +638,11 @@ export function ArticleList() {
                           ArticleApiService.update(item.id, { status: next }),
                           {
                             loading: {
-                              title: isArchiving ? 'Đang lưu trữ...' : 'Đang khôi phục...',
+                              title: isArchiving ? 'Đang lưu trữ...' : 'Đang xuất bản lại...',
                               message: item.title,
                             },
                             success: {
-                              title: isArchiving ? 'Đã lưu trữ bài viết' : 'Đã khôi phục về nháp',
+                              title: isArchiving ? 'Đã lưu trữ bài viết' : 'Đã xuất bản lại bài viết',
                               message: item.title,
                             },
                             error: (err) => ({

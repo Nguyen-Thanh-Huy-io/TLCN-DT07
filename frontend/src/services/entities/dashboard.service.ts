@@ -110,6 +110,7 @@ export enum AuthorDirectoryContentType {
   LEARNING_PATH = 'LEARNING_PATH',
   LESSON = 'LESSON',
   TIMELINE = 'TIMELINE',
+  QUIZ = 'QUIZ',
 }
 
 export interface AuthorDirectoryCounts {
@@ -117,6 +118,7 @@ export interface AuthorDirectoryCounts {
   learningPaths: number;
   lessons: number;
   timelines: number;
+  quizzes: number;
   total: number;
 }
 
@@ -141,11 +143,29 @@ export interface AuthorDirectoryChapterLesson {
   status: ContentStatus;
 }
 
+export interface AuthorDirectoryDependentPath {
+  readonly id: string;
+  readonly title: string;
+  readonly status: ContentStatus;
+}
+
+export interface AuthorDirectoryChapterQuiz {
+  id: string;
+  title: string;
+  status: ContentStatus;
+  quizScope?: string | null;
+  questionCount: number;
+  displayOrder?: number;
+  passScore?: number | null;
+  isRequired?: boolean;
+}
+
 export interface AuthorDirectoryChapter {
   id: string;
   title: string;
   displayOrder: number;
   lessons: AuthorDirectoryChapterLesson[];
+  quizzes?: AuthorDirectoryChapterQuiz[];
 }
 
 export interface AuthorDirectoryItem {
@@ -171,8 +191,15 @@ export interface AuthorDirectoryItem {
   isSequential?: boolean;
   prerequisitePathId?: string | null;
   prerequisitePathTitle?: string | null;
+  prerequisitePathStatus?: ContentStatus | null;
+  dependentPaths?: AuthorDirectoryDependentPath[];
   lessonCount?: number;
+  quizCount?: number;
+  stageExamQuiz?: AuthorDirectoryChapterQuiz | null;
   nodeCount?: number;
+  quizScope?: string | null;
+  questionCount?: number;
+  attemptCount?: number;
   chapters?: AuthorDirectoryChapter[];
 }
 

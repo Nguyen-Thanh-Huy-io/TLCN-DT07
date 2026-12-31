@@ -408,6 +408,11 @@
   background: var(--gold);
   border-radius: 2px;
 }
+.sk-sub-marker-nested {
+  width: 3px;
+  height: 16px;
+  opacity: 0.78;
+}
 .sk-sub-heading .sk-badge {
   font-size: 12px;
   font-weight: 600;

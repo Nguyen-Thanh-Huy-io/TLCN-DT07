@@ -853,7 +853,11 @@ describe('TimelineService', () => {
         nodes: [],
       });
       await expect(
-        service.update('tl-arch', { status: ContentStatus.DRAFT }, superAdmin),
+        service.update(
+          'tl-arch',
+          { status: ContentStatus.PUBLISHED },
+          superAdmin,
+        ),
       ).rejects.toThrow(ACCESS_MESSAGES.SUPERADMIN_NO_EDITORIAL_WRITE);
     });
 
@@ -872,8 +876,66 @@ describe('TimelineService', () => {
         role: UserRole.MODERATOR,
       });
       await expect(
-        service.update('tl-mod', { status: ContentStatus.ARCHIVED }, admin1),
+        service.update(
+          'tl-mod',
+          {
+            status: ContentStatus.ARCHIVED,
+            archiveReason: '  Đã gộp dòng thời gian  ',
+          },
+          admin1,
+        ),
       ).resolves.toBeDefined();
+      expect(tx.timeline.update).toHaveBeenLastCalledWith({
+        where: { id: 'tl-mod' },
+        data: { status: ContentStatus.ARCHIVED },
+      });
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.TIMELINE,
+          archived: true,
+          contentId: 'tl-mod',
+          title: 'Timeline của MOD',
+          authorId: 'mod-1',
+          actorId: admin1.userId,
+          reason: 'Đã gộp dòng thời gian',
+          linkUrl: '/authors?type=TIMELINE',
+        },
+      );
+
+      prisma.timeline.findUnique.mockResolvedValueOnce({
+        id: 'tl-arch-restore',
+        slug: 'tl-arch-restore',
+        topicId: 'topic-1',
+        status: ContentStatus.ARCHIVED,
+        authorId: 'mod-1',
+        title: 'Timeline xuất bản lại',
+        rejectionReason: null,
+        nodes: [],
+      });
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.MODERATOR,
+      });
+      await expect(
+        service.update(
+          'tl-arch-restore',
+          { status: ContentStatus.PUBLISHED },
+          admin1,
+        ),
+      ).resolves.toBeDefined();
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.TIMELINE,
+          archived: false,
+          contentId: 'tl-arch-restore',
+          title: 'Timeline xuất bản lại',
+          authorId: 'mod-1',
+          actorId: admin1.userId,
+          reason: null,
+          linkUrl: '/authors?type=TIMELINE',
+        },
+      );
 
       prisma.timeline.findUnique.mockResolvedValueOnce({
         id: 'tl-legacy',

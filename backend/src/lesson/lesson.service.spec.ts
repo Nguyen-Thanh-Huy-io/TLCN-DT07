@@ -4,6 +4,7 @@ import {
   CONTENT_REVIEW_EVENTS,
   ReviewedContentKind,
 } from '../common/constants/content-review-events.constant';
+import { AUTHOR_FOLLOW_EVENTS } from '../common/constants/follow-events.constant';
 import { LessonService } from './lesson.service';
 import { PrismaService } from '../common/services/prisma.service';
 import { RedisService } from '../common/services/redis.service';
@@ -47,6 +48,9 @@ describe('LessonService', () => {
           userProfile: null,
         },
       ]),
+    },
+    chapterLesson: {
+      findMany: jest.fn().mockResolvedValue([]),
     },
     lesson: {
       create: jest.fn().mockResolvedValue(mockLesson),
@@ -336,6 +340,75 @@ describe('LessonService', () => {
             rejectionReason: null,
           }),
         }),
+      );
+    });
+
+    it('PUBLISHED -> ARCHIVED phát sự kiện ARCHIVE_CHANGED kèm archiveReason và actorId', async () => {
+      mockPrismaService.lesson.findUnique.mockResolvedValueOnce({
+        ...mockLesson,
+        status: ContentStatus.PUBLISHED,
+      });
+      mockPrismaService.lesson.update.mockResolvedValueOnce({
+        ...mockLesson,
+        status: ContentStatus.ARCHIVED,
+      });
+
+      await service.update(
+        'lesson-uuid-1',
+        {
+          status: ContentStatus.ARCHIVED,
+          archiveReason: '  Cần rà soát sử liệu  ',
+        },
+        'admin-uuid-1',
+      );
+
+      expect(mockEventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.LESSON,
+          archived: true,
+          contentId: 'lesson-uuid-1',
+          title: 'Chiến thắng Bạch Đằng năm 938',
+          authorId: 'user-uuid-creator',
+          actorId: 'admin-uuid-1',
+          reason: 'Cần rà soát sử liệu',
+          linkUrl: '/authors?type=LESSON',
+        },
+      );
+    });
+
+    it('ARCHIVED -> PUBLISHED phát sự kiện ARCHIVE_CHANGED (archived: false) và không phát trùng AUTHOR_FOLLOW_EVENTS', async () => {
+      mockPrismaService.lesson.findUnique.mockResolvedValueOnce({
+        ...mockLesson,
+        status: ContentStatus.ARCHIVED,
+      });
+      mockPrismaService.lesson.update.mockResolvedValueOnce({
+        ...mockLesson,
+        status: ContentStatus.PUBLISHED,
+      });
+
+      await service.update(
+        'lesson-uuid-1',
+        { status: ContentStatus.PUBLISHED },
+        'admin-uuid-1',
+      );
+
+      expect(mockEventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.LESSON,
+          archived: false,
+          contentId: 'lesson-uuid-1',
+          title: 'Chiến thắng Bạch Đằng năm 938',
+          authorId: 'user-uuid-creator',
+          actorId: 'admin-uuid-1',
+          reason: null,
+          linkUrl: '/authors?type=LESSON',
+        },
+      );
+      expect(mockEventEmitter.emit).not.toHaveBeenCalledWith(
+        AUTHOR_FOLLOW_EVENTS.CONTENT_PUBLISHED,
+        expect.anything(),
       );
     });
   });

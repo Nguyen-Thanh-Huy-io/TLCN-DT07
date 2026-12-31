@@ -186,22 +186,24 @@ export function useStudioTrackActions({
   const handleArchiveTrack = async (
     track: CurriculumTrackItem,
     nextStatus: ContentStatus,
+    archiveReason?: string,
   ) => {
     const isArchiving = nextStatus === ContentStatus.ARCHIVED;
+    const payload = archiveReason
+      ? { status: nextStatus, archiveReason }
+      : { status: nextStatus };
     try {
       setActionLoading(true);
-      await LearningPathApiService.updateTrack(track.id, {
-        status: nextStatus,
-      });
+      await LearningPathApiService.updateTrack(track.id, payload);
       await loadLearningPaths();
       const text = isArchiving
         ? `Đã lưu trữ mạch "${track.title}".`
-        : `Đã khôi phục mạch "${track.title}" về bản nháp.`;
+        : `Đã xuất bản lại mạch "${track.title}".`;
       setNotice({ tone: NoticeTone.SUCCESS, text });
       appToast.success(
         isArchiving
           ? 'Đã lưu trữ mạch tiến trình'
-          : 'Đã khôi phục mạch tiến trình',
+          : 'Đã xuất bản lại mạch tiến trình',
         track.title,
       );
     } catch (err) {
@@ -209,7 +211,7 @@ export function useStudioTrackActions({
         err,
         isArchiving
           ? 'Không thể lưu trữ mạch tiến trình.'
-          : 'Không thể khôi phục mạch tiến trình.',
+          : 'Không thể xuất bản lại mạch tiến trình.',
       );
     } finally {
       setActionLoading(false);

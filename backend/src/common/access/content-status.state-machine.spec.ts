@@ -121,7 +121,7 @@ describe('ContentStatusStateMachine', () => {
     }
   });
 
-  it('ép đúng vòng lưu trữ PUBLISHED → ARCHIVED → DRAFT', () => {
+  it('ép đúng vòng lưu trữ PUBLISHED ⇄ ARCHIVED và chặn hạ ARCHIVED → DRAFT', () => {
     expect(() =>
       assertContentStatusTransition({
         model: 'lesson',
@@ -147,7 +147,16 @@ describe('ContentStatusStateMachine', () => {
         to: ContentStatus.PUBLISHED,
         isReviewer: true,
       }),
-    ).toThrow(BadRequestException);
+    ).not.toThrow();
+
+    expect(() =>
+      assertContentStatusTransition({
+        model: 'lesson',
+        from: ContentStatus.ARCHIVED,
+        to: ContentStatus.PUBLISHED,
+        isReviewer: false,
+      }),
+    ).toThrow(ForbiddenException);
 
     expect(() =>
       assertContentStatusTransition({
@@ -156,6 +165,6 @@ describe('ContentStatusStateMachine', () => {
         to: ContentStatus.DRAFT,
         isReviewer: true,
       }),
-    ).not.toThrow();
+    ).toThrow(BadRequestException);
   });
 });

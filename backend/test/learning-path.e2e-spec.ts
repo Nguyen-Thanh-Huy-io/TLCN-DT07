@@ -229,7 +229,7 @@ describe('Learning path E2E — dựng lộ trình, người học đăng ký v�
   });
 
   describe('lưu trữ lộ trình', () => {
-    it('lưu trữ thì không đăng ký mới được; khôi phục chỉ về nháp', async () => {
+    it('lưu trữ thì không đăng ký mới được; không về nháp, chỉ xuất bản lại trực tiếp', async () => {
       const archived = await setPathStatus(reviewer, ContentStatus.ARCHIVED);
       expect(archived.status).toBe(200);
 
@@ -238,12 +238,15 @@ describe('Learning path E2E — dựng lộ trình, người học đăng ký v�
         .set('Authorization', learner.auth);
       expect(enroll.status).toBe(404);
 
-      expect(
-        (await setPathStatus(reviewer, ContentStatus.PUBLISHED)).status,
-      ).toBe(400);
       expect((await setPathStatus(reviewer, ContentStatus.DRAFT)).status).toBe(
-        200,
+        400,
       );
+      const republished = await setPathStatus(
+        reviewer,
+        ContentStatus.PUBLISHED,
+      );
+      expect(republished.status).toBe(200);
+      expect(republished.body.data.status).toBe(ContentStatus.PUBLISHED);
     });
   });
 

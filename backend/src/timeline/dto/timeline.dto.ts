@@ -168,6 +168,14 @@ export class UpdateTimelineDto extends PartialType(CreateTimelineDto) {
   @IsString()
   @MaxLength(2000)
   rejectionReason?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Lý do lưu trữ (tùy chọn khi chuyển sang ARCHIVED)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  archiveReason?: string;
 }
 
 export enum ReviewTimelineStatus {

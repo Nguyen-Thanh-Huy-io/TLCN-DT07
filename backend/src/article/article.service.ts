@@ -17,6 +17,7 @@ import {
   CONTENT_REVIEW_EVENTS,
   ReviewDecision,
   ReviewedContentKind,
+  type ContentArchiveChangedPayload,
   type ContentReviewedPayload,
 } from '../common/constants/content-review-events.constant';
 import { ROLE_GROUPS } from '../common/access/access.constant';
@@ -313,7 +314,67 @@ export class ArticleService {
     return this.findOne(created.id);
   }
 
-  async update(id: string, dto: UpdateArticleDto, actorRole?: string) {
+  private emitArticleUpdateEvents(params: {
+    updated: {
+      id: string;
+      title: string;
+      slug: string;
+      createdBy: string | null;
+    };
+    authorId: string | null;
+    actorId?: string;
+    archiveReason?: string;
+    becomesPendingReview: boolean;
+    isArchiving: boolean;
+    isUnarchiving: boolean;
+    becomesPublished: boolean;
+  }): void {
+    const {
+      updated,
+      authorId,
+      actorId,
+      archiveReason,
+      becomesPendingReview,
+      isArchiving,
+      isUnarchiving,
+      becomesPublished,
+    } = params;
+    if (becomesPendingReview) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
+        kind: ReviewedContentKind.ARTICLE,
+        contentId: updated.id,
+        title: updated.title,
+        authorId: updated.createdBy,
+        linkUrl: '/review?tab=ARTICLE',
+      });
+    } else if (isArchiving || isUnarchiving) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED, {
+        kind: ReviewedContentKind.ARTICLE,
+        archived: isArchiving,
+        contentId: updated.id,
+        title: updated.title,
+        authorId,
+        actorId: actorId ?? null,
+        reason: archiveReason?.trim() || null,
+        linkUrl: isArchiving
+          ? '/authors?type=ARTICLE'
+          : `/bai-viet/${updated.slug}`,
+      } satisfies ContentArchiveChangedPayload);
+    } else if (becomesPublished) {
+      this.emitAuthorContentPublished(
+        updated.createdBy,
+        updated.title,
+        updated.slug,
+      );
+    }
+  }
+
+  async update(
+    id: string,
+    dto: UpdateArticleDto,
+    actorRole?: string,
+    actorId?: string,
+  ) {
     const current = await this.prisma.article.findUnique({ where: { id } });
     if (!current) throw new NotFoundException(ARTICLE_MESSAGES.NOT_FOUND(id));
     const normalizedDto = { ...dto, status: dto.status ?? current.status };
@@ -331,9 +392,21 @@ export class ArticleService {
     if (normalizedDto.slug && normalizedDto.slug !== current.slug)
       await this.assertSlugFree(normalizedDto.slug, id);
 
-    const { tagIds, contentBlocks, metadata, isFeatured, ...data } =
-      normalizedDto;
+    const {
+      tagIds,
+      contentBlocks,
+      metadata,
+      isFeatured,
+      archiveReason,
+      ...data
+    } = normalizedDto;
     const canManageFeatured = this.isSuperAdmin(actorRole);
+    const isArchiving =
+      current.status === ContentStatus.PUBLISHED &&
+      data.status === ContentStatus.ARCHIVED;
+    const isUnarchiving =
+      current.status === ContentStatus.ARCHIVED &&
+      data.status === ContentStatus.PUBLISHED;
     const becomesPublished =
       data.status === ContentStatus.PUBLISHED &&
       current.status !== ContentStatus.PUBLISHED;
@@ -374,20 +447,17 @@ export class ArticleService {
       return saved;
     });
     if (tagIds !== undefined) await this.clearTagCache();
-    if (becomesPendingReview && updated) {
-      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
-        kind: ReviewedContentKind.ARTICLE,
-        contentId: updated.id,
-        title: updated.title,
-        authorId: updated.createdBy,
-        linkUrl: '/review?tab=ARTICLE',
+    if (updated) {
+      this.emitArticleUpdateEvents({
+        updated,
+        authorId: current.createdBy,
+        actorId,
+        archiveReason,
+        becomesPendingReview,
+        isArchiving,
+        isUnarchiving,
+        becomesPublished,
       });
-    } else if (becomesPublished && updated) {
-      this.emitAuthorContentPublished(
-        updated.createdBy,
-        updated.title,
-        updated.slug,
-      );
     }
     return this.findOne(id);
   }

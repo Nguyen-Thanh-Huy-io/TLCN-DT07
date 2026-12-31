@@ -99,6 +99,7 @@ export interface ArticlePayload {
   isFeatured?: boolean;
   displayOrder?: number;
   status?: ContentStatusValue;
+  archiveReason?: string;
 }
 
 export interface ArticleQuery {

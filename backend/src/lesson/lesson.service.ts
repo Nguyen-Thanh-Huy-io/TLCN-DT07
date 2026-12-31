@@ -27,6 +27,7 @@ import {
   CONTENT_REVIEW_EVENTS,
   ReviewDecision,
   ReviewedContentKind,
+  type ContentArchiveChangedPayload,
   type ContentReviewedPayload,
 } from '../common/constants/content-review-events.constant';
 import { CreateLessonDto } from './dto/create-lesson.dto';
@@ -470,6 +471,7 @@ export class LessonService {
   async update(
     id: string,
     updateLessonDto: UpdateLessonDto,
+    actorId?: string,
   ): Promise<LessonResponseDto> {
     const existing = await this.findOne(id);
     if (
@@ -478,6 +480,12 @@ export class LessonService {
     ) {
       await this.assertNotInPublishedLearningPath(id);
     }
+    const isArchiving =
+      existing.status === ContentStatus.PUBLISHED &&
+      updateLessonDto.status === ContentStatus.ARCHIVED;
+    const isUnarchiving =
+      existing.status === ContentStatus.ARCHIVED &&
+      updateLessonDto.status === ContentStatus.PUBLISHED;
     const becomesPublished =
       updateLessonDto.status === ContentStatus.PUBLISHED &&
       existing.status !== ContentStatus.PUBLISHED;
@@ -512,7 +520,18 @@ export class LessonService {
         authorId: updated.createdBy,
         linkUrl: '/review?tab=LESSON',
       });
-    } else if (becomesPublished) {
+    } else if (isArchiving || isUnarchiving) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED, {
+        kind: ReviewedContentKind.LESSON,
+        archived: isArchiving,
+        contentId: updated.id,
+        title: updated.title,
+        authorId: existing.createdBy,
+        actorId: actorId ?? null,
+        reason: updateLessonDto.archiveReason?.trim() || null,
+        linkUrl: '/authors?type=LESSON',
+      } satisfies ContentArchiveChangedPayload);
+    } else if (becomesPublished && !isUnarchiving) {
       this.emitAuthorContentPublished(
         updated.createdBy,
         updated.title,

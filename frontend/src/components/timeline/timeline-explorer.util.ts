@@ -61,6 +61,7 @@ export function toRealmSummariesFromEras(eras: readonly Era[]): TimelineRealmSum
     id: era.id,
     slug: era.slug,
     title: era.title,
+    topicId: era.topicId ?? null,
     periodLabel: era.periodLabel,
     subEraCount: era.subEras.length,
   }));
@@ -307,9 +308,12 @@ function buildSubEraTocBranch(
     visited.add(s.id);
     const children = buildSubEraTocBranch(subs, s.id, byId, visited);
     const childSum = children.reduce((sum, c) => sum + c.count, 0);
+    const representsTopic =
+      Boolean(s.isVirtualTopic) || Boolean(s.alternateTimelines && s.alternateTimelines.length > 1);
+    const displayTitle = representsTopic ? s.topicName?.trim() || s.title : s.title;
     return {
       id: `${TOC_SUB_PREFIX}${s.id}`,
-      title: s.title,
+      title: displayTitle,
       subtitle: s.periodLabel ? compactPeriod(s.periodLabel) : undefined,
       count: countSubEraNodes(s) + childSum,
       ...(children.length > 0 ? { children } : {}),

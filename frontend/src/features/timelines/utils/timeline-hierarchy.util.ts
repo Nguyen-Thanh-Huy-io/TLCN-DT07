@@ -139,34 +139,15 @@ export function filterTimelines(
 }
 
 function splitTopicTimelines(
-  topic: TopicItem,
-  depth: number,
   directTimelines: readonly TimelineItem[],
-  hasChildTopics: boolean,
 ): {
   primaryTimeline: TimelineItem | null;
   extraTimelines: TimelineItem[];
 } {
-  if (directTimelines.length === 0) {
-    return { primaryTimeline: null, extraTimelines: [] };
-  }
-
-  // Khi có >= 2 timeline cùng thuộc 1 Topic, tách rõ hàng Topic cha (thư mục)
-  // và toàn bộ timeline con để tránh nhầm lẫn quan hệ 1-N.
-  if (directTimelines.length >= 2) {
-    return { primaryTimeline: null, extraTimelines: [...directTimelines] };
-  }
-
-  // Chỉ có 1 timeline: gộp thẳng lên hàng Topic khi trùng tên (ở mọi tầng)
-  // hoặc nhánh con lá có duy nhất 1 timeline để giữ bảng gọn 1 dòng.
-  const single = directTimelines[0];
-  const sameName =
-    normalizeLabel(single.title) === normalizeLabel(topic.name);
-  if (sameName || (depth > 0 && !hasChildTopics)) {
-    return { primaryTimeline: single, extraTimelines: [] };
-  }
-
-  return { primaryTimeline: null, extraTimelines: [single] };
+  return {
+    primaryTimeline: null,
+    extraTimelines: [...directTimelines],
+  };
 }
 
 function collectTimelinesByTopic(
@@ -211,12 +192,7 @@ function buildTopicTreeNode(
     return null;
   }
 
-  const { primaryTimeline, extraTimelines } = splitTopicTimelines(
-    topic,
-    depth,
-    directTimelines,
-    childNodes.length > 0,
-  );
+  const { primaryTimeline, extraTimelines } = splitTopicTimelines(directTimelines);
 
   const directNodeCount = directTimelines.reduce(
     (sum, t) => sum + (t._count?.nodes ?? 0),

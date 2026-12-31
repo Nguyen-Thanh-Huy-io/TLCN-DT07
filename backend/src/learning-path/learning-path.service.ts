@@ -13,6 +13,7 @@ import {
   CONTENT_REVIEW_EVENTS,
   ReviewDecision,
   ReviewedContentKind,
+  type ContentArchiveChangedPayload,
 } from '../common/constants/content-review-events.constant';
 import {
   buildManagedContentVisibilityWhere,
@@ -179,20 +180,41 @@ export class LearningPathService {
       },
     );
 
+    const isArchiving =
+      existing.status === ContentStatus.PUBLISHED &&
+      dto.status === ContentStatus.ARCHIVED;
+    const isUnarchiving =
+      existing.status === ContentStatus.ARCHIVED &&
+      dto.status === ContentStatus.PUBLISHED;
+
+    const emitArchiveChanged = (title: string) => {
+      if (!isArchiving && !isUnarchiving) return;
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED, {
+        kind: ReviewedContentKind.CURRICULUM_TRACK,
+        archived: isArchiving,
+        contentId: id,
+        title,
+        authorId: existing.createdBy,
+        actorId: actor?.userId ?? null,
+        reason: dto.archiveReason?.trim() || null,
+        linkUrl: '/authors?type=LEARNING_PATH',
+      } satisfies ContentArchiveChangedPayload);
+    };
+
+    const trackUpdateData = {
+      title: dto.title ? dto.title.trim() : undefined,
+      description:
+        dto.description !== undefined ? dto.description?.trim() : undefined,
+      coverImageUrl: dto.coverImageUrl,
+      displayOrder: dto.displayOrder,
+      status: dto.status,
+    };
+
     if (dto.status === ContentStatus.ARCHIVED) {
-      return this.prisma.$transaction(async (tx) => {
-        const updated = await tx.curriculumTrack.update({
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.curriculumTrack.update({
           where: { id },
-          data: {
-            title: dto.title ? dto.title.trim() : undefined,
-            description:
-              dto.description !== undefined
-                ? dto.description?.trim()
-                : undefined,
-            coverImageUrl: dto.coverImageUrl,
-            displayOrder: dto.displayOrder,
-            status: dto.status,
-          },
+          data: trackUpdateData,
         });
         if (typeof tx.learningPath?.updateMany === 'function') {
           await tx.learningPath.updateMany({
@@ -200,20 +222,33 @@ export class LearningPathService {
             data: { status: ContentStatus.ARCHIVED },
           });
         }
-        return updated;
+        return saved;
       });
+      emitArchiveChanged(updated?.title ?? existing.title);
+      return updated;
+    }
+
+    if (isUnarchiving) {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.curriculumTrack.update({
+          where: { id },
+          data: trackUpdateData,
+        });
+        if (typeof tx.learningPath?.updateMany === 'function') {
+          await tx.learningPath.updateMany({
+            where: { trackId: id, status: ContentStatus.ARCHIVED },
+            data: { status: ContentStatus.PUBLISHED },
+          });
+        }
+        return saved;
+      });
+      emitArchiveChanged(updated?.title ?? existing.title);
+      return updated;
     }
 
     return this.prisma.curriculumTrack.update({
       where: { id },
-      data: {
-        title: dto.title ? dto.title.trim() : undefined,
-        description:
-          dto.description !== undefined ? dto.description?.trim() : undefined,
-        coverImageUrl: dto.coverImageUrl,
-        displayOrder: dto.displayOrder,
-        status: dto.status,
-      },
+      data: trackUpdateData,
     });
   }
 
@@ -538,6 +573,17 @@ export class LearningPathService {
     isPublishingDirectly: boolean;
     ownedLessonIds: string[];
   } {
+    const isUnarchiving =
+      existing.status === ContentStatus.ARCHIVED &&
+      nextStatus === ContentStatus.PUBLISHED;
+    if (isUnarchiving) {
+      return {
+        isSubmittingForReview: false,
+        isPublishingDirectly: false,
+        ownedLessonIds: [],
+      };
+    }
+
     const isSubmittingForReview =
       nextStatus === ContentStatus.PENDING_REVIEW &&
       existing.status !== ContentStatus.PENDING_REVIEW;
@@ -605,12 +651,30 @@ export class LearningPathService {
     const { isSubmittingForReview, isPublishingDirectly, ownedLessonIds } =
       this.resolvePathStatusLessons(existing, dto.status, actor);
 
+    const isArchiving =
+      existing.status === ContentStatus.PUBLISHED &&
+      dto.status === ContentStatus.ARCHIVED;
+    const isUnarchiving =
+      existing.status === ContentStatus.ARCHIVED &&
+      dto.status === ContentStatus.PUBLISHED;
+
     if (
       dto.status === ContentStatus.ARCHIVED &&
       existing.status !== ContentStatus.ARCHIVED
     ) {
       await this.assertNoPublishedSuccessorsBeforeArchive(id);
     }
+
+    if (isUnarchiving && existing.prerequisitePathId) {
+      await this.assertPrerequisiteNotArchivedBeforeUnarchive(
+        existing.prerequisitePathId,
+      );
+    }
+
+    const shouldUnarchiveParentTrack =
+      isUnarchiving &&
+      Boolean(existing.trackId) &&
+      existing.track?.status === ContentStatus.ARCHIVED;
 
     const data = {
       title: dto.title ? dto.title.trim() : undefined,
@@ -642,13 +706,32 @@ export class LearningPathService {
       });
     };
 
-    if (dto.prerequisitePathId === undefined && ownedLessonIds.length === 0) {
+    const emitArchiveChanged = (title: string) => {
+      if (!isArchiving && !isUnarchiving) return;
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED, {
+        kind: ReviewedContentKind.LEARNING_PATH,
+        archived: isArchiving,
+        contentId: id,
+        title,
+        authorId: existing.createdBy,
+        actorId: actor?.userId ?? null,
+        reason: dto.archiveReason?.trim() || null,
+        linkUrl: '/authors?type=LEARNING_PATH',
+      } satisfies ContentArchiveChangedPayload);
+    };
+
+    if (
+      dto.prerequisitePathId === undefined &&
+      ownedLessonIds.length === 0 &&
+      !shouldUnarchiveParentTrack
+    ) {
       const updated = await this.prisma.learningPath.update({
         where: { id },
         data,
         include: LEARNING_PATH_BASIC_INCLUDE,
       });
       emitSubmitted(updated.title ?? existing.title);
+      emitArchiveChanged(updated.title ?? existing.title);
       return updated;
     }
 
@@ -678,6 +761,16 @@ export class LearningPathService {
           data: lessonUpdateData,
         });
       }
+      if (
+        shouldUnarchiveParentTrack &&
+        existing.trackId &&
+        typeof tx.curriculumTrack?.updateMany === 'function'
+      ) {
+        await tx.curriculumTrack.updateMany({
+          where: { id: existing.trackId, status: ContentStatus.ARCHIVED },
+          data: { status: ContentStatus.PUBLISHED },
+        });
+      }
       return tx.learningPath.update({
         where: { id },
         data,
@@ -685,7 +778,23 @@ export class LearningPathService {
       });
     });
     emitSubmitted(updated.title ?? existing.title);
+    emitArchiveChanged(updated.title ?? existing.title);
     return updated;
+  }
+
+  private async assertPrerequisiteNotArchivedBeforeUnarchive(
+    prerequisitePathId: string,
+  ): Promise<void> {
+    if (typeof this.prisma.learningPath?.findUnique !== 'function') return;
+    const prereq = await this.prisma.learningPath.findUnique({
+      where: { id: prerequisitePathId },
+      select: { id: true, title: true, status: true },
+    });
+    if (prereq?.status === ContentStatus.ARCHIVED) {
+      throw new ConflictException(
+        `Không thể xuất bản lại chặng này vì chặng tiên quyết "${prereq.title}" đang ở trạng thái Lưu trữ. Hãy xuất bản lại chặng tiên quyết trước hoặc xuất bản lại toàn bộ mạch tiến trình.`,
+      );
+    }
   }
 
   private async assertNoPublishedSuccessorsBeforeArchive(

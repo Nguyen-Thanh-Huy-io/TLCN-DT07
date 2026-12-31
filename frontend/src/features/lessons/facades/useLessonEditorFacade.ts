@@ -497,24 +497,27 @@ export function useLessonEditorFacade(
   );
 
   const changeArchiveStatus = useCallback(
-    async (nextStatus: ContentStatus) => {
+    async (nextStatus: ContentStatus, archiveReason?: string) => {
       if (!lessonId) return;
       setFormError(null);
       try {
         setSaving(true);
+        const payload = archiveReason
+          ? { status: nextStatus, archiveReason }
+          : { status: nextStatus };
         const saved = await appToast.promise(
-          LessonApiService.updateLesson(lessonId, { status: nextStatus }),
+          LessonApiService.updateLesson(lessonId, payload),
           {
             loading: {
               title:
                 nextStatus === ContentStatus.ARCHIVED
                   ? 'Đang chuyển bài học vào lưu trữ...'
-                  : 'Đang khôi phục bài học về nháp...',
+                  : 'Đang xuất bản lại bài học...',
             },
             success: (result) =>
               !isRevisionPending(result) && result.status === ContentStatus.ARCHIVED
                 ? { title: 'Đã lưu trữ bài học' }
-                : { title: 'Đã khôi phục bài học về bản nháp' },
+                : { title: 'Đã xuất bản lại bài học' },
             error: (err) => ({
               title: 'Đổi trạng thái thất bại',
               message: extractErrorMessage(err, 'Không thể đổi trạng thái lưu trữ bài học.'),
@@ -526,7 +529,7 @@ export function useLessonEditorFacade(
           setRevisionNotice(
             saved.status === ContentStatus.ARCHIVED
               ? 'Đã chuyển bài học vào lưu trữ.'
-              : 'Đã khôi phục bài học về bản nháp.',
+              : 'Đã xuất bản lại bài học.',
           );
         }
       } catch (err: unknown) {

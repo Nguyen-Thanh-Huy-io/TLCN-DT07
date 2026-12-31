@@ -1,7 +1,17 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { QuizStatus, UserRole } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ROLES_METADATA_KEY } from '../common/access/access.constant';
+import {
+  CmsAction,
+  CmsResource,
+  resolvePolicyRoles,
+} from '../common/access/cms-rbac.policy';
 import { AuthGuard } from '../common/guards/auth.guard';
 import { RolesGuard } from '../common/access/roles.guard';
 import { Test } from '@nestjs/testing';
+import { ArchiveQuizDto } from './dto/archive-quiz.dto';
 import { QuizService } from './quiz.service';
 import { QuizStatisticsService } from './quiz-statistics.service';
 import { QuizSessionService } from './quiz-session.service';
@@ -9,6 +19,9 @@ import { StandaloneQuizController } from './standalone-quiz.controller';
 
 describe('StandaloneQuizController — H4 session ownership', () => {
   let controller: StandaloneQuizController;
+  const quizService = {
+    archiveQuiz: jest.fn(),
+  };
   const quizSessionService = {
     getSession: jest.fn(),
     startOrResumeSession: jest.fn(),
@@ -21,7 +34,7 @@ describe('StandaloneQuizController — H4 session ownership', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [StandaloneQuizController],
       providers: [
-        { provide: QuizService, useValue: {} },
+        { provide: QuizService, useValue: quizService },
         { provide: QuizStatisticsService, useValue: {} },
         { provide: QuizSessionService, useValue: quizSessionService },
       ],
@@ -95,5 +108,57 @@ describe('StandaloneQuizController — H4 session ownership', () => {
     expect(quizSessionService.startOrResumeSession).not.toHaveBeenCalled();
     expect(quizSessionService.saveDraft).not.toHaveBeenCalled();
     expect(quizSessionService.clearSession).not.toHaveBeenCalled();
+  });
+
+  it('guards PATCH /quizzes/:id/archive with CmsResource.QUIZ + CmsAction.ARCHIVE (ADMIN only) and delegates to quizService.archiveQuiz', async () => {
+    const roles = Reflect.getMetadata(
+      ROLES_METADATA_KEY,
+      StandaloneQuizController.prototype.archive,
+    );
+    expect(roles).toEqual(
+      resolvePolicyRoles(CmsResource.QUIZ, CmsAction.ARCHIVE),
+    );
+    expect(roles).toEqual([UserRole.ADMIN]);
+
+    quizService.archiveQuiz.mockResolvedValue({
+      id: 'quiz-1',
+      status: QuizStatus.ARCHIVED,
+    });
+    const req = { user: { userId: 'adm-1', role: UserRole.ADMIN } } as any;
+    const dto: ArchiveQuizDto = {
+      status: QuizStatus.ARCHIVED,
+      archiveReason: 'Nội dung cũ',
+    };
+
+    await controller.archive('quiz-1', dto, req);
+
+    expect(quizService.archiveQuiz).toHaveBeenCalledWith('quiz-1', dto, {
+      userId: 'adm-1',
+      role: UserRole.ADMIN,
+    });
+  });
+
+  it('validates ArchiveQuizDto to allow only ACTIVE/ARCHIVED and reject DRAFT or overly long reason', async () => {
+    const validArchive = plainToInstance(ArchiveQuizDto, {
+      status: QuizStatus.ARCHIVED,
+      archiveReason: 'Cần cập nhật lại bộ câu hỏi',
+    });
+    expect(await validate(validArchive)).toHaveLength(0);
+
+    const validRestore = plainToInstance(ArchiveQuizDto, {
+      status: QuizStatus.ACTIVE,
+    });
+    expect(await validate(validRestore)).toHaveLength(0);
+
+    const invalidDraft = plainToInstance(ArchiveQuizDto, {
+      status: QuizStatus.DRAFT,
+    });
+    expect(await validate(invalidDraft)).not.toHaveLength(0);
+
+    const tooLongReason = plainToInstance(ArchiveQuizDto, {
+      status: QuizStatus.ARCHIVED,
+      archiveReason: 'a'.repeat(501),
+    });
+    expect(await validate(tooLongReason)).not.toHaveLength(0);
   });
 });

@@ -130,5 +130,15 @@ describe('Frontend CMS_RBAC_POLICY (Single Source of Truth)', () => {
     expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.LESSON, otherAdminArticle)).toBe(false);
     expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.TIMELINE, otherAdminArticle)).toBe(false);
     expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.TIMELINE, editorArticle)).toBe(true);
+
+    const userQuiz = { createdBy: 'user-1', createdByRole: USER_ROLE.USER };
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.QUIZ, editorArticle)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.QUIZ, userQuiz)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.QUIZ, legacyArticle)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.QUIZ, ownAdminArticle)).toBe(true);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.QUIZ, otherAdminArticle)).toBe(false);
+    expect(canCmsAccess(CONTENT_MGR, CmsAction.ARCHIVE, CmsResource.QUIZ, superAdminArticle)).toBe(false);
+    expect(canCmsAccess(SUPERADMIN, CmsAction.ARCHIVE, CmsResource.QUIZ, editorArticle)).toBe(false);
+    expect(canCmsAccess(EDITOR_1, CmsAction.ARCHIVE, CmsResource.QUIZ, editorArticle)).toBe(false);
   });
 });

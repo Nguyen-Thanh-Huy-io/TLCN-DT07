@@ -182,8 +182,8 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
     });
   });
 
-  describe('DELETE /lessons/:id', () => {
-    it('người duyệt khác và SuperAdmin không xoá được bài của tác giả; sau khi lưu trữ về nháp thì tác giả xoá được', async () => {
+  describe('lưu trữ & DELETE /lessons/:id', () => {
+    it('bài PUBLISHED: reviewer, superadmin và editor đều bị chặn xoá (403); hỗ trợ lưu trữ và xuất bản lại', async () => {
       await http()
         .delete(`/lessons/${lessonId}`)
         .set('Authorization', reviewer.auth)
@@ -191,6 +191,10 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
       await http()
         .delete(`/lessons/${lessonId}`)
         .set('Authorization', superadmin.auth)
+        .expect(403);
+      await http()
+        .delete(`/lessons/${lessonId}`)
+        .set('Authorization', editor.auth)
         .expect(403);
       await http()
         .patch(`/lessons/${lessonId}`)
@@ -201,16 +205,44 @@ describe('Lesson E2E — tạo, xem, duyệt 2 người, xoá', () => {
         .patch(`/lessons/${lessonId}`)
         .set('Authorization', reviewer.auth)
         .send({ status: ContentStatus.DRAFT })
+        .expect(400);
+      const republished = await http()
+        .patch(`/lessons/${lessonId}`)
+        .set('Authorization', reviewer.auth)
+        .send({ status: ContentStatus.PUBLISHED })
         .expect(200);
+      expect(republished.body.data.status).toBe(ContentStatus.PUBLISHED);
+    });
+
+    it('bài DRAFT riêng: reviewer và superadmin bị chặn xoá (403); chủ sở hữu editor xoá thành công (200) và GET trả 404', async () => {
+      const draftRes = await http()
+        .post('/lessons')
+        .set('Authorization', editor.auth)
+        .send({
+          title: `${E2E_MARK}Nháp để xoá ${Date.now()}`,
+          contentRichText: '<p>Nội dung nháp phục vụ kiểm thử xoá.</p>',
+          difficulty: 'MEDIUM',
+          topicId,
+        })
+        .expect(201);
+      const draftLessonId = String(draftRes.body.data.id);
+
       await http()
-        .delete(`/lessons/${lessonId}`)
+        .delete(`/lessons/${draftLessonId}`)
+        .set('Authorization', reviewer.auth)
+        .expect(403);
+      await http()
+        .delete(`/lessons/${draftLessonId}`)
+        .set('Authorization', superadmin.auth)
+        .expect(403);
+      await http()
+        .delete(`/lessons/${draftLessonId}`)
         .set('Authorization', editor.auth)
         .expect(200);
       await http()
-        .get(`/lessons/${lessonId}`)
+        .get(`/lessons/${draftLessonId}`)
         .set('Authorization', superadmin.auth)
         .expect(404);
-      lessonId = '';
     });
   });
 });

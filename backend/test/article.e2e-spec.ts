@@ -212,7 +212,7 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
     });
   });
 
-  describe('lưu trữ: PUBLISHED → ARCHIVED → DRAFT', () => {
+  describe('lưu trữ: PUBLISHED → ARCHIVED → PUBLISHED', () => {
     let articleId: string;
     let slug: string;
 
@@ -269,20 +269,25 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
       expect(res.status).toBe(403);
     });
 
-    it('từ lưu trữ không xuất bản lại thẳng', async () => {
-      expect((await setStatus(reviewer, ContentStatus.PUBLISHED)).status).toBe(
-        400,
-      );
+    it('từ lưu trữ không khôi phục về nháp được', async () => {
+      expect((await setStatus(reviewer, ContentStatus.DRAFT)).status).toBe(400);
     });
 
-    it('khôi phục về nháp, rồi không lưu trữ được bản nháp', async () => {
-      const restored = await setStatus(reviewer, ContentStatus.DRAFT);
-      expect(restored.status).toBe(200);
-      expect(restored.body.data.status).toBe(ContentStatus.DRAFT);
+    it('xuất bản lại từ lưu trữ thì hiện lại trên trang công khai; không lưu trữ được bản nháp', async () => {
+      const republished = await setStatus(reviewer, ContentStatus.PUBLISHED);
+      expect(republished.status).toBe(200);
+      expect(republished.body.data.status).toBe(ContentStatus.PUBLISHED);
+      expect((await http().get(`/public/articles/${slug}`)).status).toBe(200);
 
-      expect((await setStatus(reviewer, ContentStatus.ARCHIVED)).status).toBe(
-        400,
-      );
+      const draft = await createArticle(reviewer, {
+        status: ContentStatus.DRAFT,
+      });
+      expect(draft.status).toBe(201);
+      const archiveDraft = await http()
+        .patch(`/articles/${draft.body.data.id}`)
+        .set('Authorization', reviewer.auth)
+        .send({ status: ContentStatus.ARCHIVED });
+      expect(archiveDraft.status).toBe(400);
     });
 
     it('không tạo mới thẳng ở trạng thái lưu trữ', async () => {

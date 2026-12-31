@@ -34,6 +34,7 @@ export interface TimelineRealmSummaryDto {
   readonly id: string;
   readonly slug: string;
   readonly title: string;
+  readonly topicId?: string | null;
   readonly periodLabel: string;
   readonly subEraCount: number;
 }
@@ -75,13 +76,20 @@ function getTimelineNodeCount(timeline: PublicTimeline): number {
     : timeline.nodes.length;
 }
 
-function countActiveSubErasForRoot(
-  root: PublicPeriodDto,
+function countActiveSubErasForRoots(
+  roots: readonly PublicPeriodDto[],
   allPeriods: PublicPeriodDto[],
   nodeCountByPeriodId: ReadonlyMap<string, number>,
 ): number {
-  const descendants = collectDescendantPeriods(allPeriods, root.id);
-  const leaves = [root, ...descendants];
+  const seenPeriodIds = new Set<string>();
+  const leaves: PublicPeriodDto[] = [];
+  for (const root of roots) {
+    for (const candidate of [root, ...collectDescendantPeriods(allPeriods, root.id)]) {
+      if (seenPeriodIds.has(candidate.id)) continue;
+      seenPeriodIds.add(candidate.id);
+      leaves.push(candidate);
+    }
+  }
   const seenTopics = new Set<string>();
   let count = 0;
   for (const leaf of leaves) {
@@ -105,17 +113,66 @@ function buildAvailableRealmsFromSummary(
   const nodeCountByPeriodId = new Map<string, number>(
     summaryTimelines.map((t) => [t.id, getTimelineNodeCount(t)]),
   );
-  return summaryPeriods
+  const topPeriods = summaryPeriods
     .filter((period) => !period.parentId)
-    .sort(comparePeriodOrder)
-    .map((top) => ({
-      id: top.id,
-      slug: top.slug,
-      title: top.name,
-      periodLabel: top.timeLabel,
-      subEraCount: countActiveSubErasForRoot(top, summaryPeriods, nodeCountByPeriodId),
-    }))
+    .sort(comparePeriodOrder);
+
+  const groups = new Map<string, PublicPeriodDto[]>();
+  const groupOrder: string[] = [];
+  for (const period of topPeriods) {
+    const key = period.topicId?.trim() || period.id;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.push(period);
+    } else {
+      groups.set(key, [period]);
+      groupOrder.push(key);
+    }
+  }
+
+  return groupOrder
+    .map((key) => {
+      const siblings = groups.get(key) ?? [];
+      const primary = siblings[0];
+      return {
+        id: primary.id,
+        slug: primary.topicSlug?.trim() || primary.slug,
+        title: primary.topicName?.trim() || primary.name,
+        topicId: primary.topicId ?? null,
+        periodLabel: primary.timeLabel,
+        subEraCount: countActiveSubErasForRoots(siblings, summaryPeriods, nodeCountByPeriodId),
+      };
+    })
     .filter((realm) => realm.subEraCount > 0);
+}
+
+function resolveMatchedRealm(
+  availableRealms: readonly TimelineRealmSummaryDto[],
+  summaryPeriods: readonly PublicPeriodDto[],
+  normalizedTarget: string,
+): TimelineRealmSummaryDto | undefined {
+  const direct = availableRealms.find(
+    (realm) =>
+      realm.id === normalizedTarget ||
+      realm.slug === normalizedTarget ||
+      realm.topicId === normalizedTarget,
+  );
+  if (direct) return direct;
+
+  const matchedRootPeriod = summaryPeriods.find(
+    (period) =>
+      !period.parentId &&
+      (period.id === normalizedTarget ||
+        period.slug === normalizedTarget ||
+        period.topicId === normalizedTarget),
+  );
+  if (!matchedRootPeriod) return undefined;
+  const targetTopicId = matchedRootPeriod.topicId?.trim();
+  return availableRealms.find(
+    (realm) =>
+      realm.id === matchedRootPeriod.id ||
+      (targetTopicId && realm.topicId === targetTopicId),
+  );
 }
 
 function createLightweightGraph(
@@ -191,9 +248,7 @@ export async function fetchTimelineRealmBundle(
   }
 
   const matchedRealm = normalizedTarget
-    ? availableRealms.find(
-        (realm) => realm.id === normalizedTarget || realm.slug === normalizedTarget,
-      )
+    ? resolveMatchedRealm(availableRealms, summaryPeriods, normalizedTarget)
     : undefined;
   const resolvedRealm =
     matchedRealm ??

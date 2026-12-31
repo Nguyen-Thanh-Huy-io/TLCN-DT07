@@ -24,12 +24,10 @@ export interface TransitionRule {
 
 /**
  * Bảng chuyển trạng thái tập trung (State Machine) cho toàn bộ 6 nội dung CMS:
- *   DRAFT ──► PENDING_REVIEW ──► PUBLISHED ──► ARCHIVED
- *     ▲             │                             │
- *     │             ▼                             │
- *     └───────── REJECTED                         │
- *     ▲                                           │
- *     └───────────────────────────────────────────┘
+ *   DRAFT ──► PENDING_REVIEW ──► PUBLISHED ◄──► ARCHIVED
+ *     ▲             │
+ *     │             ▼
+ *     └───────── REJECTED
  */
 export const CONTENT_STATUS_TRANSITIONS: Readonly<
   Record<ContentStatus, readonly TransitionRule[]>
@@ -55,7 +53,9 @@ export const CONTENT_STATUS_TRANSITIONS: Readonly<
   [ContentStatus.PUBLISHED]: [
     { to: ContentStatus.ARCHIVED, reviewerOnly: true },
   ],
-  [ContentStatus.ARCHIVED]: [{ to: ContentStatus.DRAFT, reviewerOnly: true }],
+  [ContentStatus.ARCHIVED]: [
+    { to: ContentStatus.PUBLISHED, reviewerOnly: true },
+  ],
 };
 
 export interface StatusTransitionContext {
@@ -111,8 +111,8 @@ export function assertContentStatusTransition(
   if (from === to) return;
 
   // Kiểm tra riêng vòng ARCHIVED trước để giữ thông điệp lỗi đúng bản chất.
-  if (from === ContentStatus.ARCHIVED && to !== ContentStatus.DRAFT) {
-    throw new BadRequestException(ACCESS_MESSAGES.ARCHIVED_RESTORE_TO_DRAFT);
+  if (from === ContentStatus.ARCHIVED && to !== ContentStatus.PUBLISHED) {
+    throw new BadRequestException(ACCESS_MESSAGES.ARCHIVED_REPUBLISH_ONLY);
   }
 
   // Chặn đặt REJECTED trực tiếp trên Editorial model ngoài endpoint Review.

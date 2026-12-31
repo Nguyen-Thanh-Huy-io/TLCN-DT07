@@ -164,7 +164,7 @@ export function LearningPathToolbar({
   const enrolledCount = currentPath._count?.enrollments ?? 0;
   const archiveConfirmMessage =
     enrolledCount > 0
-      ? `Hiện có ${enrolledCount} học viên đang theo học lộ trình này — họ vẫn có thể tiếp tục học nhưng người mới sẽ không đăng ký được. Bạn có thể khôi phục về bản nháp bất cứ lúc nào.`
+      ? `Hiện có ${enrolledCount} học viên đang theo học lộ trình này — họ vẫn có thể tiếp tục học nhưng người mới sẽ không đăng ký được. Bạn có thể xuất bản lại bất cứ lúc nào.`
       : undefined;
   const canDeleteCurrent =
     isOwner &&

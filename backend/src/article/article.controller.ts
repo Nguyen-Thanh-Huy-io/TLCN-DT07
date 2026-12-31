@@ -69,7 +69,8 @@ export class ArticleController {
     @Body() dto: UpdateArticleDto,
     @Req() req: Request,
   ) {
-    return this.articleService.update(id, dto, currentUser(req)?.role);
+    const actor = currentUser(req);
+    return this.articleService.update(id, dto, actor?.role, actor?.userId);
   }
 
   @Patch(':id/featured')

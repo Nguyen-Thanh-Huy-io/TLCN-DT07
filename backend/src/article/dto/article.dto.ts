@@ -133,7 +133,15 @@ export class CreateArticleDto {
   status?: ContentStatus;
 }
 
-export class UpdateArticleDto extends PartialType(CreateArticleDto) {}
+export class UpdateArticleDto extends PartialType(CreateArticleDto) {
+  @ApiPropertyOptional({
+    description: 'Lý do lưu trữ (tùy chọn khi chuyển sang ARCHIVED)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  archiveReason?: string;
+}
 
 export class SetArticleFeaturedDto {
   @ApiProperty({

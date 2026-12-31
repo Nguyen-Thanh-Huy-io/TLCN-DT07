@@ -52,6 +52,10 @@ export interface SubEra {
   id: string;
   parentId?: string | null;
   topicId?: string | null;
+  topicName?: string | null;
+  topicSlug?: string | null;
+  topicDescription?: string | null;
+  isVirtualTopic?: boolean;
   slug: string;
   eraId: string;
   title: string;
@@ -66,6 +70,7 @@ export interface SubEra {
 
 export interface Era {
   id: string;
+  topicId?: string | null;
   slug: string;
   title: string;
   periodLabel: string;
@@ -276,6 +281,22 @@ function dedupeTocSubErasByTopic(
     });
 }
 
+function groupTopPeriodsByTopic(topPeriods: readonly PublicPeriodDto[]): PublicPeriodDto[][] {
+  const groups = new Map<string, PublicPeriodDto[]>();
+  const order: string[] = [];
+  for (const period of topPeriods) {
+    const key = normalizeTopicKey(period.topicId) ?? period.id;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.push(period);
+    } else {
+      groups.set(key, [period]);
+      order.push(key);
+    }
+  }
+  return order.map((key) => groups.get(key) ?? []);
+}
+
 export function buildEraDataset(
   periods: PublicPeriodDto[],
   events: PublicEventSummaryDto[],
@@ -284,6 +305,7 @@ export function buildEraDataset(
   const topPeriods = periods
     .filter((p) => !p.parentId)
     .sort(comparePeriodOrder);
+  const topGroups = groupTopPeriodsByTopic(topPeriods);
 
   const eventsByPeriodSlug = new Map<string, PublicEventSummaryDto[]>();
   for (const event of events) {
@@ -293,30 +315,50 @@ export function buildEraDataset(
     eventsByPeriodSlug.set(event.periodSlug, list);
   }
 
-  return topPeriods
-    .map((top): Era => {
-      const descendants = collectDescendantPeriods(periods, top.id);
-      const leafPeriods = [top, ...descendants];
+  return topGroups
+    .map((siblings): Era => {
+      const primary = siblings[0];
+      const primaryTopicKey = normalizeTopicKey(primary.topicId);
+      const eraTitle = primary.topicName?.trim() || primary.name;
+      const seenLeafIds = new Set<string>();
+      const leafPeriods: PublicPeriodDto[] = [];
+
+      const pushLeaf = (leaf: PublicPeriodDto) => {
+        if (seenLeafIds.has(leaf.id)) return;
+        seenLeafIds.add(leaf.id);
+        leafPeriods.push(leaf);
+      };
+
+      for (const sibling of siblings) pushLeaf(sibling);
+      for (const sibling of siblings) {
+        for (const desc of collectDescendantPeriods(periods, sibling.id)) {
+          pushLeaf(desc);
+        }
+      }
 
       const rawSubEras: SubEra[] = leafPeriods.map((leaf, leafIndex): SubEra => {
-        const leafEvents = (eventsByPeriodSlug.get(leaf.slug) || []).sort(
-          (a, b) => a.startYear - b.startYear,
-        );
+        const leafEvents = leaf.slug
+          ? (eventsByPeriodSlug.get(leaf.slug) || []).sort((a, b) => a.startYear - b.startYear)
+          : [];
 
         const timeNodes: TimeNode[] = leafEvents.map((event): TimeNode => ({
           id: `node-${event.id}`,
           subEraId: leaf.id,
           dateLabel: dateLabelOf(event),
           sortYear: event.startYear,
-          events: [toTimelineEvent(event, top.name, leaf.name, eventCategories)],
+          events: [toTimelineEvent(event, eraTitle, leaf.name, eventCategories)],
         }));
 
         return {
           id: leaf.id,
           parentId: leaf.parentId ?? null,
           topicId: leaf.topicId ?? null,
+          topicName: leaf.topicName ?? null,
+          topicSlug: leaf.topicSlug ?? null,
+          topicDescription: leaf.topicDescription ?? null,
+          isVirtualTopic: Boolean(leaf.isVirtualTopic),
           slug: leaf.slug,
-          eraId: top.id,
+          eraId: primary.id,
           title: leaf.name,
           periodLabel: leaf.timeLabel,
           summary: leaf.description || "",
@@ -327,17 +369,21 @@ export function buildEraDataset(
       });
 
       const { subEras, byTopicId } = groupActiveSubErasByTopic(rawSubEras);
-      const activeTocSubs = rawSubEras.filter(
-        (subEra) => subEra.id !== top.id && hasActiveDescendantNodes(subEra, rawSubEras),
-      );
+      const activeTocSubs = rawSubEras.filter((subEra) => {
+        if (subEra.id === primary.id) return false;
+        const subTopicKey = normalizeTopicKey(subEra.topicId);
+        if (primaryTopicKey && subTopicKey === primaryTopicKey) return false;
+        return hasActiveDescendantNodes(subEra, rawSubEras);
+      });
       const tocSubEras = dedupeTocSubErasByTopic(activeTocSubs, byTopicId);
 
       return {
-        id: top.id,
-        slug: top.slug,
-        title: top.name,
-        periodLabel: top.timeLabel,
-        overview: top.description || "",
+        id: primary.id,
+        topicId: primary.topicId ?? null,
+        slug: primary.isVirtualTopic ? "" : primary.slug,
+        title: eraTitle,
+        periodLabel: primary.timeLabel,
+        overview: primary.topicDescription?.trim() || primary.description || "",
         subEras,
         tocSubEras,
       };

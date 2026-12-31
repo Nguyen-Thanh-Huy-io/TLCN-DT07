@@ -3,6 +3,9 @@ import { ContentStatus, LearningPathType } from '@/constants/enums';
 import { STATUS_LABEL_MAP } from '@/constants/ui-theme';
 import type { RevisionContentType, RevisionLabels } from '@/services/entities/content-revision.service';
 import { TimelineMapPinKind } from '@/services/entities/topic.service';
+import { buildQuizPreviewModel } from './quiz-preview.util';
+
+export type PreviewContentType = RevisionContentType | 'QUIZ';
 
 export enum ReviewViewMode { PREVIEW = 'PREVIEW', DIFF = 'DIFF' }
 export enum ReviewPreviewSurface { DOCUMENT = 'DOCUMENT', ENTITY_CARD = 'ENTITY_CARD', TIMELINE = 'TIMELINE' }
@@ -26,6 +29,10 @@ export interface ReviewEntityPreviewCardModel {
   readonly metaChips: readonly ReviewEntityMetaChip[];
   readonly childItems: readonly string[];
   readonly childGroups?: readonly ReviewEntityChildGroup[];
+  readonly childGroupHeading?: string;
+  readonly childGroupUnit?: string;
+  readonly hideChildGroupPrefix?: boolean;
+  readonly emptyChildItemLabel?: string;
 }
 
 export interface ReviewTimelineLinkedArticle {
@@ -399,7 +406,7 @@ function resolveLearningPathMeta(rec: Record<string, unknown>, labels?: Revision
 /**
  * Registry chiến lược chuyển đổi mọi loại nội dung sang mô hình Xem trước chuẩn hoá (OCP).
  */
-export const REVIEW_PREVIEW_REGISTRY: Record<RevisionContentType, ReviewPreviewAdapter> = {
+export const REVIEW_PREVIEW_REGISTRY: Record<PreviewContentType, ReviewPreviewAdapter> = {
   LESSON: (record, labels) => ({ surface: ReviewPreviewSurface.DOCUMENT, documentKind: DocumentPreviewKind.LESSON, record, labels }),
   ARTICLE: (record, labels) => ({ surface: ReviewPreviewSurface.DOCUMENT, documentKind: DocumentPreviewKind.ARTICLE, record, labels }),
   TOPIC: buildEntityCardAdapter('Chủ đề / Thời kỳ lịch sử', (rec, labels) => [
@@ -413,10 +420,11 @@ export const REVIEW_PREVIEW_REGISTRY: Record<RevisionContentType, ReviewPreviewA
     { label: 'Thuộc lộ trình', value: resolveLabel(rec.learningPathId, labels) },
     { label: 'Thứ tự chương', value: rec.displayOrder !== undefined ? String(rec.displayOrder) : '' },
   ], readChapterItemsPreview),
+  QUIZ: (record) => buildQuizPreviewModel(record),
 };
 
 export function resolveReviewPreviewModel(
-  contentType: RevisionContentType,
+  contentType: PreviewContentType,
   record: Record<string, unknown>,
   labels?: RevisionLabels,
 ): ReviewPreviewModel {

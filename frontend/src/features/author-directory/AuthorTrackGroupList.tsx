@@ -111,13 +111,16 @@ export interface AuthorTrackGroupListProps {
   ) => boolean;
   readonly onOpenPreview: (item: AuthorDirectoryItem) => void;
   readonly onOpenLessonPreview: (lessonId: string) => void;
+  readonly onOpenQuizPreview: (quizId: string) => void;
   readonly onArchiveStatusChange: (
     item: AuthorDirectoryItem,
     nextStatus: ContentStatus,
+    archiveReason?: string,
   ) => void;
   readonly onArchiveTrackStatus: (
     trackId: string,
     nextStatus: ContentStatus,
+    archiveReason?: string,
   ) => void;
   readonly onToggleFeatured: (item: AuthorDirectoryItem) => void;
   readonly onRequestDelete: (item: AuthorDirectoryItem) => void;
@@ -132,6 +135,7 @@ export function AuthorTrackGroupList({
   can,
   onOpenPreview,
   onOpenLessonPreview,
+  onOpenQuizPreview,
   onArchiveStatusChange,
   onArchiveTrackStatus,
   onToggleFeatured,
@@ -196,8 +200,10 @@ export function AuthorTrackGroupList({
                       status={trackStatus}
                       isReviewer
                       loading={busyTrackId === trackId}
-                      onChangeStatus={(nextStatus) =>
-                        onArchiveTrackStatus(trackId, nextStatus)
+                      itemTitle={group.title}
+                      promptReason
+                      onChangeStatus={(nextStatus, archiveReason) =>
+                        onArchiveTrackStatus(trackId, nextStatus, archiveReason)
                       }
                       className="secondary-button !h-7 !px-2.5 !text-xs inline-flex items-center gap-1 cursor-pointer"
                     />
@@ -213,11 +219,25 @@ export function AuthorTrackGroupList({
               <ul className="divide-y divide-slate-100 border-t border-slate-100">
                 {group.items.map((item, index) => {
                   const isStageExpanded = expandedStageIds.has(item.id);
+                  const prevItem = index > 0 ? group.items[index - 1] : null;
+                  const nextItem =
+                    index < group.items.length - 1 ? group.items[index + 1] : null;
+                  const hasIncoming =
+                    !group.isStandalone &&
+                    Boolean(prevItem && item.prerequisitePathId === prevItem.id);
+                  const hasOutgoing =
+                    !group.isStandalone &&
+                    Boolean(nextItem && nextItem.prerequisitePathId === item.id);
+                  const stageConnector =
+                    hasIncoming || hasOutgoing
+                      ? { hasIncoming, hasOutgoing }
+                      : undefined;
                   return (
                     <AuthorDirectoryContentRow
                       key={item.id}
                       item={item}
                       stageNumber={group.isStandalone ? undefined : index + 1}
+                      stageConnector={stageConnector}
                       omitTrack
                       metaBadges={
                         <>
@@ -263,7 +283,9 @@ export function AuthorTrackGroupList({
                         isStageExpanded ? (
                           <StageChaptersPanel
                             chapters={item.chapters}
+                            stageExamQuiz={item.stageExamQuiz}
                             onOpenLessonPreview={onOpenLessonPreview}
+                            onOpenQuizPreview={onOpenQuizPreview}
                           />
                         ) : null
                       }

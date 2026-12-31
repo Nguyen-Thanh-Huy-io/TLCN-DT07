@@ -1,7 +1,24 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentStatus, Prisma, QuizScope, QuizStatus } from '@prisma/client';
-import type { ContentActor } from '../common/access/content-ownership.policy';
+import { ACCESS_MESSAGES } from '../common/access/access.constant';
+import {
+  canArchiveOwnedContent,
+  type ContentActor,
+  resolveOwnerRoleForArchive,
+} from '../common/access/content-ownership.policy';
+import {
+  CONTENT_REVIEW_EVENTS,
+  type ContentArchiveChangedPayload,
+  ReviewedContentKind,
+} from '../common/constants/content-review-events.constant';
 import { PrismaService } from '../common/services/prisma.service';
+import { ArchiveQuizDto } from './dto/archive-quiz.dto';
 import {
   CreateStandaloneQuizDto,
   QuizQuestionItemDto,
@@ -86,6 +103,7 @@ interface QuizQuestionLinkInput {
 
 const NO_TOPIC_LABEL = 'Chưa gắn chủ đề';
 const UNTITLED_QUIZ = 'Đề kiểm tra trắc nghiệm';
+const QUIZ_DIRECTORY_LINK_URL = '/authors?type=QUIZ';
 
 /**
  * Đề thi thuộc Chủ đề (nhiều–nhiều), câu hỏi lấy từ Ngân hàng. Đề không gắn Bài học — ôn tập trong bài
@@ -93,7 +111,10 @@ const UNTITLED_QUIZ = 'Đề kiểm tra trắc nghiệm';
  */
 @Injectable()
 export class QuizService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   /** Câu hỏi chọn từ Ngân hàng (kèm thứ tự / điểm) → dòng liên kết đề ↔ câu hỏi. */
   private buildQuizQuestionLinks(
@@ -220,7 +241,7 @@ export class QuizService {
     if (!quiz) {
       throw new NotFoundException(`Không tìm thấy đề Quiz với ID "${id}"`);
     }
-    assertCanReadQuizAsset(quiz.createdBy, actor);
+    assertCanReadQuizAsset(quiz.createdBy, actor, quiz.status);
     const creatorNameOf = await resolveCreatorNameMap(this.prisma, [
       quiz.createdBy,
     ]);
@@ -325,6 +346,54 @@ export class QuizService {
         },
       });
     });
+    return this.findById(id);
+  }
+
+  /** Lưu trữ hoặc xuất bản lại đề thi (chỉ ADMIN theo phân cấp sở hữu) */
+  async archiveQuiz(id: string, dto: ArchiveQuizDto, actor?: ContentActor) {
+    const existing = await this.prisma.quiz.findUnique({
+      where: { id },
+      include: QUIZ_LIFECYCLE_INCLUDE,
+    });
+    if (!existing) {
+      throw new NotFoundException(`Không tìm thấy đề Quiz với ID "${id}"`);
+    }
+
+    const ownerRole = await resolveOwnerRoleForArchive(
+      this.prisma,
+      actor,
+      existing.createdBy,
+    );
+    if (!canArchiveOwnedContent(actor, existing.createdBy, ownerRole)) {
+      throw new ForbiddenException(ACCESS_MESSAGES.ARCHIVE_HIERARCHY_FORBIDDEN);
+    }
+
+    assertCanTransitionQuizStatus(dto.status, {
+      currentStatus: existing.status,
+      questionCount: existing._count?.quizQuestions ?? 0,
+      attemptsCount: existing._count?.attempts ?? 0,
+      publishedCurriculumTitles: collectCurriculumTitles(existing, true),
+    });
+
+    if (existing.status !== dto.status) {
+      await this.prisma.quiz.update({
+        where: { id },
+        data: { status: dto.status },
+      });
+
+      const payload: ContentArchiveChangedPayload = {
+        kind: ReviewedContentKind.QUIZ,
+        archived: dto.status === QuizStatus.ARCHIVED,
+        contentId: id,
+        title: existing.title?.trim() || UNTITLED_QUIZ,
+        authorId: existing.createdBy,
+        actorId: actor?.userId ?? null,
+        reason: dto.archiveReason?.trim() || null,
+        linkUrl: QUIZ_DIRECTORY_LINK_URL,
+      };
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED, payload);
+    }
+
     return this.findById(id);
   }
 

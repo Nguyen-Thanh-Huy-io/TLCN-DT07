@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, type ReactNode } from 'react';
-import { Loader2, RotateCcw, X } from 'lucide-react';
+import { ExternalLink, Loader2, RotateCcw, X } from 'lucide-react';
 import { KeyboardKey } from '@/constants/enums';
 import { APP_ROUTES } from '@/constants/routes';
 import { SmartBackButton } from '@/components/common/SmartBackButton';
@@ -36,6 +36,7 @@ export interface ContentReviewWorkspaceModalProps {
   restoreLabel?: string;
   restoreDisabled?: boolean;
   showApprovalNote?: boolean;
+  publicHref?: string | null;
   onClose: () => void;
   onEdit?: () => void;
   onApprove?: (note?: string) => void | Promise<void>;
@@ -197,6 +198,7 @@ export function ContentReviewWorkspaceModal(props: ContentReviewWorkspaceModalPr
     previewModel, diffSlot, diffCount = 0, diffNotice = null,
     isPublished = false, isOwn = false, rejectionReason = null,
     busy = false, approveLabel = 'Duyệt & Xuất bản', restoreLabel, restoreDisabled = false, showApprovalNote = false,
+    publicHref = null,
     onClose, onEdit, onApprove, onReject, onRestore,
   } = props;
 
@@ -241,6 +243,17 @@ export function ContentReviewWorkspaceModal(props: ContentReviewWorkspaceModalPr
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {publicHref && (
+            <a
+              href={publicHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+            >
+              <ExternalLink size={13} />
+              Mở trang công khai
+            </a>
+          )}
           {hasDiffSlot && <ViewModeSegmentedBar mode={effectiveMode} diffCount={diffCount} onChange={setSelectedMode} />}
           <HeaderRestoreControl restoreLabel={restoreLabel} restoreDisabled={restoreDisabled} busy={busy} onRestore={onRestore} />
           {!isPage && (

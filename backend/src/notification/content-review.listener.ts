@@ -5,6 +5,7 @@ import {
   CONTENT_REVIEW_EVENTS,
   ReviewDecision,
   ReviewedContentKind,
+  type ContentArchiveChangedPayload,
   type ContentReviewedPayload,
   type ContentSubmittedPayload,
 } from '../common/constants/content-review-events.constant';
@@ -19,7 +20,25 @@ const CONTENT_KIND_LABELS: Record<ReviewedContentKind, string> = {
   [ReviewedContentKind.REVISION]: 'Bản đề xuất chỉnh sửa',
   [ReviewedContentKind.LEARNING_PATH]: 'Lộ trình học',
   [ReviewedContentKind.CURRICULUM_TRACK]: 'Mạch tiến trình',
+  [ReviewedContentKind.QUIZ]: 'Đề kiểm tra',
 };
+
+function formatArchiveCopy(payload: ContentArchiveChangedPayload) {
+  const kindLabel = CONTENT_KIND_LABELS[payload.kind] ?? 'Nội dung';
+  const trimmedReason = payload.reason?.trim();
+  if (payload.archived) {
+    return {
+      notificationType: NotificationType.CONTENT_REJECTED,
+      title: `${kindLabel} của bạn đã được lưu trữ`,
+      message: `"${payload.title}" đã được quản trị viên chuyển sang trạng thái lưu trữ.${trimmedReason ? ` Lý do: ${trimmedReason}` : ''}`,
+    };
+  }
+  return {
+    notificationType: NotificationType.CONTENT_APPROVED,
+    title: `${kindLabel} của bạn đã được xuất bản lại`,
+    message: `"${payload.title}" đã được quản trị viên xuất bản lại và hiển thị trở lại trên hệ thống.`,
+  };
+}
 
 function formatReviewCopy(payload: ContentReviewedPayload) {
   const kindLabel = CONTENT_KIND_LABELS[payload.kind] ?? 'Nội dung';
@@ -59,6 +78,28 @@ export class ContentReviewListener {
     if (!payload.authorId || payload.reviewerId === payload.authorId) return;
 
     const { notificationType, title, message } = formatReviewCopy(payload);
+    await this.dispatchInAppNotice(
+      payload.authorId,
+      notificationType,
+      title,
+      message,
+      payload.linkUrl,
+    );
+    await this.enqueueReviewEmail(
+      payload.authorId,
+      title,
+      message,
+      payload.linkUrl,
+    );
+  }
+
+  @OnEvent(CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED, { async: true })
+  async handleArchiveChanged(
+    payload: ContentArchiveChangedPayload,
+  ): Promise<void> {
+    if (!payload.authorId || payload.actorId === payload.authorId) return;
+
+    const { notificationType, title, message } = formatArchiveCopy(payload);
     await this.dispatchInAppNotice(
       payload.authorId,
       notificationType,

@@ -64,6 +64,7 @@ export interface UpdateTopicDto {
   isSequential?: boolean;
   displayOrder?: number;
   status?: ContentStatus;
+  archiveReason?: string;
 }
 
 export class TopicApiService {
@@ -396,7 +397,10 @@ export const TimelineApiService = {
   /** Nội dung đang xuất bản + biên tập viên sửa → trả RevisionPendingResponse (xem isRevisionPending). */
   async update(
     id: string,
-    payload: Partial<TimelinePayload> & { rejectionReason?: string | null },
+    payload: Partial<TimelinePayload> & {
+      rejectionReason?: string | null;
+      archiveReason?: string;
+    },
   ): Promise<TimelineItem | RevisionPendingResponse> {
     return unwrapTimeline(await api.patch(`/timelines/${id}`, payload));
   },

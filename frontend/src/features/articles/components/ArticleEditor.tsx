@@ -244,23 +244,29 @@ export function ArticleEditor({ articleId }: { articleId?: string }) {
     }
   };
 
-  const handleArchiveStatus = async (nextStatus: ContentStatusValue) => {
+  const handleArchiveStatus = async (
+    nextStatus: ContentStatusValue,
+    archiveReason?: string,
+  ) => {
     if (!articleId) return;
     setSavingAction(ArticleSaveAction.ARCHIVE);
     setError(null);
     setNotice(null);
     try {
-      const saved = await appToast.promise(ArticleApiService.update(articleId, { status: nextStatus }), {
-        loading: { title: nextStatus === ContentStatus.ARCHIVED ? 'Đang chuyển vào lưu trữ...' : 'Đang khôi phục về bản nháp...' },
+      const payload = archiveReason
+        ? { status: nextStatus, archiveReason }
+        : { status: nextStatus };
+      const saved = await appToast.promise(ArticleApiService.update(articleId, payload), {
+        loading: { title: nextStatus === ContentStatus.ARCHIVED ? 'Đang chuyển vào lưu trữ...' : 'Đang xuất bản lại...' },
         success: (result) =>
           !isRevisionPending(result) && result.status === ContentStatus.ARCHIVED
             ? { title: 'Đã lưu trữ bài viết' }
-            : { title: 'Đã khôi phục bài viết về nháp' },
+            : { title: 'Đã xuất bản lại bài viết' },
         error: (err) => ({ title: 'Đổi trạng thái thất bại', message: extractErrorMessage(err, 'Không thể đổi trạng thái lưu trữ bài viết.') }),
       });
       if (!isRevisionPending(saved)) {
         setStatus(saved.status);
-        setNotice(saved.status === ContentStatus.ARCHIVED ? 'Đã chuyển bài viết vào lưu trữ.' : 'Đã khôi phục bài viết về bản nháp.');
+        setNotice(saved.status === ContentStatus.ARCHIVED ? 'Đã chuyển bài viết vào lưu trữ.' : 'Đã xuất bản lại bài viết.');
       }
     } catch (err) {
       setError(extractErrorMessage(err, 'Không thể đổi trạng thái lưu trữ bài viết.'));

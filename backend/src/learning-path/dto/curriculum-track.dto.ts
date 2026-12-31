@@ -48,7 +48,15 @@ export class CreateCurriculumTrackDto {
 
 export class UpdateCurriculumTrackDto extends PartialType(
   CreateCurriculumTrackDto,
-) {}
+) {
+  @ApiPropertyOptional({
+    description: 'Lý do lưu trữ (tùy chọn khi chuyển sang ARCHIVED)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  archiveReason?: string;
+}
 
 export enum BatchTrackTargetStatus {
   PENDING_REVIEW = 'PENDING_REVIEW',

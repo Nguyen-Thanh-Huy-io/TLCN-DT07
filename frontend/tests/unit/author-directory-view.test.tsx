@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ContentStatus, UserRole } from '@/constants/enums';
+import { ContentStatus, QuizScope, QuizStatusEnum, UserRole } from '@/constants/enums';
 import {
   AuthorDirectoryContentType,
   type AuthorDirectoryItem,
@@ -15,6 +15,8 @@ const mockArticleUpdate = vi.fn();
 const mockArticleSetFeatured = vi.fn();
 const mockArticleRemove = vi.fn();
 const mockUpdateTrack = vi.fn();
+const mockQuizArchive = vi.fn();
+const mockQuizDelete = vi.fn();
 const mockUseAuthSession = vi.fn<() => CmsAccessActor | null>();
 
 vi.mock('@/services/auth/use-auth-session', () => ({
@@ -53,6 +55,18 @@ vi.mock('@/services/entities/learner.service', async (importOriginal) => {
     LearningPathApiService: {
       ...actual.LearningPathApiService,
       updateTrack: (...args: unknown[]) => mockUpdateTrack(...args),
+    },
+  };
+});
+
+vi.mock('@/services/entities/quiz.service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/entities/quiz.service')>();
+  return {
+    ...actual,
+    QuizApiService: {
+      ...actual.QuizApiService,
+      archive: (...args: unknown[]) => mockQuizArchive(...args),
+      deleteStandaloneQuiz: (...args: unknown[]) => mockQuizDelete(...args),
     },
   };
 });
@@ -106,7 +120,7 @@ const DIRECTORY_FIXTURE: AuthorDirectoryResponse = {
       displayName: 'Nguyễn Minh',
       role: UserRole.ADMIN,
       avatarUrl: null,
-      counts: { articles: 2, learningPaths: 1, lessons: 3, timelines: 1, total: 7 },
+      counts: { articles: 2, learningPaths: 1, lessons: 3, timelines: 1, quizzes: 1, total: 8 },
     },
     {
       id: 'cm-2',
@@ -114,7 +128,7 @@ const DIRECTORY_FIXTURE: AuthorDirectoryResponse = {
       displayName: 'Trần Lan',
       role: UserRole.ADMIN,
       avatarUrl: null,
-      counts: { articles: 1, learningPaths: 0, lessons: 1, timelines: 1, total: 3 },
+      counts: { articles: 1, learningPaths: 0, lessons: 1, timelines: 1, quizzes: 1, total: 4 },
     },
     {
       id: 'ed-1',
@@ -122,10 +136,10 @@ const DIRECTORY_FIXTURE: AuthorDirectoryResponse = {
       displayName: 'Lê Huy',
       role: UserRole.MODERATOR,
       avatarUrl: null,
-      counts: { articles: 4, learningPaths: 2, lessons: 2, timelines: 1, total: 9 },
+      counts: { articles: 4, learningPaths: 2, lessons: 2, timelines: 1, quizzes: 2, total: 11 },
     },
   ],
-  totals: { articles: 7, learningPaths: 3, lessons: 6, timelines: 3, total: 19 },
+  totals: { articles: 7, learningPaths: 3, lessons: 6, timelines: 3, quizzes: 4, total: 23 },
 };
 
 const ARTICLE_ITEMS: AuthorDirectoryItem[] = [
@@ -203,6 +217,8 @@ describe('AuthorDirectoryView', () => {
     mockArticleSetFeatured.mockResolvedValue({});
     mockArticleRemove.mockResolvedValue(undefined);
     mockUpdateTrack.mockResolvedValue({});
+    mockQuizArchive.mockResolvedValue({});
+    mockQuizDelete.mockResolvedValue({ success: true, message: 'ok' });
   });
 
   it('mới vào trang mặc định chế độ Tất cả nội dung và tải nội dung toàn đội ngũ', async () => {
@@ -332,9 +348,9 @@ describe('AuthorDirectoryView', () => {
     const editorRow = screen.getByText('Khởi nghĩa Lam Sơn của Huy').closest('li')!;
     expect(within(editorRow).queryByRole('link', { name: 'Sửa' })).toBeNull();
     expect(within(editorRow).getByRole('button', { name: /Lưu trữ/i })).toBeInTheDocument();
-    expect(within(editorRow).getByRole('button', { name: 'Xem trước' })).toBeInTheDocument();
+    expect(within(editorRow).getByRole('button', { name: 'Xem chi tiết' })).toBeInTheDocument();
 
-    fireEvent.click(within(editorRow).getByRole('button', { name: 'Xem trước' }));
+    fireEvent.click(within(editorRow).getByRole('button', { name: 'Xem chi tiết' }));
     expect(screen.getByTestId('cms-preview-modal')).toHaveTextContent('ARTICLE:art-editor');
   });
 
@@ -404,6 +420,14 @@ describe('AuthorDirectoryView', () => {
               prerequisitePathId: null,
               prerequisitePathTitle: null,
               lessonCount: 1,
+              quizCount: 2,
+              stageExamQuiz: {
+                id: 'stage-quiz-1',
+                title: 'Thi vượt chặng Dựng nước',
+                status: ContentStatus.PUBLISHED,
+                passScore: 80,
+                questionCount: 10,
+              },
               chapters: [
                 {
                   id: 'ch-1',
@@ -415,6 +439,16 @@ describe('AuthorDirectoryView', () => {
                       title: 'Văn Lang - Âu Lạc',
                       slug: 'van-lang-au-lac',
                       status: ContentStatus.PUBLISHED,
+                    },
+                  ],
+                  quizzes: [
+                    {
+                      id: 'quiz-ch-1',
+                      title: 'Kiểm tra cuối chương 1',
+                      status: ContentStatus.PUBLISHED,
+                      isRequired: true,
+                      passScore: 70,
+                      questionCount: 5,
                     },
                   ],
                 },
@@ -515,32 +549,44 @@ describe('AuthorDirectoryView', () => {
     expect(screen.getByText('Chặng Dựng nước')).toBeInTheDocument();
     expect(screen.getByText('Chặng Bắc thuộc')).toBeInTheDocument();
     expect(screen.queryByText(/Mạch: Tiến trình Lịch sử Việt Nam/i)).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Xem chi tiết' })).toBeNull();
     expect(screen.getByRole('region', { name: 'Chuyên đề độc lập' })).toHaveTextContent(
       '1 chặng',
     );
     expect(screen.getByText('Tổng 4 mục')).toBeInTheDocument();
 
-    // Kiểm tra nhãn tiên quyết & tuần tự
+    // Kiểm tra nhãn tiên quyết, tuần tự & số lượng đề kiểm tra + nút Xem chi tiết mở modal
     const stage1Row = screen.getByText('Chặng Dựng nước').closest('li')!;
+    expect(stage1Row).toHaveTextContent('2 đề kiểm tra');
     expect(within(stage1Row).getByText('Bắt đầu tự do')).toBeInTheDocument();
     expect(within(stage1Row).getByText('Học tuần tự')).toBeInTheDocument();
     expect(within(stage1Row).getByText('Duyệt bởi:')).toBeInTheDocument();
     expect(within(stage1Row).getByText('Nguyễn Minh')).toBeInTheDocument();
+    fireEvent.click(within(stage1Row).getByRole('button', { name: 'Xem chi tiết' }));
+    expect(screen.getByTestId('cms-preview-modal')).toHaveTextContent('LEARNING_PATH:lp-1');
 
     const stage2Row = screen.getByText('Chặng Bắc thuộc').closest('li')!;
     expect(within(stage2Row).getByText(/Sau: Chặng Dựng nước/i)).toBeInTheDocument();
     expect(within(stage2Row).queryByText('Bắt đầu tự do')).toBeNull();
     expect(within(stage2Row).queryByText('Học tuần tự')).toBeNull();
 
-    // Xổ Chương → Bài học và mở preview bài học; KHÔNG có nút lưu trữ chương
+    // Xổ Chương → Bài học + Đề kiểm tra chương + Đề thi cuối chặng và mở preview modal
     fireEvent.click(within(stage1Row).getByRole('button', { name: 'Xem chương' }));
     expect(within(stage1Row).getByRole('button', { name: 'Ẩn chương' })).toBeInTheDocument();
     expect(within(stage1Row).getByText('Chương 1: Buổi đầu dựng nước')).toBeInTheDocument();
     expect(within(stage1Row).getByText('Văn Lang - Âu Lạc')).toBeInTheDocument();
+    expect(within(stage1Row).getByText('Kiểm tra cuối chương 1')).toBeInTheDocument();
+    expect(within(stage1Row).getByText('Bắt buộc')).toBeInTheDocument();
+    expect(within(stage1Row).getByText('Thi vượt chặng Dựng nước')).toBeInTheDocument();
     expect(within(stage1Row).getAllByRole('button', { name: /Lưu trữ/i })).toHaveLength(1);
-    fireEvent.click(within(stage1Row).getByRole('button', { name: 'Xem trước' }));
+    const lessonLine = within(stage1Row).getByText('Văn Lang - Âu Lạc').closest('li')!;
+    fireEvent.click(within(lessonLine).getByRole('button', { name: 'Xem chi tiết' }));
     expect(screen.getByTestId('cms-preview-modal')).toHaveTextContent('LESSON:lesson-1');
+    const chapterQuizLine = within(stage1Row).getByText('Kiểm tra cuối chương 1').closest('li')!;
+    fireEvent.click(within(chapterQuizLine).getByRole('button', { name: 'Xem chi tiết' }));
+    expect(screen.getByTestId('cms-preview-modal')).toHaveTextContent('QUIZ:quiz-ch-1');
+    const stageExamLine = within(stage1Row).getByText('Thi vượt chặng Dựng nước').closest('div')!.parentElement!;
+    fireEvent.click(within(stageExamLine).getByRole('button', { name: 'Xem chi tiết' }));
+    expect(screen.getByTestId('cms-preview-modal')).toHaveTextContent('QUIZ:stage-quiz-1');
 
     // Chặng rỗng chương
     fireEvent.click(within(stage2Row).getByRole('button', { name: 'Xem chương' }));
@@ -556,10 +602,14 @@ describe('AuthorDirectoryView', () => {
     });
     fireEvent.click(archiveTrackButton);
     expect(screen.getByText('Chặng Dựng nước')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu trữ ngay' }));
+    const dialog = screen.getByRole('dialog', { name: 'Lưu trữ nội dung này?' });
+    const reasonInput = within(dialog).getByLabelText('Lý do lưu trữ (không bắt buộc)');
+    fireEvent.change(reasonInput, { target: { value: 'Cập nhật lại nội dung mạch' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu trữ' }));
     await waitFor(() => {
       expect(mockUpdateTrack).toHaveBeenCalledWith('track-vn', {
         status: ContentStatus.ARCHIVED,
+        archiveReason: 'Cập nhật lại nội dung mạch',
       });
     });
 
@@ -568,5 +618,269 @@ describe('AuthorDirectoryView', () => {
     expect(screen.queryByText('Chặng Dựng nước')).toBeNull();
     fireEvent.click(editorTrackHeader);
     expect(screen.getByText('Chặng Dựng nước')).toBeInTheDocument();
+  });
+
+  it('hỗ trợ tab Đề kiểm tra: hiển thị ngữ cảnh, lưu trữ kèm lý do tùy chọn, xuất bản lại ngay và phân quyền SUPERADMIN chỉ đọc', async () => {
+    const quizItems: AuthorDirectoryItem[] = [
+      {
+        id: 'quiz-ed',
+        type: AuthorDirectoryContentType.QUIZ,
+        title: 'Đề luyện tập Bạch Đằng',
+        slug: 'quiz-ed',
+        status: ContentStatus.PUBLISHED,
+        updatedAt: '2026-12-20T10:00:00.000Z',
+        publishedAt: '2026-12-19T10:00:00.000Z',
+        authorId: 'ed-1',
+        authorName: 'Lê Huy',
+        authorRole: UserRole.MODERATOR,
+        topicName: 'Nhà Ngô',
+        quizScope: QuizScope.PRACTICE,
+        questionCount: 12,
+        attemptCount: 45,
+      },
+      {
+        id: 'quiz-archived',
+        type: AuthorDirectoryContentType.QUIZ,
+        title: 'Đề đã lưu trữ',
+        slug: 'quiz-archived',
+        status: ContentStatus.ARCHIVED,
+        updatedAt: '2026-12-18T10:00:00.000Z',
+        publishedAt: null,
+        authorId: 'ed-1',
+        authorName: 'Lê Huy',
+        authorRole: UserRole.MODERATOR,
+        topicName: 'Nhà Lý',
+        quizScope: QuizScope.CURRICULUM,
+        questionCount: 8,
+        attemptCount: 10,
+      },
+      {
+        id: 'quiz-peer',
+        type: AuthorDirectoryContentType.QUIZ,
+        title: 'Đề của Admin khác',
+        slug: 'quiz-peer',
+        status: ContentStatus.PUBLISHED,
+        updatedAt: '2026-12-17T10:00:00.000Z',
+        publishedAt: null,
+        authorId: 'cm-2',
+        authorName: 'Trần Lan',
+        authorRole: UserRole.ADMIN,
+        quizScope: QuizScope.PRACTICE,
+        questionCount: 5,
+        attemptCount: 0,
+      },
+    ];
+
+    mockGetAuthorContents.mockImplementation(({ type }: { type: AuthorDirectoryContentType }) => {
+      if (type === AuthorDirectoryContentType.QUIZ) {
+        return Promise.resolve({
+          items: quizItems,
+          total: quizItems.length,
+          page: 1,
+          limit: 15,
+          totalPages: 1,
+        });
+      }
+      return Promise.resolve({
+        items: ARTICLE_ITEMS,
+        total: ARTICLE_ITEMS.length,
+        page: 1,
+        limit: 15,
+        totalPages: 1,
+      });
+    });
+
+    const { unmount } = render(<AuthorDirectoryView />);
+    await screen.findByLabelText('Danh sách tác giả');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Đề kiểm tra' }));
+    const quizNotice = screen.getByRole('note');
+    expect(quizNotice).toHaveTextContent('chỉ hiển thị các đề kiểm tra riêng lẻ');
+    const activeQuizRow = (await screen.findByText('Đề luyện tập Bạch Đằng')).closest('li')!;
+    expect(activeQuizRow).toHaveTextContent('Luyện tập · 12 câu hỏi · 45 lượt làm bài · Chủ đề: Nhà Ngô');
+    expect(within(activeQuizRow).getByRole('button', { name: 'Xem chi tiết' })).toBeInTheDocument();
+    fireEvent.click(within(activeQuizRow).getByRole('button', { name: 'Xem chi tiết' }));
+    expect(screen.getByTestId('cms-preview-modal')).toHaveTextContent('QUIZ:quiz-ed');
+
+    // ADMIN lưu trữ đề của MODERATOR kèm lý do
+    fireEvent.click(within(activeQuizRow).getByRole('button', { name: /Lưu trữ/i }));
+    const archiveDialog = screen.getByRole('dialog', { name: 'Lưu trữ nội dung này?' });
+    fireEvent.change(within(archiveDialog).getByLabelText('Lý do lưu trữ (không bắt buộc)'), {
+      target: { value: 'Đề cần rà soát lại đáp án' },
+    });
+    fireEvent.click(within(archiveDialog).getByRole('button', { name: 'Lưu trữ' }));
+    await waitFor(() => {
+      expect(mockQuizArchive).toHaveBeenCalledWith(
+        'quiz-ed',
+        QuizStatusEnum.ARCHIVED,
+        'Đề cần rà soát lại đáp án',
+      );
+    });
+
+    // Xuất bản lại ngay KHÔNG mở popup lý do
+    const archivedQuizRow = screen.getByText('Đề đã lưu trữ').closest('li')!;
+    fireEvent.click(within(archivedQuizRow).getByRole('button', { name: /Xuất bản lại/i }));
+    expect(screen.queryByRole('dialog', { name: 'Lưu trữ nội dung này?' })).toBeNull();
+    await waitFor(() => {
+      expect(mockQuizArchive).toHaveBeenCalledWith(
+        'quiz-archived',
+        QuizStatusEnum.ACTIVE,
+        undefined,
+      );
+    });
+
+    // Đề của ADMIN khác bị ẩn nút Lưu trữ
+    const peerQuizRow = screen.getByText('Đề của Admin khác').closest('li')!;
+    expect(within(peerQuizRow).queryByRole('button', { name: /Lưu trữ/i })).toBeNull();
+    unmount();
+
+    // SUPERADMIN chỉ đọc với Đề kiểm tra
+    mockUseAuthSession.mockReturnValue({ id: 'sa-1', role: UserRole.SUPERADMIN });
+    render(<AuthorDirectoryView />);
+    await screen.findByLabelText('Danh sách tác giả');
+    fireEvent.click(screen.getByRole('tab', { name: 'Đề kiểm tra' }));
+    const saQuizRow = (await screen.findByText('Đề luyện tập Bạch Đằng')).closest('li')!;
+    const saArchivedRow = screen.getByText('Đề đã lưu trữ').closest('li')!;
+    expect(within(saQuizRow).queryByRole('link', { name: 'Sửa' })).toBeNull();
+    expect(within(saQuizRow).queryByRole('button', { name: /Lưu trữ/i })).toBeNull();
+    expect(within(saQuizRow).queryByRole('button', { name: 'Xóa' })).toBeNull();
+    expect(within(saArchivedRow).queryByRole('button', { name: /Xuất bản lại/i })).toBeNull();
+    expect(within(saArchivedRow).queryByRole('button', { name: 'Xóa' })).toBeNull();
+  });
+
+  it('hiển thị tiên quyết 2 chiều, đường nối dọc giữa các chặng nối tiếp và khóa mềm nút Lưu trữ/Xuất bản lại', async () => {
+    const chainItems: AuthorDirectoryItem[] = [
+      {
+        id: 'stage-a',
+        type: AuthorDirectoryContentType.LEARNING_PATH,
+        title: 'Chặng 1: Khởi nguồn',
+        slug: 'stage-a',
+        status: ContentStatus.PUBLISHED,
+        updatedAt: '2026-12-20T10:00:00.000Z',
+        publishedAt: null,
+        authorId: 'ed-1',
+        authorName: 'Lê Huy',
+        authorRole: UserRole.MODERATOR,
+        trackId: 'track-chain',
+        trackTitle: 'Mạch chuỗi tiên quyết',
+        trackStatus: ContentStatus.PUBLISHED,
+        trackCreatedBy: 'ed-1',
+        dependentPaths: [
+          { id: 'stage-b', title: 'Chặng 2: Phát triển', status: ContentStatus.PUBLISHED },
+        ],
+      },
+      {
+        id: 'stage-b',
+        type: AuthorDirectoryContentType.LEARNING_PATH,
+        title: 'Chặng 2: Phát triển',
+        slug: 'stage-b',
+        status: ContentStatus.PUBLISHED,
+        updatedAt: '2026-12-21T10:00:00.000Z',
+        publishedAt: null,
+        authorId: 'ed-1',
+        authorName: 'Lê Huy',
+        authorRole: UserRole.MODERATOR,
+        trackId: 'track-chain',
+        trackTitle: 'Mạch chuỗi tiên quyết',
+        trackStatus: ContentStatus.PUBLISHED,
+        trackCreatedBy: 'ed-1',
+        prerequisitePathId: 'stage-a',
+        prerequisitePathTitle: 'Chặng 1: Khởi nguồn',
+        prerequisitePathStatus: ContentStatus.PUBLISHED,
+        dependentPaths: [
+          { id: 'stage-c', title: 'Chặng 3: Lưu trữ A', status: ContentStatus.ARCHIVED },
+          { id: 'stage-d', title: 'Chặng 4: Lưu trữ B', status: ContentStatus.ARCHIVED },
+        ],
+      },
+      {
+        id: 'stage-c',
+        type: AuthorDirectoryContentType.LEARNING_PATH,
+        title: 'Chặng 3: Lưu trữ A',
+        slug: 'stage-c',
+        status: ContentStatus.ARCHIVED,
+        updatedAt: '2026-12-22T10:00:00.000Z',
+        publishedAt: null,
+        authorId: 'ed-1',
+        authorName: 'Lê Huy',
+        authorRole: UserRole.MODERATOR,
+        trackId: 'track-chain',
+        trackTitle: 'Mạch chuỗi tiên quyết',
+        trackStatus: ContentStatus.PUBLISHED,
+        trackCreatedBy: 'ed-1',
+        prerequisitePathId: 'stage-arch',
+        prerequisitePathTitle: 'Chặng tiền đề đang lưu trữ',
+        prerequisitePathStatus: ContentStatus.ARCHIVED,
+      },
+      {
+        id: 'stage-isolated',
+        type: AuthorDirectoryContentType.LEARNING_PATH,
+        title: 'Chặng độc lập không nối',
+        slug: 'stage-isolated',
+        status: ContentStatus.PUBLISHED,
+        updatedAt: '2026-12-23T10:00:00.000Z',
+        publishedAt: null,
+        authorId: 'ed-1',
+        authorName: 'Lê Huy',
+        authorRole: UserRole.MODERATOR,
+        trackId: 'track-chain',
+        trackTitle: 'Mạch chuỗi tiên quyết',
+        trackStatus: ContentStatus.PUBLISHED,
+        trackCreatedBy: 'ed-1',
+      },
+    ];
+
+    mockGetAuthorContents.mockImplementation(({ type }: { type: AuthorDirectoryContentType }) => {
+      if (type === AuthorDirectoryContentType.LEARNING_PATH) {
+        return Promise.resolve({
+          items: chainItems,
+          total: chainItems.length,
+          page: 1,
+          limit: 15,
+          totalPages: 1,
+        });
+      }
+      return Promise.resolve({
+        items: ARTICLE_ITEMS,
+        total: ARTICLE_ITEMS.length,
+        page: 1,
+        limit: 15,
+        totalPages: 1,
+      });
+    });
+
+    render(<AuthorDirectoryView />);
+    await screen.findByLabelText('Danh sách tác giả');
+    fireEvent.click(screen.getByRole('tab', { name: 'Lộ trình & Mạch' }));
+
+    const rowA = (await screen.findByText('Chặng 1: Khởi nguồn')).closest('li')!;
+    const rowB = screen.getByText('Chặng 2: Phát triển').closest('li')!;
+    const rowC = screen.getByText('Chặng 3: Lưu trữ A').closest('li')!;
+    const rowIsolated = screen.getByText('Chặng độc lập không nối').closest('li')!;
+
+    // Badge tiên quyết 1 chặng và nhiều chặng kèm tooltip
+    expect(within(rowA).getByText('Tiên quyết của: Chặng 2: Phát triển')).toBeInTheDocument();
+    const multiBadge = within(rowB).getByText('Tiên quyết của 2 chặng');
+    expect(multiBadge).toHaveAttribute('title', 'Chặng 3: Lưu trữ A, Chặng 4: Lưu trữ B');
+
+    // Khóa mềm nút Lưu trữ khi còn dependent PUBLISHED
+    const archiveBtnA = within(rowA).getByRole('button', { name: /Lưu trữ/i });
+    expect(archiveBtnA).toBeDisabled();
+    expect(archiveBtnA.getAttribute('title')).toContain('Chặng 2: Phát triển');
+
+    // Nút Lưu trữ vẫn bấm được khi mọi dependent đều đang ARCHIVED
+    const archiveBtnB = within(rowB).getByRole('button', { name: /Lưu trữ/i });
+    expect(archiveBtnB).not.toBeDisabled();
+
+    // Khóa mềm nút Xuất bản lại khi chặng tiên quyết đang ARCHIVED
+    const republishBtnC = within(rowC).getByRole('button', { name: /Xuất bản lại/i });
+    expect(republishBtnC).toBeDisabled();
+    expect(republishBtnC.getAttribute('title')).toContain('Chặng tiền đề đang lưu trữ');
+
+    // Đường nối dọc giữa chặng A -> B, không có trên chặng độc lập
+    expect(rowA.querySelector('[data-connector="outgoing"]')).not.toBeNull();
+    expect(rowA.querySelector('[data-connector="incoming"]')).toBeNull();
+    expect(rowB.querySelector('[data-connector="incoming"]')).not.toBeNull();
+    expect(rowIsolated.querySelector('[data-connector="incoming"]')).toBeNull();
+    expect(rowIsolated.querySelector('[data-connector="outgoing"]')).toBeNull();
   });
 });

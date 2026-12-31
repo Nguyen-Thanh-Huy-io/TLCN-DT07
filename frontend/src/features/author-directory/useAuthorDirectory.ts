@@ -162,26 +162,33 @@ export function useAuthorDirectory() {
   }, [selectedAuthorId, fetchDirectory, fetchContents]);
 
   const handleChangeStatus = useCallback(
-    async (item: AuthorDirectoryItem, nextStatus: ContentStatus) => {
+    async (
+      item: AuthorDirectoryItem,
+      nextStatus: ContentStatus,
+      archiveReason?: string,
+    ) => {
       if (item.type === AuthorDirectoryContentType.ALL) return;
       const adapter = AUTHOR_CONTENT_MUTATION_ADAPTERS[item.type];
       const isArchiving = nextStatus === ContentStatus.ARCHIVED;
       setBusyItemId(item.id);
       try {
-        await appToast.promise(adapter.updateStatus(item.id, nextStatus), {
-          loading: {
-            title: isArchiving ? 'Đang lưu trữ...' : 'Đang khôi phục...',
-            message: item.title,
+        await appToast.promise(
+          adapter.updateStatus(item.id, nextStatus, archiveReason),
+          {
+            loading: {
+              title: isArchiving ? 'Đang lưu trữ...' : 'Đang xuất bản lại...',
+              message: item.title,
+            },
+            success: {
+              title: isArchiving ? 'Đã lưu trữ nội dung' : 'Đã xuất bản lại nội dung',
+              message: item.title,
+            },
+            error: (err) => ({
+              title: isArchiving ? 'Lưu trữ thất bại' : 'Xuất bản lại thất bại',
+              message: extractErrorMessage(err, 'Không thể cập nhật trạng thái.'),
+            }),
           },
-          success: {
-            title: isArchiving ? 'Đã lưu trữ nội dung' : 'Đã khôi phục về nháp',
-            message: item.title,
-          },
-          error: (err) => ({
-            title: isArchiving ? 'Lưu trữ thất bại' : 'Khôi phục thất bại',
-            message: extractErrorMessage(err, 'Không thể cập nhật trạng thái.'),
-          }),
-        });
+        );
         await refreshAll();
       } catch {
         // Toast đã hiển thị thông báo lỗi cụ thể.
@@ -256,17 +263,25 @@ export function useAuthorDirectory() {
   }, [deletingItem, refreshAll]);
 
   const handleChangeTrackStatus = useCallback(
-    async (trackId: string, nextStatus: ContentStatus) => {
+    async (
+      trackId: string,
+      nextStatus: ContentStatus,
+      archiveReason?: string,
+    ) => {
       const isArchiving = nextStatus === ContentStatus.ARCHIVED;
+      const trimmedReason = archiveReason?.trim();
+      const payload = trimmedReason
+        ? { status: nextStatus, archiveReason: trimmedReason }
+        : { status: nextStatus };
       setBusyTrackId(trackId);
       try {
         await appToast.promise(
-          LearningPathApiService.updateTrack(trackId, { status: nextStatus }),
+          LearningPathApiService.updateTrack(trackId, payload),
           {
-            loading: { title: isArchiving ? 'Đang lưu trữ mạch...' : 'Đang khôi phục mạch...' },
-            success: { title: isArchiving ? 'Đã lưu trữ mạch học' : 'Đã khôi phục mạch về nháp' },
+            loading: { title: isArchiving ? 'Đang lưu trữ mạch...' : 'Đang xuất bản lại mạch...' },
+            success: { title: isArchiving ? 'Đã lưu trữ mạch học' : 'Đã xuất bản lại mạch học' },
             error: (err) => ({
-              title: isArchiving ? 'Lưu trữ mạch thất bại' : 'Khôi phục mạch thất bại',
+              title: isArchiving ? 'Lưu trữ mạch thất bại' : 'Xuất bản lại mạch thất bại',
               message: extractErrorMessage(err, 'Không thể cập nhật trạng thái mạch.'),
             }),
           },
@@ -283,6 +298,10 @@ export function useAuthorDirectory() {
 
   const openLessonPreview = useCallback((lessonId: string) => {
     setPreviewTarget({ kind: CmsPreviewKind.LESSON, contentId: lessonId });
+  }, []);
+
+  const openQuizPreview = useCallback((quizId: string) => {
+    setPreviewTarget({ kind: CmsPreviewKind.QUIZ, contentId: quizId });
   }, []);
 
   const openCmsPreview = useCallback((item: AuthorDirectoryItem) => {
@@ -331,6 +350,7 @@ export function useAuthorDirectory() {
     previewTarget,
     openCmsPreview,
     openLessonPreview,
+    openQuizPreview,
     closeCmsPreview,
     deletingItem,
     setDeletingItem,

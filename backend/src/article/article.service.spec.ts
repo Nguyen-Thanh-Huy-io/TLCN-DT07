@@ -11,6 +11,7 @@ import {
   CONTENT_REVIEW_EVENTS,
   ReviewedContentKind,
 } from '../common/constants/content-review-events.constant';
+import { AUTHOR_FOLLOW_EVENTS } from '../common/constants/follow-events.constant';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { RedisService } from '../common/services/redis.service';
@@ -333,6 +334,90 @@ describe('ArticleService', () => {
           rejectionReason: null,
         }),
       });
+    });
+
+    it('PUBLISHED -> ARCHIVED tách archiveReason khỏi Prisma data và phát sự kiện ARCHIVE_CHANGED', async () => {
+      prisma.article.findUnique.mockResolvedValueOnce(
+        storedArticle({
+          status: ContentStatus.PUBLISHED,
+          title: 'Trần Hưng Đạo',
+        }),
+      );
+      tx.article.update.mockResolvedValueOnce({
+        id: 'art-1',
+        title: 'Trần Hưng Đạo',
+        slug: 'tran-hung-dao',
+        status: ContentStatus.ARCHIVED,
+        createdBy: EDITOR,
+      });
+
+      await service.update(
+        'art-1',
+        {
+          status: ContentStatus.ARCHIVED,
+          archiveReason: '  Nội dung lỗi thời  ',
+        },
+        UserRole.ADMIN,
+        REVIEWER,
+      );
+
+      const updateCallData = tx.article.update.mock.calls[0][0].data;
+      expect(updateCallData).not.toHaveProperty('archiveReason');
+      expect(updateCallData).toMatchObject({ status: ContentStatus.ARCHIVED });
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.ARTICLE,
+          archived: true,
+          contentId: 'art-1',
+          title: 'Trần Hưng Đạo',
+          authorId: EDITOR,
+          actorId: REVIEWER,
+          reason: 'Nội dung lỗi thời',
+          linkUrl: '/authors?type=ARTICLE',
+        },
+      );
+    });
+
+    it('ARCHIVED -> PUBLISHED phát sự kiện ARCHIVE_CHANGED (archived: false) và không gửi trùng AUTHOR_FOLLOW_EVENTS', async () => {
+      prisma.article.findUnique.mockResolvedValueOnce(
+        storedArticle({
+          status: ContentStatus.ARCHIVED,
+          title: 'Trần Hưng Đạo',
+        }),
+      );
+      tx.article.update.mockResolvedValueOnce({
+        id: 'art-1',
+        title: 'Trần Hưng Đạo',
+        slug: 'tran-hung-dao',
+        status: ContentStatus.PUBLISHED,
+        createdBy: EDITOR,
+      });
+
+      await service.update(
+        'art-1',
+        { status: ContentStatus.PUBLISHED },
+        UserRole.ADMIN,
+        REVIEWER,
+      );
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.ARTICLE,
+          archived: false,
+          contentId: 'art-1',
+          title: 'Trần Hưng Đạo',
+          authorId: EDITOR,
+          actorId: REVIEWER,
+          reason: null,
+          linkUrl: '/bai-viet/tran-hung-dao',
+        },
+      );
+      expect(eventEmitter.emit).not.toHaveBeenCalledWith(
+        AUTHOR_FOLLOW_EVENTS.CONTENT_PUBLISHED,
+        expect.anything(),
+      );
     });
   });
 

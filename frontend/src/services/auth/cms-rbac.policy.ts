@@ -122,6 +122,7 @@ export const CMS_RBAC_POLICY: Record<
     [CmsAction.CREATE]: ROLE_AUTHORS,
     [CmsAction.EDIT]: ROLE_AUTHORS,
     [CmsAction.DELETE]: ROLE_AUTHORS,
+    [CmsAction.ARCHIVE]: ROLE_REVIEWERS,
   },
   [CmsResource.QUESTION]: {
     [CmsAction.READ]: ROLE_STAFF,

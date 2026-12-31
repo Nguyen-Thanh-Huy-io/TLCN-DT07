@@ -160,8 +160,10 @@ export class LessonController {
   async update(
     @Param('id') id: string,
     @Body() updateLessonDto: UpdateLessonDto,
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.lessonService.update(id, updateLessonDto);
+    const actorId = req.user?.userId || req.user?.id;
+    return this.lessonService.update(id, updateLessonDto, actorId);
   }
 
   @Patch(':id/review')

@@ -1,6 +1,7 @@
 export const CONTENT_REVIEW_EVENTS = {
   REVIEWED: 'cms.content.reviewed',
   SUBMITTED: 'cms.content.submitted',
+  ARCHIVE_CHANGED: 'cms.content.archive.changed',
 } as const;
 
 export enum ReviewedContentKind {
@@ -10,6 +11,7 @@ export enum ReviewedContentKind {
   REVISION = 'REVISION',
   LEARNING_PATH = 'LEARNING_PATH',
   CURRICULUM_TRACK = 'CURRICULUM_TRACK',
+  QUIZ = 'QUIZ',
 }
 
 export enum ReviewDecision {
@@ -35,4 +37,15 @@ export interface ContentSubmittedPayload {
   readonly authorId: string | null | undefined;
   readonly linkUrl: string;
   readonly detail?: string;
+}
+
+export interface ContentArchiveChangedPayload {
+  readonly kind: ReviewedContentKind;
+  readonly archived: boolean;
+  readonly contentId: string;
+  readonly title: string;
+  readonly authorId: string | null | undefined;
+  readonly actorId?: string | null;
+  readonly reason?: string | null;
+  readonly linkUrl: string;
 }

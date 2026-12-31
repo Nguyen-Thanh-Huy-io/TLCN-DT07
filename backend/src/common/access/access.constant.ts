@@ -40,8 +40,8 @@ export const ACCESS_MESSAGES = {
   NOT_IN_REVIEW: 'Chỉ duyệt được bài học đang ở trạng thái chờ duyệt.',
   ARCHIVE_ONLY_PUBLISHED:
     'Chỉ lưu trữ được nội dung đang xuất bản (bản nháp thì xoá hoặc giữ nháp).',
-  ARCHIVED_RESTORE_TO_DRAFT:
-    'Nội dung đang lưu trữ chỉ khôi phục được về bản nháp, rồi mới gửi duyệt / xuất bản lại.',
+  ARCHIVED_REPUBLISH_ONLY:
+    'Nội dung đang lưu trữ chỉ có thể xuất bản lại trực tiếp, không thể chuyển về bản nháp.',
   NOT_CONTENT_OWNER:
     'Chỉ tác giả tạo nội dung mới được chỉnh sửa hoặc xóa bài này.',
   ARCHIVE_HIERARCHY_FORBIDDEN:

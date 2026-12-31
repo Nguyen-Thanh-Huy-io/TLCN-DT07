@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Param,
   Body,
@@ -32,6 +33,7 @@ import {
   CreateStandaloneQuizDto,
   UpdateStandaloneQuizDto,
 } from './dto/create-standalone-quiz.dto';
+import { ArchiveQuizDto } from './dto/archive-quiz.dto';
 import {
   SaveQuizSessionDraftDto,
   StartQuizSessionDto,
@@ -189,6 +191,21 @@ export class StandaloneQuizController {
     @Req() req: Request,
   ) {
     return this.quizService.updateStandalone(id, dto, currentUser(req));
+  }
+
+  @Patch(':id/archive')
+  @RequirePolicy(CmsResource.QUIZ, CmsAction.ARCHIVE)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Lưu trữ hoặc xuất bản lại đề Quiz (chỉ ADMIN)',
+  })
+  @ApiParam(QUIZ_ID_PARAM)
+  async archive(
+    @Param('id') id: string,
+    @Body() dto: ArchiveQuizDto,
+    @Req() req: Request,
+  ) {
+    return this.quizService.archiveQuiz(id, dto, currentUser(req));
   }
 
   @Delete(':id')

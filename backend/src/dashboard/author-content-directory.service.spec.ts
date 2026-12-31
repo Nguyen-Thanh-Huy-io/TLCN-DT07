@@ -2,11 +2,17 @@ import { Test } from '@nestjs/testing';
 import {
   ContentStatus,
   LearningPathType,
+  QuizScope,
+  QuizStatus,
   UserRole,
   UserStatus,
 } from '@prisma/client';
 import { PrismaService } from '../common/services/prisma.service';
 import { UNKNOWN_AUTHOR } from '../common/utils/author-names';
+import {
+  buildStandaloneLessonWhere,
+  buildStandaloneQuizWhere,
+} from './author-content-loaders.util';
 import { AuthorContentDirectoryService } from './author-content-directory.service';
 import {
   ALL_AUTHORS_FILTER,
@@ -25,6 +31,7 @@ describe('AuthorContentDirectoryService', () => {
     learningPath: { groupBy: jest.fn(), findMany: jest.fn(), count: jest.fn() },
     lesson: { groupBy: jest.fn(), findMany: jest.fn(), count: jest.fn() },
     timeline: { groupBy: jest.fn(), findMany: jest.fn(), count: jest.fn() },
+    quiz: { groupBy: jest.fn(), findMany: jest.fn(), count: jest.fn() },
   };
 
   const superAdmin = { userId: 'sa-1', role: UserRole.SUPERADMIN };
@@ -55,6 +62,7 @@ describe('AuthorContentDirectoryService', () => {
           learningPaths: 0,
           lessons: 0,
           timelines: 0,
+          quizzes: 0,
           total: 0,
         },
       });
@@ -127,11 +135,18 @@ describe('AuthorContentDirectoryService', () => {
       prisma.timeline.groupBy.mockResolvedValueOnce([
         { authorId: 'admin-2', _count: { _all: 1 } },
       ]);
+      prisma.quiz.groupBy.mockResolvedValueOnce([
+        { createdBy: 'admin-1', _count: { _all: 2 } },
+        { createdBy: 'mod-a', _count: { _all: 1 } },
+      ]);
 
       const result = await service.getDirectory(superAdmin);
 
       const expectedStatusFilter = {
         in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED],
+      };
+      const expectedQuizStatusFilter = {
+        in: [QuizStatus.ACTIVE, QuizStatus.ARCHIVED],
       };
       const expectedAuthorIds = {
         in: ['mod-b', 'mod-a', 'admin-2', 'admin-1'],
@@ -149,12 +164,30 @@ describe('AuthorContentDirectoryService', () => {
         status: expectedStatusFilter,
       });
       expect(prisma.lesson.groupBy.mock.calls[0][0].where).toEqual({
-        createdBy: expectedAuthorIds,
-        status: expectedStatusFilter,
+        AND: [
+          {
+            createdBy: expectedAuthorIds,
+            status: expectedStatusFilter,
+          },
+          buildStandaloneLessonWhere(),
+        ],
       });
       expect(prisma.timeline.groupBy.mock.calls[0][0].where).toEqual({
         authorId: expectedAuthorIds,
         status: expectedStatusFilter,
+      });
+      expect(prisma.quiz.groupBy).toHaveBeenCalledWith({
+        by: ['createdBy'],
+        where: {
+          AND: [
+            {
+              createdBy: expectedAuthorIds,
+              status: expectedQuizStatusFilter,
+            },
+            buildStandaloneQuizWhere(),
+          ],
+        },
+        _count: { _all: true },
       });
 
       expect(result.authors.map((a) => a.id)).toEqual([
@@ -174,7 +207,8 @@ describe('AuthorContentDirectoryService', () => {
           learningPaths: 1,
           lessons: 0,
           timelines: 0,
-          total: 4,
+          quizzes: 2,
+          total: 6,
         },
       });
       expect(result.authors[1].displayName).toBe('admin2');
@@ -183,7 +217,8 @@ describe('AuthorContentDirectoryService', () => {
         learningPaths: 1,
         lessons: 2,
         timelines: 1,
-        total: 12,
+        quizzes: 3,
+        total: 15,
       });
     });
 
@@ -206,6 +241,7 @@ describe('AuthorContentDirectoryService', () => {
       prisma.learningPath.groupBy.mockResolvedValueOnce([]);
       prisma.lesson.groupBy.mockResolvedValueOnce([]);
       prisma.timeline.groupBy.mockResolvedValueOnce([]);
+      prisma.quiz.groupBy.mockResolvedValueOnce([]);
 
       await service.getDirectory(admin1);
 
@@ -425,7 +461,7 @@ describe('AuthorContentDirectoryService', () => {
       });
     });
 
-    it('LEARNING_PATH: trả isSequential, prerequisitePath, trackCreatedBy, chapters/lessons chỉ gồm PUBLISHED/ARCHIVED và lessonCount khớp', async () => {
+    it('LEARNING_PATH: trả isSequential, prerequisitePath, trackCreatedBy, chapters/lessons/quizzes + stageExamQuiz chỉ gồm PUBLISHED/ARCHIVED và lessonCount/quizCount khớp', async () => {
       prisma.learningPath.findMany.mockResolvedValueOnce([
         {
           id: 'lp-1',
@@ -438,7 +474,35 @@ describe('AuthorContentDirectoryService', () => {
           displayOrder: 2,
           isSequential: true,
           prerequisitePathId: 'lp-0',
-          prerequisitePath: { title: 'Lộ trình Văn Lang - Âu Lạc' },
+          prerequisitePath: {
+            title: 'Lộ trình Văn Lang - Âu Lạc',
+            status: ContentStatus.PUBLISHED,
+          },
+          successorPaths: [
+            {
+              id: 'lp-2',
+              title: 'Lộ trình Tự chủ',
+              status: ContentStatus.PUBLISHED,
+            },
+            {
+              id: 'lp-3',
+              title: 'Lộ trình Lưu trữ',
+              status: ContentStatus.ARCHIVED,
+            },
+            {
+              id: 'lp-draft-dep',
+              title: 'Lộ trình Nháp không được lộ',
+              status: ContentStatus.DRAFT,
+            },
+          ],
+          stageExamPassScore: 80,
+          stageExamQuiz: {
+            id: 'qz-stage',
+            title: 'Đề thi cuối chặng Bắc thuộc',
+            scope: QuizScope.CURRICULUM,
+            status: QuizStatus.ACTIVE,
+            _count: { quizQuestions: 15 },
+          },
           track: {
             id: 'track-1',
             title: 'Lịch sử Việt Nam',
@@ -468,6 +532,32 @@ describe('AuthorContentDirectoryService', () => {
                   },
                 },
               ],
+              chapterQuizzes: [
+                {
+                  displayOrder: 0,
+                  passScore: 70,
+                  isRequired: true,
+                  quiz: {
+                    id: 'qz-ch1',
+                    title: 'Kiểm tra chương 1',
+                    scope: QuizScope.CURRICULUM,
+                    status: QuizStatus.ACTIVE,
+                    _count: { quizQuestions: 8 },
+                  },
+                },
+                {
+                  displayOrder: 1,
+                  passScore: null,
+                  isRequired: false,
+                  quiz: {
+                    id: 'qz-draft',
+                    title: 'Đề nháp không được lộ',
+                    scope: QuizScope.CURRICULUM,
+                    status: QuizStatus.DRAFT,
+                    _count: { quizQuestions: 3 },
+                  },
+                },
+              ],
             },
             {
               id: 'ch-2',
@@ -488,6 +578,20 @@ describe('AuthorContentDirectoryService', () => {
                     title: 'Bài chờ duyệt',
                     slug: 'bai-cho-duyet',
                     status: ContentStatus.PENDING_REVIEW,
+                  },
+                },
+              ],
+              chapterQuizzes: [
+                {
+                  displayOrder: 0,
+                  passScore: 60,
+                  isRequired: false,
+                  quiz: {
+                    id: 'qz-ch2',
+                    title: null,
+                    scope: QuizScope.PRACTICE,
+                    status: QuizStatus.ARCHIVED,
+                    _count: { quizQuestions: 5 },
                   },
                 },
               ],
@@ -525,7 +629,26 @@ describe('AuthorContentDirectoryService', () => {
           select: expect.objectContaining({
             isSequential: true,
             prerequisitePathId: true,
-            prerequisitePath: { select: { title: true } },
+            prerequisitePath: { select: { title: true, status: true } },
+            successorPaths: {
+              where: {
+                status: {
+                  in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED],
+                },
+              },
+              orderBy: [{ displayOrder: 'asc' }, { updatedAt: 'desc' }],
+              select: { id: true, title: true, status: true },
+            },
+            stageExamPassScore: true,
+            stageExamQuiz: {
+              select: {
+                id: true,
+                title: true,
+                scope: true,
+                status: true,
+                _count: { select: { quizQuestions: true } },
+              },
+            },
             track: {
               select: { id: true, title: true, status: true, createdBy: true },
             },
@@ -555,6 +678,28 @@ describe('AuthorContentDirectoryService', () => {
                     },
                   },
                 },
+                chapterQuizzes: {
+                  where: {
+                    quiz: {
+                      status: { in: [QuizStatus.ACTIVE, QuizStatus.ARCHIVED] },
+                    },
+                  },
+                  orderBy: { displayOrder: 'asc' },
+                  select: {
+                    displayOrder: true,
+                    passScore: true,
+                    isRequired: true,
+                    quiz: {
+                      select: {
+                        id: true,
+                        title: true,
+                        scope: true,
+                        status: true,
+                        _count: { select: { quizQuestions: true } },
+                      },
+                    },
+                  },
+                },
               },
             },
           }),
@@ -577,6 +722,19 @@ describe('AuthorContentDirectoryService', () => {
         isSequential: true,
         prerequisitePathId: 'lp-0',
         prerequisitePathTitle: 'Lộ trình Văn Lang - Âu Lạc',
+        prerequisitePathStatus: ContentStatus.PUBLISHED,
+        dependentPaths: [
+          {
+            id: 'lp-2',
+            title: 'Lộ trình Tự chủ',
+            status: ContentStatus.PUBLISHED,
+          },
+          {
+            id: 'lp-3',
+            title: 'Lộ trình Lưu trữ',
+            status: ContentStatus.ARCHIVED,
+          },
+        ],
         trackId: 'track-1',
         trackTitle: 'Lịch sử Việt Nam',
         trackStatus: ContentStatus.PUBLISHED,
@@ -594,6 +752,18 @@ describe('AuthorContentDirectoryService', () => {
                 status: ContentStatus.PUBLISHED,
               },
             ],
+            quizzes: [
+              {
+                id: 'qz-ch1',
+                title: 'Kiểm tra chương 1',
+                status: ContentStatus.PUBLISHED,
+                quizScope: QuizScope.CURRICULUM,
+                questionCount: 8,
+                displayOrder: 0,
+                passScore: 70,
+                isRequired: true,
+              },
+            ],
           },
           {
             id: 'ch-2',
@@ -607,9 +777,30 @@ describe('AuthorContentDirectoryService', () => {
                 status: ContentStatus.ARCHIVED,
               },
             ],
+            quizzes: [
+              {
+                id: 'qz-ch2',
+                title: 'Đề kiểm tra trắc nghiệm',
+                status: ContentStatus.ARCHIVED,
+                quizScope: QuizScope.PRACTICE,
+                questionCount: 5,
+                displayOrder: 0,
+                passScore: 60,
+                isRequired: false,
+              },
+            ],
           },
         ],
         lessonCount: 2,
+        stageExamQuiz: {
+          id: 'qz-stage',
+          title: 'Đề thi cuối chặng Bắc thuộc',
+          status: ContentStatus.PUBLISHED,
+          quizScope: QuizScope.CURRICULUM,
+          questionCount: 15,
+          passScore: 80,
+        },
+        quizCount: 3,
       });
     });
 
@@ -639,11 +830,16 @@ describe('AuthorContentDirectoryService', () => {
           where: {
             AND: [
               {
-                status: {
-                  in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED],
-                },
+                AND: [
+                  {
+                    status: {
+                      in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED],
+                    },
+                  },
+                  { createdBy: 'mod-1' },
+                ],
               },
-              { createdBy: 'mod-1' },
+              buildStandaloneLessonWhere(),
             ],
           },
         }),
@@ -701,7 +897,102 @@ describe('AuthorContentDirectoryService', () => {
       });
     });
 
-    it('ALL (mặc định khi bỏ trống type): gộp 4 loại, sắp updatedAt giảm dần, phân trang đúng và cộng tổng chính xác', async () => {
+    it('QUIZ: ánh xạ PUBLISHED->ACTIVE, ARCHIVED->ARCHIVED, không lộ DRAFT và trả quizScope/questionCount/attemptCount', async () => {
+      prisma.quiz.findMany.mockResolvedValueOnce([
+        {
+          id: 'qz-1',
+          title: 'Đề kiểm tra Nhà Trần',
+          scope: QuizScope.PRACTICE,
+          status: QuizStatus.ACTIVE,
+          updatedAt: NOW,
+          createdBy: 'mod-1',
+          topics: [{ name: 'Nhà Trần' }, { name: 'Chống Nguyên Mông' }],
+          _count: { quizQuestions: 10, attempts: 25 },
+        },
+        {
+          id: 'qz-2',
+          title: null,
+          scope: QuizScope.CURRICULUM,
+          status: QuizStatus.ARCHIVED,
+          updatedAt: NOW,
+          createdBy: 'admin-1',
+          topics: [],
+          _count: { quizQuestions: 5, attempts: 0 },
+        },
+      ]);
+      prisma.quiz.count.mockResolvedValueOnce(2);
+      prisma.authUser.findMany.mockResolvedValueOnce([]);
+
+      const result = await service.getContents(
+        {
+          authorId: 'mod-1',
+          type: AuthorContentType.QUIZ,
+          status: ContentStatus.PUBLISHED,
+          search: '  Trần  ',
+        },
+        admin1,
+      );
+
+      expect(prisma.quiz.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { status: { in: [QuizStatus.ACTIVE, QuizStatus.ARCHIVED] } },
+              buildStandaloneQuizWhere(),
+              { createdBy: 'mod-1' },
+              { status: QuizStatus.ACTIVE },
+              { title: { contains: 'Trần', mode: 'insensitive' } },
+            ],
+          },
+          skip: 0,
+          take: 15,
+        }),
+      );
+      expect(result.items[0]).toMatchObject({
+        id: 'qz-1',
+        type: AuthorContentType.QUIZ,
+        title: 'Đề kiểm tra Nhà Trần',
+        slug: '',
+        status: ContentStatus.PUBLISHED,
+        publishedAt: null,
+        authorId: 'mod-1',
+        topicName: 'Nhà Trần, Chống Nguyên Mông',
+        quizScope: QuizScope.PRACTICE,
+        questionCount: 10,
+        attemptCount: 25,
+      });
+      expect(result.items[1]).toMatchObject({
+        id: 'qz-2',
+        type: AuthorContentType.QUIZ,
+        title: 'Đề kiểm tra trắc nghiệm',
+        slug: '',
+        status: ContentStatus.ARCHIVED,
+        topicName: null,
+        quizScope: QuizScope.CURRICULUM,
+        questionCount: 5,
+        attemptCount: 0,
+      });
+
+      prisma.quiz.findMany.mockResolvedValueOnce([]);
+      prisma.quiz.count.mockResolvedValueOnce(0);
+      await service.getContents(
+        { type: AuthorContentType.QUIZ, status: ContentStatus.ARCHIVED },
+        admin1,
+      );
+      expect(prisma.quiz.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { status: { in: [QuizStatus.ACTIVE, QuizStatus.ARCHIVED] } },
+              buildStandaloneQuizWhere(),
+              { status: QuizStatus.ARCHIVED },
+            ],
+          },
+        }),
+      );
+    });
+
+    it('ALL (mặc định khi bỏ trống type): gộp 5 loại, sắp updatedAt giảm dần, phân trang đúng và cộng tổng chính xác', async () => {
       const t1 = new Date('2026-12-29T12:00:00.000Z');
       const t2 = new Date('2026-12-29T11:00:00.000Z');
       const t3 = new Date('2026-12-29T10:00:00.000Z');
@@ -771,6 +1062,20 @@ describe('AuthorContentDirectoryService', () => {
       ]);
       prisma.timeline.count.mockResolvedValueOnce(1);
 
+      prisma.quiz.findMany.mockResolvedValueOnce([
+        {
+          id: 'qz-1',
+          title: 'Đề kiểm tra',
+          scope: QuizScope.PRACTICE,
+          status: QuizStatus.ACTIVE,
+          updatedAt: new Date('2026-12-29T08:00:00.000Z'),
+          createdBy: 'author-1',
+          topics: [],
+          _count: { quizQuestions: 8, attempts: 3 },
+        },
+      ]);
+      prisma.quiz.count.mockResolvedValueOnce(4);
+
       prisma.contentRevision.findMany.mockResolvedValueOnce([
         { contentId: 'lp-1', reviewerId: 'reviewer-2' },
         { contentId: 'tl-1', reviewerId: 'reviewer-deleted' },
@@ -817,15 +1122,16 @@ describe('AuthorContentDirectoryService', () => {
         prisma.learningPath.findMany,
         prisma.lesson.findMany,
         prisma.timeline.findMany,
+        prisma.quiz.findMany,
       ]) {
         expect(mockFn).toHaveBeenCalledWith(
           expect.objectContaining({ skip: 0, take: 4 }),
         );
       }
-      expect(result.total).toBe(11);
+      expect(result.total).toBe(15);
       expect(result.page).toBe(2);
       expect(result.limit).toBe(2);
-      expect(result.totalPages).toBe(6);
+      expect(result.totalPages).toBe(8);
       expect(result.items.map((item) => item.id)).toEqual(['lp-1', 'tl-1']);
       expect(result.items[0].reviewerName).toBe('duyet2');
       expect(result.items[1].reviewerName).toBeNull();
@@ -913,6 +1219,52 @@ describe('AuthorContentDirectoryService', () => {
       expect(result.items[1].reviewerName).toBe('Phạm Mới Nhất');
       expect(result.items[0]).not.toHaveProperty('approvedBy');
       expect(result.items[1]).not.toHaveProperty('approvedBy');
+    });
+
+    it('standalone where chỉ loại bỏ mục gắn lộ trình PUBLISHED/ARCHIVED (giữ mục chỉ gắn lộ trình DRAFT)', () => {
+      expect(buildStandaloneLessonWhere()).toEqual({
+        NOT: {
+          chapterLessons: {
+            some: {
+              chapter: {
+                learningPath: {
+                  status: {
+                    in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED],
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+      expect(buildStandaloneQuizWhere()).toEqual({
+        NOT: {
+          OR: [
+            {
+              chapterQuizzes: {
+                some: {
+                  chapter: {
+                    learningPath: {
+                      status: {
+                        in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              stageExamPaths: {
+                some: {
+                  status: {
+                    in: [ContentStatus.PUBLISHED, ContentStatus.ARCHIVED],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      });
     });
   });
 });

@@ -1,11 +1,15 @@
 import { ForbiddenException } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { QuizStatus, UserRole } from '@prisma/client';
 import { ACCESS_MESSAGES } from '../common/access/access.constant';
 import type { ContentActor } from '../common/access/content-ownership.policy';
 import type { PrismaService } from '../common/services/prisma.service';
 import { loadAuthorProfiles } from '../common/utils/author-names';
 
 const NO_MATCH_OWNER_ID = '__none__';
+const REVIEWER_READABLE_QUIZ_STATUSES: ReadonlySet<QuizStatus> = new Set([
+  QuizStatus.ACTIVE,
+  QuizStatus.ARCHIVED,
+]);
 
 /**
  * Quyền sở hữu tuyệt đối (owner-only) cho Đề thi & Câu hỏi:
@@ -39,13 +43,26 @@ export function assertCanDeleteQuizAsset(
 /**
  * Quyền xem chi tiết Đề thi & Câu hỏi trong CMS:
  * - `SUPERADMIN`: chỉ đọc giám sát toàn bộ.
- * - `MODERATOR` & `ADMIN`: chỉ xem được bản ghi do chính mình tạo.
+ * - Chủ sở hữu (`createdBy === actor.userId`): luôn được đọc.
+ * - `ADMIN`: được đọc đề thi ở trạng thái `ACTIVE` / `ARCHIVED` của tác giả khác (chặn `DRAFT` hoặc thiếu `status`).
+ * - `MODERATOR`: chỉ xem được bản ghi do chính mình tạo.
  */
 export function assertCanReadQuizAsset(
   createdBy: string | null | undefined,
   actor?: ContentActor,
+  status?: QuizStatus,
 ): void {
   if (!actor || actor.role === UserRole.SUPERADMIN) {
+    return;
+  }
+  if (createdBy && actor.userId && createdBy === actor.userId) {
+    return;
+  }
+  if (
+    actor.role === UserRole.ADMIN &&
+    status !== undefined &&
+    REVIEWER_READABLE_QUIZ_STATUSES.has(status)
+  ) {
     return;
   }
   assertCanMutateQuizAsset(createdBy, actor);

@@ -24,6 +24,7 @@ import {
   CONTENT_REVIEW_EVENTS,
   ReviewDecision,
   ReviewedContentKind,
+  type ContentArchiveChangedPayload,
   type ContentReviewedPayload,
 } from '../common/constants/content-review-events.constant';
 import { PUBLIC_LANDING_CACHE_KEY } from '../common/constants/cache-keys.constant';
@@ -398,6 +399,52 @@ export class TimelineService {
     );
   }
 
+  private emitTimelineUpdateEvents(params: {
+    id: string;
+    title: string;
+    authorId: string | null;
+    reviewerId?: string;
+    archiveReason?: string;
+    isSubmitting: boolean;
+    isArchiving: boolean;
+    isUnarchiving: boolean;
+    reviewEvent: ContentReviewedPayload | null;
+  }): void {
+    const {
+      id,
+      title,
+      authorId,
+      reviewerId,
+      archiveReason,
+      isSubmitting,
+      isArchiving,
+      isUnarchiving,
+      reviewEvent,
+    } = params;
+    if (isSubmitting) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
+        kind: ReviewedContentKind.TIMELINE,
+        contentId: id,
+        title,
+        authorId: authorId ?? reviewerId ?? null,
+        linkUrl: '/review?tab=TIMELINE',
+      });
+    } else if (isArchiving || isUnarchiving) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED, {
+        kind: ReviewedContentKind.TIMELINE,
+        archived: isArchiving,
+        contentId: id,
+        title,
+        authorId,
+        actorId: reviewerId ?? null,
+        reason: archiveReason?.trim() || null,
+        linkUrl: '/authors?type=TIMELINE',
+      } satisfies ContentArchiveChangedPayload);
+    } else if (reviewEvent) {
+      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, reviewEvent);
+    }
+  }
+
   async update(
     id: string,
     dto: UpdateTimelineDto,
@@ -431,8 +478,15 @@ export class TimelineService {
     });
     if (dto.slug && dto.slug !== current.slug)
       await this.assertSlugFree(dto.slug, id);
-    const { nodes, rejectionReason, ...rest } = dto;
+    const { nodes, rejectionReason, archiveReason, ...rest } = dto;
     await this.validateNodes(nodes);
+
+    const isArchiving =
+      current.status === ContentStatus.PUBLISHED &&
+      rest.status === ContentStatus.ARCHIVED;
+    const isUnarchiving =
+      current.status === ContentStatus.ARCHIVED &&
+      rest.status === ContentStatus.PUBLISHED;
 
     if (
       dto.status === ContentStatus.PUBLISHED &&
@@ -482,17 +536,17 @@ export class TimelineService {
       }
     });
 
-    if (isSubmitting) {
-      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
-        kind: ReviewedContentKind.TIMELINE,
-        contentId: id,
-        title: rest.title ?? current.title,
-        authorId: current.authorId ?? reviewerId ?? null,
-        linkUrl: '/review?tab=TIMELINE',
-      });
-    } else if (reviewEvent) {
-      this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, reviewEvent);
-    }
+    this.emitTimelineUpdateEvents({
+      id,
+      title: rest.title ?? current.title,
+      authorId: current.authorId,
+      reviewerId,
+      archiveReason,
+      isSubmitting,
+      isArchiving,
+      isUnarchiving,
+      reviewEvent,
+    });
 
     await this.invalidatePublicCaches();
     return this.findOne(id);

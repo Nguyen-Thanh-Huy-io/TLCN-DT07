@@ -5,7 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentStatus, LearningPathType, UserRole } from '@prisma/client';
+import {
+  CONTENT_REVIEW_EVENTS,
+  ReviewedContentKind,
+} from '../common/constants/content-review-events.constant';
 import { BatchTrackTargetStatus } from './dto/curriculum-track.dto';
 import { ReviewLearningPathDecision } from './dto/create-learning-path.dto';
 import { PrismaService } from '../common/services/prisma.service';
@@ -98,6 +103,8 @@ describe('LearningPathService', () => {
     ),
   };
 
+  const eventEmitter = { emit: jest.fn() };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma.chapter.findUnique.mockResolvedValue({ id: 'ch-1' });
@@ -107,6 +114,7 @@ describe('LearningPathService', () => {
         SlugService,
         { provide: PathPrerequisitePolicy, useValue: mockPrerequisitePolicy },
         { provide: PrismaService, useValue: prisma },
+        { provide: EventEmitter2, useValue: eventEmitter },
       ],
     }).compile();
     service = moduleRef.get(LearningPathService);
@@ -882,17 +890,45 @@ describe('LearningPathService', () => {
       await expect(
         service.updateTrack(
           'track-other',
-          { status: ContentStatus.ARCHIVED },
+          { status: ContentStatus.ARCHIVED, archiveReason: 'Tạm ngừng' },
           admin,
         ),
       ).resolves.toMatchObject({ id: 'track-other' });
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        expect.objectContaining({
+          kind: ReviewedContentKind.CURRICULUM_TRACK,
+          archived: true,
+          contentId: 'track-other',
+          authorId: 'other-user',
+          actorId: admin.userId,
+          reason: 'Tạm ngừng',
+          linkUrl: '/authors?type=LEARNING_PATH',
+        }),
+      );
       await expect(
         service.updateTrack(
           'track-other',
-          { status: ContentStatus.DRAFT },
+          { status: ContentStatus.PUBLISHED },
           admin,
         ),
       ).resolves.toMatchObject({ id: 'track-other' });
+      expect(prisma.learningPath.updateMany).toHaveBeenCalledWith({
+        where: { trackId: 'track-other', status: ContentStatus.ARCHIVED },
+        data: { status: ContentStatus.PUBLISHED },
+      });
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        expect.objectContaining({
+          kind: ReviewedContentKind.CURRICULUM_TRACK,
+          archived: false,
+          contentId: 'track-other',
+          authorId: 'other-user',
+          actorId: admin.userId,
+          reason: null,
+          linkUrl: '/authors?type=LEARNING_PATH',
+        }),
+      );
       await expect(
         service.updateTrack(
           'track-admin2',
@@ -924,7 +960,7 @@ describe('LearningPathService', () => {
       await expect(
         service.updateTrack(
           'track-admin2',
-          { status: ContentStatus.DRAFT },
+          { status: ContentStatus.PUBLISHED },
           superAdmin,
         ),
       ).rejects.toThrow(ForbiddenException);
@@ -2126,13 +2162,112 @@ describe('LearningPathService', () => {
       await expect(
         service.updatePath(
           'path-1',
-          { status: ContentStatus.ARCHIVED },
+          {
+            status: ContentStatus.ARCHIVED,
+            archiveReason: 'Cập nhật nội dung',
+          },
           reviewer,
         ),
       ).resolves.toMatchObject({
         id: 'path-1',
         status: ContentStatus.ARCHIVED,
       });
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.LEARNING_PATH,
+          archived: true,
+          contentId: 'path-1',
+          title: 'Lộ trình thử nghiệm',
+          authorId: 'editor-1',
+          actorId: reviewer.userId,
+          reason: 'Cập nhật nội dung',
+          linkUrl: '/authors?type=LEARNING_PATH',
+        },
+      );
+    });
+
+    it('updatePath ARCHIVED -> PUBLISHED: chặn 409 nếu chặng tiên quyết còn ARCHIVED', async () => {
+      prisma.learningPath.findUnique
+        .mockResolvedValueOnce(
+          pathWithLessons(
+            {
+              status: ContentStatus.ARCHIVED,
+              prerequisitePathId: 'path-prereq',
+            },
+            [ContentStatus.PUBLISHED],
+          ),
+        )
+        .mockResolvedValueOnce({
+          id: 'path-prereq',
+          title: 'Chặng 1 tiên quyết',
+          status: ContentStatus.ARCHIVED,
+        });
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.MODERATOR,
+      });
+
+      await expect(
+        service.updatePath(
+          'path-1',
+          { status: ContentStatus.PUBLISHED },
+          reviewer,
+        ),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.learningPath.update).not.toHaveBeenCalled();
+    });
+
+    it('updatePath ARCHIVED -> PUBLISHED: tự khôi phục track cha ARCHIVED trong $transaction, không ép xuất bản bài DRAFT và phát ARCHIVE_CHANGED', async () => {
+      prisma.learningPath.findUnique.mockResolvedValueOnce(
+        pathWithLessons(
+          {
+            status: ContentStatus.ARCHIVED,
+            trackId: 'track-arch',
+            track: { status: ContentStatus.ARCHIVED },
+            prerequisitePathId: null,
+          },
+          [ContentStatus.DRAFT],
+        ),
+      );
+      prisma.authUser.findUnique.mockResolvedValueOnce({
+        role: UserRole.MODERATOR,
+      });
+      prisma.curriculumTrack.updateMany.mockResolvedValueOnce({ count: 1 });
+      prisma.learningPath.update.mockResolvedValueOnce({
+        id: 'path-1',
+        title: 'Lộ trình thử nghiệm',
+        status: ContentStatus.PUBLISHED,
+      });
+
+      await expect(
+        service.updatePath(
+          'path-1',
+          { status: ContentStatus.PUBLISHED },
+          reviewer,
+        ),
+      ).resolves.toMatchObject({
+        id: 'path-1',
+        status: ContentStatus.PUBLISHED,
+      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.curriculumTrack.updateMany).toHaveBeenCalledWith({
+        where: { id: 'track-arch', status: ContentStatus.ARCHIVED },
+        data: { status: ContentStatus.PUBLISHED },
+      });
+      expect(prisma.lesson.updateMany).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
+        {
+          kind: ReviewedContentKind.LEARNING_PATH,
+          archived: false,
+          contentId: 'path-1',
+          title: 'Lộ trình thử nghiệm',
+          authorId: 'editor-1',
+          actorId: reviewer.userId,
+          reason: null,
+          linkUrl: '/authors?type=LEARNING_PATH',
+        },
+      );
     });
   });
 

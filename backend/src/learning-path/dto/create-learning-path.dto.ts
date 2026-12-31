@@ -105,7 +105,15 @@ export class CreateLearningPathDto {
 }
 
 /** PATCH/PUT một phần (vd. chỉ đổi `status`) — không bắt gửi lại `title`. */
-export class UpdateLearningPathDto extends PartialType(CreateLearningPathDto) {}
+export class UpdateLearningPathDto extends PartialType(CreateLearningPathDto) {
+  @ApiPropertyOptional({
+    description: 'Lý do lưu trữ (tùy chọn khi chuyển sang ARCHIVED)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  archiveReason?: string;
+}
 
 export enum ReviewLearningPathDecision {
   APPROVE = 'APPROVE',

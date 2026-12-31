@@ -2,9 +2,12 @@ import {
   CommonFilterOption,
   ContentStatus,
   LearningPathType,
+  QUIZ_SCOPE_META,
+  QuizScope,
+  QuizStatusEnum,
   UserRole,
 } from '@/constants/enums';
-import { APP_ROUTES, LEARNING_ROUTES } from '@/constants/routes';
+import { APP_ROUTES } from '@/constants/routes';
 import { STATUS_LABEL_MAP } from '@/constants/ui-theme';
 import {
   CmsAction,
@@ -23,6 +26,7 @@ import {
   LearningPathApiService,
   LessonApiService,
 } from '@/services/entities/learner.service';
+import { QuizApiService } from '@/services/entities/quiz.service';
 import { TimelineApiService } from '@/services/entities/topic.service';
 import { CmsPreviewKind } from '@/features/revisions/CmsContentPreviewModal';
 
@@ -44,7 +48,7 @@ export const AUTHOR_DIRECTORY_LABELS = {
   SELF_BADGE: 'Bạn',
   FEATURED_BADGE: 'Nổi bật',
   SEARCH_PLACEHOLDER: 'Tìm kiếm theo tiêu đề...',
-  GLOBAL_SEARCH_PLACEHOLDER: 'Tìm kiếm bài viết, bài học, lộ trình, dòng thời gian...',
+  GLOBAL_SEARCH_PLACEHOLDER: 'Tìm kiếm bài viết, bài học, lộ trình, dòng thời gian, đề kiểm tra...',
   ALL_STATUS_OPTION: 'Tất cả trạng thái',
   STAFF_SEARCH_PLACEHOLDER: 'Tìm nhân sự...',
   NO_STAFF_MATCH: 'Không tìm thấy nhân sự phù hợp.',
@@ -58,9 +62,20 @@ export const AUTHOR_DIRECTORY_LABELS = {
   HIDE_CHAPTERS_ACTION: 'Ẩn chương',
   EMPTY_CHAPTERS: 'Chưa có chương nào.',
   EMPTY_CHAPTER_LESSONS: 'Chưa có bài học nào trong chương này.',
+  CHAPTER_QUIZ_LABEL: 'Đề kiểm tra',
+  STAGE_EXAM_QUIZ_LABEL: 'Đề thi cuối chặng',
+  REQUIRED_BADGE: 'Bắt buộc',
+  STANDALONE_LESSON_NOTICE:
+    'Tab này chỉ hiển thị các bài học riêng lẻ (chưa gắn vào lộ trình đã xuất bản hoặc lưu trữ). Bài học thuộc lộ trình xem tại tab Lộ trình & Mạch.',
+  STANDALONE_QUIZ_NOTICE:
+    'Tab này chỉ hiển thị các đề kiểm tra riêng lẻ (chưa gắn vào lộ trình đã xuất bản hoặc lưu trữ). Đề kiểm tra chương & cuối chặng xem tại tab Lộ trình & Mạch.',
+  GO_TO_LEARNING_PATHS_ACTION: 'Mở tab Lộ trình & Mạch',
   FREE_START_BADGE: 'Bắt đầu tự do',
   SEQUENTIAL_BADGE: 'Học tuần tự',
   PREREQUISITE_PREFIX: 'Sau:',
+  PREREQUISITE_FOR_PREFIX: 'Tiên quyết của:',
+  PREREQUISITE_FOR_COUNT_PREFIX: 'Tiên quyết của',
+  PREREQUISITE_FOR_COUNT_SUFFIX: 'chặng',
   EDIT_ACTION: 'Sửa',
   PIN_ACTION: 'Ghim nổi bật',
   UNPIN_ACTION: 'Bỏ nổi bật',
@@ -88,6 +103,13 @@ const PATH_TYPE_LABELS: Record<string, string> = {
   [LearningPathType.THEMATIC]: 'Theo chuyên đề',
 };
 
+const QUIZ_SCOPE_LABELS: Record<string, string> = {
+  [QuizScope.PRACTICE]: QUIZ_SCOPE_META[QuizScope.PRACTICE].shortLabel,
+  [QuizScope.CURRICULUM]: QUIZ_SCOPE_META[QuizScope.CURRICULUM].shortLabel,
+  LESSON: 'Bài học',
+  STAGE: 'Cuối chặng',
+};
+
 export type AuthorDirectoryConcreteType = Exclude<
   AuthorDirectoryContentType,
   AuthorDirectoryContentType.ALL
@@ -111,7 +133,7 @@ const CONTENT_TYPE_CONFIG_MAP: Record<AuthorDirectoryConcreteType, AuthorContent
   },
   [AuthorDirectoryContentType.LEARNING_PATH]: {
     type: AuthorDirectoryContentType.LEARNING_PATH, label: 'Lộ trình & Mạch', itemTypeLabel: 'lộ trình',
-    resource: CmsResource.LESSON, countKey: 'learningPaths', previewKind: null,
+    resource: CmsResource.LESSON, countKey: 'learningPaths', previewKind: CmsPreviewKind.LEARNING_PATH,
     badgeClassName: 'border-violet-200 bg-violet-50 text-violet-700',
   },
   [AuthorDirectoryContentType.LESSON]: {
@@ -121,8 +143,13 @@ const CONTENT_TYPE_CONFIG_MAP: Record<AuthorDirectoryConcreteType, AuthorContent
   },
   [AuthorDirectoryContentType.TIMELINE]: {
     type: AuthorDirectoryContentType.TIMELINE, label: 'Dòng thời gian', itemTypeLabel: 'dòng thời gian',
-    resource: CmsResource.TIMELINE, countKey: 'timelines', previewKind: null,
+    resource: CmsResource.TIMELINE, countKey: 'timelines', previewKind: CmsPreviewKind.TIMELINE,
     badgeClassName: 'border-amber-200 bg-amber-50 text-amber-700',
+  },
+  [AuthorDirectoryContentType.QUIZ]: {
+    type: AuthorDirectoryContentType.QUIZ, label: 'Đề kiểm tra', itemTypeLabel: 'đề kiểm tra',
+    resource: CmsResource.QUIZ, countKey: 'quizzes', previewKind: CmsPreviewKind.QUIZ,
+    badgeClassName: 'border-rose-200 bg-rose-50 text-rose-700',
   },
 };
 
@@ -170,19 +197,7 @@ const EDIT_ROUTE_BUILDERS: Record<
   [AuthorDirectoryContentType.LESSON]: (item) => APP_ROUTES.LESSONS.DETAIL(item.id),
   [AuthorDirectoryContentType.TIMELINE]: (item) => APP_ROUTES.TIMELINES.DETAIL(item.id),
   [AuthorDirectoryContentType.LEARNING_PATH]: () => APP_ROUTES.CURRICULUM,
-};
-
-const DETAIL_LINK_BUILDERS: Partial<
-  Record<AuthorDirectoryContentType, (item: AuthorDirectoryItem) => string>
-> = {
-  [AuthorDirectoryContentType.TIMELINE]: (item) =>
-    item.status === ContentStatus.PUBLISHED
-      ? '/dong-thoi-gian'
-      : APP_ROUTES.TIMELINES.DETAIL(item.id),
-  [AuthorDirectoryContentType.LEARNING_PATH]: (item) =>
-    item.status === ContentStatus.PUBLISHED
-      ? LEARNING_ROUTES.CURRICULUM
-      : APP_ROUTES.CURRICULUM,
+  [AuthorDirectoryContentType.QUIZ]: () => APP_ROUTES.QUIZZES,
 };
 
 export function getAuthorItemEditRoute(item: AuthorDirectoryItem): string {
@@ -191,16 +206,20 @@ export function getAuthorItemEditRoute(item: AuthorDirectoryItem): string {
     : EDIT_ROUTE_BUILDERS[item.type](item);
 }
 
-export function getAuthorItemDetailLink(item: AuthorDirectoryItem): string | null {
-  const builder = DETAIL_LINK_BUILDERS[item.type];
-  return builder ? builder(item) : null;
-}
-
 export function formatAuthorItemContext(
   item: AuthorDirectoryItem,
   options?: { omitTrack?: boolean },
 ): string {
   const parts: string[] = [];
+  if (item.quizScope) {
+    parts.push(QUIZ_SCOPE_LABELS[item.quizScope] ?? item.quizScope);
+  }
+  if (typeof item.questionCount === 'number') {
+    parts.push(`${item.questionCount} câu hỏi`);
+  }
+  if (typeof item.attemptCount === 'number') {
+    parts.push(`${item.attemptCount} lượt làm bài`);
+  }
   if (item.topicName) {
     parts.push(`Chủ đề: ${item.topicName}`);
   }
@@ -212,6 +231,9 @@ export function formatAuthorItemContext(
   }
   if (typeof item.lessonCount === 'number') {
     parts.push(`${item.lessonCount} bài học`);
+  }
+  if (typeof item.quizCount === 'number') {
+    parts.push(`${item.quizCount} đề kiểm tra`);
   }
   if (typeof item.nodeCount === 'number') {
     parts.push(`${item.nodeCount} mốc`);
@@ -241,8 +263,20 @@ export function formatUpdatedDate(iso: string): string {
 }
 
 export interface AuthorContentMutationAdapter {
-  updateStatus: (id: string, status: ContentStatus) => Promise<unknown>;
+  updateStatus: (
+    id: string,
+    status: ContentStatus,
+    archiveReason?: string,
+  ) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
+}
+
+function buildStatusUpdatePayload(
+  status: ContentStatus,
+  archiveReason?: string,
+): { status: ContentStatus; archiveReason?: string } {
+  const trimmedReason = archiveReason?.trim();
+  return trimmedReason ? { status, archiveReason: trimmedReason } : { status };
 }
 
 export const AUTHOR_CONTENT_MUTATION_ADAPTERS: Record<
@@ -250,23 +284,78 @@ export const AUTHOR_CONTENT_MUTATION_ADAPTERS: Record<
   AuthorContentMutationAdapter
 > = {
   [AuthorDirectoryContentType.ARTICLE]: {
-    updateStatus: (id, status) => ArticleApiService.update(id, { status }),
+    updateStatus: (id, status, archiveReason) =>
+      ArticleApiService.update(id, buildStatusUpdatePayload(status, archiveReason)),
     remove: (id) => ArticleApiService.remove(id),
   },
   [AuthorDirectoryContentType.LEARNING_PATH]: {
-    updateStatus: (id, status) =>
-      LearningPathApiService.updateLearningPath(id, { status }),
+    updateStatus: (id, status, archiveReason) =>
+      LearningPathApiService.updateLearningPath(
+        id,
+        buildStatusUpdatePayload(status, archiveReason),
+      ),
     remove: (id) => LearningPathApiService.deleteLearningPath(id),
   },
   [AuthorDirectoryContentType.LESSON]: {
-    updateStatus: (id, status) => LessonApiService.updateLesson(id, { status }),
+    updateStatus: (id, status, archiveReason) =>
+      LessonApiService.updateLesson(
+        id,
+        buildStatusUpdatePayload(status, archiveReason),
+      ),
     remove: (id) => LessonApiService.deleteLesson(id),
   },
   [AuthorDirectoryContentType.TIMELINE]: {
-    updateStatus: (id, status) => TimelineApiService.update(id, { status }),
+    updateStatus: (id, status, archiveReason) =>
+      TimelineApiService.update(id, buildStatusUpdatePayload(status, archiveReason)),
     remove: (id) => TimelineApiService.remove(id),
   },
+  [AuthorDirectoryContentType.QUIZ]: {
+    updateStatus: (id, status, archiveReason) => {
+      const quizStatus =
+        status === ContentStatus.ARCHIVED
+          ? QuizStatusEnum.ARCHIVED
+          : QuizStatusEnum.ACTIVE;
+      return QuizApiService.archive(id, quizStatus, archiveReason);
+    },
+    remove: (id) => QuizApiService.deleteStandaloneQuiz(id),
+  },
 };
+
+const MAX_TOOLTIP_LISTED_DEPS = 2;
+
+export function resolveArchiveDisabledReason(
+  item: AuthorDirectoryItem,
+): string | null {
+  if (item.type !== AuthorDirectoryContentType.LEARNING_PATH) {
+    return null;
+  }
+
+  if (item.status === ContentStatus.PUBLISHED) {
+    const publishedDeps = (item.dependentPaths ?? []).filter(
+      (dep) => dep.status === ContentStatus.PUBLISHED,
+    );
+    if (publishedDeps.length === 0) return null;
+    const listedTitles = publishedDeps
+      .slice(0, MAX_TOOLTIP_LISTED_DEPS)
+      .map((dep) => `"${dep.title}"`)
+      .join(', ');
+    const remaining = publishedDeps.length - MAX_TOOLTIP_LISTED_DEPS;
+    const depSummary =
+      remaining > 0 ? `${listedTitles} và ${remaining} chặng khác` : listedTitles;
+    return `Không thể lưu trữ vì chặng này đang là điều kiện tiên quyết của ${depSummary}. Hãy lưu trữ chặng sau trước hoặc lưu trữ cả Mạch.`;
+  }
+
+  if (
+    item.status === ContentStatus.ARCHIVED &&
+    item.prerequisitePathId &&
+    item.prerequisitePathStatus === ContentStatus.ARCHIVED
+  ) {
+    const prereqTitle = item.prerequisitePathTitle?.trim() || 'chặng trước';
+    return `Không thể xuất bản lại vì chặng tiên quyết "${prereqTitle}" đang lưu trữ. Hãy xuất bản lại chặng đó trước hoặc xuất bản lại cả Mạch.`;
+  }
+
+  return null;
+}
 
 export interface AuthorItemPermissions {
   readonly canEdit: boolean;

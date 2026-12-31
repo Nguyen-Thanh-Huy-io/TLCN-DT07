@@ -69,7 +69,7 @@ interface TrackHeaderActionsProps {
 
 function buildTrackArchiveConfirmMessage(enrolledCount: number): string | undefined {
   if (enrolledCount <= 0) return undefined;
-  return `Hiện có ${enrolledCount} học viên đang theo học trong mạch này — họ vẫn có thể tiếp tục học nhưng người mới sẽ không đăng ký được. Bạn có thể khôi phục về bản nháp bất cứ lúc nào.`;
+  return `Hiện có ${enrolledCount} học viên đang theo học trong mạch này — họ vẫn có thể tiếp tục học nhưng người mới sẽ không đăng ký được. Bạn có thể xuất bản lại bất cứ lúc nào.`;
 }
 
 function TrackHeaderActions({

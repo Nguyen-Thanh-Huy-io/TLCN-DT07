@@ -81,6 +81,19 @@ describe('CMS_RBAC_POLICY (Single Source of Truth)', () => {
     expect(resolvePolicyRoles(CmsResource.TIMELINE, CmsAction.ARCHIVE)).toEqual(
       [UserRole.ADMIN],
     );
+    expect(resolvePolicyRoles(CmsResource.QUIZ, CmsAction.ARCHIVE)).toEqual([
+      UserRole.ADMIN,
+    ]);
+    expect(
+      roleAllowsPolicy(UserRole.MODERATOR, CmsResource.QUIZ, CmsAction.ARCHIVE),
+    ).toBe(false);
+    expect(
+      roleAllowsPolicy(
+        UserRole.SUPERADMIN,
+        CmsResource.QUIZ,
+        CmsAction.ARCHIVE,
+      ),
+    ).toBe(false);
     expect(resolvePolicyRoles(CmsResource.REVISION, CmsAction.READ)).toEqual([
       UserRole.MODERATOR,
       UserRole.ADMIN,

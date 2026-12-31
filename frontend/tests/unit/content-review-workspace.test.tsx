@@ -72,6 +72,52 @@ describe('review-preview.registry', () => {
 
     const topicModel = resolveReviewPreviewModel('TOPIC', { title: 'Thời Trần' });
     expect(topicModel.surface).toBe(ReviewPreviewSurface.ENTITY_CARD);
+
+    const quizModel = resolveReviewPreviewModel('QUIZ', {
+      title: 'Đề luyện tập Nhà Trần',
+      description: 'Ôn tập kháng chiến chống Nguyên Mông',
+      scope: 'PRACTICE',
+      timeLimitMinutes: 20,
+      passingScorePercent: 75,
+      questionCount: 2,
+      attemptsCount: 18,
+      topics: [{ name: 'Nhà Trần' }],
+      questions: [
+        {
+          id: 'q-1',
+          type: 'SINGLE_CHOICE',
+          prompt: 'Ai chỉ huy trận Bạch Đằng 1288?',
+          points: 10,
+          options: [
+            { id: 'a', text: 'Trần Hưng Đạo', isCorrect: true },
+            { id: 'b', text: 'Ngô Quyền', isCorrect: false },
+          ],
+          explanation: 'Trần Quốc Tuấn lãnh đạo quân dân nhà Trần.',
+        },
+        {
+          id: 'q-2',
+          type: 'TRUE_FALSE',
+          prompt: 'Nhà Trần đánh bại quân Nguyên Mông 3 lần.',
+          points: 10,
+          correctAnswer: true,
+        },
+      ],
+    });
+    expect(quizModel.surface).toBe(ReviewPreviewSurface.ENTITY_CARD);
+    if (quizModel.surface === ReviewPreviewSurface.ENTITY_CARD) {
+      expect(quizModel.metaChips).toEqual([
+        { label: 'Phạm vi', value: 'Luyện tập' },
+        { label: 'Thời gian', value: '20 phút' },
+        { label: 'Điểm đạt', value: '75%' },
+        { label: 'Số câu hỏi', value: '2 câu' },
+        { label: 'Lượt làm', value: '18 lượt' },
+        { label: 'Chủ đề', value: 'Nhà Trần' },
+      ]);
+      expect(quizModel.childGroups).toHaveLength(2);
+      expect(quizModel.childGroups?.[0].items).toContain('✓ Trần Hưng Đạo');
+      expect(quizModel.childGroups?.[0].items).toContain('Giải thích: Trần Quốc Tuấn lãnh đạo quân dân nhà Trần.');
+      expect(quizModel.childGroups?.[1].items).toContain('✓ Đúng');
+    }
   });
 });
 

@@ -57,12 +57,12 @@ function EntityCardPreviewStage({ model }: { model: ReviewEntityPreviewCardModel
       {model.childGroups && model.childGroups.length > 0 ? (
         <div className="space-y-3 border-t border-slate-100 pt-3">
           <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
-            Cấu trúc chương &amp; bài học ({model.childGroups.length} chương)
+            {model.childGroupHeading ?? 'Cấu trúc chương & bài học'} ({model.childGroups.length} {model.childGroupUnit ?? 'chương'})
           </div>
           {model.childGroups.map((group, groupIdx) => (
             <div key={`${groupIdx}-${group.title}`} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <div className="text-sm font-bold text-slate-900">
-                Chương {groupIdx + 1}: {group.title}
+                {model.hideChildGroupPrefix ? group.title : `Chương ${groupIdx + 1}: ${group.title}`}
               </div>
               {group.items.length > 0 ? (
                 <ul className="mt-2 space-y-1 text-xs text-slate-700 sm:text-sm">
@@ -74,7 +74,9 @@ function EntityCardPreviewStage({ model }: { model: ReviewEntityPreviewCardModel
                   ))}
                 </ul>
               ) : (
-                <p className="mt-1.5 text-xs italic text-slate-400">Chưa có bài học nào trong chương này.</p>
+                <p className="mt-1.5 text-xs italic text-slate-400">
+                  {model.emptyChildItemLabel ?? 'Chưa có bài học nào trong chương này.'}
+                </p>
               )}
             </div>
           ))}

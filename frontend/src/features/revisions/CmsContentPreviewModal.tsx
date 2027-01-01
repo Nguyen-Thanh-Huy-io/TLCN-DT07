@@ -19,6 +19,7 @@ import { CmsAction, CmsResource, useCmsAccess } from '@/services/auth/use-cms-ac
 import { appToast } from '@/components/common/AppToastHost';
 import { ContentReviewWorkspaceModal } from './ContentReviewWorkspaceModal';
 import { resolveReviewPreviewModel } from './review-preview.registry';
+import { loadTimelineReviewBundle } from '@/features/review/components/ReviewDetailLoaders';
 
 export enum CmsPreviewKind {
   LESSON = 'LESSON',
@@ -92,7 +93,7 @@ const PREVIEW_KIND_CONFIGS: Record<CmsPreviewKind, PreviewKindConfig> = {
   [CmsPreviewKind.TIMELINE]: {
     resource: CmsResource.TIMELINE,
     label: 'Dòng thời gian',
-    fetchDetail: (id) => TimelineApiService.get(id),
+    fetchDetail: (id) => loadTimelineReviewBundle(id),
     approve: (id) =>
       TimelineApiService.review(id, { status: ContentStatus.PUBLISHED }),
     reject: (id, reason) =>

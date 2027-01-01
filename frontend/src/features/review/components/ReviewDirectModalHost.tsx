@@ -15,6 +15,7 @@ import { resolveReviewPreviewModel } from '@/features/revisions/review-preview.r
 import { normalizeBlogReviewPost, type ReviewConfirmAction } from '../review.shared';
 import { BlogReviewConfirmModal, BlogReviewPreviewModal } from './BlogReviewParts';
 import { computePathStats } from './LearningPathReviewParts';
+import { loadTimelineReviewBundle } from './ReviewDetailLoaders';
 
 export interface ReviewDirectModalHostProps {
   item: ReviewQueueItem | null;
@@ -46,14 +47,7 @@ const WORKSPACE_STRATEGIES: {
     eyebrow: 'Dòng thời gian & Bản đồ',
     loadError: 'Không tải được chi tiết dòng thời gian.',
     actionLabel: 'dòng thời gian',
-    load: async (id) => {
-      const [detail, mapPins, territories] = await Promise.all([
-        TimelineApiService.get(id),
-        typeof TimelineApiService.listMapPins === 'function' ? TimelineApiService.listMapPins(id).catch(() => []) : Promise.resolve([]),
-        typeof TimelineApiService.getMapTerritories === 'function' ? TimelineApiService.getMapTerritories(id).catch(() => []) : Promise.resolve([]),
-      ]);
-      return { ...detail, mapPins, territories } as TimelineItem;
-    },
+    load: (id) => loadTimelineReviewBundle(id),
     getTitle: (d) => d.title,
     getSubtitle: (d, fallback) => `Người tạo: ${d.author?.fullName || d.author?.username || fallback}`,
     isOwn: (d, uid) => Boolean(d.authorId && uid && d.authorId === uid),

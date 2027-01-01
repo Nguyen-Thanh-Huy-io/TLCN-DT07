@@ -157,9 +157,87 @@ export function blockText(block: unknown): string {
   return [...own, ...nested].join('\n');
 }
 
+export function isTimelineMapPin(block: DiffRow): boolean {
+  return 'latitude' in block && 'longitude' in block;
+}
+
+export function isTimelineTerritory(block: DiffRow): boolean {
+  return (
+    'fillColor' in block ||
+    'strokeColor' in block ||
+    'boundaryScope' in block ||
+    'boundaryIds' in block ||
+    'geoJson' in block
+  );
+}
+
+export function isTimelineRoute(block: DiffRow): boolean {
+  return 'fromPinId' in block && 'toPinId' in block;
+}
+
 export function isTimelineNode(block: DiffRow): boolean {
   if (typeof block.type === 'string' && block.type.trim()) return false;
+  if (
+    isTimelineMapPin(block) ||
+    isTimelineTerritory(block) ||
+    isTimelineRoute(block)
+  ) {
+    return false;
+  }
   return TIMELINE_NODE_KEYS.some((key) => key in block);
+}
+
+export interface DiffEntryRow {
+  mark: 'add' | 'del' | 'edit' | 'move' | 'same';
+  before?: DiffRow;
+  after?: DiffRow;
+  key: string;
+}
+
+export function matchBlocks1To1(
+  before: DiffRow[],
+  after: DiffRow[],
+  keyOf: (r: DiffRow, i: number) => string,
+): DiffEntryRow[] {
+  const oldMap = new Map(before.map((r, i) => [keyOf(r, i), { row: r, index: i }]));
+  const newKeys = new Set(after.map((r, i) => keyOf(r, i)));
+  const keptOld = before.map((r, i) => keyOf(r, i)).filter((k) => newKeys.has(k));
+  const keptNew = after.map((r, i) => keyOf(r, i)).filter((k) => oldMap.has(k));
+
+  const pendingBefore: DiffEntryRow[] = [];
+  const deletedAfter = new Map<string, DiffEntryRow[]>();
+  let anchorKey: string | null = null;
+  before.forEach((row, i) => {
+    const key = keyOf(row, i);
+    if (newKeys.has(key)) {
+      anchorKey = key;
+    } else {
+      const delEntry: DiffEntryRow = { mark: 'del', before: row, key };
+      if (anchorKey === null) pendingBefore.push(delEntry);
+      else {
+        const list = deletedAfter.get(anchorKey) ?? [];
+        list.push(delEntry);
+        deletedAfter.set(anchorKey, list);
+      }
+    }
+  });
+
+  const out: DiffEntryRow[] = [...pendingBefore];
+  after.forEach((row, i) => {
+    const key = keyOf(row, i);
+    const old = oldMap.get(key);
+    if (!old) out.push({ mark: 'add', after: row, key });
+    else if (stableStringify(old.row) !== stableStringify(row)) {
+      out.push({ mark: 'edit', before: old.row, after: row, key });
+    } else if (keptOld.indexOf(key) !== keptNew.indexOf(key)) {
+      out.push({ mark: 'move', before: old.row, after: row, key });
+    } else {
+      out.push({ mark: 'same', before: old.row, after: row, key });
+    }
+    const trailingDeletes = deletedAfter.get(key);
+    if (trailingDeletes) out.push(...trailingDeletes);
+  });
+  return out;
 }
 
 function formatTimelineDate(node: DiffRow): string {

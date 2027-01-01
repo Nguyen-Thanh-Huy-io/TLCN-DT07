@@ -328,13 +328,15 @@ export function Marked({
 export function UnchangedBlocksDivider({
   count,
   typeSummary,
+  defaultExpanded = false,
   children,
 }: {
   count: number;
   typeSummary: string;
+  defaultExpanded?: boolean;
   children: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const label = `${count} khối giữ nguyên${typeSummary ? ` (${typeSummary})` : ''}`;
 
   return (

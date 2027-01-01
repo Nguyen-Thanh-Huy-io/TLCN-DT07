@@ -2,68 +2,33 @@
 
 import { useState, type ReactNode } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import type { RevisionChange, RevisionLabels } from '@/services/entities/content-revision.service';
+import type {
+  RevisionChange,
+  RevisionContentType,
+  RevisionLabels,
+} from '@/services/entities/content-revision.service';
 import { RevisionFieldKind } from '@/constants/enums';
 import { getBlockLabel } from '@/constants/block-labels';
 import { LessonBlockType } from '@/features/lessons/types/editor.types';
 import {
   LineDiffKind, blockText, computeStructuredLineDiff, countTimelineArticles, entryText,
   flattenObjectForDiff, getBlockHeadline, getChangedObjectKeys, getStructuredBlockLines,
-  isDiffEmpty, isTimelineNode, stableStringify, stripDiffHtml, timelineNodeTitle, type DiffRow,
+  isDiffEmpty, isTimelineNode, matchBlocks1To1, stripDiffHtml, timelineNodeTitle,
+  type DiffEntryRow, type DiffRow,
 } from './revision-block-diff.util';
 import { RevisionBlockVisualCompare } from './RevisionBlockVisualCompare';
 import {
   ChipsDiff, DiffMark, Marked, StructuredLinesDiff, Swap, TextDiff, Thumb, UnchangedBlocksDivider,
 } from './RevisionDiffPrimitives';
-
-interface DiffEntryRow {
-  mark: DiffMark;
-  before?: DiffRow;
-  after?: DiffRow;
-  key: string;
-}
-
-function matchBlocks1To1(
-  before: DiffRow[],
-  after: DiffRow[],
-  keyOf: (r: DiffRow, i: number) => string,
-): DiffEntryRow[] {
-  const oldMap = new Map(before.map((r, i) => [keyOf(r, i), { row: r, index: i }]));
-  const newKeys = new Set(after.map((r, i) => keyOf(r, i)));
-  const keptOld = before.map((r, i) => keyOf(r, i)).filter((k) => newKeys.has(k));
-  const keptNew = after.map((r, i) => keyOf(r, i)).filter((k) => oldMap.has(k));
-
-  const pendingBefore: DiffEntryRow[] = [];
-  const deletedAfter = new Map<string, DiffEntryRow[]>();
-  let anchorKey: string | null = null;
-  before.forEach((row, i) => {
-    const key = keyOf(row, i);
-    if (newKeys.has(key)) {
-      anchorKey = key;
-    } else {
-      const delEntry: DiffEntryRow = { mark: DiffMark.DEL, before: row, key };
-      if (anchorKey === null) pendingBefore.push(delEntry);
-      else {
-        const list = deletedAfter.get(anchorKey) ?? [];
-        list.push(delEntry);
-        deletedAfter.set(anchorKey, list);
-      }
-    }
-  });
-
-  const out: DiffEntryRow[] = [...pendingBefore];
-  after.forEach((row, i) => {
-    const key = keyOf(row, i);
-    const old = oldMap.get(key);
-    if (!old) out.push({ mark: DiffMark.ADD, after: row, key });
-    else if (stableStringify(old.row) !== stableStringify(row)) out.push({ mark: DiffMark.EDIT, before: old.row, after: row, key });
-    else if (keptOld.indexOf(key) !== keptNew.indexOf(key)) out.push({ mark: DiffMark.MOVE, before: old.row, after: row, key });
-    else out.push({ mark: DiffMark.SAME, before: old.row, after: row, key });
-    const trailingDeletes = deletedAfter.get(key);
-    if (trailingDeletes) out.push(...trailingDeletes);
-  });
-  return out;
-}
+import {
+  REVISION_FIELD_META,
+  RevisionDiffLayoutMode,
+  TIMELINE_CONTENT_TYPE,
+  TIMELINE_MAP_FIELD_KEYS,
+} from './revision-field-meta.constant';
+import { RevisionFullCompareView } from './RevisionFullCompareView';
+import { RevisionSideBySideView } from './RevisionSideBySideView';
+import { RevisionTimelineMapDiff } from './RevisionTimelineMapDiff';
 
 enum DiffRenderGroupKind {
   ENTRY = 'entry',
@@ -212,7 +177,7 @@ function DiffBlockEntryCard({ entry }: { entry: DiffEntryRow }) {
 
   if (isVisualBlock) {
     return (
-      <Marked mark={entry.mark} title={entryTitle(target)}>
+      <Marked mark={entry.mark as DiffMark} title={entryTitle(target)}>
         <RevisionBlockVisualCompare before={entry.before} after={entry.after} />
       </Marked>
     );
@@ -227,14 +192,22 @@ function DiffBlockEntryCard({ entry }: { entry: DiffEntryRow }) {
   ) : null;
 
   return (
-    <Marked mark={entry.mark} title={entryTitle(target)} headerAction={headerAction}>
+    <Marked mark={entry.mark as DiffMark} title={entryTitle(target)} headerAction={headerAction}>
       {body}
       {showVisual && canPreviewVisual && <RevisionBlockVisualCompare before={entry.before} after={entry.after} />}
     </Marked>
   );
 }
 
-function BlocksDiff({ before, after }: { before: unknown; after: unknown }) {
+function BlocksDiff({
+  before,
+  after,
+  expandUnchanged = false,
+}: {
+  before: unknown;
+  after: unknown;
+  expandUnchanged?: boolean;
+}) {
   const oldBlocks = toBlocks(before);
   const newBlocks = toBlocks(after);
   const rows = matchBlocks1To1(oldBlocks, newBlocks, (r, i) => String(r.id ?? `#${i}`));
@@ -254,7 +227,12 @@ function BlocksDiff({ before, after }: { before: unknown; after: unknown }) {
       {!rows.length && <p className="text-xs text-slate-500">Không có khối nội dung nào.</p>}
       {groups.map((group) =>
         group.kind === DiffRenderGroupKind.SAME_GROUP ? (
-          <UnchangedBlocksDivider key={group.key} count={group.entries.length} typeSummary={summarizeSameBlockTypes(group.entries)}>
+          <UnchangedBlocksDivider
+            key={`${group.key}-${String(expandUnchanged)}`}
+            count={group.entries.length}
+            typeSummary={summarizeSameBlockTypes(group.entries)}
+            defaultExpanded={expandUnchanged}
+          >
             {group.entries.map((entry) => <DiffBlockEntryCard key={entry.key + entry.mark} entry={entry} />)}
           </UnchangedBlocksDivider>
         ) : (
@@ -302,6 +280,7 @@ interface DiffStrategyContext {
   change: RevisionChange;
   name: (v: unknown) => string;
   labels: RevisionLabels;
+  expandUnchanged: boolean;
 }
 
 const DIFF_RENDER_STRATEGIES: Record<RevisionFieldKind, (ctx: DiffStrategyContext) => ReactNode> = {
@@ -317,7 +296,9 @@ const DIFF_RENDER_STRATEGIES: Record<RevisionFieldKind, (ctx: DiffStrategyContex
       {isDiffEmpty(change.after) ? <span className="text-xs text-slate-400">(bỏ ảnh)</span> : <Thumb src={String(change.after)} />}
     </div>
   ),
-  [RevisionFieldKind.BLOCKS]: ({ change }) => <BlocksDiff before={change.before} after={change.after} />,
+  [RevisionFieldKind.BLOCKS]: ({ change, expandUnchanged }) => (
+    <BlocksDiff before={change.before} after={change.after} expandUnchanged={expandUnchanged} />
+  ),
   [RevisionFieldKind.OBJECT]: ({ change, labels }) => <ObjectDiff before={change.before} after={change.after} labels={labels} />,
   [RevisionFieldKind.TEXT]: ({ change }) => <Swap before={isDiffEmpty(change.before) ? '(trống)' : String(change.before)} after={isDiffEmpty(change.after) ? '(trống)' : String(change.after)} />,
 };
@@ -334,22 +315,231 @@ const WIDE_META_KINDS: ReadonlySet<RevisionFieldKind> = new Set([
   RevisionFieldKind.IMAGE,
 ]);
 
-/** Chỉ các trường thay đổi thực sự; chia 2 khu Thông tin + Nội dung, ẩn hộp OBJECT rỗng. */
-export function RevisionDiff({ changes, labels = {} }: { changes: RevisionChange[]; labels?: RevisionLabels }) {
-  const name = (v: unknown) => (isDiffEmpty(v) ? '(trống)' : labels[String(v)] ?? String(v));
-  const visibleChanges = changes.filter((c) => c.kind !== RevisionFieldKind.OBJECT || getChangedObjectKeys(c.before, c.after).length > 0);
+export interface RevisionDiffProps {
+  changes: RevisionChange[];
+  labels?: RevisionLabels;
+  contentType?: RevisionContentType;
+  currentPayload?: Record<string, unknown>;
+  proposedPayload?: Record<string, unknown>;
+  beforeLabel?: string;
+  afterLabel?: string;
+  headerTitle?: string;
+  statusBadge?: { text: string; cls: string } | null;
+}
 
-  if (visibleChanges.length === 0) {
+function buildUnifiedChangeList(
+  changes: RevisionChange[],
+  contentType: RevisionContentType | undefined,
+  currentPayload: Record<string, unknown> | undefined,
+  proposedPayload: Record<string, unknown> | undefined,
+  onlyChanges: boolean,
+): RevisionChange[] {
+  if (onlyChanges || !contentType || !currentPayload || !proposedPayload) {
+    return changes;
+  }
+  const byKey = new Map(changes.map((c) => [c.key, c]));
+  return REVISION_FIELD_META[contentType].map(
+    (meta) =>
+      byKey.get(meta.key) ?? {
+        key: meta.key,
+        label: meta.label,
+        kind: meta.kind,
+        ref: meta.ref,
+        before: currentPayload[meta.key] ?? null,
+        after: proposedPayload[meta.key] ?? null,
+      },
+  );
+}
+
+function DiffToolbar({
+  headerTitle,
+  statusBadge,
+  layoutMode,
+  onLayoutChange,
+  onlyChanges,
+  onOnlyChangesToggle,
+  showFullOption = false,
+}: {
+  headerTitle?: string;
+  statusBadge?: { text: string; cls: string } | null;
+  layoutMode: RevisionDiffLayoutMode;
+  onLayoutChange: (mode: RevisionDiffLayoutMode) => void;
+  onlyChanges: boolean;
+  onOnlyChangesToggle: (next: boolean) => void;
+  showFullOption?: boolean;
+}) {
+  const layoutOptions: ReadonlyArray<readonly [RevisionDiffLayoutMode, string]> = showFullOption
+    ? [
+        [RevisionDiffLayoutMode.SPLIT, 'Song song'],
+        [RevisionDiffLayoutMode.UNIFIED, 'Hợp nhất'],
+        [RevisionDiffLayoutMode.FULL, 'Toàn bộ'],
+      ]
+    : [
+        [RevisionDiffLayoutMode.SPLIT, 'Song song'],
+        [RevisionDiffLayoutMode.UNIFIED, 'Hợp nhất'],
+      ];
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        {headerTitle && (
+          <span className="text-xs font-bold text-slate-800">{headerTitle}</span>
+        )}
+        {statusBadge && (
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusBadge.cls}`}>
+            {statusBadge.text}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <div
+          role="group"
+          aria-label="Kiểu hiển thị so sánh"
+          className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5"
+        >
+          {layoutOptions.map(([mode, label]) => {
+            const active = layoutMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                data-testid={`diff-layout-${mode}`}
+                aria-pressed={active}
+                onClick={() => onLayoutChange(mode)}
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-[#7A1F24] text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        {layoutMode !== RevisionDiffLayoutMode.FULL && (
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700 select-none">
+            <input
+              type="checkbox"
+              data-testid="diff-only-changes-checkbox"
+              checked={onlyChanges}
+              onChange={(e) => onOnlyChangesToggle(e.target.checked)}
+              className="size-3.5 rounded border-slate-300 accent-[#7A1F24]"
+            />
+            <span>Chỉ hiển thị nội dung thay đổi</span>
+          </label>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Chỉ các trường thay đổi thực sự; hỗ trợ Song song (mặc định khi có đủ 2 payload), Hợp nhất và Toàn bộ. */
+export function RevisionDiff({
+  changes,
+  labels = {},
+  contentType,
+  currentPayload,
+  proposedPayload,
+  beforeLabel = 'Bản hiện hành',
+  afterLabel = 'Bản chỉnh sửa',
+  headerTitle,
+  statusBadge,
+}: RevisionDiffProps) {
+  const canSplit = Boolean(currentPayload && proposedPayload);
+  const canFull = Boolean(canSplit && contentType);
+  const [layoutMode, setLayoutMode] = useState<RevisionDiffLayoutMode>(
+    RevisionDiffLayoutMode.SPLIT,
+  );
+  const [onlyChanges, setOnlyChanges] = useState(true);
+  const effectiveLayout = !canSplit
+    ? RevisionDiffLayoutMode.UNIFIED
+    : layoutMode === RevisionDiffLayoutMode.FULL && !canFull
+      ? RevisionDiffLayoutMode.SPLIT
+      : layoutMode;
+
+  const toolbar = canSplit ? (
+    <DiffToolbar
+      headerTitle={headerTitle}
+      statusBadge={statusBadge}
+      layoutMode={effectiveLayout}
+      onLayoutChange={setLayoutMode}
+      onlyChanges={onlyChanges}
+      onOnlyChangesToggle={setOnlyChanges}
+      showFullOption={Boolean(contentType)}
+    />
+  ) : null;
+
+  if (
+    effectiveLayout === RevisionDiffLayoutMode.FULL &&
+    contentType &&
+    currentPayload &&
+    proposedPayload
+  ) {
     return (
-      <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-sm text-slate-500">
-        Không có khác biệt nào so với bản đang xuất bản.
-      </p>
+      <div className="space-y-4">
+        {toolbar}
+        <RevisionFullCompareView
+          contentType={contentType}
+          currentPayload={currentPayload}
+          proposedPayload={proposedPayload}
+          beforeLabel={beforeLabel}
+          afterLabel={afterLabel}
+          labels={labels}
+        />
+      </div>
     );
   }
 
+  if (effectiveLayout === RevisionDiffLayoutMode.SPLIT && currentPayload && proposedPayload) {
+    return (
+      <div className="space-y-4">
+        {toolbar}
+        <RevisionSideBySideView
+          contentType={contentType}
+          changes={changes}
+          currentPayload={currentPayload}
+          proposedPayload={proposedPayload}
+          beforeLabel={beforeLabel}
+          afterLabel={afterLabel}
+          onlyChanges={onlyChanges}
+          labels={labels}
+        />
+      </div>
+    );
+  }
+
+  const name = (v: unknown) => (isDiffEmpty(v) ? '(trống)' : labels[String(v)] ?? String(v));
+  const unifiedList = buildUnifiedChangeList(
+    changes,
+    contentType,
+    currentPayload,
+    proposedPayload,
+    onlyChanges,
+  );
+  const visibleChanges = unifiedList.filter(
+    (c) =>
+      c.kind !== RevisionFieldKind.OBJECT ||
+      (!onlyChanges && !isDiffEmpty(c.before)) ||
+      getChangedObjectKeys(c.before, c.after).length > 0,
+  );
+
+  const hasMapFieldChange = visibleChanges.some((c) => TIMELINE_MAP_FIELD_KEYS.has(c.key));
+  const showTimelineMapInUnified = contentType === TIMELINE_CONTENT_TYPE && hasMapFieldChange;
+  const mapBeforePayload: Record<string, unknown> =
+    currentPayload ??
+    Object.fromEntries(
+      visibleChanges.filter((c) => TIMELINE_MAP_FIELD_KEYS.has(c.key)).map((c) => [c.key, c.before]),
+    );
+  const mapAfterPayload: Record<string, unknown> =
+    proposedPayload ??
+    Object.fromEntries(
+      visibleChanges.filter((c) => TIMELINE_MAP_FIELD_KEYS.has(c.key)).map((c) => [c.key, c.after]),
+    );
+
   const renderCard = (c: RevisionChange, extraClass = '') => {
     const strategy = DIFF_RENDER_STRATEGIES[c.kind as RevisionFieldKind] ?? defaultDiffStrategy;
-    const body = strategy({ change: c, name, labels });
+    const body = strategy({ change: c, name, labels, expandUnchanged: !onlyChanges });
     if (!body) return null;
     return (
       <section key={c.key} className={`rounded-xl border border-slate-200 bg-slate-50/40 p-3 ${extraClass}`.trim()}>
@@ -360,10 +550,24 @@ export function RevisionDiff({ changes, labels = {} }: { changes: RevisionChange
   };
 
   const metaChanges = visibleChanges.filter((c) => c.kind !== RevisionFieldKind.BLOCKS);
-  const contentChanges = visibleChanges.filter((c) => c.kind === RevisionFieldKind.BLOCKS);
+  const contentChanges = visibleChanges.filter(
+    (c) => c.kind === RevisionFieldKind.BLOCKS && !TIMELINE_MAP_FIELD_KEYS.has(c.key),
+  );
+
+  if (metaChanges.length === 0 && contentChanges.length === 0 && !showTimelineMapInUnified) {
+    return (
+      <div className="space-y-4">
+        {toolbar}
+        <p className="rounded-lg bg-slate-50 px-3 py-4 text-center text-sm text-slate-500">
+          Không có khác biệt nào so với bản đang xuất bản.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
+      {toolbar}
       <p className="text-xs text-slate-500">
         <span className="rounded-sm bg-rose-100 px-1 text-rose-800 line-through">bị bỏ</span>{' '}
         <span className="rounded-sm bg-emerald-100 px-1 text-emerald-900">được thêm</span>
@@ -380,10 +584,27 @@ export function RevisionDiff({ changes, labels = {} }: { changes: RevisionChange
         </section>
       )}
 
-      {contentChanges.length > 0 && (
+      {(contentChanges.length > 0 || showTimelineMapInUnified) && (
         <section className="space-y-2.5">
           <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Nội dung</h3>
-          <div className="space-y-3">{contentChanges.map((c) => renderCard(c))}</div>
+          <div className="space-y-3">
+            {contentChanges.map((c) => renderCard(c))}
+            {showTimelineMapInUnified && (
+              <section className="rounded-xl border border-slate-200 bg-slate-50/40 p-3">
+                <div className="mb-2 text-xs font-bold text-slate-700">
+                  Bản đồ &amp; Lãnh thổ đi kèm
+                </div>
+                <RevisionTimelineMapDiff
+                  beforePayload={mapBeforePayload}
+                  afterPayload={mapAfterPayload}
+                  beforeLabel={beforeLabel}
+                  afterLabel={afterLabel}
+                  onlyChanges={onlyChanges}
+                  labels={labels}
+                />
+              </section>
+            )}
+          </div>
         </section>
       )}
     </div>

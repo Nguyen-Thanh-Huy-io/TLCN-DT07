@@ -95,16 +95,40 @@ function buildRevisionActionHandlers(
   };
 }
 
+function resolveModalDiffLabels(
+  rev: ContentRevisionItem | undefined,
+  isProposal: boolean,
+  isReviewer: boolean,
+  hasUseSnapshot: boolean,
+) {
+  const afterLabel = !rev
+    ? 'Bản chỉnh sửa'
+    : isProposal
+      ? 'Bản chỉnh sửa'
+      : `Phiên bản v${rev.version}`;
+  const canUseSnapshot = Boolean(rev && !isReviewer && !isProposal && hasUseSnapshot);
+  return {
+    afterLabel,
+    headerTitle: rev ? `Bản hiện hành → ${afterLabel}` : undefined,
+    statusBadge: rev ? { text: NODE_STYLE[rev.status].text, cls: NODE_STYLE[rev.status].badge } : null,
+    canUseSnapshot,
+    useSnapshotLabel: canUseSnapshot && rev ? `Dùng bản v${rev.version}` : undefined,
+  };
+}
+
 /** Hộp xem một phiên bản: Bản cuối cùng + thanh Chia đôi/Đã sửa gì + Duyệt / Từ chối hoặc Khôi phục. */
 export function RevisionDetailModal({
   revisionId,
   onClose,
   onDone,
+  onUseSnapshot,
 }: {
   revisionId: string;
   onClose: () => void;
   /** Sau khi duyệt / từ chối / khôi phục thành công. */
   onDone: (message: string) => void;
+  /** Khi biên tập viên muốn nạp lại nội dung bản cũ vào trình soạn thảo hiện tại. */
+  onUseSnapshot?: (revision: ContentRevisionItem) => void;
 }) {
   const user = useAuthSession();
   const isReviewer = Boolean(user && isReviewerRole(user.role));
@@ -128,12 +152,13 @@ export function RevisionDetailModal({
   }, [revisionId]);
 
   const rev = data?.revision;
-  const { isOwn, canActOnProposal, canRestoreSnapshot } = resolveRevisionPermissions(
+  const { isProposal, isOwn, canActOnProposal, canRestoreSnapshot } = resolveRevisionPermissions(
     rev,
     user?.id,
     isReviewer,
   );
   const meta = buildRevisionMeta(rev);
+  const diffLabels = resolveModalDiffLabels(rev, isProposal, isReviewer, Boolean(onUseSnapshot));
 
   const run = async (action: () => Promise<unknown>, message: string) => {
     setBusy(true);
@@ -163,7 +188,21 @@ export function RevisionDetailModal({
       loading={!data && !error}
       error={error}
       previewModel={previewModel}
-      diffSlot={data ? <RevisionDiff changes={data.changes} labels={data.labels} /> : null}
+      diffSlot={
+        data ? (
+          <RevisionDiff
+            changes={data.changes}
+            labels={data.labels}
+            contentType={rev?.contentType}
+            currentPayload={data.currentPayload}
+            proposedPayload={rev?.payload}
+            beforeLabel="Bản hiện hành"
+            afterLabel={diffLabels.afterLabel}
+            headerTitle={diffLabels.headerTitle}
+            statusBadge={diffLabels.statusBadge}
+          />
+        ) : null
+      }
       diffCount={data?.changes.length ?? 0}
       diffNotice={meta.diffNotice}
       isPublished={!canActOnProposal}
@@ -174,6 +213,15 @@ export function RevisionDetailModal({
       showApprovalNote={canActOnProposal}
       restoreLabel={buildRestoreLabel(canRestoreSnapshot, rev, busy)}
       restoreDisabled={data?.changes.length === 0}
+      useSnapshotLabel={diffLabels.useSnapshotLabel}
+      onUseSnapshot={
+        diffLabels.canUseSnapshot && rev && onUseSnapshot
+          ? () => {
+              onUseSnapshot(rev);
+              onClose();
+            }
+          : undefined
+      }
       onClose={onClose}
       onApprove={actions.onApprove}
       onReject={actions.onReject}
@@ -211,12 +259,16 @@ export function RevisionHistoryModal({
   contentId,
   onClose,
   onChanged,
+  onUseSnapshot,
 }: {
   type: RevisionContentType;
   contentId: string;
   onClose: () => void;
   onChanged: (message: string) => void;
+  onUseSnapshot?: (revision: ContentRevisionItem) => void;
 }) {
+  const user = useAuthSession();
+  const isReviewer = Boolean(user && isReviewerRole(user.role));
   const [history, setHistory] = useState<{ liveVersion: number; items: RevisionHistoryItem[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -305,7 +357,13 @@ export function RevisionHistoryModal({
                         <p className="mt-2 rounded-md bg-rose-50 px-2 py-1 text-xs text-rose-800">Lý do: {item.reviewNote}</p>
                       )}
                       <span className="mt-2 inline-block text-xs font-semibold text-sky-700">
-                        {proposal ? 'Xem thay đổi →' : 'Xem khác biệt & khôi phục →'}
+                        {proposal
+                          ? 'Xem thay đổi →'
+                          : isReviewer
+                            ? 'Xem khác biệt & khôi phục →'
+                            : onUseSnapshot
+                              ? 'Xem khác biệt & dùng lại bản này →'
+                              : 'Xem khác biệt →'}
                       </span>
                     </button>
                   </li>
@@ -324,6 +382,15 @@ export function RevisionHistoryModal({
             load();
             onChanged(message);
           }}
+          onUseSnapshot={
+            onUseSnapshot
+              ? (rev) => {
+                  setOpenId(null);
+                  onUseSnapshot(rev);
+                  onClose();
+                }
+              : undefined
+          }
         />
       )}
     </div>
@@ -341,6 +408,7 @@ export function EditorRevisionBanner({
   pending,
   notice,
   onChanged,
+  onUseSnapshot,
 }: {
   type: RevisionContentType;
   contentId: string | null | undefined;
@@ -350,6 +418,8 @@ export function EditorRevisionBanner({
   notice?: string | null;
   /** Sau khi duyệt / khôi phục từ hộp lịch sử — form nên tải lại. */
   onChanged: (message: string) => void;
+  /** Khi biên tập viên chọn nạp một phiên bản cũ vào form để sửa tiếp. */
+  onUseSnapshot?: (revision: ContentRevisionItem) => void;
 }) {
   const user = useAuthSession();
   const isReviewer = Boolean(user && isReviewerRole(user.role));
@@ -418,6 +488,7 @@ export function EditorRevisionBanner({
             setHistoryOpen(false);
             onChanged(message);
           }}
+          onUseSnapshot={onUseSnapshot}
         />
       )}
     </div>

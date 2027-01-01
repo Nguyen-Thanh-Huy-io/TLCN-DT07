@@ -59,6 +59,8 @@ export interface TagItem {
 export interface LessonItem {
   /** Tên người tạo — chỉ có ở API danh sách; "—" với bài tạo trước khi lưu người tạo. */
   creatorName?: string;
+  /** Vai trò người tạo — dùng cho kiểm tra phân cấp lưu trữ ở CMS. */
+  creatorRole?: string | null;
   id: string;
   title: string;
   slug: string;

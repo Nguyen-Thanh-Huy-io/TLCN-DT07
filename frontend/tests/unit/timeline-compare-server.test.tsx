@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TimelineCompareView } from '@/components/timeline/TimelineCompareView';
+import type { PublicRelatedArticleChipDto } from '@/services/entities/landing.dto';
+import type { PublicTimelineCompareNodeItem } from '@/services/public/public-timeline-query.service';
 import type { Era } from '@/components/timeline/sk-adapter';
 
 const compareMock = vi.hoisted(() => vi.fn());
@@ -15,7 +17,21 @@ const REALMS = [
   { id: 'realm-world', slug: 'the-gioi', title: 'Thế giới', periodLabel: '', subEraCount: 0 },
 ];
 
-function makeItem(id: string, year: number, title: string) {
+function makeArticles(count: number, prefix: string): PublicRelatedArticleChipDto[] {
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `${prefix}-art-${idx + 1}`,
+    slug: `${prefix}-slug-${idx + 1}`,
+    title: `Bài viết ${prefix} #${idx + 1}`,
+    categoryName: 'Chuyên đề',
+  }));
+}
+
+function makeItem(
+  id: string,
+  year: number,
+  title: string,
+  overrides: Partial<PublicTimelineCompareNodeItem> = {},
+): PublicTimelineCompareNodeItem {
   return {
     id,
     title,
@@ -31,6 +47,7 @@ function makeItem(id: string, year: number, title: string) {
     topicId: null,
     topicName: null,
     primaryArticleSlug: null,
+    ...overrides,
   };
 }
 
@@ -192,6 +209,118 @@ describe('TimelineCompareView (server-driven)', () => {
       expect(compareMock).toHaveBeenLastCalledWith(
         expect.objectContaining({ leftScopeId: 'realm-vn', rightScopeId: 'realm-local' }),
       ),
+    );
+  });
+
+  it('hiển thị đúng "3 bài viết" và truyền đủ 3 bài vào onDetail.event.relatedArticles', async () => {
+    const articles = makeArticles(3, 'kp');
+    compareMock.mockResolvedValue({
+      totalYears: 1,
+      overlapYearsCount: 1,
+      offset: 0,
+      limit: 20,
+      hasMore: false,
+      rows: [
+        {
+          year: 1945,
+          yearLabel: '1945',
+          left: [
+            makeItem('multi-art-single', 1945, 'Mốc 3 bài viết đơn', {
+              primaryArticleSlug: articles[0].slug,
+              articleCount: 3,
+              articles,
+            }),
+          ],
+          right: [
+            makeItem('multi-art-list-1', 1945, 'Mốc 3 bài viết danh sách 1', {
+              primaryArticleSlug: articles[0].slug,
+              articleCount: 3,
+              articles,
+            }),
+            makeItem('multi-art-list-2', 1945, 'Mốc 1 bài viết danh sách 2', {
+              primaryArticleSlug: 'only-one',
+            }),
+          ],
+        },
+      ],
+    });
+
+    const onDetail = renderView();
+    const badges = await screen.findAllByText('3 bài viết');
+    expect(badges).toHaveLength(2);
+    expect(screen.getByText('1 bài viết')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Mốc 3 bài viết đơn').closest('[role="button"]')!);
+    expect(onDetail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          id: 'multi-art-single',
+          relatedArticles: articles,
+        }),
+      }),
+    );
+
+    fireEvent.click(screen.getByText('Mốc 3 bài viết danh sách 1').closest('[role="button"]')!);
+    expect(onDetail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          id: 'multi-art-list-1',
+          relatedArticles: articles,
+        }),
+      }),
+    );
+  });
+
+  it('hiển thị khoảng năm cho mốc nhiều năm khi dateLabel chưa chứa năm kết thúc và tránh lặp text', async () => {
+    compareMock.mockResolvedValue({
+      totalYears: 1,
+      overlapYearsCount: 1,
+      offset: 0,
+      limit: 20,
+      hasMore: false,
+      rows: [
+        {
+          year: -2879,
+          yearLabel: '2879 TCN',
+          left: [
+            makeItem('span-show-card', 1945, 'Kháng chiến chống Pháp', {
+              endYear: 1954,
+              dateLabel: '1945',
+            }),
+          ],
+          right: [
+            makeItem('span-hide-plain', -2879, 'Đã có năm kết thúc thường', {
+              endYear: -258,
+              dateLabel: '2879 – 258 TCN',
+            }),
+            makeItem('span-hide-dotted', -2879, 'Đã có năm kết thúc dấu chấm', {
+              endYear: -1790,
+              dateLabel: '2.879 – 1.790 TCN',
+            }),
+            makeItem('span-show-list', -2000, 'Chưa có năm kết thúc', {
+              endYear: -1500,
+              dateLabel: '2000 TCN',
+            }),
+          ],
+        },
+      ],
+    });
+
+    const onDetail = renderView();
+    await screen.findByText('Kháng chiến chống Pháp');
+    expect(screen.getByText('1945 – 1954')).toBeTruthy();
+    expect(screen.getByText('2000 TCN – 1500 TCN')).toBeTruthy();
+    expect(screen.queryByText('2879 TCN – 258 TCN')).toBeNull();
+    expect(screen.queryByText('2879 TCN – 1790 TCN')).toBeNull();
+
+    fireEvent.click(screen.getByText('Kháng chiến chống Pháp').closest('[role="button"]')!);
+    expect(onDetail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          endYear: 1954,
+          spanLabel: '1945 – 1954 · 9 năm',
+        }),
+      }),
     );
   });
 });

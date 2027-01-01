@@ -5,9 +5,12 @@ import {
   buildCompareScopeOptions,
   buildCompareScopeOptionsFromPeriods,
   buildCompareViewRows,
+  formatCompareYearSpan,
   mapCompareItemToDetailPayload,
   parseOptionalYear,
   resolveCompareCellDisplayKind,
+  resolveCompareNodeArticleCount,
+  resolveCompareOptionAncestorPath,
   resolveDefaultComparePair,
 } from '@/components/timeline/timeline-compare.util';
 import type { PublicPeriodDto } from '@/services/entities/landing.dto';
@@ -539,5 +542,125 @@ describe('timeline-compare.util & TimelineCompareView', () => {
       within(listbox).getByRole('button', { name: 'Thu gọn Lịch sử Địa phương Việt Nam' }),
     ).toBeTruthy();
     await screen.findByText('Mốc Alpha 1945 #1');
+  });
+
+  it('formats year spans, resolves article counts, and maps relatedArticles + spanLabel to detail payload', () => {
+    expect(formatCompareYearSpan(1945, null)).toBeNull();
+    expect(formatCompareYearSpan(1945, 1945)).toBeNull();
+    expect(formatCompareYearSpan(1945, 1940)).toBeNull();
+    expect(formatCompareYearSpan(1945, 1954)).toBe('1945 – 1954');
+    expect(formatCompareYearSpan(1945, 1954, true)).toBe('1945 – 1954 · 9 năm');
+    expect(formatCompareYearSpan(-1, 1, true)).toBe('1 TCN – 1 · 1 năm');
+    expect(formatCompareYearSpan(-2879, -258, true)).toBe('2879 TCN – 258 TCN · 2621 năm');
+
+    const articles = [
+      { id: 'a1', slug: 's1', title: 'Bài 1', categoryName: 'Chuyên đề' },
+      { id: 'a2', slug: 's2', title: 'Bài 2', categoryName: 'Chuyên đề' },
+      { id: 'a3', slug: 's3', title: 'Bài 3', categoryName: null },
+    ];
+    const multiItem = makeCompareItem('multi-1', -1, {
+      endYear: 1,
+      dateLabel: '1 TCN',
+      articleCount: 3,
+      articles,
+    });
+    expect(resolveCompareNodeArticleCount(multiItem)).toBe(3);
+    expect(resolveCompareNodeArticleCount(makeCompareItem('len-only', 1945, { articles }))).toBe(3);
+    expect(resolveCompareNodeArticleCount(makeCompareItem('slug-only', 1945))).toBe(1);
+    expect(
+      resolveCompareNodeArticleCount(
+        makeCompareItem('none', 1945, { primaryArticleSlug: null }),
+      ),
+    ).toBe(0);
+
+    const payload = mapCompareItemToDetailPayload(multiItem);
+    expect(payload.event.relatedArticles).toEqual(articles);
+    expect(payload.event.spanLabel).toBe('1 TCN – 1 · 1 năm');
+    expect(payload.event.endYear).toBe(1);
+
+    const singleYearPayload = mapCompareItemToDetailPayload(makeCompareItem('single-1', 1945));
+    expect(singleYearPayload.event.relatedArticles).toEqual([]);
+    expect(singleYearPayload.event.spanLabel).toBeUndefined();
+  });
+
+  it('exposes individual child timelines under topics with 2+ real timelines for direct search and selection', () => {
+    const realms = [
+      { id: 'tl-vn-root', topicId: 'topic-vn-root', slug: 'vn', title: 'Lịch sử Việt Nam', periodLabel: 'Bộ 15 tập', subEraCount: 2 },
+    ];
+    const makePeriod = (
+      id: string,
+      name: string,
+      parentId: string | null,
+      topicId: string | null,
+      topicName: string,
+      isVirtualTopic = false,
+    ): PublicPeriodDto => ({
+      id,
+      slug: id,
+      name,
+      parentId,
+      topicId,
+      topicName,
+      timeLabel: '',
+      summary: '',
+      eyebrow: null,
+      displayOrder: 0,
+      hasChildren: false,
+      coverImageUrl: null,
+      nodeCount: 0,
+      articleCount: 0,
+      isVirtualTopic,
+      children: [],
+    } as unknown as PublicPeriodDto);
+
+    const periods: PublicPeriodDto[] = [
+      makePeriod('tl-vn-root', 'Lịch sử Việt Nam', null, 'topic-vn-root', 'Lịch sử Việt Nam'),
+      // Chủ đề chỉ có 1 timeline thật -> giữ gọn, KHÔNG sinh dòng thời gian con
+      makePeriod('tl-solo', 'Dòng đơn lẻ', 'tl-vn-root', 'topic-solo', 'Thời kỳ Nguyên thủy'),
+      // Chủ đề có 2 timeline thật -> xổ thêm 2 dòng thời gian con bên dưới để search/chọn thẳng
+      makePeriod('tl-kccm-main', 'Kháng chiến chống Mỹ (Chính)', 'tl-vn-root', 'topic-kccm', 'Kháng chiến chống Mỹ & Đại thắng mùa Xuân 1975'),
+      makePeriod('tl-kccm-demo', 'Đối chiếu Việt Nam hiện đại (1945 – 1975)', 'tl-vn-root', 'topic-kccm', 'Kháng chiến chống Mỹ & Đại thắng mùa Xuân 1975'),
+    ];
+
+    const options = buildCompareScopeOptionsFromPeriods(periods, realms);
+    expect(options.map((o) => o.id)).toEqual([
+      'topic-vn-root',
+      'topic-solo',
+      'topic-kccm',
+      'tl-kccm-main',
+      'tl-kccm-demo',
+    ]);
+
+    const soloTopic = options.find((o) => o.id === 'topic-solo');
+    expect(soloTopic?.hasChildren).toBeUndefined();
+
+    const kccmTopic = options.find((o) => o.id === 'topic-kccm');
+    expect(kccmTopic?.hasChildren).toBe(true);
+
+    const demoChild = options.find((o) => o.id === 'tl-kccm-demo');
+    expect(demoChild).toMatchObject({
+      id: 'tl-kccm-demo',
+      parentId: 'topic-kccm',
+      title: 'Đối chiếu Việt Nam hiện đại (1945 – 1975)',
+      subtitle: 'Dòng thời gian',
+      depth: 2,
+    });
+
+    const filtered = filterAndFlattenHierarchy(options, {
+      query: 'doi chieu viet nam',
+      rootFilterId: HIERARCHY_ALL_ROOTS_ID,
+      expandedIds: new Set<string>(),
+    });
+    expect(filtered.matchedCount).toBe(1);
+    expect(filtered.visibleItems.map((item) => item.id)).toEqual([
+      'topic-vn-root',
+      'topic-kccm',
+      'tl-kccm-demo',
+    ]);
+
+    const optionById = new Map(options.map((o) => [o.id, o]));
+    expect(resolveCompareOptionAncestorPath('tl-kccm-demo', optionById)).toBe(
+      'Lịch sử Việt Nam › Kháng chiến chống Mỹ & Đại thắng mùa Xuân 1975',
+    );
   });
 });

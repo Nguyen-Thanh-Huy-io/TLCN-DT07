@@ -13,6 +13,7 @@ import { extractErrorMessage } from '@/services/api';
 import { useAuthSession } from '@/services/auth/use-auth-session';
 import { USER_ROLE } from '@/services/auth/public-auth.service';
 import { CmsAction, CmsResource, useCmsAccess } from '@/services/auth/use-cms-access';
+import { CmsContentPreviewModal, CmsPreviewKind } from '@/features/revisions/CmsContentPreviewModal';
 import { usePendingRevisionMap } from '@/features/revisions/usePendingRevisionMap';
 import { TimelineApiService, TopicApiService, type TimelineItem } from '@/services/entities/topic.service';
 import type { TopicItem } from '@/types/models';
@@ -76,6 +77,7 @@ export function TimelineList() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [deleting, setDeleting] = useState<TimelineItem | null>(null);
+  const [previewTimelineId, setPreviewTimelineId] = useState<string | null>(null);
 
   useRouteScrollRestoration(APP_ROUTES.TIMELINES.LIST, !loading);
 
@@ -346,6 +348,7 @@ export function TimelineList() {
                     onToggleCollapse={toggleNodeCollapse}
                     onCreateUnderTopic={(topicId) => navigateToCreate(topicId)}
                     onEditTimeline={(id) => navigateWithReturn(APP_ROUTES.TIMELINES.DETAIL(id))}
+                    onPreviewTimeline={(id) => setPreviewTimelineId(id)}
                     onDeleteTimeline={(tl) => setDeleting(tl)}
                   />
                 ))
@@ -376,6 +379,15 @@ export function TimelineList() {
         onConfirm={handleDelete}
         title={deleting?.title || ''}
         itemTypeLabel="dòng thời gian"
+      />
+      <CmsContentPreviewModal
+        isOpen={Boolean(previewTimelineId)}
+        kind={CmsPreviewKind.TIMELINE}
+        contentId={previewTimelineId}
+        onClose={() => setPreviewTimelineId(null)}
+        onChanged={() => {
+          void load();
+        }}
       />
     </div>
   );

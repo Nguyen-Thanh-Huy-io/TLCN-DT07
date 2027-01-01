@@ -1,18 +1,26 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, AlertTriangle, Plus } from 'lucide-react';
 import { ContentStatus } from '@/constants/enums';
 import { formatDraftSavedTime } from '@/hooks/useLocalDraftAutosave';
 import { EditorAccessDeniedView } from '@/components/common/EditorAccessDeniedView';
+import { ContentReviewWorkspaceModal } from '@/features/revisions/ContentReviewWorkspaceModal';
+import { resolveReviewPreviewModel } from '@/features/revisions/review-preview.registry';
 import {
   EditorRevisionBanner,
   RevisionHistoryModal,
 } from '@/features/revisions/RevisionPanels';
-import { TopicPicker } from '@/features/topics/components/TopicEditor';
+import { TopicPicker, type PickedTopic } from '@/features/topics/components/TopicEditor';
 import { USER_ROLE } from '@/services/auth/public-auth.service';
 import { useCmsAccess } from '@/services/auth/use-cms-access';
+import type {
+  TimelineMapPinItem,
+  TimelineMapRouteItem,
+  TimelineMapTerritoryItem,
+} from '@/services/entities/topic.service';
 import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
+import type { PendingTimelineMapDraft } from '../utils/timeline-map-proposal.util';
 import { TimelineMapPinsTab } from './TimelineMapPinsTab';
 import {
   TimelineCoverImageField,
@@ -21,8 +29,9 @@ import {
   TimelineNodeDraftCard,
   TimelineReadOnlyBanner,
 } from './TimelineEditorParts';
-import { TimelineEditorTab } from '../utils/timeline-editor.util';
+import { TimelineEditorTab, type NodeDraft } from '../utils/timeline-editor.util';
 import { useTimelineEditor } from '../hooks/useTimelineEditor';
+import { useTimelineMapData } from '../hooks/useTimelineMapData';
 
 const EMPTY_NODE_VALIDATION = {
   errors: {},
@@ -32,9 +41,156 @@ const EMPTY_NODE_VALIDATION = {
   hasOrderWarning: false,
 };
 
+interface LivePreviewSource {
+  readonly title: string;
+  readonly description: string;
+  readonly coverImageUrl: string;
+  readonly topic: PickedTopic | null;
+  readonly nodes: readonly NodeDraft[];
+  readonly mapPins?: readonly TimelineMapPinItem[];
+  readonly territories?: readonly TimelineMapTerritoryItem[];
+  readonly routes?: readonly TimelineMapRouteItem[];
+}
+
+function buildLivePreviewPayload(source: LivePreviewSource): Record<string, unknown> {
+  return {
+    title: source.title.trim() || 'Dòng thời gian mới',
+    description: source.description,
+    coverImageUrl: source.coverImageUrl,
+    topicId: source.topic?.id ?? null,
+    topic: source.topic ? { id: source.topic.id, name: source.topic.name } : null,
+    nodes: source.nodes.map((n) => ({
+      ...(n.id ? { id: n.id } : {}),
+      title: n.title.trim(),
+      description: n.description,
+      imageUrl: n.imageUrl,
+      dateText: n.dateText,
+      year: n.year,
+      month: n.month,
+      day: n.day,
+      endYear: n.endYear,
+      articles: n.linkedArticles.map((art) => ({
+        articleId: art.id,
+        article: { id: art.id, title: art.title },
+      })),
+    })),
+    ...(source.mapPins?.length ? { mapPins: source.mapPins } : {}),
+    ...(source.territories?.length ? { territories: source.territories } : {}),
+    ...(source.routes?.length ? { routes: source.routes } : {}),
+  };
+}
+
+interface LivePreviewModalProps {
+  readonly source: LivePreviewSource;
+  readonly subtitle?: string;
+  readonly publicHref: string | null;
+  readonly isPublished: boolean;
+  readonly loading?: boolean;
+  readonly onClose: () => void;
+}
+
+function LivePreviewModalShell({
+  source,
+  subtitle,
+  publicHref,
+  isPublished,
+  loading = false,
+  onClose,
+}: LivePreviewModalProps) {
+  const labels = source.topic ? { [source.topic.id]: source.topic.name } : undefined;
+  const previewModel = resolveReviewPreviewModel('TIMELINE', buildLivePreviewPayload(source), labels);
+  return (
+    <ContentReviewWorkspaceModal
+      isOpen
+      eyebrow="Xem trước dòng thời gian"
+      title={source.title.trim() || 'Dòng thời gian mới'}
+      subtitle={subtitle}
+      loading={loading}
+      previewModel={previewModel}
+      publicHref={publicHref}
+      isPublished={isPublished}
+      onClose={onClose}
+    />
+  );
+}
+
+function ExistingTimelineLivePreviewModal(
+  props: LivePreviewModalProps & {
+    readonly timelineId: string;
+    readonly proposeChangesOnly: boolean;
+    readonly refreshTick: number;
+    readonly snapshotMapOverride: PendingTimelineMapDraft | null;
+  },
+) {
+  const mapData = useTimelineMapData({
+    timelineId: props.timelineId,
+    loadBoundaries: false,
+    proposeChangesOnly: props.proposeChangesOnly,
+    refreshTick: props.refreshTick,
+    snapshotMapOverride: props.snapshotMapOverride,
+  });
+  return (
+    <LivePreviewModalShell
+      source={{
+        ...props.source,
+        mapPins: mapData.pins,
+        territories: mapData.hydratedTerritories,
+        routes: mapData.routes,
+      }}
+      subtitle={props.subtitle}
+      publicHref={props.publicHref}
+      isPublished={props.isPublished}
+      loading={mapData.loading}
+      onClose={props.onClose}
+    />
+  );
+}
+
+function TimelineLivePreviewModal({
+  timelineId,
+  status,
+  canPublish,
+  author,
+  savedSlug,
+  mapRefreshTick,
+  snapshotMapOverride,
+  source,
+  onClose,
+}: {
+  readonly timelineId?: string;
+  readonly status: ContentStatus;
+  readonly canPublish: boolean;
+  readonly author: { fullName?: string | null; username?: string | null } | null | undefined;
+  readonly savedSlug: string | null;
+  readonly mapRefreshTick: number;
+  readonly snapshotMapOverride: PendingTimelineMapDraft | null;
+  readonly source: LivePreviewSource;
+  readonly onClose: () => void;
+}) {
+  const subtitle = author
+    ? `Tác giả: ${author.fullName || author.username}`
+    : 'Bản xem trước trực tiếp (chưa lưu)';
+  const isPublished = status === ContentStatus.PUBLISHED;
+  const publicHref = savedSlug && isPublished ? PUBLIC_ROUTES.TIMELINE(savedSlug) : null;
+  const sharedProps = { source, subtitle, publicHref, isPublished, onClose };
+
+  return timelineId ? (
+    <ExistingTimelineLivePreviewModal
+      {...sharedProps}
+      timelineId={timelineId}
+      proposeChangesOnly={isPublished && !canPublish}
+      refreshTick={mapRefreshTick}
+      snapshotMapOverride={snapshotMapOverride}
+    />
+  ) : (
+    <LivePreviewModalShell {...sharedProps} />
+  );
+}
+
 export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const editor = useTimelineEditor(timelineId);
   const access = useCmsAccess();
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   if (editor.loading) {
     return <div className="p-10 text-center text-slate-500">Đang tải…</div>;
@@ -99,6 +255,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         onSave={(nextStatus, actionKey) => void editor.save(nextStatus, actionKey)}
         onArchiveStatus={(next, reason) => void editor.changeArchiveStatus(next, reason)}
         onOpenHistory={() => editor.setHistoryOpen(true)}
+        onPreview={() => setPreviewOpen(true)}
       />
 
       {isEditMode && editor.author && (
@@ -148,6 +305,26 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
             editor.handleRevisionChanged(message);
           }}
           onUseSnapshot={handleUseSnapshot}
+        />
+      )}
+
+      {previewOpen && (
+        <TimelineLivePreviewModal
+          timelineId={timelineId}
+          status={editor.status as ContentStatus}
+          canPublish={editor.canPublish}
+          author={editor.author}
+          savedSlug={editor.savedSlug}
+          mapRefreshTick={editor.mapRefreshTick}
+          snapshotMapOverride={editor.snapshotMapOverride}
+          source={{
+            title: editor.title,
+            description: editor.description,
+            coverImageUrl: editor.coverImageUrl,
+            topic: editor.topic,
+            nodes: editor.nodes,
+          }}
+          onClose={() => setPreviewOpen(false)}
         />
       )}
 

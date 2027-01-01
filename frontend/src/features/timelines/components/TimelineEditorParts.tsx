@@ -3,7 +3,7 @@
 import React from 'react';
 import {
   AlertCircle, AlertTriangle, ArrowDown, ArrowLeft, ArrowUp,
-  CheckCircle2, ExternalLink, History, MapPin, Save, Trash2, Upload,
+  CheckCircle2, ExternalLink, Eye, History, MapPin, Save, Trash2, Upload,
 } from 'lucide-react';
 import { ContentStatus } from '@/constants/enums';
 import type { ContentStatusValue } from '@/services/entities/article.service';
@@ -94,6 +94,7 @@ export function TimelineEditorToolbar({
   onSave,
   onArchiveStatus,
   onOpenHistory,
+  onPreview,
 }: {
   title: string;
   timelineId?: string;
@@ -111,6 +112,7 @@ export function TimelineEditorToolbar({
   onSave: (nextStatus?: ContentStatusValue, actionKey?: TimelineSaveAction) => void;
   onArchiveStatus?: (nextStatus: ContentStatusValue, archiveReason?: string) => void;
   onOpenHistory: () => void;
+  onPreview?: () => void;
 }) {
   const isPublished = status === ContentStatus.PUBLISHED;
   const effectiveCanArchive = canArchive ?? isReviewer;
@@ -138,6 +140,15 @@ export function TimelineEditorToolbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {onPreview && (
+          <button
+            type="button"
+            onClick={onPreview}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+          >
+            <Eye size={14} /> Xem trước
+          </button>
+        )}
         {timelineId && isPublished && (
           <button
             type="button"

@@ -30,10 +30,14 @@ vi.mock('@/services/auth/use-cms-access', () => ({
   CmsResource: { TIMELINE: 'timeline' },
   useCmsAccess: () => ({ can: () => false }),
 }));
-vi.mock('@/services/entities/topic.service', () => ({
-  TimelineApiService: { list: listMock, remove: vi.fn() },
-  TopicApiService: { getTopicTree: vi.fn().mockResolvedValue([]) },
-}));
+vi.mock('@/services/entities/topic.service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/entities/topic.service')>();
+  return {
+    ...actual,
+    TimelineApiService: { list: listMock, remove: vi.fn() },
+    TopicApiService: { getTopicTree: vi.fn().mockResolvedValue([]) },
+  };
+});
 vi.mock('@/features/timelines/components/TimelineTreeRow', () => ({
   TimelineTreeRow: () => null,
 }));

@@ -8,6 +8,7 @@ import {
   fetchProxyJsonOrThrow,
   PUBLIC_PROXY_PATHS,
 } from './public-content.http';
+import type { PublicRelatedArticleChipDto } from '@/services/entities/landing.dto';
 import type { PublicTimelineNode } from './public-timeline.service';
 
 export enum TimelineCompareMode {
@@ -51,6 +52,8 @@ export interface PublicTimelineCompareNodeItem {
   topicId: string | null;
   topicName: string | null;
   primaryArticleSlug: string | null;
+  articleCount?: number;
+  articles?: PublicRelatedArticleChipDto[];
 }
 
 export type PublicTimelineSearchNodeItem = PublicTimelineCompareNodeItem;

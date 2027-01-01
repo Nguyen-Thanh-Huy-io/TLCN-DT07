@@ -213,6 +213,8 @@ describe('Timeline neo theo cây Topic (Wave 4)', () => {
     const fromPeriods = buildCompareScopeOptionsFromPeriods(periods, summaries);
     expect(fromPeriods.map((o) => [o.id, o.title, o.depth])).toEqual([
       ['topic-vn', 'Lịch sử Việt Nam', 0],
+      ['tl-123', '123', 1],
+      ['tl-ooo', 'ooo', 1],
       ['topic-ancient', 'Lịch sử Cổ đại & Trung đại', 1],
       ['topic-primitive', 'Thời kỳ Nguyên thủy', 2],
     ]);

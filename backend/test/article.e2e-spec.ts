@@ -261,12 +261,22 @@ describe('Article E2E — duyệt 2 người, công khai, lưu trữ', () => {
       ).toBe(true);
     });
 
-    it('biên tập viên không sửa bài đang lưu trữ', async () => {
-      const res = await http()
+    it('chủ sở hữu được sửa nội dung bài đang lưu trữ (giữ nguyên ARCHIVED) nhưng không tự xuất bản lại; biên tập viên khác bị chặn (403)', async () => {
+      const ownerEdit = await http()
         .patch(`/articles/${articleId}`)
         .set('Authorization', editor.auth)
-        .send({ summary: 'sửa thử' });
-      expect(res.status).toBe(403);
+        .send({ summary: 'sửa lại để gửi duyệt' });
+      expect(ownerEdit.status).toBe(200);
+      expect(ownerEdit.body.data.status).toBe(ContentStatus.ARCHIVED);
+
+      const ownerPublish = await setStatus(editor, ContentStatus.PUBLISHED);
+      expect(ownerPublish.status).toBe(403);
+
+      const otherEdit = await http()
+        .patch(`/articles/${articleId}`)
+        .set('Authorization', otherEditor.auth)
+        .send({ summary: 'sửa ké bài lưu trữ' });
+      expect(otherEdit.status).toBe(403);
     });
 
     it('từ lưu trữ không khôi phục về nháp được', async () => {

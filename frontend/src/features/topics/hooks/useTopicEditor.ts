@@ -331,39 +331,42 @@ export function useTopicEditor(topicId?: string) {
     setDependentsModal((prev) => ({ ...prev, isOpen: false }));
   };
 
-  /** Lưu trữ / xuất bản lại: ở lại trang và nạp lại trạng thái mới. */
+function getTopicArchiveCopy(isArchiving: boolean) {
+  return isArchiving
+    ? {
+        successTitle: 'Đã lưu trữ chủ đề',
+        errorTitle: 'Lưu trữ chủ đề thất bại',
+        errorFallback: 'Không thể lưu trữ chủ đề.',
+      }
+    : {
+        successTitle: 'Đã xuất bản lại chủ đề',
+        errorTitle: 'Xuất bản lại chủ đề thất bại',
+        errorFallback: 'Không thể xuất bản lại chủ đề.',
+      };
+}
+
+  /** Lưu trữ / xuất bản lại: gửi gọn `{ status, archiveReason? }`, ở lại trang và nạp lại trạng thái mới. */
   const changeArchiveStatus = async (next: ContentStatus, archiveReason?: string) => {
     if (!isEditMode || !topicId) return;
-    if (next !== ContentStatus.ARCHIVED) {
-      setActionLoading(true);
-      const saved = await saveWithStatus(next);
-      setActionLoading(false);
-      if (saved) setReloadKey((k) => k + 1);
-      return;
-    }
+    const isArchiving = next === ContentStatus.ARCHIVED;
+    const copy = getTopicArchiveCopy(isArchiving);
+    const trimmedReason = archiveReason?.trim();
+    const payload = trimmedReason ? { status: next, archiveReason: trimmedReason } : { status: next };
 
     setActionLoading(true);
     try {
-      const saved = await TopicApiService.updateTopic(topicId, {
-        name: name.trim(),
-        description: description.trim() || undefined,
-        coverImageUrl: coverImageUrl.trim() || undefined,
-        parentId: parentId || null,
-        displayOrder: Number(displayOrder || 0),
-        status: next,
-        ...(archiveReason ? { archiveReason } : {}),
-      });
+      const saved = await TopicApiService.updateTopic(topicId, payload);
       if (isRevisionPending(saved)) {
         setPendingRevision(saved.revision);
         setRevisionNotice(saved.message);
         appToast.success('Đã gửi bản sửa chờ duyệt', saved.message);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
-        appToast.success('Đã lưu trữ chủ đề', name.trim());
+        appToast.success(copy.successTitle, name.trim());
         setReloadKey((k) => k + 1);
       }
     } catch (err) {
-      if (isTopicHasDependentsError(err)) {
+      if (isArchiving && isTopicHasDependentsError(err)) {
         await openDependentsForBlockedAction(
           topicId,
           TOPIC_DEPENDENT_ACTION.ARCHIVE,
@@ -371,7 +374,7 @@ export function useTopicEditor(topicId?: string) {
           'Không thể lưu trữ chủ đề do còn mục phụ thuộc.',
         );
       } else {
-        appToast.error('Lưu trữ chủ đề thất bại', extractErrorMessage(err, 'Không thể lưu trữ chủ đề.'));
+        appToast.error(copy.errorTitle, extractErrorMessage(err, copy.errorFallback));
       }
     } finally {
       setActionLoading(false);
@@ -477,6 +480,25 @@ export function useTopicEditor(topicId?: string) {
     setReloadKey((k) => k + 1);
   };
 
+  const applySnapshotToForm = (rev: ContentRevisionItem) => {
+    const p = (rev.payload ?? {}) as Record<string, unknown>;
+    if (typeof p.name === 'string') setName(p.name);
+    if (p.description !== undefined) {
+      setDescription(typeof p.description === 'string' ? p.description : '');
+    }
+    if (p.parentId !== undefined) {
+      setParentId(typeof p.parentId === 'string' ? p.parentId : '');
+    }
+    if (p.coverImageUrl !== undefined) {
+      setCoverImageUrl(typeof p.coverImageUrl === 'string' ? p.coverImageUrl : '');
+    }
+    if (typeof p.displayOrder === 'number') setDisplayOrder(p.displayOrder);
+    setRevisionNotice(
+      `Đã nạp nội dung từ phiên bản v${rev.version} — hãy chỉnh sửa thêm rồi bấm Lưu để gửi bản sửa chờ duyệt.`,
+    );
+    appToast.info('Đã nạp phiên bản cũ', `Phiên bản v${rev.version}`);
+  };
+
   return {
     isEditMode,
     isReviewer,
@@ -495,6 +517,7 @@ export function useTopicEditor(topicId?: string) {
     pendingRevision,
     revisionNotice,
     onRevisionChanged,
+    applySnapshotToForm,
     parentBreadcrumb,
     orderExplanationText,
     previewTimeline,

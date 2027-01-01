@@ -21,7 +21,10 @@ import {
   CmsContentPreviewModal,
   CmsPreviewKind,
 } from '@/features/revisions/CmsContentPreviewModal';
-import type { LinkedArticleDraft } from '../utils/timeline-editor.util';
+import {
+  getLinkedArticleStatusBadge,
+  type LinkedArticleDraft,
+} from '../utils/timeline-editor.util';
 
 const FIELD_LABEL_CLS = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-600';
 const FIELD_INPUT_CLS =
@@ -254,10 +257,16 @@ export function TimelineNodeArticlesField({
       </label>
       {linkedArticles.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
-          {linkedArticles.map((art) => (
+          {linkedArticles.map((art) => {
+            const statusBadge = getLinkedArticleStatusBadge(art.status);
+            return (
             <span
               key={art.id}
-              className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700"
+              className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium ${
+                statusBadge
+                  ? 'border-amber-300 bg-amber-50/90 text-amber-950'
+                  : 'border-slate-200 bg-slate-50 text-slate-700'
+              }`}
             >
               <button
                 type="button"
@@ -273,6 +282,14 @@ export function TimelineNodeArticlesField({
                   aria-hidden="true"
                 />
               </button>
+              {statusBadge && (
+                <span
+                  title={statusBadge.title}
+                  className="shrink-0 rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-900"
+                >
+                  {statusBadge.label}
+                </span>
+              )}
               <a
                 href={APP_ROUTES.ARTICLES.DETAIL(art.id)}
                 target="_blank"
@@ -294,7 +311,8 @@ export function TimelineNodeArticlesField({
                 </button>
               )}
             </span>
-          ))}
+            );
+          })}
         </div>
       )}
       {searchBox}

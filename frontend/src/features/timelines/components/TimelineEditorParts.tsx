@@ -92,6 +92,7 @@ export function TimelineEditorToolbar({
   savingAction,
   onBack,
   onSave,
+  onArchiveStatus,
   onOpenHistory,
 }: {
   title: string;
@@ -108,6 +109,7 @@ export function TimelineEditorToolbar({
   savingAction: TimelineSaveAction | null;
   onBack: () => void;
   onSave: (nextStatus?: ContentStatusValue, actionKey?: TimelineSaveAction) => void;
+  onArchiveStatus?: (nextStatus: ContentStatusValue, archiveReason?: string) => void;
   onOpenHistory: () => void;
 }) {
   const isPublished = status === ContentStatus.PUBLISHED;
@@ -222,13 +224,49 @@ export function TimelineEditorToolbar({
             )}
           </>
         )}
+        {isArchived && canEdit && (
+          <>
+            <LoadingButton
+              variant={LoadingButtonVariant.SECONDARY}
+              loading={savingAction === TimelineSaveAction.SAVE}
+              loadingText="Đang lưu..."
+              disabled={saving}
+              icon={<Save size={15} />}
+              onClick={() => onSave(undefined, TimelineSaveAction.SAVE)}
+              className="!h-9 !text-xs sm:!text-sm"
+            >
+              Lưu thay đổi
+            </LoadingButton>
+            {!canPublish && (
+              <LoadingButton
+                variant={LoadingButtonVariant.PRIMARY}
+                loading={savingAction === TimelineSaveAction.PENDING_REVIEW}
+                loadingText="Đang gửi duyệt..."
+                disabled={saving}
+                icon={<Upload size={15} />}
+                onClick={() =>
+                  onSave(ContentStatus.PENDING_REVIEW, TimelineSaveAction.PENDING_REVIEW)
+                }
+                className="!h-9 !text-xs sm:!text-sm"
+              >
+                Gửi duyệt lại
+              </LoadingButton>
+            )}
+          </>
+        )}
         {timelineId && effectiveCanArchive && (
           <ArchiveStatusButton
             status={status}
             isReviewer={effectiveCanArchive}
             disabled={saving}
             loading={savingAction === TimelineSaveAction.ARCHIVE}
-            onChangeStatus={(next) => onSave(next, TimelineSaveAction.ARCHIVE)}
+            itemTitle={title}
+            promptReason
+            onChangeStatus={(next, reason) =>
+              onArchiveStatus
+                ? onArchiveStatus(next, reason)
+                : onSave(next, TimelineSaveAction.ARCHIVE)
+            }
           />
         )}
       </div>
@@ -472,7 +510,10 @@ export function TimelineNodeDraftCard({
             <NodeArticleSearchBox
               onPick={(a) => {
                 if (n.linkedArticles.some((x) => x.id === a.id)) return;
-                const next = [...n.linkedArticles, { id: a.id, title: a.title }];
+                const next = [
+                  ...n.linkedArticles,
+                  { id: a.id, title: a.title, status: a.status },
+                ];
                 onUpdate(n.key, {
                   linkedArticles: next,
                   articleId: next[0]?.id ?? null,

@@ -4,8 +4,15 @@ import React from 'react';
 import { AlertCircle, AlertTriangle, Plus } from 'lucide-react';
 import { ContentStatus } from '@/constants/enums';
 import { formatDraftSavedTime } from '@/hooks/useLocalDraftAutosave';
-import { RevisionHistoryModal } from '@/features/revisions/RevisionPanels';
+import { EditorAccessDeniedView } from '@/components/common/EditorAccessDeniedView';
+import {
+  EditorRevisionBanner,
+  RevisionHistoryModal,
+} from '@/features/revisions/RevisionPanels';
 import { TopicPicker } from '@/features/topics/components/TopicEditor';
+import { USER_ROLE } from '@/services/auth/public-auth.service';
+import { useCmsAccess } from '@/services/auth/use-cms-access';
+import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import { TimelineMapPinsTab } from './TimelineMapPinsTab';
 import {
   TimelineCoverImageField,
@@ -27,6 +34,7 @@ const EMPTY_NODE_VALIDATION = {
 
 export function TimelineEditor({ timelineId }: { timelineId?: string }) {
   const editor = useTimelineEditor(timelineId);
+  const access = useCmsAccess();
 
   if (editor.loading) {
     return <div className="p-10 text-center text-slate-500">Đang tải…</div>;
@@ -43,6 +51,28 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
     ? editor.validation.publishTopicError
     : null;
   const isEditMode = Boolean(timelineId);
+  const handleUseSnapshot =
+    editor.canEditCurrent && !editor.isReviewer ? editor.applySnapshotToForm : undefined;
+
+  if (
+    isEditMode &&
+    !editor.error &&
+    editor.isReadOnly &&
+    access.user?.role === USER_ROLE.MODERATOR
+  ) {
+    return (
+      <EditorAccessDeniedView
+        entityLabel="Dòng thời gian"
+        backLabel="Quay lại danh sách dòng thời gian"
+        publicHref={
+          editor.savedSlug && editor.status === ContentStatus.PUBLISHED
+            ? PUBLIC_ROUTES.TIMELINE(editor.savedSlug)
+            : null
+        }
+        onBack={editor.goBack}
+      />
+    );
+  }
 
   return (
     <div
@@ -67,6 +97,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
         savingAction={editor.savingAction}
         onBack={editor.goBack}
         onSave={(nextStatus, actionKey) => void editor.save(nextStatus, actionKey)}
+        onArchiveStatus={(next, reason) => void editor.changeArchiveStatus(next, reason)}
         onOpenHistory={() => editor.setHistoryOpen(true)}
       />
 
@@ -114,9 +145,21 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
           onClose={() => editor.setHistoryOpen(false)}
           onChanged={(message) => {
             editor.setHistoryOpen(false);
-            editor.setNotice(message);
-            void editor.load(timelineId);
+            editor.handleRevisionChanged(message);
           }}
+          onUseSnapshot={handleUseSnapshot}
+        />
+      )}
+
+      {timelineId && (
+        <EditorRevisionBanner
+          type="TIMELINE"
+          contentId={timelineId}
+          status={editor.status}
+          pending={editor.pendingRevision}
+          notice={editor.notice}
+          onChanged={editor.handleRevisionChanged}
+          onUseSnapshot={handleUseSnapshot}
         />
       )}
 
@@ -126,6 +169,15 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
           className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
         >
           <strong className="block font-bold">Lý do từ chối từ Người duyệt:</strong>
+          <p className="mt-1 whitespace-pre-line">{editor.rejectionReason}</p>
+        </div>
+      )}
+      {editor.status === ContentStatus.ARCHIVED && editor.rejectionReason && (
+        <div
+          role="status"
+          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900"
+        >
+          <strong className="block font-bold">Lý do lưu trữ:</strong>
           <p className="mt-1 whitespace-pre-line">{editor.rejectionReason}</p>
         </div>
       )}
@@ -154,9 +206,15 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
           lockedForEditor={editor.isReadOnly}
           timelineStatus={editor.status}
           timelineNodes={editor.timelineNodeRefs}
+          proposeChangesOnly={
+            editor.status === ContentStatus.PUBLISHED && !editor.canPublish
+          }
+          refreshTick={editor.mapRefreshTick}
+          snapshotMapOverride={editor.snapshotMapOverride}
+          onRevisionProposed={editor.handleMapRevisionProposed}
         />
       ) : (
-        <fieldset disabled={editor.isArchived || editor.isReadOnly} className="space-y-4">
+        <fieldset disabled={editor.isReadOnly} className="space-y-4">
           <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className={label}>Tiêu đề *</label>
@@ -202,7 +260,7 @@ export function TimelineEditor({ timelineId }: { timelineId?: string }) {
               <TimelineCoverImageField
                 value={editor.coverImageUrl}
                 onChange={editor.setCoverImageUrl}
-                disabled={editor.isArchived || editor.saving}
+                disabled={editor.isReadOnly || editor.saving}
                 onError={editor.setError}
               />
             </div>

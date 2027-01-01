@@ -29,7 +29,34 @@ export enum TimelineSaveAction {
 export const TIMELINE_SAVE_ERROR_TITLE = 'Lưu dòng thời gian thất bại';
 export const TIMELINE_SAVE_FAILED_MSG = 'Lưu dòng thời gian thất bại.';
 
-export type LinkedArticleDraft = { id: string; title: string };
+export type LinkedArticleDraft = {
+  id: string;
+  title: string;
+  status?: ContentStatusValue;
+};
+
+export interface LinkedArticleStatusBadge {
+  label: string;
+  title: string;
+}
+
+export function getLinkedArticleStatusBadge(
+  status?: ContentStatusValue | null,
+): LinkedArticleStatusBadge | null {
+  if (!status || status === ContentStatus.PUBLISHED) return null;
+  if (status === ContentStatus.ARCHIVED) {
+    return {
+      label: 'Đã lưu trữ',
+      title:
+        'Bài viết đang ở trạng thái Lưu trữ — sẽ tạm ẩn trên trang công khai cho đến khi xuất bản lại.',
+    };
+  }
+  return {
+    label: 'Chưa xuất bản',
+    title: 'Bài viết chưa xuất bản — sẽ chưa hiển thị trên trang công khai.',
+  };
+}
+
 export type NodeDraft = TimelineNodeItem & { key: string; linkedArticles: LinkedArticleDraft[] };
 
 let keySeq = 0;
@@ -127,57 +154,81 @@ export function resolvePickedTopic(detail: TimelineItem): PickedTopic | null {
     : null;
 }
 
-function collectNodeArticleTitles(titles: Map<string, string>, node: TimelineNodeItem): void {
+type KnownArticleMeta = { title: string; status?: ContentStatusValue };
+
+function collectNodeArticleMeta(meta: Map<string, KnownArticleMeta>, node: TimelineNodeItem): void {
   for (const link of node.articles ?? []) {
     if (link?.article?.id && link.article.title) {
-      titles.set(link.article.id, link.article.title);
+      meta.set(link.article.id, {
+        title: link.article.title,
+        status: link.article.status,
+      });
     }
   }
   if (node.article?.id && node.article.title) {
-    titles.set(node.article.id, node.article.title);
+    meta.set(node.article.id, {
+      title: node.article.title,
+      status: node.article.status,
+    });
   }
 }
 
-function buildKnownArticleTitles(
+function buildKnownArticleMeta(
   previousDrafts?: readonly NodeDraft[],
   referenceNodes?: readonly TimelineNodeItem[],
-): Map<string, string> {
-  const titles = new Map<string, string>();
+): Map<string, KnownArticleMeta> {
+  const meta = new Map<string, KnownArticleMeta>();
   for (const draft of previousDrafts ?? []) {
     for (const art of draft.linkedArticles) {
-      if (art.id && art.title) titles.set(art.id, art.title);
+      if (art.id && art.title) {
+        meta.set(art.id, { title: art.title, status: art.status });
+      }
     }
   }
   for (const node of referenceNodes ?? []) {
-    collectNodeArticleTitles(titles, node);
+    collectNodeArticleMeta(meta, node);
   }
-  return titles;
+  return meta;
 }
 
 function resolveLinkedArticleDrafts(
   node: TimelineNodeItem,
   prevDraft: NodeDraft | undefined,
-  knownTitles: ReadonlyMap<string, string>,
+  knownMeta: ReadonlyMap<string, KnownArticleMeta>,
 ): LinkedArticleDraft[] {
-  const localTitles = new Map(knownTitles);
-  collectNodeArticleTitles(localTitles, node);
+  const localMeta = new Map(knownMeta);
+  collectNodeArticleMeta(localMeta, node);
 
   if (Array.isArray(node.articleIds) && node.articleIds.length > 0) {
     return node.articleIds
       .filter((id): id is string => Boolean(id))
-      .map((id) => ({
-        id,
-        title: localTitles.get(id) ?? `Bài viết (${id.slice(0, 8)})`,
-      }));
+      .map((id) => {
+        const entry = localMeta.get(id);
+        return {
+          id,
+          title: entry?.title ?? `Bài viết (${id.slice(0, 8)})`,
+          ...(entry?.status ? { status: entry.status } : {}),
+        };
+      });
   }
 
   const fromJoin = (node.articles ?? [])
     .filter((l) => Boolean(l?.article?.id))
-    .map((l) => ({ id: l.article.id, title: l.article.title }));
+    .map((l) => ({
+      id: l.article.id,
+      title: l.article.title,
+      ...(l.article.status ? { status: l.article.status } : {}),
+    }));
   if (fromJoin.length > 0) return fromJoin;
 
   if (node.article?.id) {
-    return [{ id: node.article.id, title: node.article.title }];
+    return [
+      {
+        id: node.article.id,
+        title: node.article.title,
+        ...(node.article.status ? { status: node.article.status } : {}),
+      },
+    ];
   }
 
   if (
@@ -197,12 +248,12 @@ export function mapTimelineNodesToDrafts(
   previousDrafts?: readonly NodeDraft[],
   referenceNodes?: readonly TimelineNodeItem[],
 ): NodeDraft[] {
-  const knownTitles = buildKnownArticleTitles(previousDrafts, referenceNodes);
+  const knownMeta = buildKnownArticleMeta(previousDrafts, referenceNodes);
   return (items ?? []).map((n, idx) => {
     const prevDraft =
       (n.id ? previousDrafts?.find((prev) => prev.id === n.id) : undefined) ??
       previousDrafts?.[idx];
-    const linkedArticles = resolveLinkedArticleDrafts(n, prevDraft, knownTitles);
+    const linkedArticles = resolveLinkedArticleDrafts(n, prevDraft, knownMeta);
     return { ...n, key: prevDraft?.key ?? newKey(), linkedArticles };
   });
 }

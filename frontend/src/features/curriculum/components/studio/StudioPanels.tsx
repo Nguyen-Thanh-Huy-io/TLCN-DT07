@@ -18,7 +18,7 @@ interface LearningPathToolbarProps {
   onBackToList: () => void;
   onOpenEditPath: () => void;
   onOpenCreateLesson: () => void;
-  onChangePathStatus: (next: ContentStatus) => void;
+  onChangePathStatus: (next: ContentStatus, archiveReason?: string) => void;
   onDeletePath?: () => void;
   /** Chỉ tác giả tạo lộ trình mới được sửa/xóa/thêm bài/gửi duyệt. */
   isOwner: boolean;
@@ -39,7 +39,7 @@ function DraftPathActionButton({
   inDraftTrack: boolean;
   canPublish: boolean;
   actionLoading: boolean;
-  onChangePathStatus: (next: ContentStatus) => void;
+  onChangePathStatus: (next: ContentStatus, archiveReason?: string) => void;
   onBackToList: () => void;
 }) {
   if (inDraftTrack) {
@@ -85,11 +85,22 @@ function PathStatusActions({
   inDraftTrack: boolean;
   canPublish: boolean;
   actionLoading: boolean;
-  onChangePathStatus: (next: ContentStatus) => void;
+  onChangePathStatus: (next: ContentStatus, archiveReason?: string) => void;
   onBackToList: () => void;
 }) {
   if (status === ContentStatus.ARCHIVED) {
-    return null;
+    if (canPublish) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => onChangePathStatus(ContentStatus.PENDING_REVIEW)}
+        disabled={actionLoading}
+        className="!h-8 !text-xs !px-3 font-semibold rounded-lg flex items-center gap-1.5 bg-slate-900 text-white hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
+      >
+        <Icon name={IconName.CHECK} size={13} />
+        <span>Gửi duyệt lại</span>
+      </button>
+    );
   }
   if (status === ContentStatus.DRAFT || status === ContentStatus.REJECTED) {
     return (
@@ -241,6 +252,8 @@ export function LearningPathToolbar({
             isReviewer={effectiveCanArchive}
             disabled={actionLoading}
             confirmMessage={archiveConfirmMessage}
+            itemTitle={currentPath.title}
+            promptReason
             onChangeStatus={onChangePathStatus}
             className="secondary-button !h-8 !text-xs !px-3"
           />
@@ -282,6 +295,18 @@ export function LearningPathToolbar({
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-rose-600" />
           <p className="whitespace-pre-line break-words">
             <strong className="font-semibold">Lý do từ chối:</strong>{' '}
+            {currentPath.rejectionReason}
+          </p>
+        </div>
+      )}
+      {currentPath.status === ContentStatus.ARCHIVED && currentPath.rejectionReason && (
+        <div
+          role="status"
+          className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
+        >
+          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600" />
+          <p className="whitespace-pre-line break-words">
+            <strong className="font-semibold">Lý do lưu trữ:</strong>{' '}
             {currentPath.rejectionReason}
           </p>
         </div>

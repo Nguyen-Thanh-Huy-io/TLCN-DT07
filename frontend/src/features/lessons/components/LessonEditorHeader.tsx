@@ -11,6 +11,7 @@ import { LessonHeaderActions } from './LessonHeaderActions';
 
 interface LessonEditorHeaderProps {
   lessonId: string | null;
+  lessonTitle?: string;
   status: ContentStatus;
   isReviewer: boolean;
   canPublish?: boolean;
@@ -29,7 +30,7 @@ interface LessonEditorHeaderProps {
   assigneeName: string;
   assigneeRoleLabel: string;
   onSaveLesson: (nextStatus: ContentStatus) => void;
-  onChangeArchiveStatus?: (nextStatus: ContentStatus) => void;
+  onChangeArchiveStatus?: (nextStatus: ContentStatus, archiveReason?: string) => void;
   onOpenSidePanel: () => void;
   onOpenCurriculumPreview: () => void;
   onRestoreDraft: () => void;
@@ -49,6 +50,7 @@ const MAIN_TAB_INACTIVE_CLASS = 'text-slate-600 hover:text-slate-900';
  * thao tác phụ (lưu nháp, toàn màn hình, trợ lý cây tri thức, khôi phục bản nháp). */
 export function LessonEditorHeader({
   lessonId,
+  lessonTitle,
   status,
   isReviewer,
   canPublish = false,
@@ -148,6 +150,7 @@ export function LessonEditorHeader({
       {/* Khối bên phải: Cụm công cụ kiểu Sanity (Cảnh báo, Trợ giúp, Phân công, Pill Trạng thái, Lưu, Gửi duyệt, •••) */}
       <LessonHeaderActions
         lessonId={lessonId}
+        lessonTitle={lessonTitle}
         status={status}
         isReviewer={isReviewer}
         canPublish={canPublish}

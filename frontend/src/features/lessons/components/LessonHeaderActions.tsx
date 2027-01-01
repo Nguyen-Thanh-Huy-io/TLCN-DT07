@@ -44,6 +44,7 @@ const ICON_BTN_IDLE = 'text-slate-600 hover:bg-slate-100 hover:text-slate-900';
 
 export interface LessonHeaderActionsProps {
   lessonId: string | null;
+  lessonTitle?: string;
   status: ContentStatus;
   isReviewer: boolean;
   canPublish?: boolean;
@@ -58,7 +59,7 @@ export interface LessonHeaderActionsProps {
   assigneeName: string;
   assigneeRoleLabel: string;
   onSaveLesson: (nextStatus: ContentStatus) => void;
-  onChangeArchiveStatus?: (nextStatus: ContentStatus) => void;
+  onChangeArchiveStatus?: (nextStatus: ContentStatus, archiveReason?: string) => void;
   onOpenSidePanel: () => void;
   onOpenCurriculumPreview: () => void;
   onRestoreDraft: () => void;
@@ -185,6 +186,38 @@ function LessonPrimaryActionButtons({
       </LoadingButton>
     );
   }
+  if (status === ContentStatus.ARCHIVED) {
+    return (
+      <>
+        <LoadingButton
+          id="btn-header-draft"
+          variant={LoadingButtonVariant.SECONDARY}
+          loading={saving}
+          loadingText="Đang lưu..."
+          spinnerSize={14}
+          className="!h-8 !text-xs !px-3 cursor-pointer font-semibold"
+          onClick={() => onSaveLesson(ContentStatus.ARCHIVED)}
+        >
+          Lưu thay đổi
+        </LoadingButton>
+        {!canPublish && (
+          <LoadingButton
+            id="btn-header-submit"
+            variant={LoadingButtonVariant.PRIMARY}
+            loading={saving}
+            loadingText="Đang gửi duyệt..."
+            spinnerSize={14}
+            title={submitHint}
+            icon={!canSubmit ? <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" /> : undefined}
+            className="!h-8 !text-xs !px-3.5 cursor-pointer font-bold flex items-center gap-1.5"
+            onClick={() => onSaveLesson(ContentStatus.PENDING_REVIEW)}
+          >
+            Gửi duyệt lại
+          </LoadingButton>
+        )}
+      </>
+    );
+  }
   const primaryStatus = canPublish
     ? ContentStatus.PUBLISHED
     : ContentStatus.PENDING_REVIEW;
@@ -225,6 +258,7 @@ function LessonPrimaryActionButtons({
  */
 export function LessonHeaderActions({
   lessonId,
+  lessonTitle,
   status,
   isReviewer,
   canPublish = false,
@@ -348,12 +382,16 @@ export function LessonHeaderActions({
           status={status}
           isReviewer={isReviewer}
           disabled={saving}
-          onChangeStatus={onChangeArchiveStatus ?? onSaveLesson}
+          itemTitle={lessonTitle}
+          promptReason
+          onChangeStatus={(next, reason) =>
+            onChangeArchiveStatus ? onChangeArchiveStatus(next, reason) : onSaveLesson(next)
+          }
           className="secondary-button !h-8 !text-xs !px-2.5"
         />
       )}
 
-      {canEdit && status !== ContentStatus.ARCHIVED && (
+      {canEdit && (
         <LessonPrimaryActionButtons
           status={status}
           canPublish={canPublish}

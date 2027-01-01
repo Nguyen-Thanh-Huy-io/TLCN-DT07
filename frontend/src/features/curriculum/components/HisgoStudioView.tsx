@@ -173,6 +173,19 @@ function StudioCurriculumSection({
               void studio.loadLearningPaths();
               void studio.refreshPathPending();
             }}
+            onUseSnapshot={
+              !isReviewer
+                ? (rev) => {
+                    studio.setRevisionNotice(
+                      `Đã nạp nội dung từ phiên bản v${rev.version} — hãy chỉnh sửa thêm rồi bấm Lưu để gửi bản sửa chờ duyệt.`,
+                    );
+                    studio.handleOpenEditPathModal(
+                      currentPath,
+                      (rev.payload ?? {}) as Record<string, unknown>,
+                    );
+                  }
+                : undefined
+            }
           />
         </div>
       )}

@@ -40,19 +40,21 @@ export const PUBLISH_ACTION_CONFIG: Record<PublishActionType, PublishActionMeta>
 export interface TopicEditorHeaderProps {
   isEditMode: boolean;
   topicId?: string;
+  topicName?: string;
   status: ContentStatus;
   savingAction: PublishActionType | null;
   onCancel: () => void;
   onAction: (action: PublishActionType) => void;
   isReviewer: boolean;
   archiveBusy: boolean;
-  onChangeArchiveStatus: (next: ContentStatus) => void;
+  onChangeArchiveStatus: (next: ContentStatus, archiveReason?: string) => void;
   deleteBusy?: boolean;
   onOpenDelete?: () => void;
 }
 
 export function TopicEditorHeader({
   isEditMode,
+  topicName,
   status,
   savingAction,
   onCancel,
@@ -113,6 +115,8 @@ export function TopicEditorHeader({
             status={status}
             isReviewer={isReviewer}
             disabled={Boolean(savingAction) || archiveBusy}
+            itemTitle={topicName}
+            promptReason
             onChangeStatus={onChangeArchiveStatus}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 cursor-pointer disabled:opacity-50"
           />

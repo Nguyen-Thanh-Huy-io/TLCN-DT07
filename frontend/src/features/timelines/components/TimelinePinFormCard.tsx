@@ -13,7 +13,9 @@ import {
 import {
   ArticleApiService,
   type ArticleItem,
+  type ContentStatusValue,
 } from '@/services/entities/article.service';
+import { getLinkedArticleStatusBadge } from '../utils/timeline-editor.util';
 import {
   TIMELINE_MAP_PIN_PRECISION,
   TimelineMapPinKind,
@@ -61,6 +63,7 @@ export const MAX_LINKED_ARTICLES = 5;
 export interface PinLinkedArticle {
   id: string;
   title: string;
+  status?: ContentStatusValue;
 }
 
 export interface PinFormState {
@@ -320,7 +323,7 @@ function PinArticlePicker({
 
   const handleAdd = (art: ArticleItem) => {
     if (!canAddMore || selectedIds.has(art.id)) return;
-    onChange([...articles, { id: art.id, title: art.title }]);
+    onChange([...articles, { id: art.id, title: art.title, status: art.status }]);
     setQuery('');
     setOpen(false);
   };
@@ -340,14 +343,34 @@ function PinArticlePicker({
 
       {articles.length > 0 && (
         <ul className="m-0 list-none space-y-1.5 p-0">
-          {articles.map((art) => (
+          {articles.map((art) => {
+            const statusBadge = getLinkedArticleStatusBadge(art.status);
+            return (
             <li
               key={art.id}
-              className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-[13px]"
+              className={`flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[13px] ${
+                statusBadge
+                  ? 'border-amber-300 bg-amber-50/90'
+                  : 'border-slate-200 bg-slate-50/70'
+              }`}
             >
-              <span className="min-w-0 flex-1 whitespace-normal break-words font-medium leading-snug text-slate-800">
-                {art.title}
-              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <span
+                  className={`block whitespace-normal break-words font-medium leading-snug ${
+                    statusBadge ? 'text-amber-950' : 'text-slate-800'
+                  }`}
+                >
+                  {art.title}
+                </span>
+                {statusBadge && (
+                  <span
+                    title={statusBadge.title}
+                    className="inline-block rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-900"
+                  >
+                    {statusBadge.label}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 aria-label={`Gỡ bài viết ${art.title}`}
@@ -357,7 +380,8 @@ function PinArticlePicker({
                 <X size={14} />
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
 

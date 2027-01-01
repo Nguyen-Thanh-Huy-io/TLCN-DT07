@@ -98,6 +98,7 @@ export interface LearningPathListPanelProps {
   readonly onArchiveTrack?: (
     track: CurriculumTrackItem,
     nextStatus: ContentStatus,
+    archiveReason?: string,
   ) => void;
   readonly onCreateThematicPath?: () => void;
   readonly canManageTracks?: boolean;

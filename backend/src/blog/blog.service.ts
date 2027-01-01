@@ -62,6 +62,17 @@ import {
   UpdateCommunityProfileDto,
 } from './dto/interact.dto';
 
+const MANAGEABLE_BLOG_STATUSES: ReadonlySet<ContentStatus> = new Set([
+  ContentStatus.PUBLISHED,
+  ContentStatus.ARCHIVED,
+]);
+
+const REVIEWER_READABLE_BLOG_STATUSES: ReadonlySet<ContentStatus> = new Set([
+  ContentStatus.PUBLISHED,
+  ContentStatus.ARCHIVED,
+  ContentStatus.PENDING_REVIEW,
+]);
+
 const BLOG_POST_AUTHOR_SELECT = {
   id: true,
   username: true,
@@ -212,12 +223,19 @@ export class BlogService {
     if (!post) {
       throw new NotFoundException(`Blog ${postId} không tồn tại`);
     }
-    assertCanModifyBlogPost(
-      post.authorId,
-      requesterId,
+    const isReviewer = (ROLE_GROUPS.REVIEWERS as readonly string[]).includes(
       requesterRole,
-      post.author?.role,
     );
+    const canReviewerPreview =
+      isReviewer && REVIEWER_READABLE_BLOG_STATUSES.has(post.status);
+    if (!canReviewerPreview) {
+      assertCanModifyBlogPost(
+        post.authorId,
+        requesterId,
+        requesterRole,
+        post.author?.role,
+      );
+    }
     return mapBlogPost(post);
   }
 
@@ -406,12 +424,15 @@ export class BlogService {
     dto: UpdateBlogPostDto,
     nextSlug: string,
   ) {
+    const nextStatus = dto.status ?? existing.status;
     const shouldClearRejectionReason =
       dto.status === ContentStatus.PENDING_REVIEW ||
       dto.status === ContentStatus.PUBLISHED;
     const nextPublishedAt =
       dto.publishedAt === undefined
-        ? existing.publishedAt
+        ? dto.status === ContentStatus.PUBLISHED && !existing.publishedAt
+          ? new Date()
+          : existing.publishedAt
         : dto.publishedAt
           ? new Date(dto.publishedAt)
           : null;
@@ -428,7 +449,7 @@ export class BlogService {
       contentBlocks: (dto.contentBlocks !== undefined
         ? (dto.contentBlocks ?? [])
         : existing.contentBlocks) as Prisma.InputJsonValue,
-      status: dto.status ?? existing.status,
+      status: nextStatus,
       ...(shouldClearRejectionReason ? { rejectionReason: null } : {}),
       isFeatured: dto.isFeatured ?? existing.isFeatured,
       publishedAt: nextPublishedAt,
@@ -459,12 +480,15 @@ export class BlogService {
     const page = Number.isFinite(rawPage)
       ? Math.min(Math.max(Math.trunc(rawPage), 1), maxSafePage)
       : BLOG_MANAGE_DEFAULT_PAGE;
+    if (safeQuery.status && !MANAGEABLE_BLOG_STATUSES.has(safeQuery.status)) {
+      throw new BadRequestException(
+        'Trang quản lý Blog chỉ hỗ trợ trạng thái Đã xuất bản hoặc Đã gỡ.',
+      );
+    }
     const where: Prisma.BlogPostWhereInput = {
       postType: safeQuery.postType ?? PostType.LONG_FORM,
+      status: safeQuery.status ?? ContentStatus.PUBLISHED,
     };
-    if (safeQuery.status) {
-      where.status = safeQuery.status;
-    }
     if (safeQuery.featuredOnly) {
       where.isFeatured = true;
     }

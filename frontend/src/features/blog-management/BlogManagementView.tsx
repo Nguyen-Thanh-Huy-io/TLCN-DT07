@@ -14,7 +14,9 @@ import {
   BlogDeleteReasonModal,
   BlogManagementRow,
   BlogManagementToolbar,
+  type BlogManagementStatusTab,
 } from './BlogManagementParts';
+import { BlogManagementPreviewModal } from './BlogManagementPreviewModal';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const BLOG_POST_TYPE_LONG_FORM = 'LONG_FORM' as const;
@@ -23,7 +25,7 @@ export function BlogManagementView() {
   const currentUser = useAuthSession();
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<ContentStatus | ''>('');
+  const [statusFilter, setStatusFilter] = useState<BlogManagementStatusTab>(ContentStatus.PUBLISHED);
   const [featuredOnly, setFeaturedOnly] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -33,6 +35,8 @@ export function BlogManagementView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [republishingId, setRepublishingId] = useState<string | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<BlogPostItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BlogPostItem | null>(null);
 
   useEffect(() => {
@@ -51,8 +55,8 @@ export function BlogManagementView() {
         postType: BLOG_POST_TYPE_LONG_FORM,
         page,
         limit: BLOG_MANAGE_PAGE_SIZE,
-        ...(statusFilter ? { status: statusFilter } : {}),
-        ...(featuredOnly ? { featuredOnly: true } : {}),
+        status: statusFilter,
+        ...(statusFilter === ContentStatus.PUBLISHED && featuredOnly ? { featuredOnly: true } : {}),
         ...(debouncedSearch ? { search: debouncedSearch } : {}),
       });
       setPosts(result.items ?? []);
@@ -72,8 +76,11 @@ export function BlogManagementView() {
     void Promise.resolve().then(loadPosts);
   }, [loadPosts]);
 
-  const handleStatusChange = (nextStatus: ContentStatus | '') => {
+  const handleStatusChange = (nextStatus: BlogManagementStatusTab) => {
     setStatusFilter(nextStatus);
+    if (nextStatus === ContentStatus.ARCHIVED) {
+      setFeaturedOnly(false);
+    }
     setPage(1);
   };
 
@@ -102,6 +109,32 @@ export function BlogManagementView() {
       appToast.error('Cập nhật thất bại', extractErrorMessage(err, 'Không thể cập nhật trạng thái nổi bật.'));
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleRepublish = async (post: BlogPostItem) => {
+    setRepublishingId(post.id);
+    try {
+      await appToast.promise(
+        BlogApiService.update(post.id, { status: ContentStatus.PUBLISHED }),
+        {
+          loading: { title: 'Đang xuất bản lại bài viết...', message: post.title },
+          success: { title: 'Đã xuất bản lại bài viết', message: post.title },
+          error: (err) => ({
+            title: 'Xuất bản lại thất bại',
+            message: extractErrorMessage(err, 'Không thể xuất bản lại bài viết.'),
+          }),
+        },
+      );
+      if (posts.length === 1 && page > 1) {
+        setPage((prev) => prev - 1);
+      } else {
+        void loadPosts();
+      }
+    } catch {
+      // Toast already reports the error to the user.
+    } finally {
+      setRepublishingId(null);
     }
   };
 
@@ -187,7 +220,7 @@ export function BlogManagementView() {
                   <th className="px-4 py-3">Bài Blog</th>
                   <th className="w-36 px-3 py-3">Tác giả</th>
                   <th className="w-28 px-3 py-3">Trạng thái</th>
-                  <th className="w-44 px-3 py-3 text-right">Thao tác</th>
+                  <th className="w-60 px-3 py-3 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -197,7 +230,10 @@ export function BlogManagementView() {
                     post={post}
                     currentUserId={currentUser?.id}
                     isTogglingFeature={togglingId === post.id}
+                    isRepublishing={republishingId === post.id}
                     onToggleFeatured={(target) => void handleToggleFeatured(target)}
+                    onPreview={setPreviewTarget}
+                    onRepublish={(target) => void handleRepublish(target)}
                     onRequestDelete={setDeleteTarget}
                   />
                 ))}
@@ -217,6 +253,11 @@ export function BlogManagementView() {
           onPageChange={setPage}
         />
       </section>
+
+      <BlogManagementPreviewModal
+        post={previewTarget}
+        onClose={() => setPreviewTarget(null)}
+      />
 
       <BlogDeleteReasonModal
         target={isSoftRemovingTarget ? deleteTarget : null}

@@ -104,7 +104,11 @@ export function normalizePinArticles(
     const id = art.id.trim();
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    result.push({ id, title: art.title });
+    result.push({
+      id,
+      title: art.title,
+      ...(art.status ? { status: art.status } : {}),
+    });
     if (result.length >= MAX_LINKED_ARTICLES) break;
   }
   return result;
@@ -113,11 +117,21 @@ export function normalizePinArticles(
 export function resolveInitialPinArticles(pin: TimelineMapPinItem): PinLinkedArticle[] {
   if (pin.articles && pin.articles.length > 0) {
     return normalizePinArticles(
-      pin.articles.map((art) => ({ id: art.id, title: art.title })),
+      pin.articles.map((art) => ({
+        id: art.id,
+        title: art.title,
+        ...(art.status ? { status: art.status } : {}),
+      })),
     );
   }
   if (pin.article) {
-    return [{ id: pin.article.id, title: pin.article.title }];
+    return [
+      {
+        id: pin.article.id,
+        title: pin.article.title,
+        ...(pin.article.status ? { status: pin.article.status } : {}),
+      },
+    ];
   }
   return [];
 }
@@ -423,16 +437,25 @@ export function buildCanvasPins(params: {
   parsedLng: number;
   form: PinFormState;
 }): MapPinItem[] {
-  const items: MapPinItem[] = params.pins.map((p) => ({
-    id: p.id,
-    label: p.title,
-    yearText: resolvePinDisplayTime(p) ?? undefined,
-    kind: toCanvasPinKind(p.pinKind),
-    emoji: p.metadata?.emoji?.trim() || null,
-    lat: p.id === params.editingPinId && params.hasValidDraftCoords ? params.parsedLat : p.latitude,
-    lng: p.id === params.editingPinId && params.hasValidDraftCoords ? params.parsedLng : p.longitude,
-    description: p.summary ?? undefined,
-  }));
+  const items: MapPinItem[] = params.pins.map((p) => {
+    const isEditing = p.id === params.editingPinId;
+    return {
+      id: p.id,
+      label: isEditing ? params.form.title.trim() || p.title : p.title,
+      yearText: isEditing
+        ? params.form.timeLabel.trim() || undefined
+        : resolvePinDisplayTime(p) ?? undefined,
+      kind: isEditing
+        ? toCanvasPinKind(params.form.pinKind)
+        : toCanvasPinKind(p.pinKind),
+      emoji: isEditing
+        ? params.form.emoji.trim() || null
+        : p.metadata?.emoji?.trim() || null,
+      lat: isEditing && params.hasValidDraftCoords ? params.parsedLat : p.latitude,
+      lng: isEditing && params.hasValidDraftCoords ? params.parsedLng : p.longitude,
+      description: p.summary ?? undefined,
+    };
+  });
   if (
     !params.editingPinId &&
     params.tool === MapEditorTool.PIN &&

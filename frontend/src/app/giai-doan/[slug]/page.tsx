@@ -5,17 +5,19 @@ import { fetchPeriodBySlug, fetchPeriods } from "@/services/entities/landing.ser
 import { siblingPeriods } from "@/services/entities/landing-graph";
 import {
   fetchHistoricalMapPins,
+  fetchHistoricalMapRoutes,
   fetchHistoricalMapTerritories,
 } from "@/services/public/public-content.service";
 import { PeriodDetailView } from "@/features/period-detail/components/PeriodDetailView";
 
 export default async function PeriodDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [period, periods, mapPins, mapTerritories] = await Promise.all([
+  const [period, periods, mapPins, mapTerritories, mapRoutes] = await Promise.all([
     fetchPeriodBySlug(slug),
     fetchPeriods(),
     fetchHistoricalMapPins({ timelineSlug: slug }),
     fetchHistoricalMapTerritories({ timelineSlug: slug }),
+    fetchHistoricalMapRoutes({ timelineSlug: slug }),
   ]);
 
   if (!period) {
@@ -46,6 +48,7 @@ export default async function PeriodDetailPage({ params }: { params: Promise<{ s
       siblings={siblingPeriods(period, periods)}
       mapPins={mapPins}
       mapTerritories={mapTerritories}
+      mapRoutes={mapRoutes}
     />
   );
 }

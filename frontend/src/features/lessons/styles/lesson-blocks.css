@@ -769,7 +769,8 @@
   height: 38px;
 }
 
-.hisgo-map-pin-teardrop {
+.hisgo-map-pin-wrap .hisgo-map-pin-teardrop,
+.leaflet-map-pane .hisgo-map-pin-teardrop {
   position: relative;
   z-index: 1;
   display: block;
@@ -784,9 +785,9 @@
   filter: drop-shadow(0 0 8px rgba(185, 28, 46, 0.72)) drop-shadow(0 3px 6px rgba(45, 20, 14, 0.35));
 }
 
-.hisgo-map-pin-emoji {
+.hisgo-map-pin-wrap .hisgo-map-pin-emoji {
   position: absolute;
-  z-index: 5;
+  z-index: 210;
   left: 15px;
   top: 14.5px;
   display: inline-flex;
@@ -794,24 +795,36 @@
   justify-content: center;
   width: 18px;
   height: 18px;
-  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   font-size: 13px;
   font-style: normal;
   font-weight: 400;
   line-height: 1;
   color: #1f2a2b;
   pointer-events: none;
-  transform: translate(-50%, -50%);
+  transform: translate3d(-50%, -50%, 1px);
   transition: transform 0.18s ease;
 }
 
-.hisgo-map-pin-emoji--active {
-  transform: translate(-50%, calc(-50% - 5.16px)) scale(1.24);
+.hisgo-map-pin-wrap .hisgo-map-pin-emoji--active {
+  transform: translate3d(-50%, calc(-50% - 5.16px), 1px) scale(1.24);
+}
+
+.hisgo-map-pin-emoji-img,
+.leaflet-container .leaflet-marker-pane .hisgo-map-pin-emoji-img {
+  display: block;
+  width: 15px;
+  height: 15px;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
 }
 
 .hisgo-map-pin-label {
   position: absolute;
-  z-index: 2;
+  z-index: 205;
   left: 33px;
   top: 7px;
   white-space: nowrap;
@@ -866,7 +879,7 @@
 
 .hisgo-map-pin-step {
   position: absolute;
-  z-index: 6;
+  z-index: 220;
   top: -5px;
   right: -5px;
   min-width: 17px;

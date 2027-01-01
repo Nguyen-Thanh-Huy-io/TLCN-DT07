@@ -151,6 +151,7 @@ export interface PublicHistoricalMapPinMetadataDto {
   precision: PublicHistoricalMapPinPrecision | null;
   roleLabel: string | null;
   timeLabel: string | null;
+  emoji: string | null;
   articleIds: string[] | null;
 }
 
@@ -177,6 +178,7 @@ function parsePinMetadata(
       : null;
   const roleLabel = readOptionalTrimmedString(obj.roleLabel);
   const timeLabel = readOptionalTrimmedString(obj.timeLabel);
+  const emoji = readOptionalTrimmedString(obj.emoji);
   const normalizedIds = normalizeMapPinArticleIds(obj.articleIds);
   const articleIds = normalizedIds.length > 0 ? normalizedIds : null;
 
@@ -186,6 +188,7 @@ function parsePinMetadata(
     !precision &&
     !roleLabel &&
     !timeLabel &&
+    !emoji &&
     !articleIds
   ) {
     return null;
@@ -197,6 +200,7 @@ function parsePinMetadata(
     precision,
     roleLabel,
     timeLabel,
+    emoji,
     articleIds,
   };
 }

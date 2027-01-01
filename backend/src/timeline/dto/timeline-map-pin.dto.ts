@@ -1,5 +1,5 @@
 import { PartialType } from '@nestjs/swagger';
-import { HistoricalMapPinKind } from '@prisma/client';
+import { ContentStatus, HistoricalMapPinKind } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -52,6 +52,7 @@ export interface MapPinArticleSummary {
   id: string;
   title: string;
   slug: string;
+  status?: ContentStatus;
 }
 
 export class TimelineMapPinMetadataDto {

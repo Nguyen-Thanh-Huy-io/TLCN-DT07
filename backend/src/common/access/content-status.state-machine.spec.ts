@@ -166,5 +166,32 @@ describe('ContentStatusStateMachine', () => {
         isReviewer: true,
       }),
     ).toThrow(BadRequestException);
+
+    expect(() =>
+      assertContentStatusTransition({
+        model: 'lesson',
+        from: ContentStatus.ARCHIVED,
+        to: ContentStatus.REJECTED,
+        isReviewer: true,
+      }),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      assertContentStatusTransition({
+        model: 'lesson',
+        from: ContentStatus.ARCHIVED,
+        to: ContentStatus.PENDING_REVIEW,
+        isReviewer: false,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      assertContentStatusTransition({
+        model: 'lesson',
+        from: ContentStatus.ARCHIVED,
+        to: ContentStatus.PENDING_REVIEW,
+        isReviewer: true,
+      }),
+    ).not.toThrow();
   });
 });

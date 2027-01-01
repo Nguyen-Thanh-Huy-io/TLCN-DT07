@@ -327,5 +327,59 @@ describe('ContentWriteGuard', () => {
         ).result,
       ).resolves.toBe(true);
     });
+
+    it('biên tập viên sửa bài lưu trữ của chính mình và gửi duyệt lại (ARCHIVED → PENDING_REVIEW) được', async () => {
+      prisma.article.findUnique.mockResolvedValue({
+        status: ContentStatus.ARCHIVED,
+        createdBy: 'u-1',
+      });
+      await expect(
+        run(
+          { model: 'article', idParam: 'id', versioned: true },
+          UserRole.MODERATOR,
+          {
+            params: { id: 'a-1' },
+            body: {
+              title: 'Bản cập nhật',
+              status: ContentStatus.PENDING_REVIEW,
+            },
+          },
+        ).result,
+      ).resolves.toBe(true);
+    });
+
+    it('chặn biên tập viên sửa bài lưu trữ của người khác', async () => {
+      prisma.article.findUnique.mockResolvedValue({
+        status: ContentStatus.ARCHIVED,
+        createdBy: 'other-user',
+      });
+      await expect(
+        run(
+          { model: 'article', idParam: 'id', versioned: true },
+          UserRole.MODERATOR,
+          {
+            params: { id: 'a-1' },
+            body: { status: ContentStatus.PENDING_REVIEW },
+          },
+        ).result,
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('chặn biên tập viên hạ bài lưu trữ về bản nháp (ARCHIVED → DRAFT)', async () => {
+      prisma.article.findUnique.mockResolvedValue({
+        status: ContentStatus.ARCHIVED,
+        createdBy: 'u-1',
+      });
+      await expect(
+        run(
+          { model: 'article', idParam: 'id', versioned: true },
+          UserRole.MODERATOR,
+          {
+            params: { id: 'a-1' },
+            body: { status: ContentStatus.DRAFT },
+          },
+        ).result,
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 });

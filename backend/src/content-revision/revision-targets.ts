@@ -4,6 +4,9 @@ import { ArticleService } from '../article/article.service';
 import { LessonService } from '../lesson/lesson.service';
 import { LearningPathService } from '../learning-path/learning-path.service';
 import { TimelineService } from '../timeline/timeline.service';
+import { TimelineMapPinService } from '../timeline/timeline-map-pin.service';
+import type { TimelineMapRouteItemDto } from '../timeline/dto/timeline-map-route.dto';
+import type { TimelineMapTerritoryItemDto } from '../timeline/dto/timeline-map-territory.dto';
 import { TopicService } from '../topic/topic.service';
 import { PrismaService } from '../common/services/prisma.service';
 import {
@@ -87,6 +90,46 @@ function mapTimelineNodesToPayload(rawNodes: unknown): Payload[] {
       endYear: n.endYear ?? null,
       articleId: firstId,
       articleIds,
+    };
+  });
+}
+
+function mapTimelinePinsToPayload(rawPins: unknown): Payload[] {
+  if (!Array.isArray(rawPins)) return [];
+  return rawPins.map((raw) => {
+    const p = raw as Detail;
+    return {
+      ...(typeof p.id === 'string' && p.id.length > 0 ? { id: p.id } : {}),
+      title: p.title ?? '',
+      summary: p.summary ?? null,
+      latitude: p.latitude,
+      longitude: p.longitude,
+      pinKind: p.pinKind ?? 'LANDMARK',
+      timelineNodeId: p.timelineNodeId ?? null,
+      articleId: p.articleId ?? null,
+      isPublished: typeof p.isPublished === 'boolean' ? p.isPublished : true,
+      displayOrder: typeof p.displayOrder === 'number' ? p.displayOrder : 0,
+      metadata: p.metadata ?? null,
+    };
+  });
+}
+
+function remapRoutePinIds(
+  routes: unknown[],
+  idMap: Record<string, string>,
+): TimelineMapRouteItemDto[] {
+  return routes.map((raw) => {
+    const r = raw as Detail;
+    const fromPinId =
+      typeof r.fromPinId === 'string'
+        ? (idMap[r.fromPinId] ?? r.fromPinId)
+        : '';
+    const toPinId =
+      typeof r.toPinId === 'string' ? (idMap[r.toPinId] ?? r.toPinId) : '';
+    return {
+      ...(r as unknown as TimelineMapRouteItemDto),
+      fromPinId,
+      toPinId,
     };
   });
 }
@@ -196,6 +239,14 @@ export class RevisionTargets {
     return this.moduleRef.get(token, { strict: false });
   }
 
+  private trySvc<T>(token: new (...args: any[]) => T): T | null {
+    try {
+      return this.moduleRef.get(token, { strict: false }) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   get(type: RevisionContentType): RevisionTarget {
     const target = this.targets[type];
     if (!target)
@@ -237,19 +288,68 @@ export class RevisionTargets {
         ),
     }),
     TIMELINE: {
-      load: (id) => this.svc(TimelineService).findOne(id) as Promise<Detail>,
+      load: async (id) => {
+        const timeline = (await this.svc(TimelineService).findOne(
+          id,
+        )) as Detail;
+        const mapSvc = this.trySvc(TimelineMapPinService);
+        if (!mapSvc) return timeline;
+        const [mapPins, territories, routes] = await Promise.all([
+          mapSvc.listByTimeline(id),
+          mapSvc.getTerritoriesByTimeline(id),
+          mapSvc.getRoutesByTimeline(id),
+        ]);
+        return { ...timeline, mapPins, territories, routes };
+      },
       title: (d) => d.title,
       status: (d) => d.status,
       toPayload: (d) =>
         pickFields('TIMELINE', {
           ...d,
           nodes: mapTimelineNodesToPayload(d.nodes),
+          ...(Array.isArray(d.mapPins)
+            ? { mapPins: mapTimelinePinsToPayload(d.mapPins) }
+            : {}),
+          ...(Array.isArray(d.territories)
+            ? { territories: d.territories }
+            : {}),
+          ...(Array.isArray(d.routes) ? { routes: d.routes } : {}),
         }),
-      apply: (id, p) =>
-        this.svc(TimelineService).update(
-          id,
-          p as unknown as Parameters<TimelineService['update']>[1],
-        ),
+      apply: async (id, p) => {
+        const { mapPins, territories, routes, ...timelineFields } = p;
+        let result: unknown;
+        if (Object.keys(timelineFields).length > 0) {
+          result = await this.svc(TimelineService).update(
+            id,
+            timelineFields as unknown as Parameters<
+              TimelineService['update']
+            >[1],
+          );
+        }
+        const mapSvc = this.trySvc(TimelineMapPinService);
+        if (!mapSvc) return result;
+        let pinIdMap: Record<string, string> = {};
+        if (Array.isArray(mapPins)) {
+          const synced = await mapSvc.replacePinsForTimeline(
+            id,
+            mapPins as ReadonlyArray<Record<string, unknown>>,
+          );
+          pinIdMap = synced.idMap;
+        }
+        if (Array.isArray(territories)) {
+          await mapSvc.saveTerritoriesByTimeline(
+            id,
+            territories as TimelineMapTerritoryItemDto[],
+          );
+        }
+        if (Array.isArray(routes)) {
+          await mapSvc.saveRoutesByTimeline(
+            id,
+            remapRoutePinIds(routes, pinIdMap),
+          );
+        }
+        return result;
+      },
       overlay: (d, p) => {
         const merged = { ...d, ...p };
         if (Array.isArray(p.nodes)) {

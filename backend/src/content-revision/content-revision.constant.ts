@@ -100,6 +100,9 @@ export const REVISION_FIELDS: Record<RevisionContentType, RevisionField[]> = {
     { key: 'coverImageUrl', label: 'Ảnh bìa', kind: 'image' },
     ORDER,
     { key: 'nodes', label: 'Danh sách mốc', kind: 'blocks' },
+    { key: 'mapPins', label: 'Ghim bản đồ', kind: 'blocks' },
+    { key: 'territories', label: 'Ranh giới lãnh thổ', kind: 'blocks' },
+    { key: 'routes', label: 'Tuyến đường bản đồ', kind: 'blocks' },
   ],
   TOPIC: [
     { key: 'name', label: 'Tên chủ đề', kind: 'text' },

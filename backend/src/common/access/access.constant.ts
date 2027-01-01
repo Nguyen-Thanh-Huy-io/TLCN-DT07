@@ -20,10 +20,9 @@ export const ROLE_GROUPS = {
 export const ROLES_METADATA_KEY = 'access:roles';
 export const CONTENT_RESOURCE_METADATA_KEY = 'access:content-resource';
 
-/** Nội dung ở các trạng thái này đã/đang công khai: biên tập viên không được sửa hay xóa. */
+/** Nội dung ở trạng thái này đang công khai: biên tập viên không được sửa trực tiếp mà phải đề xuất bản sửa. */
 export const LOCKED_FOR_EDITORS: ReadonlyArray<string> = [
   ContentStatus.PUBLISHED,
-  ContentStatus.ARCHIVED,
 ];
 
 export const ACCESS_MESSAGES = {
@@ -31,7 +30,7 @@ export const ACCESS_MESSAGES = {
   EDITOR_CANNOT_PUBLISH:
     'Biên tập viên chỉ được lưu nháp hoặc gửi duyệt — việc xuất bản do người duyệt thực hiện.',
   EDITOR_LOCKED:
-    'Nội dung đã xuất bản/lưu trữ: cần người duyệt chuyển về bản nháp trước khi biên tập viên chỉnh sửa.',
+    'Nội dung đang xuất bản: biên tập viên chỉ được gửi bản chỉnh sửa chờ duyệt.',
   LESSON_PUBLISH_VIA_REVIEW:
     'Xuất bản hoặc từ chối bài học phải thực hiện qua chức năng Duyệt bài.',
   EDITORIAL_PUBLISH_VIA_REVIEW:
@@ -41,7 +40,7 @@ export const ACCESS_MESSAGES = {
   ARCHIVE_ONLY_PUBLISHED:
     'Chỉ lưu trữ được nội dung đang xuất bản (bản nháp thì xoá hoặc giữ nháp).',
   ARCHIVED_REPUBLISH_ONLY:
-    'Nội dung đang lưu trữ chỉ có thể xuất bản lại trực tiếp, không thể chuyển về bản nháp.',
+    'Nội dung đang lưu trữ chỉ có thể gửi duyệt lại hoặc xuất bản lại, không thể chuyển về bản nháp.',
   NOT_CONTENT_OWNER:
     'Chỉ tác giả tạo nội dung mới được chỉnh sửa hoặc xóa bài này.',
   ARCHIVE_HIERARCHY_FORBIDDEN:

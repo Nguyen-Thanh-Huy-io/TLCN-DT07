@@ -114,6 +114,37 @@ describe('ContentRevisionService', () => {
     });
   });
 
+  it('nhiều lần propose khác trường trên cùng bản chờ sẽ gộp thay đổi và giữ nguyên basePayload ban đầu', async () => {
+    const first = await service.propose(
+      'ARTICLE',
+      'ev-1',
+      { title: 'Tiêu đề mới' },
+      'editor',
+    );
+    const second = await service.propose(
+      'ARTICLE',
+      'ev-1',
+      { summary: 'Tóm tắt mới' },
+      'editor',
+    );
+
+    expect(second.revision.id).toBe(first.revision.id);
+    expect(second.revision.payload).toEqual({
+      title: 'Tiêu đề mới',
+      summary: 'Tóm tắt mới',
+    });
+    expect(second.revision.basePayload).toEqual({
+      title: 'Trận Bạch Đằng',
+      summary: 'Ngô Quyền đánh tan quân Nam Hán',
+    });
+
+    await service.approve(second.revision.id, 'reviewer');
+    expect(apply).toHaveBeenCalledWith('ev-1', {
+      title: 'Tiêu đề mới',
+      summary: 'Tóm tắt mới',
+    });
+  });
+
   it('duyệt: chụp bản cũ vào lịch sử rồi áp dụng bản sửa', async () => {
     const { revision } = await service.propose(
       'ARTICLE',
@@ -376,5 +407,55 @@ describe('ContentRevisionService', () => {
       description: 'Mở đầu',
     });
     expect(detail.labels).toEqual({ 'lp-1': 'Lịch sử Việt Nam cận đại' });
+  });
+
+  it('detail() và history() bỏ qua mapPins/territories/routes khi SNAPSHOT TIMELINE cũ không chứa các khóa đó', async () => {
+    const legacySnapshotPayload = {
+      title: 'Dòng thời gian Trần',
+      nodes: [{ id: 'n1', title: 'Bình Lệ Nguyên' }],
+    };
+    const currentTimeline = {
+      title: 'Dòng thời gian Trần',
+      nodes: [{ id: 'n1', title: 'Bình Lệ Nguyên' }],
+      mapPins: [{ id: 'pin-1', title: 'Hà Nội' }],
+      territories: [{ id: 'terr-1', name: 'Đại Việt' }],
+      routes: [{ id: 'r1', fromPinId: 'pin-1', toPinId: 'pin-2' }],
+    };
+    const tlPrisma = fakePrisma();
+    tlPrisma.rows.push({
+      id: 'snap-legacy',
+      contentType: 'TIMELINE',
+      contentId: 'tl-1',
+      kind: 'SNAPSHOT',
+      status: 'ARCHIVED',
+      version: 1,
+      title: 'Dòng thời gian Trần',
+      payload: legacySnapshotPayload,
+      basePayload: null,
+      authorId: 'reviewer',
+      reviewerId: null,
+      reviewNote: null,
+      reviewedAt: null,
+      createdAt: new Date('2026-12-30T00:00:00Z'),
+      updatedAt: new Date('2026-12-30T00:00:00Z'),
+    });
+    const tlTarget = {
+      load: jest.fn(async () => ({ ...currentTimeline })),
+      title: (d: any) => d.title,
+      status: () => 'PUBLISHED',
+      toPayload: (d: any) => ({ ...d }),
+      apply: jest.fn(),
+      overlay: (d: any, p: any) => ({ ...d, ...p }),
+    };
+    const tlService = new ContentRevisionService(
+      tlPrisma as any,
+      { get: () => tlTarget } as unknown as RevisionTargets,
+    );
+
+    const detail = await tlService.detail('snap-legacy');
+    expect(detail.changes).toEqual([]);
+
+    const history = await tlService.history('TIMELINE', 'tl-1');
+    expect(history.items[0].changedFields).toEqual([]);
   });
 });

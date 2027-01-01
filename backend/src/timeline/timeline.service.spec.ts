@@ -887,7 +887,10 @@ describe('TimelineService', () => {
       ).resolves.toBeDefined();
       expect(tx.timeline.update).toHaveBeenLastCalledWith({
         where: { id: 'tl-mod' },
-        data: { status: ContentStatus.ARCHIVED },
+        data: {
+          status: ContentStatus.ARCHIVED,
+          rejectionReason: 'Đã gộp dòng thời gian',
+        },
       });
       expect(eventEmitter.emit).toHaveBeenCalledWith(
         CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
@@ -1160,11 +1163,13 @@ describe('TimelineService', () => {
           {
             id: 'author-1',
             username: 'nguyenvana',
+            role: UserRole.MODERATOR,
             userProfile: { lastName: 'Nguyễn Văn', firstName: 'A' },
           },
           {
             id: 'author-2',
             username: 'tranthib',
+            role: UserRole.ADMIN,
             userProfile: null,
           },
         ]),
@@ -1187,13 +1192,29 @@ describe('TimelineService', () => {
         select: {
           id: true,
           username: true,
+          role: true,
           userProfile: { select: { firstName: true, lastName: true } },
         },
       });
       expect(res.items.map((item) => item.author)).toEqual([
-        { id: 'author-1', username: 'nguyenvana', fullName: 'Nguyễn Văn A' },
-        { id: 'author-1', username: 'nguyenvana', fullName: 'Nguyễn Văn A' },
-        { id: 'author-2', username: 'tranthib', fullName: null },
+        {
+          id: 'author-1',
+          username: 'nguyenvana',
+          fullName: 'Nguyễn Văn A',
+          role: UserRole.MODERATOR,
+        },
+        {
+          id: 'author-1',
+          username: 'nguyenvana',
+          fullName: 'Nguyễn Văn A',
+          role: UserRole.MODERATOR,
+        },
+        {
+          id: 'author-2',
+          username: 'tranthib',
+          fullName: null,
+          role: UserRole.ADMIN,
+        },
         null,
         null,
       ]);
@@ -1246,6 +1267,7 @@ describe('TimelineService', () => {
         findUnique: jest.fn().mockResolvedValueOnce({
           id: 'author-1',
           username: 'nguyenvana',
+          role: UserRole.ADMIN,
           userProfile: { lastName: 'Nguyễn Văn', firstName: 'A' },
         }),
       };
@@ -1257,6 +1279,7 @@ describe('TimelineService', () => {
         select: {
           id: true,
           username: true,
+          role: true,
           userProfile: { select: { firstName: true, lastName: true } },
         },
       });
@@ -1264,6 +1287,7 @@ describe('TimelineService', () => {
         id: 'author-1',
         username: 'nguyenvana',
         fullName: 'Nguyễn Văn A',
+        role: UserRole.ADMIN,
       });
 
       prisma.timeline.findUnique.mockResolvedValueOnce({

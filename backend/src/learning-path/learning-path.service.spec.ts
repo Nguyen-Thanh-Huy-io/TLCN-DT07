@@ -894,6 +894,13 @@ describe('LearningPathService', () => {
           admin,
         ),
       ).resolves.toMatchObject({ id: 'track-other' });
+      expect(prisma.curriculumTrack.update).toHaveBeenCalledWith({
+        where: { id: 'track-other' },
+        data: expect.objectContaining({
+          status: ContentStatus.ARCHIVED,
+          rejectionReason: 'Tạm ngừng',
+        }),
+      });
       expect(eventEmitter.emit).toHaveBeenCalledWith(
         CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
         expect.objectContaining({
@@ -915,7 +922,7 @@ describe('LearningPathService', () => {
       ).resolves.toMatchObject({ id: 'track-other' });
       expect(prisma.learningPath.updateMany).toHaveBeenCalledWith({
         where: { trackId: 'track-other', status: ContentStatus.ARCHIVED },
-        data: { status: ContentStatus.PUBLISHED },
+        data: { status: ContentStatus.PUBLISHED, rejectionReason: null },
       });
       expect(eventEmitter.emit).toHaveBeenCalledWith(
         CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
@@ -2172,6 +2179,15 @@ describe('LearningPathService', () => {
         id: 'path-1',
         status: ContentStatus.ARCHIVED,
       });
+      expect(prisma.learningPath.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'path-1' },
+          data: expect.objectContaining({
+            status: ContentStatus.ARCHIVED,
+            rejectionReason: 'Cập nhật nội dung',
+          }),
+        }),
+      );
       expect(eventEmitter.emit).toHaveBeenCalledWith(
         CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
         {

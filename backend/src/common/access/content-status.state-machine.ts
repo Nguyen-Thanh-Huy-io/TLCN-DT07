@@ -54,6 +54,7 @@ export const CONTENT_STATUS_TRANSITIONS: Readonly<
     { to: ContentStatus.ARCHIVED, reviewerOnly: true },
   ],
   [ContentStatus.ARCHIVED]: [
+    { to: ContentStatus.PENDING_REVIEW, reviewerOnly: false },
     { to: ContentStatus.PUBLISHED, reviewerOnly: true },
   ],
 };
@@ -111,7 +112,11 @@ export function assertContentStatusTransition(
   if (from === to) return;
 
   // Kiểm tra riêng vòng ARCHIVED trước để giữ thông điệp lỗi đúng bản chất.
-  if (from === ContentStatus.ARCHIVED && to !== ContentStatus.PUBLISHED) {
+  if (
+    from === ContentStatus.ARCHIVED &&
+    to !== ContentStatus.PUBLISHED &&
+    to !== ContentStatus.PENDING_REVIEW
+  ) {
     throw new BadRequestException(ACCESS_MESSAGES.ARCHIVED_REPUBLISH_ONLY);
   }
 

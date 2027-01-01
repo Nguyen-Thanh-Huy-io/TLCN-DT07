@@ -17,6 +17,13 @@ import {
   TopicApiService,
   type TimelineItem,
 } from '@/services/entities/topic.service';
+import {
+  isRevisionPending,
+  withPendingDraft,
+  type ContentRevisionItem,
+} from '@/services/entities/content-revision.service';
+import type { TimelineMapRouteItem, TimelineMapTerritoryItem } from '@/services/entities/topic.service';
+import type { PendingTimelineMapDraft } from '../utils/timeline-map-proposal.util';
 import { appToast } from '@/components/common/AppToastHost';
 import { useSmartBack } from '@/hooks/useSmartBack';
 import {
@@ -89,6 +96,34 @@ interface TimelineDraftSnapshot {
   nodes: NodeDraft[];
 }
 
+function pickSnapshotMapOverride(
+  override: PendingTimelineMapDraft | null,
+): Record<string, unknown> {
+  if (!override) return {};
+  return {
+    ...(Array.isArray(override.mapPins) ? { mapPins: [...override.mapPins] } : {}),
+    ...(Array.isArray(override.territories) ? { territories: override.territories } : {}),
+    ...(Array.isArray(override.routes) ? { routes: override.routes } : {}),
+  };
+}
+
+function buildSnapshotMapOverride(
+  p: Record<string, unknown>,
+): PendingTimelineMapDraft | null {
+  const hasMap =
+    Array.isArray(p.mapPins) || Array.isArray(p.territories) || Array.isArray(p.routes);
+  if (!hasMap) return null;
+  return {
+    ...(Array.isArray(p.mapPins)
+      ? { mapPins: p.mapPins as ReadonlyArray<Record<string, unknown>> }
+      : {}),
+    ...(Array.isArray(p.territories)
+      ? { territories: p.territories as TimelineMapTerritoryItem[] }
+      : {}),
+    ...(Array.isArray(p.routes) ? { routes: p.routes as TimelineMapRouteItem[] } : {}),
+  };
+}
+
 export function useTimelineEditor(timelineId?: string) {
   const router = useRouter();
   const access = useCmsAccess();
@@ -114,6 +149,9 @@ export function useTimelineEditor(timelineId?: string) {
   const [authorId, setAuthorId] = useState<string | null>(null);
   const [reviewerName, setReviewerName] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [pendingRevision, setPendingRevision] = useState<ContentRevisionItem | null>(null);
+  const [snapshotMapOverride, setSnapshotMapOverride] = useState<PendingTimelineMapDraft | null>(null);
+  const [mapRefreshTick, setMapRefreshTick] = useState(0);
   const [loading, setLoading] = useState(Boolean(timelineId));
   const [savingAction, setSavingAction] = useState<TimelineSaveAction | null>(null);
   const saving = savingAction !== null;
@@ -177,16 +215,18 @@ export function useTimelineEditor(timelineId?: string) {
     setLoading(true);
     setError(null);
     try {
-      const detail = await TimelineApiService.get(id);
+      const fetched = await TimelineApiService.get(id);
+      const { detail, pending } = await withPendingDraft('TIMELINE', id, fetched);
       const localDraft = applyLocalDraft
         ? (readStoredDraft<TimelineDraftSnapshot>(draftStorageKey)?.data ?? null)
         : null;
-      setAuthor(detail.author ?? null);
-      setAuthorId(detail.authorId ?? null);
-      setReviewerName(detail.reviewerName ?? null);
-      setSavedSlug(detail.slug);
+      setPendingRevision(pending);
+      setAuthor(fetched.author ?? null);
+      setAuthorId(fetched.authorId ?? null);
+      setReviewerName(fetched.reviewerName ?? null);
+      setSavedSlug(fetched.slug);
       setStatus(detail.status);
-      setRejectionReason(detail.rejectionReason ?? null);
+      setRejectionReason(fetched.rejectionReason ?? null);
       if (localDraft) {
         setTitleState(localDraft.title);
         setTopicState(localDraft.topic);
@@ -324,16 +364,19 @@ export function useTimelineEditor(timelineId?: string) {
     setSavingAction(resolvedAction);
     setError(null);
     setNotice(null);
-    const payload = buildTimelineSavePayload({
-      title,
-      topicId: topic?.id ?? null,
-      slug,
-      description,
-      coverImageUrl,
-      displayOrder,
-      nextStatus,
-      nodes,
-    });
+    const payload = {
+      ...buildTimelineSavePayload({
+        title,
+        topicId: topic?.id ?? null,
+        slug,
+        description,
+        coverImageUrl,
+        displayOrder,
+        nextStatus,
+        nodes,
+      }),
+      ...pickSnapshotMapOverride(snapshotMapOverride),
+    };
     try {
       if (!timelineId) {
         const created = await appToast.promise(
@@ -355,15 +398,23 @@ export function useTimelineEditor(timelineId?: string) {
       }
       const saved = await appToast.promise(TimelineApiService.update(timelineId, payload), {
         loading: { title: toastTitles.updateLoading },
-        success: () => buildUpdateToastSuccess(resolvedAction, savedSlug ?? payload.title),
+        success: (result) =>
+          isRevisionPending(result)
+            ? { title: 'Đã gửi bản sửa chờ duyệt', message: result.message }
+            : buildUpdateToastSuccess(resolvedAction, savedSlug ?? payload.title),
         error: (err) => ({
           title: TIMELINE_SAVE_ERROR_TITLE,
           message: extractErrorMessage(err, TIMELINE_SAVE_FAILED_MSG),
         }),
       });
-      if (!('status' in saved)) return;
       autosave.clearDraft();
       setIsDirty(false);
+      setSnapshotMapOverride(null);
+      if (isRevisionPending(saved)) {
+        setPendingRevision(saved.revision);
+        setNotice(saved.message);
+        return;
+      }
       setStatus(saved.status);
       setRejectionReason(saved.rejectionReason ?? null);
       setSavedSlug(saved.slug);
@@ -381,6 +432,65 @@ export function useTimelineEditor(timelineId?: string) {
     }
   };
 
+  const changeArchiveStatus = useCallback(
+    async (nextStatus: ContentStatusValue, archiveReason?: string) => {
+      if (!timelineId) return;
+      const isArchiving = nextStatus === ContentStatus.ARCHIVED;
+      const trimmedReason = archiveReason?.trim();
+      const payload = trimmedReason
+        ? { status: nextStatus, archiveReason: trimmedReason }
+        : { status: nextStatus };
+      setSavingAction(TimelineSaveAction.ARCHIVE);
+      setError(null);
+      setNotice(null);
+      try {
+        const saved = await appToast.promise(
+          TimelineApiService.update(timelineId, payload),
+          {
+            loading: {
+              title: isArchiving
+                ? 'Đang chuyển dòng thời gian vào lưu trữ...'
+                : 'Đang xuất bản lại dòng thời gian...',
+            },
+            success: {
+              title: isArchiving
+                ? 'Đã lưu trữ dòng thời gian'
+                : 'Đã xuất bản lại dòng thời gian',
+            },
+            error: (err) => ({
+              title: 'Đổi trạng thái thất bại',
+              message: extractErrorMessage(
+                err,
+                'Không thể đổi trạng thái lưu trữ dòng thời gian.',
+              ),
+            }),
+          },
+        );
+        if ('status' in saved) {
+          setStatus(saved.status);
+          setRejectionReason(saved.rejectionReason ?? null);
+          if (saved.author !== undefined) setAuthor(saved.author ?? null);
+          if (saved.authorId !== undefined) setAuthorId(saved.authorId ?? null);
+          setNotice(
+            saved.status === ContentStatus.ARCHIVED
+              ? 'Đã chuyển dòng thời gian vào lưu trữ.'
+              : 'Đã xuất bản lại dòng thời gian.',
+          );
+        }
+      } catch (err) {
+        setError(
+          extractErrorMessage(
+            err,
+            'Không thể đổi trạng thái lưu trữ dòng thời gian.',
+          ),
+        );
+      } finally {
+        setSavingAction(null);
+      }
+    },
+    [timelineId],
+  );
+
   const visibleNodeErrorCount = countVisibleNodeErrors(
     nodes,
     validation.nodesByKey,
@@ -391,8 +501,62 @@ export function useTimelineEditor(timelineId?: string) {
   const canArchive = timelineId
     ? access.can(CmsAction.ARCHIVE, CmsResource.TIMELINE, {
         createdBy: authorId,
+        createdByRole: author?.role ?? null,
       })
     : access.can(CmsAction.ARCHIVE, CmsResource.TIMELINE);
+
+  const handleMapRevisionProposed = useCallback(
+    (revision: ContentRevisionItem, message: string) => {
+      setPendingRevision(revision);
+      setSnapshotMapOverride(null);
+      setNotice(message);
+    },
+    [],
+  );
+
+  const handleRevisionChanged = useCallback(
+    (message: string) => {
+      setNotice(message);
+      setSnapshotMapOverride(null);
+      setMapRefreshTick((tick) => tick + 1);
+      if (timelineId) {
+        void load(timelineId, false);
+      }
+    },
+    [timelineId, load],
+  );
+
+  const applySnapshotToForm = useCallback(
+    (rev: ContentRevisionItem) => {
+      const p = (rev.payload ?? {}) as Record<string, unknown>;
+      const optStr = (v: unknown) => (typeof v === 'string' ? v : '');
+      if (typeof p.title === 'string') setTitleState(p.title);
+      if (p.description !== undefined) setDescriptionState(optStr(p.description));
+      if (p.coverImageUrl !== undefined) setCoverImageUrlState(optStr(p.coverImageUrl));
+      if (typeof p.displayOrder === 'number') setDisplayOrder(p.displayOrder);
+      if (Array.isArray(p.nodes)) {
+        setNodes(mapTimelineNodesToDrafts(p.nodes as TimelineItem['nodes']));
+      }
+      if (p.topicId === null || p.topicId === '') {
+        setTopicState(null);
+      } else if (typeof p.topicId === 'string' && p.topicId !== topic?.id) {
+        void TopicApiService.getTopicById(p.topicId)
+          .then((t) => setTopicState({ id: t.id, name: t.name }))
+          .catch(() => {});
+      }
+      const nextMapOverride = buildSnapshotMapOverride(p);
+      if (nextMapOverride) {
+        setSnapshotMapOverride(nextMapOverride);
+        setMapRefreshTick((tick) => tick + 1);
+      }
+      setIsDirty(true);
+      setNotice(
+        `Đã nạp nội dung từ phiên bản v${rev.version} — hãy chỉnh sửa thêm rồi bấm Lưu để gửi bản sửa chờ duyệt.`,
+      );
+      appToast.info('Đã nạp phiên bản cũ', `Phiên bản v${rev.version}`);
+    },
+    [topic?.id],
+  );
 
   return {
     isReviewer: canArchive,
@@ -415,6 +579,12 @@ export function useTimelineEditor(timelineId?: string) {
     reviewerName,
     historyOpen,
     setHistoryOpen,
+    pendingRevision,
+    snapshotMapOverride,
+    mapRefreshTick,
+    handleMapRevisionProposed,
+    handleRevisionChanged,
+    applySnapshotToForm,
     loading,
     savingAction,
     saving,
@@ -442,6 +612,7 @@ export function useTimelineEditor(timelineId?: string) {
     moveNode,
     sortByYear,
     save,
+    changeArchiveStatus,
     restoredDraftAt: autosave.restoredAt,
     discardRestoredDraft,
   };

@@ -670,6 +670,65 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
         }),
       );
     });
+
+    it('chuyển bài ARCHIVED sang PUBLISHED xóa rejectionReason và gán publishedAt nếu chưa có', async () => {
+      prisma.blogPost.findUnique.mockResolvedValueOnce({
+        ...existingPost,
+        postType: PostType.LONG_FORM,
+        status: ContentStatus.ARCHIVED,
+        rejectionReason: 'Vi phạm cũ',
+        publishedAt: null,
+        createdAt: new Date(),
+        author: { role: UserRole.USER },
+      });
+
+      await service.updatePost(
+        'post-1',
+        { status: ContentStatus.PUBLISHED },
+        'admin-1',
+        UserRole.ADMIN,
+      );
+
+      expect(prisma.blogPost.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: ContentStatus.PUBLISHED,
+            rejectionReason: null,
+            publishedAt: expect.any(Date),
+          }),
+        }),
+      );
+    });
+
+    it('chuyển bài ARCHIVED sang PUBLISHED xóa rejectionReason và giữ nguyên publishedAt nếu đã có', async () => {
+      const originalPublishedAt = new Date('2025-01-15T10:00:00.000Z');
+      prisma.blogPost.findUnique.mockResolvedValueOnce({
+        ...existingPost,
+        postType: PostType.LONG_FORM,
+        status: ContentStatus.ARCHIVED,
+        rejectionReason: 'Tạm gỡ kiểm tra',
+        publishedAt: originalPublishedAt,
+        createdAt: new Date(),
+        author: { role: UserRole.USER },
+      });
+
+      await service.updatePost(
+        'post-1',
+        { status: ContentStatus.PUBLISHED },
+        'admin-1',
+        UserRole.ADMIN,
+      );
+
+      expect(prisma.blogPost.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: ContentStatus.PUBLISHED,
+            rejectionReason: null,
+            publishedAt: originalPublishedAt,
+          }),
+        }),
+      );
+    });
   });
 
   describe('getPostByIdForEdit — tải bài viết để chỉnh sửa', () => {
@@ -725,10 +784,16 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('cho phép ADMIN tải bài của USER và chặn ADMIN tải bài của SUPERADMIN', async () => {
+    it('cho phép ADMIN xem bài PUBLISHED/ARCHIVED của Admin đồng cấp khác và chặn DRAFT/REJECTED của SUPERADMIN', async () => {
       prisma.blogPost.findUnique.mockResolvedValueOnce({
         ...existingPost,
-        author: { id: 'author-1', username: 'author', role: UserRole.USER },
+        status: ContentStatus.PUBLISHED,
+        authorId: 'peer-admin',
+        author: {
+          id: 'peer-admin',
+          username: 'peeradmin',
+          role: UserRole.ADMIN,
+        },
       });
       await expect(
         service.getPostByIdForEdit('post-1', 'admin-1', UserRole.ADMIN),
@@ -736,6 +801,35 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
 
       prisma.blogPost.findUnique.mockResolvedValueOnce({
         ...existingPost,
+        status: ContentStatus.ARCHIVED,
+        authorId: 'peer-admin',
+        author: {
+          id: 'peer-admin',
+          username: 'peeradmin',
+          role: UserRole.ADMIN,
+        },
+      });
+      await expect(
+        service.getPostByIdForEdit('post-1', 'admin-1', UserRole.ADMIN),
+      ).resolves.toEqual(expect.objectContaining({ id: 'post-1' }));
+
+      prisma.blogPost.findUnique.mockResolvedValueOnce({
+        ...existingPost,
+        status: ContentStatus.PENDING_REVIEW,
+        authorId: 'super-1',
+        author: {
+          id: 'super-1',
+          username: 'superadmin',
+          role: UserRole.SUPERADMIN,
+        },
+      });
+      await expect(
+        service.getPostByIdForEdit('post-1', 'admin-1', UserRole.ADMIN),
+      ).resolves.toEqual(expect.objectContaining({ id: 'post-1' }));
+
+      prisma.blogPost.findUnique.mockResolvedValueOnce({
+        ...existingPost,
+        status: ContentStatus.DRAFT,
         authorId: 'super-1',
         author: {
           id: 'super-1',
@@ -746,11 +840,25 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
       await expect(
         service.getPostByIdForEdit('post-1', 'admin-1', UserRole.ADMIN),
       ).rejects.toThrow(ForbiddenException);
+
+      prisma.blogPost.findUnique.mockResolvedValueOnce({
+        ...existingPost,
+        status: ContentStatus.REJECTED,
+        authorId: 'peer-admin',
+        author: {
+          id: 'peer-admin',
+          username: 'peeradmin',
+          role: UserRole.ADMIN,
+        },
+      });
+      await expect(
+        service.getPostByIdForEdit('post-1', 'admin-1', UserRole.ADMIN),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
   describe('listPostsForManagement — quản lý danh sách Blog chuyên khảo', () => {
-    it('mặc định lọc LONG_FORM với phân trang page=1, limit=12 và trả totalPages', async () => {
+    it('mặc định lọc LONG_FORM và status PUBLISHED với phân trang page=1, limit=12 và trả totalPages', async () => {
       prisma.blogPost.findMany.mockResolvedValueOnce([
         {
           ...existingPost,
@@ -764,14 +872,20 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
 
       expect(prisma.blogPost.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { postType: PostType.LONG_FORM },
+          where: {
+            postType: PostType.LONG_FORM,
+            status: ContentStatus.PUBLISHED,
+          },
           orderBy: [{ isFeatured: 'desc' }, { updatedAt: 'desc' }],
           skip: 0,
           take: 12,
         }),
       );
       expect(prisma.blogPost.count).toHaveBeenCalledWith({
-        where: { postType: PostType.LONG_FORM },
+        where: {
+          postType: PostType.LONG_FORM,
+          status: ContentStatus.PUBLISHED,
+        },
       });
       expect(result).toEqual({
         items: [expect.objectContaining({ id: 'post-1' })],
@@ -781,6 +895,49 @@ describe('BlogService — assertCanModifyPost (quyền sửa/xóa bài viết)',
         totalPages: 3,
       });
     });
+
+    it('hỗ trợ lọc status ARCHIVED', async () => {
+      prisma.blogPost.findMany.mockResolvedValueOnce([]);
+      prisma.blogPost.count.mockResolvedValueOnce(0);
+
+      await service.listPostsForManagement({
+        status: ContentStatus.ARCHIVED,
+      });
+
+      expect(prisma.blogPost.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            postType: PostType.LONG_FORM,
+            status: ContentStatus.ARCHIVED,
+          },
+        }),
+      );
+      expect(prisma.blogPost.count).toHaveBeenCalledWith({
+        where: {
+          postType: PostType.LONG_FORM,
+          status: ContentStatus.ARCHIVED,
+        },
+      });
+    });
+
+    it.each([
+      ContentStatus.DRAFT,
+      ContentStatus.PENDING_REVIEW,
+      ContentStatus.REJECTED,
+    ])(
+      'ném BadRequestException khi lọc status không hợp lệ (%s)',
+      async (status) => {
+        await expect(
+          service.listPostsForManagement({ status }),
+        ).rejects.toThrow(
+          new BadRequestException(
+            'Trang quản lý Blog chỉ hỗ trợ trạng thái Đã xuất bản hoặc Đã gỡ.',
+          ),
+        );
+        expect(prisma.blogPost.findMany).not.toHaveBeenCalled();
+        expect(prisma.blogPost.count).not.toHaveBeenCalled();
+      },
+    );
 
     it('áp dụng đủ bộ lọc status, postType, featuredOnly, search và phân trang', async () => {
       prisma.blogPost.findMany.mockResolvedValueOnce([]);

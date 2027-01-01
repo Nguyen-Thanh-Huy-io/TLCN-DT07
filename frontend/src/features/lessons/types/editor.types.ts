@@ -39,6 +39,9 @@ export interface UseLessonEditorFacadeReturn {
 
   // Nội dung khối thật của bài học (chỉ có giá trị sau khi API trả dữ liệu ở chế độ sửa bài)
   initialBlockContent: unknown;
+  /** Tăng mỗi khi nạp đè nội dung từ phiên bản cũ để Block Builder nạp lại blocks. */
+  snapshotLoadSeq: number;
+  applySnapshotToForm: (revision: ContentRevisionItem) => void;
 
   // Metadata & Status
   topics: TopicItem[];
@@ -65,7 +68,7 @@ export interface UseLessonEditorFacadeReturn {
   // Actions
   authorId: string | null;
   submitLesson: (nextStatus: ContentStatus, overrideContent?: unknown) => Promise<void>;
-  changeArchiveStatus: (nextStatus: ContentStatus) => Promise<void>;
+  changeArchiveStatus: (nextStatus: ContentStatus, archiveReason?: string) => Promise<void>;
   /** Lỗi validation / lưu bài học hiển thị inline (thay cho window.alert). */
   formError: string | null;
   clearFormError: () => void;

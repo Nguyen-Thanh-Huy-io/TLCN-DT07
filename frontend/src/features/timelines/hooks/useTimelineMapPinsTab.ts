@@ -17,6 +17,8 @@ import type {
 } from '@/services/entities/topic.service';
 import type { TerritoryOverlayItem } from '@/features/lessons/components/islands/AntiqueLeafletCanvas';
 import type { ContentStatusValue } from '@/services/entities/article.service';
+import type { ContentRevisionItem } from '@/services/entities/content-revision.service';
+import type { PendingTimelineMapDraft } from '../utils/timeline-map-proposal.util';
 import type {
   PinFormState,
   TimelineNodeOption,
@@ -52,11 +54,19 @@ export function useTimelineMapPinsTab({
   lockedForEditor,
   timelineStatus,
   timelineNodes,
+  proposeChangesOnly = false,
+  refreshTick = 0,
+  snapshotMapOverride = null,
+  onRevisionProposed,
 }: {
   timelineId: string;
   lockedForEditor: boolean;
   timelineStatus?: ContentStatusValue;
   timelineNodes: readonly TimelineNodeReference[];
+  proposeChangesOnly?: boolean;
+  refreshTick?: number;
+  snapshotMapOverride?: PendingTimelineMapDraft | null;
+  onRevisionProposed?: (revision: ContentRevisionItem, message: string) => void;
 }) {
   const [tool, setTool] = useState<MapEditorTool>(MapEditorTool.VIEW);
   const [pendingRouteFromPinId, setPendingRouteFromPinId] = useState<string | null>(null);
@@ -73,6 +83,10 @@ export function useTimelineMapPinsTab({
   const data = useTimelineMapData({
     timelineId,
     loadBoundaries: tool === MapEditorTool.TERRITORY,
+    proposeChangesOnly,
+    refreshTick,
+    snapshotMapOverride,
+    onRevisionProposed,
   });
 
   const terr = useTimelineMapTerritoryState({

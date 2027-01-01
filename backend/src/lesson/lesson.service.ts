@@ -7,7 +7,10 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../common/services/prisma.service';
-import { loadAuthorNames, UNKNOWN_AUTHOR } from '../common/utils/author-names';
+import {
+  loadAuthorProfiles,
+  UNKNOWN_AUTHOR,
+} from '../common/utils/author-names';
 import { ACCESS_MESSAGES } from '../common/access/access.constant';
 import {
   assertCanReadManagedContent,
@@ -288,15 +291,19 @@ export class LessonService {
       this.prisma.lesson.count({ where }),
     ]);
 
-    const nameOf = await loadAuthorNames(
+    const profileOf = await loadAuthorProfiles(
       this.prisma,
       items.map((l) => l.createdBy),
     );
     const result: IPaginatedResult<LessonResponseDto> = {
-      items: items.map((l) => ({
-        ...this.formatLessonResponse(l),
-        creatorName: nameOf(l.createdBy),
-      })),
+      items: items.map((l) => {
+        const profile = profileOf(l.createdBy);
+        return {
+          ...this.formatLessonResponse(l),
+          creatorName: profile?.displayName || UNKNOWN_AUTHOR,
+          creatorRole: profile?.role ?? null,
+        };
+      }),
       total,
       page,
       limit,
@@ -339,20 +346,23 @@ export class LessonService {
       actor,
     );
 
-    const reviewerName = await this.resolveReviewerName(
+    const { reviewerName, creatorRole } = await this.resolveReviewAndCreator(
       lesson.id,
       lesson.approvedBy,
+      lesson.createdBy,
     );
     return {
       ...this.formatLessonResponse(lesson),
       reviewerName,
+      creatorRole,
     };
   }
 
-  private async resolveReviewerName(
+  private async resolveReviewAndCreator(
     contentId: string,
     approvedBy?: string | null,
-  ): Promise<string | null> {
+    createdBy?: string | null,
+  ): Promise<{ reviewerName: string | null; creatorRole: string | null }> {
     let reviewerId: string | null = approvedBy ?? null;
     if (
       !reviewerId &&
@@ -369,12 +379,20 @@ export class LessonService {
       });
       reviewerId = latestRevision?.reviewerId ?? null;
     }
-    if (!reviewerId || typeof this.prisma.authUser?.findMany !== 'function') {
-      return null;
+    const ids = [reviewerId, createdBy].filter((v): v is string => Boolean(v));
+    if (
+      ids.length === 0 ||
+      typeof this.prisma.authUser?.findMany !== 'function'
+    ) {
+      return { reviewerName: null, creatorRole: null };
     }
-    const nameOf = await loadAuthorNames(this.prisma, [reviewerId]);
-    const resolved = nameOf(reviewerId);
-    return resolved === UNKNOWN_AUTHOR ? null : resolved;
+    const profileOf = await loadAuthorProfiles(this.prisma, ids);
+    return {
+      reviewerName: reviewerId
+        ? (profileOf(reviewerId)?.displayName ?? null)
+        : null,
+      creatorRole: createdBy ? (profileOf(createdBy)?.role ?? null) : null,
+    };
   }
 
   /**
@@ -412,8 +430,13 @@ export class LessonService {
   private async buildLessonUpdateData(
     id: string,
     dto: UpdateLessonDto,
-    becomesPublished: boolean,
+    transitions: {
+      becomesPublished: boolean;
+      becomesPendingReview: boolean;
+      isArchiving: boolean;
+    },
   ): Promise<Prisma.LessonUpdateInput> {
+    const { becomesPublished, becomesPendingReview, isArchiving } = transitions;
     const data: Prisma.LessonUpdateInput = {};
 
     if (dto.title !== undefined) {
@@ -439,8 +462,13 @@ export class LessonService {
     if (dto.status !== undefined) {
       data.status = dto.status;
     }
-    if (becomesPublished) {
+    if (isArchiving) {
+      // Tái sử dụng cột rejectionReason để lưu lý do lưu trữ (0 migration).
+      data.rejectionReason = dto.archiveReason?.trim() || null;
+    } else if (becomesPublished) {
       data.publishedAt = new Date();
+      data.rejectionReason = null;
+    } else if (becomesPendingReview) {
       data.rejectionReason = null;
     }
 
@@ -493,11 +521,11 @@ export class LessonService {
       updateLessonDto.status === ContentStatus.PENDING_REVIEW &&
       existing.status !== ContentStatus.PENDING_REVIEW;
 
-    const data = await this.buildLessonUpdateData(
-      id,
-      updateLessonDto,
+    const data = await this.buildLessonUpdateData(id, updateLessonDto, {
       becomesPublished,
-    );
+      becomesPendingReview,
+      isArchiving,
+    });
 
     const updated = await this.prisma.lesson.update({
       where: { id },

@@ -176,6 +176,27 @@ export class UpdateTimelineDto extends PartialType(CreateTimelineDto) {
   @IsString()
   @MaxLength(500)
   archiveReason?: string;
+
+  @ApiPropertyOptional({
+    description: 'Danh sách ghim bản đồ (gộp vào bản sửa chờ duyệt)',
+  })
+  @IsOptional()
+  @IsArray()
+  mapPins?: Record<string, unknown>[];
+
+  @ApiPropertyOptional({
+    description: 'Danh sách ranh giới lãnh thổ (gộp vào bản sửa chờ duyệt)',
+  })
+  @IsOptional()
+  @IsArray()
+  territories?: Record<string, unknown>[];
+
+  @ApiPropertyOptional({
+    description: 'Danh sách tuyến đường bản đồ (gộp vào bản sửa chờ duyệt)',
+  })
+  @IsOptional()
+  @IsArray()
+  routes?: Record<string, unknown>[];
 }
 
 export enum ReviewTimelineStatus {

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { HistoricalMapPinKind, Prisma } from '@prisma/client';
 import {
+  assertCanReadManagedContent,
   isSuperAdminActor,
   type ContentActor,
 } from '../common/access/content-ownership.policy';
@@ -37,7 +38,7 @@ const TIMELINE_NOT_FOUND_MESSAGE = 'Không tìm thấy dòng thời gian';
 
 const PIN_INCLUDE = {
   article: {
-    select: { id: true, title: true, slug: true },
+    select: { id: true, title: true, slug: true, status: true },
   },
   timelineNode: {
     select: { id: true, title: true, dateText: true },
@@ -51,8 +52,12 @@ export class TimelineMapPinService {
     private readonly slugService: SlugService,
   ) {}
 
-  async listByTimeline(timelineId: string) {
-    await this.ensureTimelineExists(timelineId);
+  async listByTimeline(timelineId: string, actor?: ContentActor) {
+    const timeline = await this.ensureTimelineExists(timelineId);
+    assertCanReadManagedContent(
+      { status: timeline.status, createdBy: timeline.authorId },
+      actor,
+    );
     const pins = await this.prisma.historicalMapPin.findMany({
       where: { timelineId },
       orderBy: [{ displayOrder: 'asc' }, { title: 'asc' }],
@@ -181,14 +186,167 @@ export class TimelineMapPinService {
     return { deleted: true, id: pinId };
   }
 
-  async getTerritoriesByTimeline(timelineId: string) {
+  private extractPinMetadataInput(
+    rawMeta: unknown,
+  ): TimelineMapPinMetadataDto | null | undefined {
+    if (rawMeta === null) return null;
+    if (rawMeta && typeof rawMeta === 'object' && !Array.isArray(rawMeta)) {
+      return rawMeta as TimelineMapPinMetadataDto;
+    }
+    return undefined;
+  }
+
+  private resolveSyncedArticleId(
+    rawArticleId: unknown,
+    metadataInput: TimelineMapPinMetadataDto | null | undefined,
+  ): string | null {
+    if (Array.isArray(metadataInput?.articleIds)) {
+      return normalizeMapPinArticleIds(metadataInput.articleIds)[0] ?? null;
+    }
+    return typeof rawArticleId === 'string' && rawArticleId.trim()
+      ? rawArticleId.trim()
+      : null;
+  }
+
+  private readTrimmedString(value: unknown): string | null {
+    return typeof value === 'string' && value.trim() ? value.trim() : null;
+  }
+
+  private buildReplacePinData(raw: Record<string, unknown>, index: number) {
+    const rawId = typeof raw.id === 'string' ? raw.id : '';
+    const title = this.readTrimmedString(raw.title) ?? 'Địa danh';
+    const metadataInput = this.extractPinMetadataInput(raw.metadata);
+    const sanitizedMetadata = this.sanitizeMetadata(metadataInput);
+    const latitude = Number(raw.latitude);
+    const longitude = Number(raw.longitude);
+    const displayOrder =
+      typeof raw.displayOrder === 'number' && Number.isFinite(raw.displayOrder)
+        ? raw.displayOrder
+        : index + 1;
+
+    return {
+      rawId,
+      title,
+      data: {
+        title,
+        summary: this.readTrimmedString(raw.summary),
+        latitude: Number.isFinite(latitude) ? latitude : 0,
+        longitude: Number.isFinite(longitude) ? longitude : 0,
+        pinKind: this.resolvePinKind(raw.pinKind),
+        timelineNodeId: this.readTrimmedString(raw.timelineNodeId),
+        articleId: this.resolveSyncedArticleId(raw.articleId, metadataInput),
+        isPublished:
+          typeof raw.isPublished === 'boolean' ? raw.isPublished : true,
+        displayOrder,
+        ...(sanitizedMetadata !== undefined
+          ? { metadata: sanitizedMetadata }
+          : {}),
+      },
+    };
+  }
+
+  /**
+   * Đồng bộ toàn bộ danh sách ghim của một dòng thời gian (dùng khi duyệt bản sửa chờ duyệt).
+   * Trả về ánh xạ id tạm (vd. draft-pin-*) → id thật để cập nhật tham chiếu ở tuyến đường.
+   */
+  async replacePinsForTimeline(
+    timelineId: string,
+    rawPins: ReadonlyArray<Record<string, unknown>>,
+  ): Promise<{
+    idMap: Record<string, string>;
+    pins: Array<Record<string, unknown>>;
+  }> {
+    const timeline = await this.ensureTimelineExists(timelineId);
+    const idMap: Record<string, string> = {};
+    const existingPins = await this.prisma.historicalMapPin.findMany({
+      where: { timelineId },
+      select: { id: true, slug: true },
+    });
+    const existingIdSet = new Set(existingPins.map((p) => p.id));
+    const keptIds = new Set(
+      rawPins
+        .map((raw) => (typeof raw.id === 'string' ? raw.id : ''))
+        .filter((id) => Boolean(id && existingIdSet.has(id))),
+    );
+    const toDeleteIds = existingPins
+      .map((p) => p.id)
+      .filter((id) => !keptIds.has(id));
+
+    const takenSlugs = new Set<string>();
+    const generateSlugForPin = async (rawTitle: string): Promise<string> =>
+      this.slugService.generateUnique(
+        `${timeline.slug}-${rawTitle}`,
+        async (candidate) => {
+          if (takenSlugs.has(candidate)) return true;
+          const found = await this.prisma.historicalMapPin.findUnique({
+            where: { slug: candidate },
+            select: { id: true },
+          });
+          return Boolean(found);
+        },
+      );
+
+    await this.prisma.$transaction(async (tx) => {
+      if (toDeleteIds.length > 0) {
+        await tx.historicalMapPin.deleteMany({
+          where: { timelineId, id: { in: toDeleteIds } },
+        });
+      }
+
+      const updatedIds = new Set<string>();
+      for (let i = 0; i < rawPins.length; i += 1) {
+        const { rawId, title, data } = this.buildReplacePinData(rawPins[i], i);
+        if (rawId && existingIdSet.has(rawId) && !updatedIds.has(rawId)) {
+          updatedIds.add(rawId);
+          await tx.historicalMapPin.update({ where: { id: rawId }, data });
+          idMap[rawId] = rawId;
+        } else {
+          const uniqueSlug = await generateSlugForPin(title);
+          takenSlugs.add(uniqueSlug);
+          const created = await tx.historicalMapPin.create({
+            data: {
+              ...data,
+              slug: uniqueSlug,
+              topicId: timeline.topicId,
+              timelineId: timeline.id,
+            },
+            select: { id: true },
+          });
+          if (rawId) idMap[rawId] = created.id;
+        }
+      }
+    });
+
+    invalidateAllPublicCaches();
+    const freshPins = await this.listByTimeline(timelineId);
+    return {
+      idMap,
+      pins: freshPins as unknown as Array<Record<string, unknown>>,
+    };
+  }
+
+  private resolvePinKind(raw: unknown): HistoricalMapPinKind {
+    if (
+      typeof raw === 'string' &&
+      (Object.values(HistoricalMapPinKind) as string[]).includes(raw)
+    ) {
+      return raw as HistoricalMapPinKind;
+    }
+    return HistoricalMapPinKind.LANDMARK;
+  }
+
+  async getTerritoriesByTimeline(timelineId: string, actor?: ContentActor) {
     const timeline = await this.prisma.timeline.findUnique({
       where: { id: timelineId },
-      select: { id: true, mapTerritories: true },
+      select: { id: true, status: true, authorId: true, mapTerritories: true },
     });
     if (!timeline) {
       throw new NotFoundException(TIMELINE_NOT_FOUND_MESSAGE);
     }
+    assertCanReadManagedContent(
+      { status: timeline.status, createdBy: timeline.authorId },
+      actor,
+    );
     return unpackTimelineMapData(timeline.mapTerritories).territories;
   }
 
@@ -260,14 +418,18 @@ export class TimelineMapPinService {
     };
   }
 
-  async getRoutesByTimeline(timelineId: string) {
+  async getRoutesByTimeline(timelineId: string, actor?: ContentActor) {
     const timeline = await this.prisma.timeline.findUnique({
       where: { id: timelineId },
-      select: { id: true, mapTerritories: true },
+      select: { id: true, status: true, authorId: true, mapTerritories: true },
     });
     if (!timeline) {
       throw new NotFoundException(TIMELINE_NOT_FOUND_MESSAGE);
     }
+    assertCanReadManagedContent(
+      { status: timeline.status, createdBy: timeline.authorId },
+      actor,
+    );
     return unpackTimelineMapData(timeline.mapTerritories).routes;
   }
 
@@ -368,7 +530,7 @@ export class TimelineMapPinService {
     if (allIds.length > 0) {
       const rows = await this.prisma.article.findMany({
         where: { id: { in: allIds } },
-        select: { id: true, title: true, slug: true },
+        select: { id: true, title: true, slug: true, status: true },
       });
       for (const row of rows) {
         articleById.set(row.id, row);
@@ -408,7 +570,13 @@ export class TimelineMapPinService {
   private async ensureTimelineExists(timelineId: string, actor?: ContentActor) {
     const timeline = await this.prisma.timeline.findUnique({
       where: { id: timelineId },
-      select: { id: true, slug: true, topicId: true, authorId: true },
+      select: {
+        id: true,
+        slug: true,
+        topicId: true,
+        status: true,
+        authorId: true,
+      },
     });
     if (!timeline) {
       throw new NotFoundException(TIMELINE_NOT_FOUND_MESSAGE);

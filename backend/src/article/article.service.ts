@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -27,7 +28,10 @@ import {
   type ContentActor,
 } from '../common/access/content-ownership.policy';
 import { PrismaService } from '../common/services/prisma.service';
-import { loadAuthorNames, UNKNOWN_AUTHOR } from '../common/utils/author-names';
+import {
+  loadAuthorProfiles,
+  UNKNOWN_AUTHOR,
+} from '../common/utils/author-names';
 import { SlugService } from '../common/services/slug.service';
 import { RedisService } from '../common/services/redis.service';
 import { TAG_CONFIG } from '../tag/tag.constant';
@@ -38,7 +42,15 @@ import {
   ReviewArticleDto,
   UpdateArticleDto,
 } from './dto/article.dto';
+import { PUBLIC_LANDING_CACHE_KEY } from '../common/constants/cache-keys.constant';
+import { invalidateAllPublicCaches } from '../public-content/public-ttl-cache';
+import { extractMetadataArticleIds } from '../timeline/dto/timeline-map-pin.dto';
 import { toArticleMetadataJson } from './article-metadata';
+
+export interface ArticleUsageSummary {
+  timelineNodeCount: number;
+  mapPinCount: number;
+}
 
 export const ARTICLE_MESSAGES = {
   NOT_FOUND: (id: string) => `Không tìm thấy bài viết ${id}`,
@@ -89,12 +101,93 @@ function present<T extends Pick<ArticleRow, 'articleTags'>>(row: T) {
 
 @Injectable()
 export class ArticleService {
+  private readonly logger = new Logger(ArticleService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly slugService: SlugService,
     private readonly redis: RedisService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
+
+  private async invalidatePublicCaches(): Promise<void> {
+    invalidateAllPublicCaches();
+    if (typeof this.redis?.del !== 'function') return;
+    try {
+      await this.redis.del(PUBLIC_LANDING_CACHE_KEY);
+    } catch (err) {
+      this.logger.warn(
+        `Không xóa được cache Redis key=${PUBLIC_LANDING_CACHE_KEY}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  private async loadUsageSummaries(
+    articleIds: readonly string[],
+    knownNodeCounts?: ReadonlyMap<string, number>,
+  ): Promise<Map<string, ArticleUsageSummary>> {
+    const uniqueIds = [...new Set(articleIds.filter(Boolean))];
+    const summaryMap = new Map<string, ArticleUsageSummary>();
+    for (const id of uniqueIds) {
+      summaryMap.set(id, {
+        timelineNodeCount: knownNodeCounts?.get(id) ?? 0,
+        mapPinCount: 0,
+      });
+    }
+    if (uniqueIds.length === 0) return summaryMap;
+
+    const tasks: Promise<void>[] = [];
+    if (
+      !knownNodeCounts &&
+      typeof this.prisma.timelineNodeArticle?.groupBy === 'function'
+    ) {
+      tasks.push(
+        this.prisma.timelineNodeArticle
+          .groupBy({
+            by: ['articleId'],
+            where: { articleId: { in: uniqueIds } },
+            _count: { _all: true },
+          })
+          .then((groups) => {
+            for (const g of groups) {
+              const entry = summaryMap.get(g.articleId);
+              if (entry) entry.timelineNodeCount = g._count?._all ?? 0;
+            }
+          }),
+      );
+    }
+    if (typeof this.prisma.historicalMapPin?.findMany === 'function') {
+      tasks.push(
+        this.prisma.historicalMapPin
+          .findMany({
+            where: {
+              OR: [
+                { articleId: { in: uniqueIds } },
+                ...uniqueIds.map((aid) => ({
+                  metadata: { path: ['articleIds'], array_contains: aid },
+                })),
+              ],
+            },
+            select: { id: true, articleId: true, metadata: true },
+          })
+          .then((pinRows) => {
+            for (const pin of pinRows) {
+              const referencedIds = new Set<string>();
+              if (pin.articleId) referencedIds.add(pin.articleId);
+              for (const aid of extractMetadataArticleIds(pin.metadata)) {
+                referencedIds.add(aid);
+              }
+              for (const aid of referencedIds) {
+                const entry = summaryMap.get(aid);
+                if (entry) entry.mapPinCount += 1;
+              }
+            }
+          }),
+      );
+    }
+    if (tasks.length > 0) await Promise.all(tasks);
+    return summaryMap;
+  }
 
   private emitAuthorContentPublished(
     authorId: string | null | undefined,
@@ -192,15 +285,27 @@ export class ArticleService {
       }),
       this.prisma.article.count({ where }),
     ]);
-    const nameOf = await loadAuthorNames(
-      this.prisma,
-      rows.map((r) => r.createdBy),
-    );
+    const rowIds = rows.map((r) => r.id);
+    const [profileOf, usageMap] = await Promise.all([
+      loadAuthorProfiles(
+        this.prisma,
+        rows.map((r) => r.createdBy),
+      ),
+      this.loadUsageSummaries(rowIds),
+    ]);
     return {
-      items: rows.map((row) => ({
-        ...present(row),
-        creatorName: nameOf(row.createdBy),
-      })),
+      items: rows.map((row) => {
+        const profile = profileOf(row.createdBy);
+        return {
+          ...present(row),
+          creatorName: profile?.displayName || UNKNOWN_AUTHOR,
+          creatorRole: profile?.role ?? null,
+          usageSummary: usageMap.get(row.id) ?? {
+            timelineNodeCount: 0,
+            mapPinCount: 0,
+          },
+        };
+      }),
       total,
       page,
       limit,
@@ -227,20 +332,30 @@ export class ArticleService {
       actor,
     );
     const { timelineNodeLinks, ...rest } = row;
-    const reviewerName = await this.resolveReviewerName(row.id, row.approvedBy);
+    const nodeLinks = timelineNodeLinks ?? [];
+    const [{ reviewerName, creatorRole }, usageMap] = await Promise.all([
+      this.resolveReviewAndCreator(row.id, row.approvedBy, row.createdBy),
+      this.loadUsageSummaries([row.id], new Map([[row.id, nodeLinks.length]])),
+    ]);
     return {
       ...present({
         ...rest,
-        timelineNodes: (timelineNodeLinks ?? []).map((link) => link.node),
+        timelineNodes: nodeLinks.map((link) => link.node),
       }),
       reviewerName,
+      creatorRole,
+      usageSummary: usageMap.get(row.id) ?? {
+        timelineNodeCount: nodeLinks.length,
+        mapPinCount: 0,
+      },
     };
   }
 
-  private async resolveReviewerName(
+  private async resolveReviewAndCreator(
     contentId: string,
     approvedBy?: string | null,
-  ): Promise<string | null> {
+    createdBy?: string | null,
+  ): Promise<{ reviewerName: string | null; creatorRole: string | null }> {
     let reviewerId: string | null = approvedBy ?? null;
     if (
       !reviewerId &&
@@ -257,12 +372,20 @@ export class ArticleService {
       });
       reviewerId = latestRevision?.reviewerId ?? null;
     }
-    if (!reviewerId || typeof this.prisma.authUser?.findMany !== 'function') {
-      return null;
+    const ids = [reviewerId, createdBy].filter((v): v is string => Boolean(v));
+    if (
+      ids.length === 0 ||
+      typeof this.prisma.authUser?.findMany !== 'function'
+    ) {
+      return { reviewerName: null, creatorRole: null };
     }
-    const nameOf = await loadAuthorNames(this.prisma, [reviewerId]);
-    const resolved = nameOf(reviewerId);
-    return resolved === UNKNOWN_AUTHOR ? null : resolved;
+    const profileOf = await loadAuthorProfiles(this.prisma, ids);
+    return {
+      reviewerName: reviewerId
+        ? (profileOf(reviewerId)?.displayName ?? null)
+        : null,
+      creatorRole: createdBy ? (profileOf(createdBy)?.role ?? null) : null,
+    };
   }
 
   private isSuperAdmin(role?: string): boolean {
@@ -296,6 +419,7 @@ export class ArticleService {
       },
     });
     if (tagIds?.length) await this.clearTagCache();
+    await this.invalidatePublicCaches();
     if (created.status === ContentStatus.PENDING_REVIEW) {
       this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.SUBMITTED, {
         kind: ReviewedContentKind.ARTICLE,
@@ -428,9 +552,13 @@ export class ArticleService {
           ...(metadata !== undefined
             ? { metadata: toArticleMetadataJson(metadata) }
             : {}),
-          ...(becomesPublished
-            ? { publishedAt: new Date(), rejectionReason: null }
-            : {}),
+          ...(isArchiving
+            ? { rejectionReason: archiveReason?.trim() || null }
+            : becomesPublished
+              ? { publishedAt: new Date(), rejectionReason: null }
+              : becomesPendingReview
+                ? { rejectionReason: null }
+                : {}),
         },
       });
       if (tagIds !== undefined) {
@@ -447,6 +575,7 @@ export class ArticleService {
       return saved;
     });
     if (tagIds !== undefined) await this.clearTagCache();
+    await this.invalidatePublicCaches();
     if (updated) {
       this.emitArticleUpdateEvents({
         updated,
@@ -466,6 +595,7 @@ export class ArticleService {
     await this.findOne(id);
     await this.prisma.article.delete({ where: { id } });
     await this.clearTagCache();
+    await this.invalidatePublicCaches();
     return { success: true };
   }
 
@@ -479,6 +609,7 @@ export class ArticleService {
       where: { id },
       data: { isFeatured },
     });
+    await this.invalidatePublicCaches();
     return this.findOne(id);
   }
 
@@ -519,6 +650,7 @@ export class ArticleService {
             : null,
       },
     });
+    await this.invalidatePublicCaches();
 
     this.eventEmitter?.emit(CONTENT_REVIEW_EVENTS.REVIEWED, {
       kind: ReviewedContentKind.ARTICLE,

@@ -20,7 +20,13 @@ import {
   LessonApiService,
   type LearningPathItem,
 } from '@/services/entities/learner.service';
-import { TimelineApiService } from '@/services/entities/topic.service';
+import {
+  TimelineApiService,
+  type TimelineItem,
+  type TimelineMapPinItem,
+  type TimelineMapRouteItem,
+  type TimelineMapTerritoryItem,
+} from '@/services/entities/topic.service';
 import type { LessonItem } from '@/types/models';
 import { CmsResource } from '@/services/auth/cms-rbac.policy';
 import { resolveReviewPreviewModel, type ReviewPreviewModel } from '@/features/revisions/review-preview.registry';
@@ -89,18 +95,36 @@ export function describeRevisionBundle(bundle: RevisionDetailBundle) {
   };
 }
 
-async function loadTimelineReviewItem(id: string, currentUserId: string | null): Promise<StandardReviewViewData> {
-  const [detail, mapPins, territories] = await Promise.all([
+export type TimelineReviewBundle = TimelineItem & {
+  readonly mapPins: TimelineMapPinItem[];
+  readonly territories: TimelineMapTerritoryItem[];
+  readonly routes: TimelineMapRouteItem[];
+};
+
+export async function loadTimelineReviewBundle(id: string): Promise<TimelineReviewBundle> {
+  const [detail, mapPins, territories, routes] = await Promise.all([
     TimelineApiService.get(id),
-    typeof TimelineApiService.listMapPins === 'function' ? TimelineApiService.listMapPins(id).catch(() => []) : Promise.resolve([]),
-    typeof TimelineApiService.getMapTerritories === 'function' ? TimelineApiService.getMapTerritories(id).catch(() => []) : Promise.resolve([]),
+    typeof TimelineApiService.listMapPins === 'function'
+      ? TimelineApiService.listMapPins(id).catch(() => [])
+      : Promise.resolve([]),
+    typeof TimelineApiService.getMapTerritories === 'function'
+      ? TimelineApiService.getMapTerritories(id).catch(() => [])
+      : Promise.resolve([]),
+    typeof TimelineApiService.getMapRoutes === 'function'
+      ? TimelineApiService.getMapRoutes(id).catch(() => [])
+      : Promise.resolve([]),
   ]);
+  return { ...detail, mapPins, territories, routes };
+}
+
+async function loadTimelineReviewItem(id: string, currentUserId: string | null): Promise<StandardReviewViewData> {
+  const detail = await loadTimelineReviewBundle(id);
   const isPending = detail.status === ContentStatus.PENDING_REVIEW;
   return {
     eyebrow: 'Dòng thời gian & Bản đồ',
     title: detail.title,
     subtitle: `Người tạo: ${detail.author?.fullName || detail.author?.username || 'Không rõ'}`,
-    previewModel: resolveReviewPreviewModel('TIMELINE', { ...(detail as unknown as Record<string, unknown>), mapPins, territories }),
+    previewModel: resolveReviewPreviewModel('TIMELINE', detail as unknown as Record<string, unknown>),
     isPublished: detail.status === ContentStatus.PUBLISHED,
     isOwn: Boolean(detail.authorId && currentUserId && detail.authorId === currentUserId),
     approveLabel: 'Duyệt & Xuất bản',

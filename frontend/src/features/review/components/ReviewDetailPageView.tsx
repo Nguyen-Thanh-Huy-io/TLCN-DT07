@@ -74,6 +74,13 @@ function resolveRevisionLabels(busy: boolean, canRestoreSnapshot: boolean, versi
   };
 }
 
+const REVISION_STATUS_BADGES: Record<string, { text: string; cls: string }> = {
+  PENDING: { text: 'Chờ duyệt', cls: 'bg-amber-100 text-amber-800' },
+  APPROVED: { text: 'Đã duyệt', cls: 'bg-emerald-100 text-emerald-800' },
+  REJECTED: { text: 'Cần sửa', cls: 'bg-rose-100 text-rose-800' },
+  ARCHIVED: { text: 'Phiên bản cũ', cls: 'bg-slate-100 text-slate-600' },
+};
+
 function RevisionDetailPage({ id }: { readonly id: string }) {
   const router = useRouter();
   const user = useAuthSession();
@@ -126,7 +133,19 @@ function RevisionDetailPage({ id }: { readonly id: string }) {
       subtitle={meta.subtitle}
       error={error}
       previewModel={meta.previewModel}
-      diffSlot={<RevisionDiff changes={bundle.changes} labels={bundle.labels} />}
+      diffSlot={
+        <RevisionDiff
+          changes={bundle.changes}
+          labels={bundle.labels}
+          contentType={rev.contentType}
+          currentPayload={bundle.currentPayload}
+          proposedPayload={rev.payload}
+          beforeLabel="Bản hiện hành"
+          afterLabel={meta.isProposal ? 'Bản chỉnh sửa' : `Phiên bản v${rev.version}`}
+          headerTitle={`Bản hiện hành → ${meta.isProposal ? 'Bản chỉnh sửa' : `Phiên bản v${rev.version}`}`}
+          statusBadge={REVISION_STATUS_BADGES[rev.status] ?? null}
+        />
+      }
       diffCount={meta.diffCount}
       diffNotice={meta.diffNotice}
       isPublished={!canActOnProposal}

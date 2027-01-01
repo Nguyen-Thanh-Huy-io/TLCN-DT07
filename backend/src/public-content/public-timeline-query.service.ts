@@ -90,8 +90,21 @@ const COMPARE_NODE_SELECT = {
   articles: {
     where: { article: { status: PUBLISHED } },
     orderBy: { displayOrder: SORT_ASC },
-    take: 1,
-    select: { article: { select: { slug: true } } },
+    select: {
+      article: {
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          summary: true,
+          coverImageUrl: true,
+          dateText: true,
+          startYear: true,
+          endYear: true,
+          category: { select: { name: true } },
+        },
+      },
+    },
   },
 } satisfies Prisma.TimelineNodeSelect;
 
@@ -134,6 +147,16 @@ export type PublicTimelineNode<T extends NodeRowBase = NodeRowBase> = Omit<
   articles: PublicTimelineNodeArticle[];
 };
 
+export interface PublicTimelineCompareArticleItem {
+  id: string;
+  slug: string;
+  title: string;
+  categoryName: string | null;
+  imageUrl: string | null;
+  dateLabel: string | null;
+  summary: string | null;
+}
+
 export interface PublicTimelineCompareNodeItem {
   id: string;
   title: string;
@@ -149,6 +172,8 @@ export interface PublicTimelineCompareNodeItem {
   topicId: string | null;
   topicName: string | null;
   primaryArticleSlug: string | null;
+  articleCount: number;
+  articles: PublicTimelineCompareArticleItem[];
 }
 
 export interface PublicTimelineCompareRow {
@@ -296,8 +321,22 @@ function buildNodeWhere(
   return { timeline: timelineWhere, AND: filters };
 }
 
-function toCompareItem(row: CompareNodeRow, year: number) {
-  const item: PublicTimelineCompareNodeItem = {
+function toCompareItem(
+  row: CompareNodeRow,
+  year: number,
+): PublicTimelineCompareNodeItem {
+  const articles: PublicTimelineCompareArticleItem[] = row.articles.map(
+    ({ article }) => ({
+      id: article.id,
+      slug: article.slug,
+      title: article.title,
+      categoryName: article.category?.name ?? null,
+      imageUrl: article.coverImageUrl,
+      dateLabel: buildDateLabel(article),
+      summary: article.summary ?? null,
+    }),
+  );
+  return {
     id: row.id,
     title: row.title,
     description: row.description,
@@ -311,9 +350,10 @@ function toCompareItem(row: CompareNodeRow, year: number) {
     timelineTitle: row.timeline.title,
     topicId: row.timeline.topicId,
     topicName: row.timeline.topic?.name ?? null,
-    primaryArticleSlug: row.articles[0]?.article.slug ?? null,
+    primaryArticleSlug: articles[0]?.slug ?? null,
+    articleCount: articles.length,
+    articles,
   };
-  return item;
 }
 
 function groupByYear(rows: readonly CompareNodeRow[]) {

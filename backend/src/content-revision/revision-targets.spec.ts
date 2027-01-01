@@ -5,6 +5,7 @@ import { PrismaService } from '../common/services/prisma.service';
 import { LearningPathService } from '../learning-path/learning-path.service';
 import { LessonService } from '../lesson/lesson.service';
 import { TimelineService } from '../timeline/timeline.service';
+import { TimelineMapPinService } from '../timeline/timeline-map-pin.service';
 import { TopicService } from '../topic/topic.service';
 import { RevisionContentType } from './content-revision.constant';
 import { pickFields, RevisionTargets } from './revision-targets';
@@ -215,6 +216,98 @@ describe('RevisionTargets & pickFields', () => {
       { nodes: [{ title: 'P1' }] },
     );
     expect(overlaidNoLive.nodes[0].articles).toEqual([]);
+  });
+
+  it('handles TIMELINE load, toPayload, and apply with TimelineMapPinService (remapping draft pin ids in routes)', async () => {
+    const mockMapSvc = {
+      listByTimeline: jest.fn().mockResolvedValue([
+        {
+          id: 'pin-1',
+          title: 'Hà Nội',
+          summary: 'Kinh đô',
+          latitude: 21.0285,
+          longitude: 105.8542,
+          pinKind: 'CAPITAL',
+          timelineNodeId: 'n1',
+          articleId: null,
+          isPublished: true,
+          displayOrder: 1,
+          metadata: null,
+          articles: [{ id: 'a1', title: 'Ignored volatile field' }],
+        },
+      ]),
+      getTerritoriesByTimeline: jest.fn().mockResolvedValue([{ id: 'terr-1' }]),
+      getRoutesByTimeline: jest
+        .fn()
+        .mockResolvedValue([
+          { id: 'r1', fromPinId: 'pin-1', toPinId: 'pin-2' },
+        ]),
+      replacePinsForTimeline: jest.fn().mockResolvedValue({
+        idMap: { 'pin-1': 'pin-1', 'draft-pin-new': 'pin-real-2' },
+        pins: [],
+      }),
+      saveTerritoriesByTimeline: jest.fn().mockResolvedValue([]),
+      saveRoutesByTimeline: jest.fn().mockResolvedValue([]),
+    };
+    const refWithMap = {
+      get: jest.fn((token: unknown) => {
+        if (token === TimelineService) return mockTimelineSvc;
+        if (token === TimelineMapPinService) return mockMapSvc;
+        return null;
+      }),
+    } as unknown as ModuleRef;
+    const t = new RevisionTargets(refWithMap).get('TIMELINE');
+
+    mockTimelineSvc.findOne.mockResolvedValue({
+      id: 'tl-map',
+      title: 'TL Map',
+      nodes: [],
+    });
+
+    const loaded = await t.load('tl-map');
+    expect(loaded.mapPins).toHaveLength(1);
+    expect(loaded.territories).toEqual([{ id: 'terr-1' }]);
+    expect(loaded.routes).toHaveLength(1);
+
+    const payload = t.toPayload(loaded);
+    expect(payload.mapPins).toEqual([
+      {
+        id: 'pin-1',
+        title: 'Hà Nội',
+        summary: 'Kinh đô',
+        latitude: 21.0285,
+        longitude: 105.8542,
+        pinKind: 'CAPITAL',
+        timelineNodeId: 'n1',
+        articleId: null,
+        isPublished: true,
+        displayOrder: 1,
+        metadata: null,
+      },
+    ]);
+    expect(payload.territories).toEqual([{ id: 'terr-1' }]);
+    expect(payload.routes).toEqual([
+      { id: 'r1', fromPinId: 'pin-1', toPinId: 'pin-2' },
+    ]);
+
+    mockTimelineSvc.update.mockClear();
+    await t.apply('tl-map', {
+      mapPins: [{ id: 'pin-1' }, { id: 'draft-pin-new' }],
+      territories: [{ id: 'terr-2' }],
+      routes: [{ id: 'r-new', fromPinId: 'pin-1', toPinId: 'draft-pin-new' }],
+    });
+    expect(mockTimelineSvc.update).not.toHaveBeenCalled();
+    expect(mockMapSvc.replacePinsForTimeline).toHaveBeenCalledWith('tl-map', [
+      { id: 'pin-1' },
+      { id: 'draft-pin-new' },
+    ]);
+    expect(mockMapSvc.saveTerritoriesByTimeline).toHaveBeenCalledWith(
+      'tl-map',
+      [{ id: 'terr-2' }],
+    );
+    expect(mockMapSvc.saveRoutesByTimeline).toHaveBeenCalledWith('tl-map', [
+      { id: 'r-new', fromPinId: 'pin-1', toPinId: 'pin-real-2' },
+    ]);
   });
 
   it('handles ARTICLE, TOPIC, LEARNING_PATH, and CHAPTER simple targets', async () => {

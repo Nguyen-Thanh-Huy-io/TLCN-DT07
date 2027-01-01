@@ -7,11 +7,13 @@ import {
 import { Test } from '@nestjs/testing';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ContentStatus, UserRole } from '@prisma/client';
+import { PUBLIC_LANDING_CACHE_KEY } from '../common/constants/cache-keys.constant';
 import {
   CONTENT_REVIEW_EVENTS,
   ReviewedContentKind,
 } from '../common/constants/content-review-events.constant';
 import { AUTHOR_FOLLOW_EVENTS } from '../common/constants/follow-events.constant';
+import { PublicTtlCache } from '../public-content/public-ttl-cache';
 import { PrismaService } from '../common/services/prisma.service';
 import { SlugService } from '../common/services/slug.service';
 import { RedisService } from '../common/services/redis.service';
@@ -57,7 +59,7 @@ describe('ArticleService', () => {
     ),
   };
 
-  const redis = { deleteByPattern: jest.fn() };
+  const redis = { deleteByPattern: jest.fn(), del: jest.fn() };
   const eventEmitter = { emit: jest.fn() };
 
   beforeEach(async () => {
@@ -363,7 +365,10 @@ describe('ArticleService', () => {
 
       const updateCallData = tx.article.update.mock.calls[0][0].data;
       expect(updateCallData).not.toHaveProperty('archiveReason');
-      expect(updateCallData).toMatchObject({ status: ContentStatus.ARCHIVED });
+      expect(updateCallData).toMatchObject({
+        status: ContentStatus.ARCHIVED,
+        rejectionReason: 'Nội dung lỗi thời',
+      });
       expect(eventEmitter.emit).toHaveBeenCalledWith(
         CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
         {
@@ -540,6 +545,153 @@ describe('ArticleService', () => {
         },
         orderBy: { reviewedAt: 'desc' },
         select: { reviewerId: true },
+      });
+    });
+  });
+
+  describe('cache invalidation & usageSummary', () => {
+    it('xóa cache công khai và Redis landing key khi lưu trữ bài viết', async () => {
+      const publicCache = new PublicTtlCache({ shouldBypass: () => false });
+      const clearSpy = jest.spyOn(publicCache, 'clear');
+
+      prisma.article.findUnique
+        .mockResolvedValueOnce(
+          storedArticle({ status: ContentStatus.PUBLISHED }),
+        )
+        .mockResolvedValueOnce(
+          storedArticle({ status: ContentStatus.ARCHIVED }),
+        );
+      tx.article.update.mockResolvedValueOnce(
+        storedArticle({
+          status: ContentStatus.ARCHIVED,
+          title: 'Trần Hưng Đạo',
+        }),
+      );
+
+      await service.update(
+        'art-1',
+        { status: ContentStatus.ARCHIVED, archiveReason: 'Rà soát lại' },
+        UserRole.ADMIN,
+        REVIEWER,
+      );
+
+      expect(clearSpy).toHaveBeenCalledTimes(1);
+      expect(redis.del).toHaveBeenCalledWith(PUBLIC_LANDING_CACHE_KEY);
+      clearSpy.mockRestore();
+    });
+
+    it('findAll tính đúng usageSummary và không đếm trùng pin vừa có articleId vừa có metadata.articleIds', async () => {
+      const groupBy = jest
+        .fn()
+        .mockResolvedValueOnce([{ articleId: 'art-1', _count: { _all: 2 } }]);
+      const pinFindMany = jest.fn().mockResolvedValueOnce([
+        {
+          id: 'pin-1',
+          articleId: 'art-1',
+          metadata: { articleIds: ['art-1', 'art-2'] },
+        },
+        {
+          id: 'pin-2',
+          articleId: 'art-1',
+          metadata: null,
+        },
+      ]);
+      const moduleRef = await Test.createTestingModule({
+        providers: [
+          ArticleService,
+          SlugService,
+          {
+            provide: PrismaService,
+            useValue: {
+              ...prisma,
+              article: {
+                ...prisma.article,
+                findMany: jest
+                  .fn()
+                  .mockResolvedValueOnce([
+                    storedArticle({ id: 'art-1', title: 'Bài 1' }),
+                    storedArticle({ id: 'art-2', title: 'Bài 2' }),
+                  ]),
+                count: jest.fn().mockResolvedValueOnce(2),
+              },
+              timelineNodeArticle: { groupBy },
+              historicalMapPin: { findMany: pinFindMany },
+              authUser: { findMany: jest.fn().mockResolvedValue([]) },
+            },
+          },
+          { provide: RedisService, useValue: redis },
+          { provide: EventEmitter2, useValue: eventEmitter },
+        ],
+      }).compile();
+      const enriched = moduleRef.get(ArticleService);
+
+      const res = await enriched.findAll({});
+      expect(res.items[0].usageSummary).toEqual({
+        timelineNodeCount: 2,
+        mapPinCount: 2,
+      });
+      expect(res.items[1].usageSummary).toEqual({
+        timelineNodeCount: 0,
+        mapPinCount: 1,
+      });
+    });
+
+    it('findOne trả usageSummary khớp timelineNodeLinks và historicalMapPin', async () => {
+      const pinFindMany = jest.fn().mockResolvedValueOnce([
+        {
+          id: 'pin-1',
+          articleId: null,
+          metadata: { articleIds: ['art-1'] },
+        },
+      ]);
+      const moduleRef = await Test.createTestingModule({
+        providers: [
+          ArticleService,
+          SlugService,
+          {
+            provide: PrismaService,
+            useValue: {
+              ...prisma,
+              article: {
+                ...prisma.article,
+                findUnique: jest.fn().mockResolvedValueOnce(
+                  storedArticle({
+                    id: 'art-1',
+                    timelineNodeLinks: [
+                      {
+                        node: {
+                          id: 'n-1',
+                          title: 'Mốc 1',
+                          description: null,
+                          dateText: '1288',
+                          year: 1288,
+                          month: null,
+                          day: null,
+                          endYear: null,
+                          timeline: {
+                            id: 'tl-1',
+                            title: 'Nhà Trần',
+                            slug: 'nha-tran',
+                          },
+                        },
+                      },
+                    ],
+                  }),
+                ),
+              },
+              historicalMapPin: { findMany: pinFindMany },
+            },
+          },
+          { provide: RedisService, useValue: redis },
+          { provide: EventEmitter2, useValue: eventEmitter },
+        ],
+      }).compile();
+      const enriched = moduleRef.get(ArticleService);
+
+      const detail = await enriched.findOne('art-1');
+      expect(detail.usageSummary).toEqual({
+        timelineNodeCount: 1,
+        mapPinCount: 1,
       });
     });
   });

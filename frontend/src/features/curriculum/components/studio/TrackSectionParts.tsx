@@ -177,7 +177,9 @@ function TrackHeaderActions({
           status={track.status}
           isReviewer={isReviewer}
           confirmMessage={buildTrackArchiveConfirmMessage(enrolledCount)}
-          onChangeStatus={(next) => onArchiveTrack(track, next)}
+          itemTitle={track.title}
+          promptReason
+          onChangeStatus={(next, reason) => onArchiveTrack(track, next, reason)}
           className={TRACK_ACTION_BTN_CLASS}
         />
       )}

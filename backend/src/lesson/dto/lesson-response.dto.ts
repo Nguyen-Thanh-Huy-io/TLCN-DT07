@@ -28,6 +28,13 @@ export class LessonResponseDto {
   creatorName?: string;
 
   @ApiPropertyOptional({
+    example: 'MODERATOR',
+    nullable: true,
+    description: 'Vai trò người tạo để kiểm tra phân cấp lưu trữ ở CMS',
+  })
+  creatorRole?: string | null;
+
+  @ApiPropertyOptional({
     example: 'Tổng quan về chiến thắng Bạch Đằng năm 938...',
     description: 'Mô tả tóm tắt nội dung bài học',
   })

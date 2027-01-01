@@ -7,6 +7,7 @@ import { ContentDocumentPreviewSlot } from '@/components/common/CmsFeatureSlots'
 import { resolveBackendAssetUrl } from '@/constants/api-url';
 import { KeyboardKey } from '@/constants/enums';
 import { CmsContentPreviewModal, CmsPreviewKind } from './CmsContentPreviewModal';
+import { ReviewTimelineMapPreview } from './ReviewTimelineMapPreview';
 import {
   ReviewPreviewSurface,
   type ReviewEntityPreviewCardModel,
@@ -279,7 +280,11 @@ function TimelinePreviewStage({ model }: { model: ReviewTimelinePreviewModel }) 
           </ol>
         )}
 
-        <TimelineMapAndTerritorySection mapPins={model.mapPins} territories={model.territories} />
+        <TimelineMapAndTerritorySection
+          mapPins={model.mapPins}
+          territories={model.territories}
+          routes={model.routes}
+        />
       </div>
 
       {previewArticleId && typeof document !== 'undefined'
@@ -300,38 +305,20 @@ function TimelinePreviewStage({ model }: { model: ReviewTimelinePreviewModel }) 
 function TimelineMapAndTerritorySection({
   mapPins = [],
   territories = [],
-}: Pick<ReviewTimelinePreviewModel, 'mapPins' | 'territories'>) {
-  if (mapPins.length === 0 && territories.length === 0) return null;
+  routes = [],
+}: Pick<ReviewTimelinePreviewModel, 'mapPins' | 'territories' | 'routes'>) {
+  if (mapPins.length === 0 && territories.length === 0 && routes.length === 0) return null;
   return (
     <section className="space-y-3 border-t border-slate-100 pt-4">
       <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
         <MapPin size={13} className="text-[#7A1F24]" aria-hidden="true" />
         <span>Bản đồ &amp; Lãnh thổ đi kèm</span>
       </div>
-      {mapPins.length > 0 && (
-        <ul className="space-y-1.5">
-          {mapPins.map((pin, idx) => (
-            <li key={`pin-${idx}-${pin.title}`} className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-700">
-              <div className="flex flex-wrap items-center gap-2">
-                <strong className="text-slate-900">{pin.title}</strong>
-                {pin.kindLabel && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-semibold text-amber-900">{pin.kindLabel}</span>}
-                {pin.nodeTitle && <span className="text-slate-500">Mốc: {pin.nodeTitle}</span>}
-              </div>
-              {pin.sourceText && <p className="mt-0.5 text-[11px] text-slate-500">Nguồn: {pin.sourceText}</p>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {territories.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {territories.map((territory, idx) => (
-            <span key={`territory-${idx}-${territory.name}`} className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1 text-xs text-amber-950">
-              <strong>{territory.name}</strong>
-              {territory.subtitle ? ` — ${territory.subtitle}` : ''}
-            </span>
-          ))}
-        </div>
-      )}
+      <ReviewTimelineMapPreview
+        mapPins={mapPins}
+        territories={territories}
+        routes={routes}
+      />
     </section>
   );
 }

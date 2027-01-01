@@ -3,7 +3,7 @@
 import React from 'react';
 import {
   AlertCircle, AlertTriangle, ArrowDown, ArrowLeft, ArrowUp,
-  CheckCircle2, ExternalLink, History, MapPin, Save, Trash2, Upload,
+  CheckCircle2, ExternalLink, Eye, History, MapPin, Save, Trash2, Upload,
 } from 'lucide-react';
 import { ContentStatus } from '@/constants/enums';
 import type { ContentStatusValue } from '@/services/entities/article.service';
@@ -92,7 +92,9 @@ export function TimelineEditorToolbar({
   savingAction,
   onBack,
   onSave,
+  onArchiveStatus,
   onOpenHistory,
+  onPreview,
 }: {
   title: string;
   timelineId?: string;
@@ -108,7 +110,9 @@ export function TimelineEditorToolbar({
   savingAction: TimelineSaveAction | null;
   onBack: () => void;
   onSave: (nextStatus?: ContentStatusValue, actionKey?: TimelineSaveAction) => void;
+  onArchiveStatus?: (nextStatus: ContentStatusValue, archiveReason?: string) => void;
   onOpenHistory: () => void;
+  onPreview?: () => void;
 }) {
   const isPublished = status === ContentStatus.PUBLISHED;
   const effectiveCanArchive = canArchive ?? isReviewer;
@@ -136,6 +140,15 @@ export function TimelineEditorToolbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {onPreview && (
+          <button
+            type="button"
+            onClick={onPreview}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+          >
+            <Eye size={14} /> Xem trước
+          </button>
+        )}
         {timelineId && isPublished && (
           <button
             type="button"
@@ -222,13 +235,49 @@ export function TimelineEditorToolbar({
             )}
           </>
         )}
+        {isArchived && canEdit && (
+          <>
+            <LoadingButton
+              variant={LoadingButtonVariant.SECONDARY}
+              loading={savingAction === TimelineSaveAction.SAVE}
+              loadingText="Đang lưu..."
+              disabled={saving}
+              icon={<Save size={15} />}
+              onClick={() => onSave(undefined, TimelineSaveAction.SAVE)}
+              className="!h-9 !text-xs sm:!text-sm"
+            >
+              Lưu thay đổi
+            </LoadingButton>
+            {!canPublish && (
+              <LoadingButton
+                variant={LoadingButtonVariant.PRIMARY}
+                loading={savingAction === TimelineSaveAction.PENDING_REVIEW}
+                loadingText="Đang gửi duyệt..."
+                disabled={saving}
+                icon={<Upload size={15} />}
+                onClick={() =>
+                  onSave(ContentStatus.PENDING_REVIEW, TimelineSaveAction.PENDING_REVIEW)
+                }
+                className="!h-9 !text-xs sm:!text-sm"
+              >
+                Gửi duyệt lại
+              </LoadingButton>
+            )}
+          </>
+        )}
         {timelineId && effectiveCanArchive && (
           <ArchiveStatusButton
             status={status}
             isReviewer={effectiveCanArchive}
             disabled={saving}
             loading={savingAction === TimelineSaveAction.ARCHIVE}
-            onChangeStatus={(next) => onSave(next, TimelineSaveAction.ARCHIVE)}
+            itemTitle={title}
+            promptReason
+            onChangeStatus={(next, reason) =>
+              onArchiveStatus
+                ? onArchiveStatus(next, reason)
+                : onSave(next, TimelineSaveAction.ARCHIVE)
+            }
           />
         )}
       </div>
@@ -472,7 +521,10 @@ export function TimelineNodeDraftCard({
             <NodeArticleSearchBox
               onPick={(a) => {
                 if (n.linkedArticles.some((x) => x.id === a.id)) return;
-                const next = [...n.linkedArticles, { id: a.id, title: a.title }];
+                const next = [
+                  ...n.linkedArticles,
+                  { id: a.id, title: a.title, status: a.status },
+                ];
                 onUpdate(n.key, {
                   linkedArticles: next,
                   articleId: next[0]?.id ?? null,

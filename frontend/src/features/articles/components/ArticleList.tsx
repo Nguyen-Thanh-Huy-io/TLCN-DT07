@@ -37,6 +37,7 @@ import type { TagItem, TopicItem } from '@/types/models';
 import {
   ArticleApiService,
   CONTENT_STATUS_LABELS,
+  buildArticleArchiveWarning,
   type ArticleItem,
   type CategoryItem,
   type ContentStatusValue,
@@ -126,7 +127,11 @@ interface ArticleTableRowProps {
   onToggleFeatured: (article: ArticleItem) => void;
   onOpenDetail: (articleId: string) => void;
   onPreview: (articleId: string) => void;
-  onChangeArchiveStatus: (article: ArticleItem, next: ContentStatus) => void;
+  onChangeArchiveStatus: (
+    article: ArticleItem,
+    next: ContentStatus,
+    archiveReason?: string,
+  ) => void;
   onDelete: (article: ArticleItem) => void;
 }
 
@@ -218,7 +223,12 @@ function ArticleTableRow({
             <ArchiveStatusButton
               status={a.status}
               isReviewer={canArchive}
-              onChangeStatus={(next) => onChangeArchiveStatus(a, next)}
+              warningNotice={buildArticleArchiveWarning(a.usageSummary)}
+              itemTitle={a.title}
+              promptReason
+              onChangeStatus={(next, reason) =>
+                onChangeArchiveStatus(a, next, reason)
+              }
               className="secondary-button !h-7 !px-2 !text-xs"
             />
           )}
@@ -332,7 +342,6 @@ export function ArticleList() {
   const access = useCmsAccess();
   const canCreate = access.can(CmsAction.CREATE, CmsResource.ARTICLE);
   const canFeature = access.can(CmsAction.FEATURE, CmsResource.ARTICLE);
-  const canArchive = access.can(CmsAction.ARCHIVE, CmsResource.ARTICLE);
   const mineOnly = canCreate;
   const pendingRevisions = usePendingRevisionMap('ARTICLE');
   const [items, setItems] = useState<ArticleItem[]>([]);
@@ -622,7 +631,10 @@ export function ArticleList() {
                   article={a}
                   pendingRevision={pendingRevisions.get(a.id)}
                   canFeature={canFeature}
-                  canArchive={canArchive}
+                  canArchive={access.can(CmsAction.ARCHIVE, CmsResource.ARTICLE, {
+                    createdBy: a.createdBy,
+                    createdByRole: a.creatorRole ?? null,
+                  })}
                   canEdit={access.can(CmsAction.EDIT, CmsResource.ARTICLE, a)}
                   canDelete={access.can(CmsAction.DELETE, CmsResource.ARTICLE, a)}
                   mineOnly={mineOnly}
@@ -630,12 +642,16 @@ export function ArticleList() {
                   onToggleFeatured={(item) => void handleToggleFeatured(item)}
                   onOpenDetail={(id) => navigateWithReturn(APP_ROUTES.ARTICLES.DETAIL(id))}
                   onPreview={setPreviewArticleId}
-                  onChangeArchiveStatus={(item, next) => {
+                  onChangeArchiveStatus={(item, next, archiveReason) => {
                     void (async () => {
                       const isArchiving = next === ContentStatus.ARCHIVED;
+                      const trimmedReason = archiveReason?.trim();
+                      const payload = trimmedReason
+                        ? { status: next, archiveReason: trimmedReason }
+                        : { status: next };
                       try {
                         await appToast.promise(
-                          ArticleApiService.update(item.id, { status: next }),
+                          ArticleApiService.update(item.id, payload),
                           {
                             loading: {
                               title: isArchiving ? 'Đang lưu trữ...' : 'Đang xuất bản lại...',

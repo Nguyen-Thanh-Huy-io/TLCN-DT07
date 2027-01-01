@@ -58,6 +58,16 @@ export interface RevisionChange {
   after: unknown;
 }
 
+/**
+ * Các trường bản đồ mới thêm sau này — các ảnh chụp (SNAPSHOT) cũ chưa có các khóa này
+ * thì không tính là xóa bản đồ khi so sánh hay hiển thị lịch sử.
+ */
+const LEGACY_OPTIONAL_SNAPSHOT_KEYS: ReadonlySet<string> = new Set([
+  'mapPins',
+  'territories',
+  'routes',
+]);
+
 /** Chỉ các trường khác nhau giữa hai payload — màn hình duyệt chỉ hiện phần thay đổi. */
 export function diffPayloads(
   type: RevisionContentType,
@@ -72,6 +82,19 @@ export function diffPayloads(
       before: before[f.key] ?? null,
       after: after[f.key] ?? null,
     }));
+}
+
+/** So sánh bản chụp lịch sử (SNAPSHOT) với payload đích, bỏ qua khóa bản đồ không tồn tại trong snapshot cũ. */
+function diffSnapshotPayloads(
+  type: RevisionContentType,
+  before: Payload,
+  after: Payload,
+  snapshotPayload: Payload,
+): RevisionChange[] {
+  return diffPayloads(type, before, after).filter(
+    (c) =>
+      !LEGACY_OPTIONAL_SNAPSHOT_KEYS.has(c.key) || c.key in snapshotPayload,
+  );
 }
 
 /**
@@ -143,10 +166,15 @@ export class ContentRevisionService {
   ) {
     const target = this.targets.get(type);
     const detail = await target.load(contentId);
-    // Bản sửa = nội dung hiện tại + phần gửi lên, để so sánh / áp dụng luôn trên đủ trường.
+    // Bản sửa = (bản sửa đang chờ nếu có, không thì nội dung hiện tại) + phần gửi lên,
+    // để nhiều lần lưu từng tab (vd. nội dung rồi bản đồ) gộp chung vào một bản sửa duy nhất.
     const live = target.toPayload(detail);
-    const payload = { ...live, ...pickFields(type, body) };
     const existing = await this.findPending(type, contentId);
+    const previousPayload =
+      existing?.payload && isPlainObject(existing.payload)
+        ? existing.payload
+        : live;
+    const payload = { ...previousPayload, ...pickFields(type, body) };
     const data = {
       title: String(
         payload.title ?? payload.name ?? target.title(detail) ?? '',
@@ -309,7 +337,7 @@ export class ContentRevisionService {
     // Bản sửa có bản gốc: chỉ hiện trường biên tập viên đã đổi (đúng phần sẽ được áp dụng).
     const changes =
       this.proposalChanges(type, revision, current) ??
-      diffPayloads(type, current, payload);
+      diffSnapshotPayloads(type, current, payload, payload);
     const labelPayloads: Payload[] = [current, payload];
     if (
       type === REVISION_CONTENT_TYPES.CHAPTER &&
@@ -529,11 +557,17 @@ export class ContentRevisionService {
       ]),
     );
     const summarize = (r: ContentRevision) => {
+      const rPayload = r.payload as Payload;
       const changes =
         r.kind === REVISION_KIND.SNAPSHOT
-          ? diffPayloads(type, r.payload as Payload, nextOf.get(r.id) ?? live)
+          ? diffSnapshotPayloads(
+              type,
+              rPayload,
+              nextOf.get(r.id) ?? live,
+              rPayload,
+            )
           : (this.proposalChanges(type, r, r.basePayload as Payload) ??
-            diffPayloads(type, live, r.payload as Payload));
+            diffPayloads(type, live, rPayload));
       return changes.map((c) => c.label);
     };
     return {

@@ -48,6 +48,7 @@ export interface TimelineTreeRowProps {
   readonly onToggleCollapse: (nodeId: string) => void;
   readonly onCreateUnderTopic: (topicId: string | null) => void;
   readonly onEditTimeline: (timelineId: string) => void;
+  readonly onPreviewTimeline?: (timelineId: string) => void;
   readonly onDeleteTimeline: (timeline: TimelineItem) => void;
 }
 
@@ -244,6 +245,78 @@ function canEditTimelineRow(
   return Boolean(canCreate && currentUserId && tl.authorId === currentUserId);
 }
 
+function renderTimelineRowActions(params: {
+  tl: TimelineItem;
+  publicHref: string | null;
+  canEditRow: boolean;
+  canDeleteRow: boolean;
+  onPreviewTimeline?: (timelineId: string) => void;
+  onEditTimeline: (timelineId: string) => void;
+  onDeleteTimeline: (timeline: TimelineItem) => void;
+}) {
+  const { tl, publicHref, canEditRow, canDeleteRow, onPreviewTimeline, onEditTimeline, onDeleteTimeline } = params;
+  const isPublished = tl.status === ContentStatus.PUBLISHED;
+  return (
+    <>
+      {isPublished && publicHref && (
+        <button
+          type="button"
+          title="Xem trang công khai"
+          aria-label="Xem trang công khai"
+          onClick={() => window.open(publicHref, '_blank', 'noopener,noreferrer')}
+          className={ICON_BTN_CLASS}
+        >
+          <ExternalLink size={14} />
+        </button>
+      )}
+      {onPreviewTimeline && (
+        <button
+          type="button"
+          title="Xem trước"
+          aria-label="Xem trước"
+          onClick={() => onPreviewTimeline(tl.id)}
+          className={ICON_BTN_CLASS}
+        >
+          <Eye size={14} />
+        </button>
+      )}
+      {canEditRow && (
+        <button
+          type="button"
+          title="Chỉnh sửa"
+          aria-label="Chỉnh sửa"
+          onClick={() => onEditTimeline(tl.id)}
+          className={ICON_BTN_CLASS}
+        >
+          <Pencil size={14} />
+        </button>
+      )}
+      {!canEditRow && !onPreviewTimeline && (
+        <button
+          type="button"
+          title="Xem chi tiết"
+          aria-label="Xem chi tiết"
+          onClick={() => onEditTimeline(tl.id)}
+          className={ICON_BTN_CLASS}
+        >
+          <Eye size={14} />
+        </button>
+      )}
+      {canDeleteRow && (
+        <button
+          type="button"
+          title="Xoá dòng thời gian"
+          aria-label="Xoá dòng thời gian"
+          onClick={() => onDeleteTimeline(tl)}
+          className="rounded-lg border border-slate-200 bg-white p-1.5 text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
+        >
+          <Trash2 size={14} />
+        </button>
+      )}
+    </>
+  );
+}
+
 /** Một dòng trong bảng cây N tầng quản lý dòng thời gian CMS. */
 export function TimelineTreeRow({
   row,
@@ -255,12 +328,14 @@ export function TimelineTreeRow({
   onToggleCollapse,
   onCreateUnderTopic,
   onEditTimeline,
+  onPreviewTimeline,
   onDeleteTimeline,
 }: TimelineTreeRowProps) {
   const indentClass =
     DEPTH_PADDING_CLASSES[Math.min(row.depth, DEPTH_PADDING_CLASSES.length - 1)];
   const tl = row.timeline;
   const publicHref = tl ? PUBLIC_ROUTES.TIMELINE(tl.slug) : null;
+  const isPublished = tl?.status === ContentStatus.PUBLISHED;
   const directNodeCount = tl ? tl._count?.nodes ?? 0 : row.nodeCount;
   const rowBgClass = getRowBgClass(tl === null, row.isCollapsible);
   const authorLabel = formatTimelineAuthorLabel(tl);
@@ -363,7 +438,7 @@ export function TimelineTreeRow({
       </td>
 
       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-        {publicHref ? (
+        {publicHref && isPublished ? (
           <a
             href={publicHref}
             target="_blank"
@@ -373,6 +448,10 @@ export function TimelineTreeRow({
             <span className="truncate">{publicHref}</span>
             <ExternalLink size={11} className="shrink-0 text-slate-400" />
           </a>
+        ) : publicHref ? (
+          <span className="inline-flex max-w-[230px] items-center rounded-md bg-slate-100/70 px-2 py-1 font-mono text-xs text-slate-500">
+            <span className="truncate">{publicHref}</span>
+          </span>
         ) : (
           <span className="text-xs text-slate-400">—</span>
         )}
@@ -389,38 +468,16 @@ export function TimelineTreeRow({
       <td className="px-5 py-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-end gap-1.5">
           {effectiveCanCreate && renderCreateAction(row, onCreateUnderTopic)}
-          {tl && publicHref && (
-            <>
-              <button
-                type="button"
-                title="Xem trang công khai"
-                onClick={() =>
-                  window.open(publicHref, '_blank', 'noopener,noreferrer')
-                }
-                className={ICON_BTN_CLASS}
-              >
-                <ExternalLink size={14} />
-              </button>
-              <button
-                type="button"
-                title={canEditRow ? 'Chỉnh sửa' : 'Xem chi tiết'}
-                onClick={() => onEditTimeline(tl.id)}
-                className={ICON_BTN_CLASS}
-              >
-                {canEditRow ? <Pencil size={14} /> : <Eye size={14} />}
-              </button>
-              {canDeleteRow && (
-                <button
-                  type="button"
-                  title="Xoá dòng thời gian"
-                  onClick={() => onDeleteTimeline(tl)}
-                  className="rounded-lg border border-slate-200 bg-white p-1.5 text-rose-600 transition-colors hover:bg-rose-50 cursor-pointer"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </>
-          )}
+          {tl &&
+            renderTimelineRowActions({
+              tl,
+              publicHref,
+              canEditRow,
+              canDeleteRow,
+              onPreviewTimeline,
+              onEditTimeline,
+              onDeleteTimeline,
+            })}
         </div>
       </td>
     </tr>

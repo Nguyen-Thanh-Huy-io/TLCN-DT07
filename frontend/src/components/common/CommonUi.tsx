@@ -204,6 +204,7 @@ export interface ArchiveStatusButtonProps {
   disabled?: boolean;
   loading?: boolean;
   confirmMessage?: string;
+  warningNotice?: string | null;
   itemTitle?: string;
   promptReason?: boolean;
   disabledReason?: string | null;
@@ -215,6 +216,7 @@ interface ArchiveReasonModalProps {
   isOpen: boolean;
   title: string;
   message: string;
+  warningNotice?: string | null;
   itemTitle?: string;
   onClose: () => void;
   onConfirm: (archiveReason?: string) => void;
@@ -224,6 +226,7 @@ function ArchiveReasonModal({
   isOpen,
   title,
   message,
+  warningNotice,
   itemTitle,
   onClose,
   onConfirm,
@@ -289,6 +292,16 @@ function ArchiveReasonModal({
           </button>
         </div>
 
+        {warningNotice?.trim() && (
+          <div
+            role="note"
+            className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs leading-relaxed text-amber-900"
+          >
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
+            <span>{warningNotice}</span>
+          </div>
+        )}
+
         <div className="space-y-1.5">
           <label
             htmlFor="archive-reason-input"
@@ -339,6 +352,7 @@ export function ArchiveStatusButton({
   disabled,
   loading = false,
   confirmMessage,
+  warningNotice,
   itemTitle,
   promptReason = false,
   disabledReason,
@@ -378,6 +392,7 @@ export function ArchiveStatusButton({
             isOpen={confirmOpen}
             title="Lưu trữ nội dung này?"
             message={confirmMessage ?? CONFIRM_ARCHIVE}
+            warningNotice={warningNotice}
             itemTitle={itemTitle}
             onClose={() => setConfirmOpen(false)}
             onConfirm={(archiveReason) =>

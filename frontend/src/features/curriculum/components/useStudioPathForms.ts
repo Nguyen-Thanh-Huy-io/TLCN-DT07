@@ -186,14 +186,17 @@ export function useStudioPathForms({
     }
   };
 
-  const handleOpenEditPathModal = (target?: LearningPathItem) => {
+  const handleOpenEditPathModal = (
+    target?: LearningPathItem,
+    snapshotOverride?: Record<string, unknown>,
+  ) => {
     const resolvedTarget = resolvePathTarget(target, currentPath);
     if (!resolvedTarget) return;
     setEditingPath(resolvedTarget);
     const usePendingDraft =
       !isReviewer && pathPending && currentPath?.id === resolvedTarget.id;
     const source = (
-      usePendingDraft ? pathPending.draft : resolvedTarget
+      snapshotOverride ?? (usePendingDraft ? pathPending.draft : resolvedTarget)
     ) as PathEditSource;
     setEditPathTitle(source.title || resolvedTarget.title);
     setEditPathDesc(source.description || '');
@@ -292,13 +295,18 @@ export function useStudioPathForms({
     });
   };
 
-  const handleChangePathStatus = async (nextStatus: ContentStatus) => {
+  const handleChangePathStatus = async (
+    nextStatus: ContentStatus,
+    archiveReason?: string,
+  ) => {
     if (!currentPath) return;
+    const trimmedReason = archiveReason?.trim();
+    const payload = trimmedReason
+      ? { status: nextStatus, archiveReason: trimmedReason }
+      : { status: nextStatus };
     try {
       setActionLoading(true);
-      await LearningPathApiService.updateLearningPath(currentPath.id, {
-        status: nextStatus,
-      });
+      await LearningPathApiService.updateLearningPath(currentPath.id, payload);
       await loadLearningPaths();
       const toastTitle =
         nextStatus === ContentStatus.PUBLISHED

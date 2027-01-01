@@ -184,7 +184,11 @@ function clearDraftSafely(storageKey: string) {
 
 export function useLessonEditorFacade(
   explicitLessonId?: string,
-): UseLessonEditorFacadeReturn & { rejectionReason: string | null; reviewerName: string | null } {
+): UseLessonEditorFacadeReturn & {
+  rejectionReason: string | null;
+  reviewerName: string | null;
+  authorRole: string | null;
+} {
   const router = useRouter();
   const searchParams = useSearchParams();
   const lessonId = explicitLessonId || searchParams.get('id');
@@ -202,6 +206,7 @@ export function useLessonEditorFacade(
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [reviewerName, setReviewerName] = useState<string | null>(null);
   const [authorId, setAuthorId] = useState<string | null>(null);
+  const [authorRole, setAuthorRole] = useState<string | null>(null);
   const [pendingRevision, setPendingRevision] = useState<ContentRevisionItem | null>(null);
   const [revisionNotice, setRevisionNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -228,6 +233,7 @@ export function useLessonEditorFacade(
 
   const [mediaList, setMediaList] = useState<LessonMediaItem[]>([]);
   const [initialBlockContent, setInitialBlockContent] = useState<unknown>(undefined);
+  const [snapshotLoadSeq, setSnapshotLoadSeq] = useState(0);
 
   const addMediaItem = useCallback((item: LessonMediaItem) => {
     setMediaList((prev) => [...prev, item]);
@@ -357,6 +363,7 @@ export function useLessonEditorFacade(
       setRejectionReason(lesson.rejectionReason ?? null);
       setReviewerName(lesson.reviewerName ?? null);
       setAuthorId(lesson.createdBy ?? null);
+      setAuthorRole(lesson.creatorRole ?? null);
       setSelectedTags(extractTagsFromLesson(lesson));
       setMediaList(extractMediaFromLesson(lesson));
     },
@@ -465,6 +472,8 @@ export function useLessonEditorFacade(
           nextStatus === ContentStatus.PUBLISHED
         ) {
           setRejectionReason(null);
+        } else if (saved && 'rejectionReason' in saved) {
+          setRejectionReason(saved.rejectionReason ?? null);
         }
         setAutoSaveState(AutoSaveState.SAVED);
 
@@ -526,6 +535,7 @@ export function useLessonEditorFacade(
         );
         if (!isRevisionPending(saved)) {
           setStatus(saved.status);
+          setRejectionReason(saved.rejectionReason ?? null);
           setRevisionNotice(
             saved.status === ContentStatus.ARCHIVED
               ? 'Đã chuyển bài học vào lưu trữ.'
@@ -541,8 +551,32 @@ export function useLessonEditorFacade(
     [lessonId],
   );
 
+  const applySnapshotToForm = useCallback((rev: ContentRevisionItem) => {
+    const p = (rev.payload ?? {}) as Record<string, unknown>;
+    const optStr = (v: unknown) => (typeof v === 'string' ? v : '');
+    if (typeof p.title === 'string') setTitle(p.title);
+    if (p.description !== undefined) setDescription(optStr(p.description));
+    if (typeof p.topicId === 'string') setSelectedTopicId(p.topicId);
+    if (typeof p.difficulty === 'string') setDifficulty(p.difficulty as DifficultyLevel);
+    if (p.thumbnailUrl !== undefined) setThumbnailUrl(optStr(p.thumbnailUrl));
+    if (p.sourceReferenceNote !== undefined) setSourceReferenceNote(optStr(p.sourceReferenceNote));
+    if (typeof p.displayOrder === 'number') setDisplayOrder(p.displayOrder);
+    if (p.content !== undefined) {
+      setContentRichText(
+        typeof p.content === 'string' ? p.content : JSON.stringify(p.content ?? []),
+      );
+      setInitialBlockContent(p.content);
+      setSnapshotLoadSeq((seq) => seq + 1);
+    }
+    setRevisionNotice(
+      `Đã nạp nội dung từ phiên bản v${rev.version} — hãy chỉnh sửa thêm rồi bấm Lưu để gửi bản sửa chờ duyệt.`,
+    );
+    appToast.info('Đã nạp phiên bản cũ', `Phiên bản v${rev.version}`);
+  }, []);
+
   return {
     authorId,
+    authorRole,
     title,
     setTitle,
     slug,
@@ -568,6 +602,8 @@ export function useLessonEditorFacade(
     addMediaItem,
     removeMediaItem,
     initialBlockContent,
+    snapshotLoadSeq,
+    applySnapshotToForm,
     topics,
     topicLessons,
     loadingTopicLessons,

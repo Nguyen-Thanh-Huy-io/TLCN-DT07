@@ -196,7 +196,7 @@ describe('buildReviewDetailRoute & ReviewDetailPageView', () => {
 
     render(<ReviewDetailPageView type="revision" id="rev-1" />);
 
-    expect(await screen.findByText('Trận Bạch Đằng v2')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Trận Bạch Đằng v2' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('review-mode-diff')).toBeInTheDocument();
   });

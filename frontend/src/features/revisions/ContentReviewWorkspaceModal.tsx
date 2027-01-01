@@ -35,6 +35,10 @@ export interface ContentReviewWorkspaceModalProps {
   /** Hiện nút Khôi phục ngay trên thanh Header (dùng cho lịch sử phiên bản cũ). */
   restoreLabel?: string;
   restoreDisabled?: boolean;
+  /** Hiện nút lấy lại nội dung bản cũ vào form chỉnh sửa (dùng cho biên tập viên). */
+  useSnapshotLabel?: string;
+  useSnapshotTitle?: string;
+  onUseSnapshot?: () => void;
   showApprovalNote?: boolean;
   publicHref?: string | null;
   onClose: () => void;
@@ -197,7 +201,11 @@ export function ContentReviewWorkspaceModal(props: ContentReviewWorkspaceModalPr
     eyebrow, title, subtitle, loading = false, error = null,
     previewModel, diffSlot, diffCount = 0, diffNotice = null,
     isPublished = false, isOwn = false, rejectionReason = null,
-    busy = false, approveLabel = 'Duyệt & Xuất bản', restoreLabel, restoreDisabled = false, showApprovalNote = false,
+    busy = false, approveLabel = 'Duyệt & Xuất bản', restoreLabel, restoreDisabled = false,
+    useSnapshotLabel,
+    useSnapshotTitle = 'Nạp nội dung phiên bản này vào trình soạn thảo để chỉnh sửa',
+    onUseSnapshot,
+    showApprovalNote = false,
     publicHref = null,
     onClose, onEdit, onApprove, onReject, onRestore,
   } = props;
@@ -256,6 +264,19 @@ export function ContentReviewWorkspaceModal(props: ContentReviewWorkspaceModalPr
           )}
           {hasDiffSlot && <ViewModeSegmentedBar mode={effectiveMode} diffCount={diffCount} onChange={setSelectedMode} />}
           <HeaderRestoreControl restoreLabel={restoreLabel} restoreDisabled={restoreDisabled} busy={busy} onRestore={onRestore} />
+          {!restoreLabel && useSnapshotLabel && onUseSnapshot && (
+            <button
+              type="button"
+              data-testid="review-use-snapshot-btn"
+              title={useSnapshotTitle}
+              disabled={busy}
+              onClick={onUseSnapshot}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 shadow-2xs transition hover:bg-amber-100 disabled:opacity-45"
+            >
+              <RotateCcw size={13} />
+              {useSnapshotLabel}
+            </button>
+          )}
           {!isPage && (
             <button type="button" onClick={onClose} aria-label="Đóng khung xem duyệt" className="grid size-8 cursor-pointer place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
               <X size={16} />

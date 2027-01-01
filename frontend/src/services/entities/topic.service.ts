@@ -266,7 +266,7 @@ export interface TimelineItem {
   displayOrder: number;
   status: ContentStatusValue;
   authorId?: string | null;
-  author?: { id: string; username: string; fullName?: string | null } | null;
+  author?: { id: string; username: string; fullName?: string | null; role?: string | null } | null;
   /** Tên người duyệt dòng thời gian — trả từ backend khi nội dung đã được duyệt. */
   reviewerName?: string | null;
   rejectionReason?: string | null;
@@ -326,8 +326,8 @@ export interface TimelineMapPinItem {
   timelineNodeId?: string | null;
   timelineNode?: { id: string; title: string; dateText: string | null } | null;
   articleId: string | null;
-  article?: { id: string; title: string; slug: string } | null;
-  articles?: { id: string; title: string; slug: string }[];
+  article?: { id: string; title: string; slug: string; status?: ContentStatusValue } | null;
+  articles?: { id: string; title: string; slug: string; status?: ContentStatusValue }[];
   isPublished: boolean;
   displayOrder: number;
   metadata?: TimelineMapPinMetadata | null;
@@ -400,6 +400,9 @@ export const TimelineApiService = {
     payload: Partial<TimelinePayload> & {
       rejectionReason?: string | null;
       archiveReason?: string;
+      mapPins?: Record<string, unknown>[];
+      territories?: TimelineMapTerritoryItem[];
+      routes?: TimelineMapRouteItem[];
     },
   ): Promise<TimelineItem | RevisionPendingResponse> {
     return unwrapTimeline(await api.patch(`/timelines/${id}`, payload));

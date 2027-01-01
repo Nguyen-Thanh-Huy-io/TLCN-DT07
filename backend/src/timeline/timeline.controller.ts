@@ -97,8 +97,8 @@ export class TimelineController {
   @Get(':id/map-pins')
   @RequireRoles(...ROLE_GROUPS.STAFF)
   @ApiOperation({ summary: 'Danh sách ghim bản đồ thuộc dòng thời gian' })
-  listMapPins(@Param('id') id: string) {
-    return this.mapPinService.listByTimeline(id);
+  listMapPins(@Param('id') id: string, @Req() req: Request) {
+    return this.mapPinService.listByTimeline(id, currentUser(req));
   }
 
   @Post(':id/map-pins')
@@ -143,8 +143,8 @@ export class TimelineController {
   @ApiOperation({
     summary: 'Danh sách vùng ranh giới lãnh thổ (GeoJSON) của dòng thời gian',
   })
-  getMapTerritories(@Param('id') id: string) {
-    return this.mapPinService.getTerritoriesByTimeline(id);
+  getMapTerritories(@Param('id') id: string, @Req() req: Request) {
+    return this.mapPinService.getTerritoriesByTimeline(id, currentUser(req));
   }
 
   @Put(':id/map-territories')
@@ -171,8 +171,8 @@ export class TimelineController {
     summary:
       'Danh sách tuyến đường / mũi tên diễn tiến giữa các ghim của dòng thời gian',
   })
-  getMapRoutes(@Param('id') id: string) {
-    return this.mapPinService.getRoutesByTimeline(id);
+  getMapRoutes(@Param('id') id: string, @Req() req: Request) {
+    return this.mapPinService.getRoutesByTimeline(id, currentUser(req));
   }
 
   @Put(':id/map-routes')

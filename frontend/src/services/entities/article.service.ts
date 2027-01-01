@@ -47,9 +47,32 @@ export interface ArticleNodeRef {
   timeline: { id: string; title: string; slug: string };
 }
 
+export interface ArticleUsageSummary {
+  timelineNodeCount: number;
+  mapPinCount: number;
+}
+
+export function buildArticleArchiveWarning(
+  usage?: ArticleUsageSummary | null,
+  fallbackNodeCount?: number,
+): string | null {
+  const nodeCount = usage?.timelineNodeCount ?? fallbackNodeCount ?? 0;
+  const pinCount = usage?.mapPinCount ?? 0;
+  if (nodeCount === 0 && pinCount === 0) return null;
+  if (nodeCount > 0 && pinCount > 0) {
+    return `Bài viết đang gắn trong ${nodeCount} mốc dòng thời gian và ${pinCount} ghim bản đồ — sẽ tạm ẩn ở trang công khai cho đến khi được xuất bản lại.`;
+  }
+  if (nodeCount > 0) {
+    return `Bài viết đang gắn trong ${nodeCount} mốc dòng thời gian — sẽ tạm ẩn ở trang công khai cho đến khi được xuất bản lại.`;
+  }
+  return `Bài viết đang gắn trong ${pinCount} ghim bản đồ — sẽ tạm ẩn ở trang công khai cho đến khi được xuất bản lại.`;
+}
+
 export interface ArticleItem {
   /** Tên người tạo — chỉ có ở API danh sách; "—" với bài tạo trước khi lưu người tạo. */
   creatorName?: string;
+  /** Vai trò người tạo — dùng cho kiểm tra phân cấp lưu trữ ở CMS. */
+  creatorRole?: string | null;
   id: string;
   categoryId: string | null;
   topicId: string | null;
@@ -79,6 +102,8 @@ export interface ArticleItem {
   tagIds: string[];
   /** Mốc timeline trỏ tới bài này (chỉ có ở chi tiết). */
   timelineNodes?: ArticleNodeRef[];
+  /** Số lượng mốc dòng thời gian / ghim bản đồ đang gắn bài viết này. */
+  usageSummary?: ArticleUsageSummary;
 }
 
 /** Payload ghi — cùng tên trường với CreateArticleDto backend. */

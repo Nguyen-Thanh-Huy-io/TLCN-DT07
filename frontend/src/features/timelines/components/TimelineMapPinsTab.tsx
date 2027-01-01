@@ -3,6 +3,8 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
 import type { ContentStatusValue } from '@/services/entities/article.service';
+import type { ContentRevisionItem } from '@/services/entities/content-revision.service';
+import type { PendingTimelineMapDraft } from '../utils/timeline-map-proposal.util';
 import { computeGeoJsonBounds } from '@/features/historical-map/utils/territory-geojson.util';
 import { TimelineTerritoryFloatingCard } from './TimelineTerritoriesPanel';
 import { TimelinePinFormCard } from './TimelinePinFormCard';
@@ -36,17 +38,29 @@ export function TimelineMapPinsTab({
   lockedForEditor,
   timelineStatus,
   timelineNodes = [],
+  proposeChangesOnly = false,
+  refreshTick = 0,
+  snapshotMapOverride = null,
+  onRevisionProposed,
 }: {
   timelineId: string;
   lockedForEditor: boolean;
   timelineStatus?: ContentStatusValue;
   timelineNodes?: readonly TimelineNodeReference[];
+  proposeChangesOnly?: boolean;
+  refreshTick?: number;
+  snapshotMapOverride?: PendingTimelineMapDraft | null;
+  onRevisionProposed?: (revision: ContentRevisionItem, message: string) => void;
 }) {
   const state = useTimelineMapPinsTab({
     timelineId,
     lockedForEditor,
     timelineStatus,
     timelineNodes,
+    proposeChangesOnly,
+    refreshTick,
+    snapshotMapOverride,
+    onRevisionProposed,
   });
 
   return (

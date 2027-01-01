@@ -11,6 +11,11 @@ import {
   type TimelineMapRouteItem,
   type TimelineMapTerritoryItem,
 } from '@/services/entities/topic.service';
+import {
+  ContentRevisionApiService,
+  isRevisionPending,
+  type ContentRevisionItem,
+} from '@/services/entities/content-revision.service';
 import { appToast } from '@/components/common/AppToastHost';
 import { extractErrorMessage } from '@/services/api';
 import {
@@ -35,6 +40,13 @@ import {
   resolvePinNodeId,
   resolveTerritoryBoundaryScope,
 } from '../utils/timeline-map-pins.util';
+import {
+  MAP_PROPOSAL_SAVED_MSG,
+  buildOptimisticPinItem,
+  overlayPendingMapDraft,
+  toProposalPinsPayload,
+  type PendingTimelineMapDraft,
+} from '../utils/timeline-map-proposal.util';
 
 export interface SavePinParams {
   form: PinFormState;
@@ -48,9 +60,17 @@ export interface SavePinParams {
 export function useTimelineMapData({
   timelineId,
   loadBoundaries,
+  proposeChangesOnly = false,
+  refreshTick = 0,
+  snapshotMapOverride = null,
+  onRevisionProposed,
 }: {
   timelineId: string;
   loadBoundaries: boolean;
+  proposeChangesOnly?: boolean;
+  refreshTick?: number;
+  snapshotMapOverride?: PendingTimelineMapDraft | null;
+  onRevisionProposed?: (revision: ContentRevisionItem, message: string) => void;
 }) {
   const [pins, setPins] = useState<TimelineMapPinItem[]>([]);
   const [territories, setTerritories] = useState<TimelineMapTerritoryItem[]>([]);
@@ -69,31 +89,43 @@ export function useTimelineMapData({
   const [placeQuery, setPlaceQuery] = useState('');
   const [placeResults, setPlaceResults] = useState<NominatimSearchResult[]>([]);
 
-  const reloadAll = useCallback(async () => {
-    const [rows, terrRows, routeRows] = await Promise.all([
+  const loadMapSnapshot = useCallback(async () => {
+    const [rows, terrRows, routeRows, openDraft] = await Promise.all([
       TimelineApiService.listMapPins(timelineId),
       TimelineApiService.getMapTerritories(timelineId),
       TimelineApiService.getMapRoutes(timelineId),
+      !snapshotMapOverride && proposeChangesOnly
+        ? ContentRevisionApiService.openDraft<PendingTimelineMapDraft>(
+            'TIMELINE',
+            timelineId,
+          ).catch(() => null)
+        : Promise.resolve(null),
     ]);
-    setPins(rows);
-    setTerritories(terrRows);
-    setRoutes(routeRows);
-  }, [timelineId]);
+    return overlayPendingMapDraft({
+      livePins: rows,
+      liveTerritories: terrRows,
+      liveRoutes: routeRows,
+      draft: snapshotMapOverride ?? openDraft?.draft ?? null,
+    });
+  }, [timelineId, proposeChangesOnly, snapshotMapOverride]);
+
+  const reloadAll = useCallback(async () => {
+    const next = await loadMapSnapshot();
+    setPins(next.pins);
+    setTerritories(next.territories);
+    setRoutes(next.routes);
+  }, [loadMapSnapshot]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [rows, terrRows, routeRows] = await Promise.all([
-          TimelineApiService.listMapPins(timelineId),
-          TimelineApiService.getMapTerritories(timelineId),
-          TimelineApiService.getMapRoutes(timelineId),
-        ]);
+        const next = await loadMapSnapshot();
         if (cancelled) return;
-        setPins(rows);
-        setTerritories(terrRows);
-        setRoutes(routeRows);
-        setViewCenter(computeAverageCenter(rows));
+        setPins(next.pins);
+        setTerritories(next.territories);
+        setRoutes(next.routes);
+        setViewCenter(computeAverageCenter(next.pins));
       } catch (err) {
         if (!cancelled) {
           appToast.error('Không tải được bản đồ', extractErrorMessage(err, RETRY_ERROR_MSG));
@@ -105,7 +137,7 @@ export function useTimelineMapData({
     return () => {
       cancelled = true;
     };
-  }, [timelineId]);
+  }, [loadMapSnapshot, refreshTick]);
 
   useEffect(() => {
     if (!loadBoundaries || (provinces.length > 0 && worldCountries.length > 0)) {
@@ -223,6 +255,20 @@ export function useTimelineMapData({
     }
   }, [placeQuery]);
 
+  const proposeMapPatch = useCallback(
+    async (patch: {
+      mapPins?: Record<string, unknown>[];
+      territories?: TimelineMapTerritoryItem[];
+      routes?: TimelineMapRouteItem[];
+    }) => {
+      const saved = await TimelineApiService.update(timelineId, patch);
+      if (isRevisionPending(saved)) {
+        onRevisionProposed?.(saved.revision, saved.message);
+      }
+    },
+    [timelineId, onRevisionProposed],
+  );
+
   const savePin = useCallback(
     async ({
       form,
@@ -257,6 +303,25 @@ export function useTimelineMapData({
           isPublished: form.isPublished,
           metadata: buildPinMetadata(form),
         };
+        if (proposeChangesOnly) {
+          const existing = editingPinId
+            ? (pins.find((p) => p.id === editingPinId) ?? null)
+            : null;
+          const optimisticPin = buildOptimisticPinItem({
+            timelineId,
+            existing,
+            payload,
+            linkedArticles: normalizedArticles,
+            displayOrder: pins.length + 1,
+          });
+          const nextPins = existing
+            ? pins.map((p) => (p.id === existing.id ? optimisticPin : p))
+            : [...pins, optimisticPin];
+          await proposeMapPatch({ mapPins: toProposalPinsPayload(nextPins) });
+          setPins(nextPins);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG);
+          return;
+        }
         if (editingPinId) {
           await TimelineApiService.updateMapPin(timelineId, editingPinId, payload);
           appToast.success('Đã cập nhật ghim');
@@ -267,18 +332,27 @@ export function useTimelineMapData({
         await reloadAll();
       }, 'Lưu ghim thất bại');
     },
-    [timelineId, reloadAll, runSavingAction],
+    [timelineId, pins, proposeChangesOnly, proposeMapPatch, reloadAll, runSavingAction],
   );
 
   const attachPinToNode = useCallback(
     async (pin: TimelineMapPinItem, targetNodeId: string) => {
       await runSavingAction(async () => {
+        if (proposeChangesOnly) {
+          const nextPins = pins.map((p) =>
+            p.id === pin.id ? { ...p, timelineNodeId: targetNodeId, timelineNode: null } : p,
+          );
+          await proposeMapPatch({ mapPins: toProposalPinsPayload(nextPins) });
+          setPins(nextPins);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG, pin.title);
+          return;
+        }
         await TimelineApiService.updateMapPin(timelineId, pin.id, { timelineNodeId: targetNodeId });
         await reloadAll();
         appToast.success('Đã gắn ghim vào mốc', pin.title);
       }, 'Gắn ghim vào mốc thất bại');
     },
-    [timelineId, reloadAll, runSavingAction],
+    [timelineId, pins, proposeChangesOnly, proposeMapPatch, reloadAll, runSavingAction],
   );
 
   const bulkAttachUnlinked = useCallback(
@@ -286,6 +360,15 @@ export function useTimelineMapData({
       const unlinked = pins.filter((p) => !resolvePinNodeId(p));
       if (unlinked.length === 0) return;
       await runSavingAction(async () => {
+        if (proposeChangesOnly) {
+          const nextPins = pins.map((p) =>
+            resolvePinNodeId(p) ? p : { ...p, timelineNodeId: targetNodeId, timelineNode: null },
+          );
+          await proposeMapPatch({ mapPins: toProposalPinsPayload(nextPins) });
+          setPins(nextPins);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG, `Đã gắn ${unlinked.length} ghim vào mốc`);
+          return;
+        }
         await Promise.all(
           unlinked.map((p) =>
             TimelineApiService.updateMapPin(timelineId, p.id, { timelineNodeId: targetNodeId }),
@@ -295,17 +378,24 @@ export function useTimelineMapData({
         appToast.success(`Đã gắn ${unlinked.length} ghim vào mốc`);
       }, 'Gắn hàng loạt thất bại');
     },
-    [pins, timelineId, reloadAll, runSavingAction],
+    [pins, timelineId, proposeChangesOnly, proposeMapPatch, reloadAll, runSavingAction],
   );
 
   const deletePin = useCallback(
     async (pin: TimelineMapPinItem): Promise<boolean> =>
       runSavingAction(async () => {
+        if (proposeChangesOnly) {
+          const nextPins = pins.filter((p) => p.id !== pin.id);
+          await proposeMapPatch({ mapPins: toProposalPinsPayload(nextPins) });
+          setPins(nextPins);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG, pin.title);
+          return;
+        }
         await TimelineApiService.deleteMapPin(timelineId, pin.id);
         appToast.success('Đã xoá ghim', pin.title);
         await reloadAll();
       }, 'Xoá ghim thất bại'),
-    [timelineId, reloadAll, runSavingAction],
+    [timelineId, pins, proposeChangesOnly, proposeMapPatch, reloadAll, runSavingAction],
   );
 
   const movePin = useCallback(
@@ -319,6 +409,15 @@ export function useTimelineMapData({
       const nextB =
         sibling.displayOrder === current.displayOrder ? index + 1 : current.displayOrder;
       await runSavingAction(async () => {
+        if (proposeChangesOnly) {
+          const nextPins = [...pins];
+          nextPins[index] = { ...sibling, displayOrder: nextB };
+          nextPins[targetIdx] = { ...current, displayOrder: nextA };
+          await proposeMapPatch({ mapPins: toProposalPinsPayload(nextPins) });
+          setPins(nextPins);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG);
+          return;
+        }
         await Promise.all([
           TimelineApiService.updateMapPin(timelineId, current.id, { displayOrder: nextA }),
           TimelineApiService.updateMapPin(timelineId, sibling.id, { displayOrder: nextB }),
@@ -326,7 +425,7 @@ export function useTimelineMapData({
         await reloadAll();
       }, 'Đổi thứ tự thất bại');
     },
-    [pins, timelineId, reloadAll, runSavingAction],
+    [pins, timelineId, proposeChangesOnly, proposeMapPatch, reloadAll, runSavingAction],
   );
 
   const saveTerritory = useCallback(
@@ -336,24 +435,36 @@ export function useTimelineMapData({
         ? territories.map((t) => (t.id === item.id ? item : t))
         : [...territories, item];
       return runSavingAction(async () => {
+        if (proposeChangesOnly) {
+          await proposeMapPatch({ territories: nextList });
+          setTerritories(nextList);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG, item.name);
+          return;
+        }
         const saved = await TimelineApiService.saveMapTerritories(timelineId, nextList);
         setTerritories(saved);
         appToast.success('Đã lưu ranh giới lãnh thổ', item.name);
       }, 'Lưu ranh giới thất bại');
     },
-    [territories, timelineId, runSavingAction],
+    [territories, timelineId, proposeChangesOnly, proposeMapPatch, runSavingAction],
   );
 
   const deleteTerritory = useCallback(
     async (terr: TimelineMapTerritoryItem): Promise<boolean> => {
       const nextList = territories.filter((t) => t.id !== terr.id);
       return runSavingAction(async () => {
+        if (proposeChangesOnly) {
+          await proposeMapPatch({ territories: nextList });
+          setTerritories(nextList);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG, terr.name);
+          return;
+        }
         const saved = await TimelineApiService.saveMapTerritories(timelineId, nextList);
         setTerritories(saved);
         appToast.success('Đã xoá ranh giới', terr.name);
       }, 'Xoá ranh giới thất bại');
     },
-    [territories, timelineId, runSavingAction],
+    [territories, timelineId, proposeChangesOnly, proposeMapPatch, runSavingAction],
   );
 
   const saveRoute = useCallback(
@@ -379,24 +490,36 @@ export function useTimelineMapData({
         ? routes.map((r) => (r.id === nextItem.id ? nextItem : r))
         : [...routes, nextItem];
       return runSavingAction(async () => {
+        if (proposeChangesOnly) {
+          await proposeMapPatch({ routes: nextList });
+          setRoutes(nextList);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG);
+          return;
+        }
         const saved = await TimelineApiService.saveMapRoutes(timelineId, nextList);
         setRoutes(saved);
         appToast.success(exists ? 'Đã cập nhật mũi tên' : 'Đã lưu mũi tên mới');
       }, 'Lưu mũi tên thất bại');
     },
-    [routes, timelineId, runSavingAction],
+    [routes, timelineId, proposeChangesOnly, proposeMapPatch, runSavingAction],
   );
 
   const deleteRoute = useCallback(
     async (route: TimelineMapRouteItem): Promise<boolean> => {
       const nextList = routes.filter((r) => r.id !== route.id);
       return runSavingAction(async () => {
+        if (proposeChangesOnly) {
+          await proposeMapPatch({ routes: nextList });
+          setRoutes(nextList);
+          appToast.success(MAP_PROPOSAL_SAVED_MSG);
+          return;
+        }
         const saved = await TimelineApiService.saveMapRoutes(timelineId, nextList);
         setRoutes(saved);
         appToast.success('Đã xoá mũi tên');
       }, 'Xoá mũi tên thất bại');
     },
-    [routes, timelineId, runSavingAction],
+    [routes, timelineId, proposeChangesOnly, proposeMapPatch, runSavingAction],
   );
 
   return {

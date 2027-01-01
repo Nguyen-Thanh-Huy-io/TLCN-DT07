@@ -20,10 +20,32 @@ export const COMPARE_YEARS_PAGE_SIZE = 20;
 
 const DEFAULT_COMPARE_CATEGORY_LABEL = 'Sự kiện lịch sử';
 const DEFAULT_COMPARE_CATEGORY_CODE = 'su-kien';
+const CHILD_TIMELINE_SUBTITLE = 'Dòng thời gian';
 const MIN_MONTH = 1;
 const MAX_MONTH = 12;
 const MIN_DAY = 1;
 const MAX_DAY = 31;
+
+const eraYear = (year: number): string => (year < 0 ? `${Math.abs(year)} TCN` : String(year));
+
+export function formatCompareYearSpan(
+  year: number,
+  endYear: number | null | undefined,
+  includeDuration = false,
+): string | null {
+  if (endYear === null || endYear === undefined || endYear <= year) return null;
+  const range = `${eraYear(year)} – ${eraYear(endYear)}`;
+  if (!includeDuration) return range;
+  // Không có năm 0: từ 1 TCN tới 1 SCN là 1 năm.
+  const years = endYear - year - (year < 0 && endYear > 0 ? 1 : 0);
+  return `${range} · ${years} năm`;
+}
+
+export function resolveCompareNodeArticleCount(
+  item: PublicTimelineCompareNodeItem,
+): number {
+  return item.articleCount ?? item.articles?.length ?? (item.primaryArticleSlug ? 1 : 0);
+}
 
 export interface CompareCellEntry {
   readonly item: PublicTimelineCompareNodeItem;
@@ -144,9 +166,9 @@ export function mapCompareItemToDetailPayload(
     imageUrl: item.imageUrl ?? undefined,
     tags: [],
     tagItems: [],
-    relatedArticles: [],
+    relatedArticles: item.articles ?? [],
     endYear: item.endYear ?? undefined,
-    spanLabel: item.endYear !== null ? item.dateLabel : undefined,
+    spanLabel: formatCompareYearSpan(item.year, item.endYear, true) ?? undefined,
   };
   return {
     event,
@@ -192,6 +214,38 @@ function resolveSubParentId(
   return candidate?.rootId === eraId ? candidate.id : eraId;
 }
 
+function appendAlternateTimelineChildren(
+  sub: SubEra,
+  parentScopeId: string,
+  eraId: string,
+  out: CompareScopeOption[],
+  seenIds: Set<string>,
+  nodeById: Map<string, CompareScopeOption>,
+  parentIds: Set<string>,
+): void {
+  const alternates = sub.alternateTimelines;
+  if (!alternates || alternates.length < 2) return;
+
+  const parentNode = nodeById.get(parentScopeId);
+  for (const alt of alternates) {
+    const altId = alt.id.trim();
+    if (!altId || altId === parentScopeId || seenIds.has(altId)) continue;
+    const altOption: CompareScopeOption = {
+      id: altId,
+      parentId: parentScopeId,
+      rootId: eraId,
+      title: alt.title.trim() || parentNode?.title || altId,
+      parentTitle: parentNode?.title,
+      subtitle: CHILD_TIMELINE_SUBTITLE,
+      depth: (parentNode?.depth ?? 0) + 1,
+    };
+    seenIds.add(altId);
+    nodeById.set(altId, altOption);
+    parentIds.add(parentScopeId);
+    out.push(altOption);
+  }
+}
+
 function appendEraChildren(
   era: Era,
   out: CompareScopeOption[],
@@ -224,6 +278,8 @@ function appendEraChildren(
     nodeById.set(scopeId, option);
     parentIds.add(parentId);
     out.push(option);
+
+    appendAlternateTimelineChildren(sub, scopeId, eraId, out, seenIds, nodeById, parentIds);
   }
   markParentHasChildren(out, parentIds);
 }
@@ -315,12 +371,65 @@ export function buildCompareScopeOptions(
 
 interface PeriodTreeContext {
   readonly childrenByParent: ReadonlyMap<string, PublicPeriodDto[]>;
+  readonly realTimelinesByTopicId: ReadonlyMap<string, PublicPeriodDto[]>;
   readonly out: CompareScopeOption[];
   readonly seenIds: Set<string>;
   readonly nodeById: Map<string, CompareScopeOption>;
   readonly parentIds: Set<string>;
   readonly visitedPeriods: Set<string>;
   readonly rootId: string;
+}
+
+function groupRealTimelinesByTopicId(
+  periods: readonly PublicPeriodDto[],
+): Map<string, PublicPeriodDto[]> {
+  const byTopicId = new Map<string, PublicPeriodDto[]>();
+  const seenPeriodIds = new Set<string>();
+
+  for (const period of periods) {
+    if (period.isVirtualTopic) continue;
+    const topicId = period.topicId?.trim();
+    const periodId = period.id.trim();
+    if (!topicId || !periodId || seenPeriodIds.has(periodId)) continue;
+    seenPeriodIds.add(periodId);
+
+    const list = byTopicId.get(topicId);
+    if (list) {
+      list.push(period);
+    } else {
+      byTopicId.set(topicId, [period]);
+    }
+  }
+  return byTopicId;
+}
+
+function appendTopicChildTimelines(
+  ctx: PeriodTreeContext,
+  topicScopeId: string,
+): void {
+  const timelines = ctx.realTimelinesByTopicId.get(topicScopeId);
+  if (!timelines || timelines.length < 2) return;
+
+  const topicNode = ctx.nodeById.get(topicScopeId);
+  for (const tl of timelines) {
+    const tlId = tl.id.trim();
+    if (!tlId || tlId === topicScopeId || ctx.seenIds.has(tlId)) continue;
+
+    const option: CompareScopeOption = {
+      id: tlId,
+      parentId: topicScopeId,
+      rootId: ctx.rootId,
+      title: tl.name.trim() || topicNode?.title || tlId,
+      parentTitle: topicNode?.title,
+      subtitle: CHILD_TIMELINE_SUBTITLE,
+      depth: (topicNode?.depth ?? 0) + 1,
+    };
+
+    ctx.seenIds.add(tlId);
+    ctx.nodeById.set(tlId, option);
+    ctx.parentIds.add(topicScopeId);
+    ctx.out.push(option);
+  }
 }
 
 function appendPeriodDescendants(
@@ -357,6 +466,7 @@ function appendPeriodDescendants(
     ctx.parentIds.add(parentScopeId);
     ctx.out.push(option);
 
+    appendTopicChildTimelines(ctx, scopeId);
     appendPeriodDescendants(ctx, child.id, scopeId);
   }
 }
@@ -393,6 +503,7 @@ export function buildCompareScopeOptionsFromPeriods(
   const parentIds = new Set<string>();
   const visitedPeriods = new Set<string>();
   const childrenByParent = groupPeriodsByParent(periods);
+  const realTimelinesByTopicId = groupRealTimelinesByTopicId(periods);
 
   for (const realm of realmSummaries) {
     const rootScopeId = (realm.topicId ?? realm.id).trim();
@@ -414,6 +525,17 @@ export function buildCompareScopeOptionsFromPeriods(
   for (const realm of realmSummaries) {
     const rootScopeId = (realm.topicId ?? realm.id).trim();
     if (!rootScopeId || !nodeById.has(rootScopeId)) continue;
+    const ctx: PeriodTreeContext = {
+      childrenByParent,
+      realTimelinesByTopicId,
+      out,
+      seenIds,
+      nodeById,
+      parentIds,
+      visitedPeriods,
+      rootId: rootScopeId,
+    };
+    appendTopicChildTimelines(ctx, rootScopeId);
     const realmTopicKey = realm.topicId?.trim();
     const siblingRootIds = periods
       .filter(
@@ -426,19 +548,7 @@ export function buildCompareScopeOptionsFromPeriods(
     for (const startPeriodId of traversalRootIds) {
       if (visitedPeriods.has(startPeriodId)) continue;
       visitedPeriods.add(startPeriodId);
-      appendPeriodDescendants(
-        {
-          childrenByParent,
-          out,
-          seenIds,
-          nodeById,
-          parentIds,
-          visitedPeriods,
-          rootId: rootScopeId,
-        },
-        startPeriodId,
-        rootScopeId,
-      );
+      appendPeriodDescendants(ctx, startPeriodId, rootScopeId);
     }
   }
 

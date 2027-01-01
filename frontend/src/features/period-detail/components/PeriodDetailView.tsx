@@ -20,6 +20,7 @@ import type { PublicPeriodDetailDto, PublicPeriodDto } from '@/services/entities
 import {
   PUBLIC_ROUTES,
   type PublicHistoricalMapPin,
+  type PublicHistoricalMapRoute,
   type PublicHistoricalMapTerritory,
   type PublicSiblingTimeline,
 } from '@/services/public/public-content.service';
@@ -172,13 +173,16 @@ export function PeriodDetailView({
   siblings,
   mapPins = [],
   mapTerritories = [],
+  mapRoutes = [],
 }: {
   period: PublicPeriodDetailDto;
   siblings: { prev: PublicPeriodDto | null; next: PublicPeriodDto | null };
   mapPins?: readonly PublicHistoricalMapPin[];
   mapTerritories?: readonly PublicHistoricalMapTerritory[];
+  mapRoutes?: readonly PublicHistoricalMapRoute[];
 }) {
-  const hasMapData = mapPins.length > 0 || mapTerritories.length > 0;
+  const hasMapData =
+    mapPins.length > 0 || mapTerritories.length > 0 || mapRoutes.length > 0;
   const hasConcurrent = period.concurrentPeriods.length > 0;
   const curatedCount = period.events.length;
   const archiveCount = period.archiveArticles?.length ?? 0;
@@ -423,6 +427,7 @@ export function PeriodDetailView({
                   periodTitle={shortPeriodName(period.name)}
                   mapPins={mapPins}
                   mapTerritories={mapTerritories}
+                  mapRoutes={mapRoutes}
                 />
               </section>
             )}

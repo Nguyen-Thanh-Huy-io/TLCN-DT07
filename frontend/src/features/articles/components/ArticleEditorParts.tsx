@@ -174,11 +174,12 @@ export interface ArticleEditorHeaderBarProps {
   canEditContent: boolean;
   canPublish: boolean;
   canArchive: boolean;
+  archiveWarningNotice?: string | null;
   saving: boolean;
   savingAction: ArticleSaveAction | null;
   onBack: () => void;
   onSave: (nextStatus?: ContentStatusValue, actionKey?: ArticleSaveAction) => void;
-  onArchiveStatus: (nextStatus: ContentStatusValue) => void;
+  onArchiveStatus: (nextStatus: ContentStatusValue, archiveReason?: string) => void;
 }
 
 export function ArticleEditorHeaderBar({
@@ -190,6 +191,7 @@ export function ArticleEditorHeaderBar({
   canEditContent,
   canPublish,
   canArchive,
+  archiveWarningNotice,
   saving,
   savingAction,
   onBack,
@@ -292,12 +294,43 @@ export function ArticleEditorHeaderBar({
           )}
         </>
       )}
+      {canEditContent && status === ContentStatus.ARCHIVED && (
+        <>
+          <LoadingButton
+            variant={LoadingButtonVariant.SECONDARY}
+            loading={savingAction === ArticleSaveAction.SAVE}
+            loadingText="Đang lưu..."
+            disabled={saving}
+            icon={<Save size={15} />}
+            onClick={() => onSave(undefined, ArticleSaveAction.SAVE)}
+            className="!h-9 !text-sm"
+          >
+            Lưu thay đổi
+          </LoadingButton>
+          {!canPublish && (
+            <LoadingButton
+              variant={LoadingButtonVariant.PRIMARY}
+              loading={savingAction === ArticleSaveAction.PENDING_REVIEW}
+              loadingText="Đang gửi duyệt..."
+              disabled={saving}
+              icon={<Send size={15} />}
+              onClick={() => onSave(ContentStatus.PENDING_REVIEW, ArticleSaveAction.PENDING_REVIEW)}
+              className="!h-9 !text-sm"
+            >
+              Gửi duyệt lại
+            </LoadingButton>
+          )}
+        </>
+      )}
       {isEdit && (
         <ArchiveStatusButton
           status={status}
           isReviewer={canArchive}
           disabled={saving}
           loading={savingAction === ArticleSaveAction.ARCHIVE}
+          warningNotice={archiveWarningNotice}
+          itemTitle={title}
+          promptReason
           onChangeStatus={onArchiveStatus}
         />
       )}

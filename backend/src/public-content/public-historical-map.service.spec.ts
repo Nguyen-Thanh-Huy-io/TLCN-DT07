@@ -33,6 +33,7 @@ describe('PublicHistoricalMapService', () => {
           precision: 'EXACT',
           roleLabel: '  Kinh đô  ',
           timeLabel: '  1010 – 1802  ',
+          emoji: '  🏯  ',
         },
         topic: {
           id: 't-1',
@@ -125,6 +126,7 @@ describe('PublicHistoricalMapService', () => {
       precision: 'EXACT',
       roleLabel: 'Kinh đô',
       timeLabel: '1010 – 1802',
+      emoji: '🏯',
       articleIds: null,
     });
 
@@ -228,6 +230,7 @@ describe('PublicHistoricalMapService', () => {
       precision: null,
       roleLabel: 'Thủ đô Khu giải phóng',
       timeLabel: null,
+      emoji: null,
       articleIds: null,
     });
     expect(result[1].metadata).toEqual({
@@ -236,6 +239,7 @@ describe('PublicHistoricalMapService', () => {
       precision: null,
       roleLabel: null,
       timeLabel: '02/09/1945',
+      emoji: null,
       articleIds: null,
     });
     expect(result[2].metadata).toEqual({
@@ -244,6 +248,7 @@ describe('PublicHistoricalMapService', () => {
       precision: null,
       roleLabel: null,
       timeLabel: null,
+      emoji: null,
       articleIds: ['art-1'],
     });
     expect(result[3].metadata).toBeNull();

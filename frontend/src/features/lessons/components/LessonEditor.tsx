@@ -26,12 +26,30 @@ import { collectInteractiveBlocks } from '../utils/interactive-media.strategy';
 import { collectQuizBlocks } from '../utils/lesson-quiz.util';
 import { EditorRevisionBanner, RevisionHistoryModal } from '@/features/revisions/RevisionPanels';
 import { ActiveEditorProvider } from '../hooks/useLessonAnnotations';
-import { USER_ROLE_LABELS } from '@/services/auth/public-auth.service';
+import { EditorAccessDeniedView } from '@/components/common/EditorAccessDeniedView';
+import { APP_ROUTES } from '@/constants/routes';
+import { useSmartBack } from '@/hooks/useSmartBack';
+import { USER_ROLE, USER_ROLE_LABELS } from '@/services/auth/public-auth.service';
+import { PUBLIC_ROUTES } from '@/services/public/public-content.service';
 import {
   CmsAction,
   CmsResource,
   useCmsAccess,
 } from '@/services/auth/use-cms-access';
+
+function shouldBlockModeratorLessonEditor(params: {
+  lessonId?: string | null;
+  formError: string | null;
+  canEditLesson: boolean;
+  role?: string | null;
+}): boolean {
+  return (
+    Boolean(params.lessonId) &&
+    !params.formError &&
+    !params.canEditLesson &&
+    params.role === USER_ROLE.MODERATOR
+  );
+}
 
 function computeSubmitStatus(title: string, hasTopic: boolean, blockCount: number) {
   const missing: string[] = [];
@@ -70,6 +88,67 @@ function resolveActiveBlockMeta(
 
 export interface LessonEditorProps {
   lessonId?: string;
+}
+
+function resolveLessonSnapshotHandler(
+  canEditLesson: boolean,
+  canPublish: boolean,
+  applySnapshotToForm: ReturnType<typeof useLessonEditorFacade>['applySnapshotToForm'],
+) {
+  return canEditLesson && !canPublish ? applySnapshotToForm : undefined;
+}
+
+function resolveAssigneeDisplay(
+  user: ReturnType<typeof useCmsAccess>['user'],
+): { name: string; roleLabel: string } {
+  const name =
+    (user && 'username' in user && typeof user.username === 'string' && user.username) ||
+    (user && 'email' in user && typeof user.email === 'string' && user.email) ||
+    'Biên tập viên';
+  const roleLabel = user?.role ? (USER_ROLE_LABELS[user.role] || user.role) : 'Nhân sự nội dung';
+  return { name, roleLabel };
+}
+
+function useSnapshotBlockReload(
+  snapshotLoadSeq: number,
+  initialBlockContent: unknown,
+  loadFromContent: (content: unknown) => void,
+) {
+  useEffect(() => {
+    if (snapshotLoadSeq === 0) return;
+    if (initialBlockContent === undefined || initialBlockContent === null) return;
+    loadFromContent(initialBlockContent);
+  }, [snapshotLoadSeq, initialBlockContent, loadFromContent]);
+}
+
+function LessonRevisionBannerSlot({
+  lessonId,
+  status,
+  pendingRevision,
+  revisionNotice,
+  onRevisionChanged,
+  onUseSnapshot,
+}: {
+  lessonId: string | null;
+  status: ContentStatus;
+  pendingRevision: ReturnType<typeof useLessonEditorFacade>['pendingRevision'];
+  revisionNotice: string | null;
+  onRevisionChanged: (msg: string) => void;
+  onUseSnapshot?: ReturnType<typeof useLessonEditorFacade>['applySnapshotToForm'];
+}) {
+  return (
+    <div className="px-4 pt-3 sm:px-6">
+      <EditorRevisionBanner
+        type="LESSON"
+        contentId={lessonId}
+        status={status}
+        pending={pendingRevision}
+        notice={revisionNotice}
+        onChanged={onRevisionChanged}
+        onUseSnapshot={onUseSnapshot}
+      />
+    </div>
+  );
 }
 
 /**
@@ -112,10 +191,11 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
   // Facade Hook
   const access = useCmsAccess();
   const user = access.user;
-  const isReviewer = access.can(CmsAction.ARCHIVE, CmsResource.LESSON);
+  const goBack = useSmartBack(APP_ROUTES.CURRICULUM);
   const canPublish = access.can(CmsAction.REVIEW, CmsResource.LESSON);
   const {
     authorId,
+    authorRole,
     title,
     setTitle,
     slug,
@@ -141,6 +221,8 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     addMediaItem,
     removeMediaItem,
     initialBlockContent,
+    snapshotLoadSeq,
+    applySnapshotToForm,
     topics,
     loadingLesson,
     saving,
@@ -181,6 +263,8 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     loadFromContent(initialBlockContent);
     hasLoadedRealContentRef.current = true;
   }, [lessonId, loadingLesson, initialBlockContent, loadFromContent]);
+
+  useSnapshotBlockReload(snapshotLoadSeq, initialBlockContent, loadFromContent);
 
   // Đồng bộ HTML từ danh sách khối sang contentRichText để tự động cập nhật Mục lục TOC, số từ và xem trước
   const { blocks, resourceLinks, compileToHtml } = blockManager;
@@ -341,11 +425,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     Boolean(selectedTopicId),
     blockManager.blocks.length
   );
-  const assigneeName =
-    (user && 'username' in user && typeof user.username === 'string' && user.username) ||
-    (user && 'email' in user && typeof user.email === 'string' && user.email) ||
-    'Biên tập viên';
-  const assigneeRoleLabel = user?.role ? (USER_ROLE_LABELS[user.role] || user.role) : 'Nhân sự nội dung';
+  const { name: assigneeName, roleLabel: assigneeRoleLabel } = resolveAssigneeDisplay(user);
 
   const isInspectorVisible =
     mainTab === LessonEditorMainTab.CMS &&
@@ -355,6 +435,39 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
   const canEditLesson = lessonId
     ? access.can(CmsAction.EDIT, CmsResource.LESSON, { createdBy: authorId })
     : access.can(CmsAction.CREATE, CmsResource.LESSON);
+  const handleUseSnapshot = resolveLessonSnapshotHandler(
+    canEditLesson,
+    canPublish,
+    applySnapshotToForm,
+  );
+  const canArchiveLesson = lessonId
+    ? access.can(CmsAction.ARCHIVE, CmsResource.LESSON, {
+        createdBy: authorId,
+        createdByRole: authorRole,
+      })
+    : access.can(CmsAction.ARCHIVE, CmsResource.LESSON);
+
+  if (
+    shouldBlockModeratorLessonEditor({
+      lessonId,
+      formError,
+      canEditLesson,
+      role: user?.role,
+    })
+  ) {
+    return (
+      <EditorAccessDeniedView
+        entityLabel="Bài học"
+        backLabel="Quay lại chương trình học"
+        publicHref={
+          slug && status === ContentStatus.PUBLISHED
+            ? PUBLIC_ROUTES.LESSON(slug)
+            : null
+        }
+        onBack={goBack}
+      />
+    );
+  }
 
   const showReadOnlyCmsPreview = !canEditLesson;
   const showInteractivePreview = canEditLesson && activeTab === EditorViewMode.PREVIEW;
@@ -365,8 +478,9 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
     <div className="editor-wrap space-y-3">
       <LessonEditorHeader
         lessonId={lessonId}
+        lessonTitle={title}
         status={status}
-        isReviewer={isReviewer}
+        isReviewer={canArchiveLesson}
         canPublish={canPublish}
         canEdit={canEditLesson}
         saving={saving}
@@ -383,7 +497,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
         assigneeName={assigneeName}
         assigneeRoleLabel={assigneeRoleLabel}
         onSaveLesson={handleSaveLesson}
-        onChangeArchiveStatus={(next) => void changeArchiveStatus(next)}
+        onChangeArchiveStatus={(next, reason) => void changeArchiveStatus(next, reason)}
         onOpenSidePanel={() => setIsSidePanelOpen(true)}
         onOpenCurriculumPreview={() => setIsCurriculumPreviewOpen(true)}
         onRestoreDraft={restoreDraft}
@@ -418,16 +532,14 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
         </div>
       )}
 
-      <div className="px-4 pt-3 sm:px-6">
-        <EditorRevisionBanner
-          type="LESSON"
-          contentId={lessonId}
-          status={status}
-          pending={pendingRevision}
-          notice={revisionNotice}
-          onChanged={onRevisionChanged}
-        />
-      </div>
+      <LessonRevisionBannerSlot
+        lessonId={lessonId}
+        status={status}
+        pendingRevision={pendingRevision}
+        revisionNotice={revisionNotice}
+        onRevisionChanged={onRevisionChanged}
+        onUseSnapshot={handleUseSnapshot}
+      />
 
       {status === ContentStatus.REJECTED && rejectionReason && (
         <div
@@ -435,6 +547,15 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
           className="mx-4 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900 sm:mx-6"
         >
           <strong className="block font-bold">Lý do từ chối từ Người duyệt:</strong>
+          <p className="mt-1 whitespace-pre-line">{rejectionReason}</p>
+        </div>
+      )}
+      {status === ContentStatus.ARCHIVED && rejectionReason && (
+        <div
+          role="status"
+          className="mx-4 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900 sm:mx-6"
+        >
+          <strong className="block font-bold">Lý do lưu trữ:</strong>
           <p className="mt-1 whitespace-pre-line">{rejectionReason}</p>
         </div>
       )}
@@ -637,6 +758,7 @@ export function LessonEditor({ lessonId: propLessonId }: LessonEditorProps = {})
             setIsHistoryOpen(false);
             onRevisionChanged(msg);
           }}
+          onUseSnapshot={handleUseSnapshot}
         />
       )}
     </div>

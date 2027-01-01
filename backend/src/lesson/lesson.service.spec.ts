@@ -362,6 +362,15 @@ describe('LessonService', () => {
         'admin-uuid-1',
       );
 
+      expect(mockPrismaService.lesson.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'lesson-uuid-1' },
+          data: expect.objectContaining({
+            status: ContentStatus.ARCHIVED,
+            rejectionReason: 'Cần rà soát sử liệu',
+          }),
+        }),
+      );
       expect(mockEventEmitter.emit).toHaveBeenCalledWith(
         CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
         {
@@ -393,6 +402,15 @@ describe('LessonService', () => {
         'admin-uuid-1',
       );
 
+      expect(mockPrismaService.lesson.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'lesson-uuid-1' },
+          data: expect.objectContaining({
+            status: ContentStatus.PUBLISHED,
+            rejectionReason: null,
+          }),
+        }),
+      );
       expect(mockEventEmitter.emit).toHaveBeenCalledWith(
         CONTENT_REVIEW_EVENTS.ARCHIVE_CHANGED,
         {

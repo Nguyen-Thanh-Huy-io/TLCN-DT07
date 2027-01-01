@@ -1,6 +1,8 @@
 import { DocumentPreviewKind } from '@/components/common/CmsFeatureSlots';
 import { ContentStatus, LearningPathType } from '@/constants/enums';
 import { STATUS_LABEL_MAP } from '@/constants/ui-theme';
+import { BoundaryCatalogScope } from '@/features/historical-map/utils/province-picker.util';
+import { MapRouteLinePattern, MapRouteStyle } from '@/features/lessons/types/block-builder.types';
 import type { RevisionContentType, RevisionLabels } from '@/services/entities/content-revision.service';
 import { TimelineMapPinKind } from '@/services/entities/topic.service';
 import { buildQuizPreviewModel } from './quiz-preview.util';
@@ -49,15 +51,44 @@ export interface ReviewTimelineNodePreview {
 }
 
 export interface ReviewTimelineMapPinPreview {
+  readonly id: string;
   readonly title: string;
   readonly kindLabel: string;
+  readonly pinKind: string;
   readonly nodeTitle: string;
   readonly sourceText: string;
+  readonly latitude: number | null;
+  readonly longitude: number | null;
+  readonly emoji: string;
+  readonly dateLabel: string;
+  readonly summary: string;
 }
 
 export interface ReviewTimelineTerritoryPreview {
+  readonly id: string;
   readonly name: string;
   readonly subtitle: string;
+  readonly strokeColor: string;
+  readonly fillColor: string;
+  readonly fillOpacity?: number;
+  readonly dashed?: boolean;
+  readonly labelLat?: number | null;
+  readonly labelLng?: number | null;
+  readonly boundaryScope?: 'VIETNAM' | 'WORLD' | null;
+  readonly boundaryIds?: readonly string[] | null;
+  readonly geoJson?: Record<string, unknown> | null;
+}
+
+export interface ReviewTimelineRoutePreview {
+  readonly id: string;
+  readonly fromPinId: string;
+  readonly toPinId: string;
+  readonly style: MapRouteStyle;
+  readonly color?: string | null;
+  readonly linePattern?: MapRouteLinePattern | null;
+  readonly animated?: boolean;
+  readonly label?: string | null;
+  readonly curved?: boolean;
 }
 
 export interface ReviewTimelinePreviewModel {
@@ -70,6 +101,7 @@ export interface ReviewTimelinePreviewModel {
   readonly nodes: readonly ReviewTimelineNodePreview[];
   readonly mapPins?: readonly ReviewTimelineMapPinPreview[];
   readonly territories?: readonly ReviewTimelineTerritoryPreview[];
+  readonly routes?: readonly ReviewTimelineRoutePreview[];
 }
 
 export interface ReviewDocumentPreviewModel {
@@ -97,6 +129,11 @@ const TIMELINE_PIN_KIND_LABELS: Readonly<Record<string, string>> = {
   [TimelineMapPinKind.HERITAGE]: 'Di sản',
   [TimelineMapPinKind.LANDMARK]: 'Địa danh',
 };
+const DEFAULT_TERRITORY_STROKE_COLOR = '#7A1F24';
+const DEFAULT_TERRITORY_FILL_COLOR = '#E89B73';
+const VALID_ROUTE_STYLES = new Set<string>(Object.values(MapRouteStyle));
+const VALID_ROUTE_LINE_PATTERNS = new Set<string>(Object.values(MapRouteLinePattern));
+
 const readRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 const readNestedTitle = (value: unknown): string => {
@@ -106,6 +143,15 @@ const readNestedTitle = (value: unknown): string => {
 
 function readStr(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function readFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
 }
 
 function stripTags(value: string): string {
@@ -308,24 +354,88 @@ function resolveNodeLinkedArticles(
 
 function parseTimelineMapPins(raw: unknown): ReviewTimelineMapPinPreview[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map(readRecord).filter((pin): pin is Record<string, unknown> => Boolean(pin)).map((pin) => {
+  return raw.map(readRecord).filter((pin): pin is Record<string, unknown> => Boolean(pin)).map((pin, index) => {
     const node = readRecord(pin.timelineNode);
     const metadata = readRecord(pin.metadata);
+    const pinKind = readStr(pin.pinKind);
     return {
+      id: readStr(pin.id) || `pin-${index}`,
       title: readStr(pin.title) || 'Điểm bản đồ',
-      kindLabel: TIMELINE_PIN_KIND_LABELS[readStr(pin.pinKind)] ?? '',
+      kindLabel: TIMELINE_PIN_KIND_LABELS[pinKind] ?? '',
+      pinKind,
       nodeTitle: node ? readStr(node.title) : '',
       sourceText: metadata ? readStr(metadata.sourceText) : '',
+      latitude: readFiniteNumber(pin.latitude),
+      longitude: readFiniteNumber(pin.longitude),
+      emoji: metadata ? readStr(metadata.emoji) : '',
+      dateLabel: (metadata ? readStr(metadata.timeLabel) : '') || (node ? readStr(node.dateText) : ''),
+      summary: readStr(pin.summary),
     };
   });
 }
 
 function parseTimelineTerritories(raw: unknown): ReviewTimelineTerritoryPreview[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map(readRecord).filter((item): item is Record<string, unknown> => Boolean(item)).map((item) => ({
-    name: readStr(item.name) || readStr(item.title) || 'Lãnh thổ',
-    subtitle: readStr(item.subtitle) || readStr(item.periodLabel) || readStr(item.dateText),
-  }));
+  return raw.map(readRecord).filter((item): item is Record<string, unknown> => Boolean(item)).map((item, index) => {
+    const fillOpacity = readFiniteNumber(item.fillOpacity);
+    const labelLat = readFiniteNumber(item.labelLat);
+    const labelLng = readFiniteNumber(item.labelLng);
+    const rawScope = readStr(item.boundaryScope).toUpperCase();
+    const boundaryScope: 'VIETNAM' | 'WORLD' | null =
+      rawScope === BoundaryCatalogScope.VIETNAM || rawScope === BoundaryCatalogScope.WORLD
+        ? rawScope
+        : null;
+    const rawBoundaryIds = Array.isArray(item.boundaryIds)
+      ? item.boundaryIds.map(readStr).filter(Boolean)
+      : [];
+    const geoJson = readRecord(item.geoJson);
+    return {
+      id: readStr(item.id) || `territory-${index}`,
+      name: readStr(item.name) || readStr(item.title) || 'Lãnh thổ',
+      subtitle: readStr(item.subtitle) || readStr(item.periodLabel) || readStr(item.dateText),
+      strokeColor: readStr(item.strokeColor) || DEFAULT_TERRITORY_STROKE_COLOR,
+      fillColor: readStr(item.fillColor) || DEFAULT_TERRITORY_FILL_COLOR,
+      ...(fillOpacity !== null ? { fillOpacity } : {}),
+      ...(typeof item.dashed === 'boolean' ? { dashed: item.dashed } : {}),
+      labelLat,
+      labelLng,
+      boundaryScope,
+      boundaryIds: rawBoundaryIds.length > 0 ? rawBoundaryIds : null,
+      geoJson,
+    };
+  });
+}
+
+function parseTimelineRoutes(raw: unknown): ReviewTimelineRoutePreview[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(readRecord)
+    .filter((route): route is Record<string, unknown> => Boolean(route))
+    .map((route, index): ReviewTimelineRoutePreview | null => {
+      const fromPinId = readStr(route.fromPinId);
+      const toPinId = readStr(route.toPinId);
+      if (!fromPinId || !toPinId) return null;
+      const rawStyle = readStr(route.style);
+      const style = VALID_ROUTE_STYLES.has(rawStyle)
+        ? (rawStyle as MapRouteStyle)
+        : MapRouteStyle.SEQUENCE;
+      const rawPattern = readStr(route.linePattern);
+      const linePattern = VALID_ROUTE_LINE_PATTERNS.has(rawPattern)
+        ? (rawPattern as MapRouteLinePattern)
+        : null;
+      return {
+        id: readStr(route.id) || `route-${index}`,
+        fromPinId,
+        toPinId,
+        style,
+        color: readStr(route.color) || null,
+        linePattern,
+        ...(typeof route.animated === 'boolean' ? { animated: route.animated } : {}),
+        label: readStr(route.label) || null,
+        ...(typeof route.curved === 'boolean' ? { curved: route.curved } : {}),
+      };
+    })
+    .filter((route): route is ReviewTimelineRoutePreview => route !== null);
 }
 
 function buildTimelinePreviewModel(record: Record<string, unknown>, labels?: RevisionLabels): ReviewTimelinePreviewModel {
@@ -341,6 +451,7 @@ function buildTimelinePreviewModel(record: Record<string, unknown>, labels?: Rev
   }));
   const mapPins = parseTimelineMapPins(record.mapPins);
   const territories = parseTimelineTerritories(record.territories);
+  const routes = parseTimelineRoutes(record.routes);
   return {
     surface: ReviewPreviewSurface.TIMELINE,
     eyebrow: readStr(record.eyebrow) || 'Dòng thời gian lịch sử',
@@ -351,6 +462,7 @@ function buildTimelinePreviewModel(record: Record<string, unknown>, labels?: Rev
     nodes,
     ...(mapPins.length > 0 ? { mapPins } : {}),
     ...(territories.length > 0 ? { territories } : {}),
+    ...(routes.length > 0 ? { routes } : {}),
   };
 }
 

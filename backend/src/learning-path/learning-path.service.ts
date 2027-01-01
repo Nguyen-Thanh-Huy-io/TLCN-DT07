@@ -208,6 +208,12 @@ export class LearningPathService {
       coverImageUrl: dto.coverImageUrl,
       displayOrder: dto.displayOrder,
       status: dto.status,
+      // Tái sử dụng cột rejectionReason để lưu lý do lưu trữ (0 migration).
+      ...(isArchiving
+        ? { rejectionReason: dto.archiveReason?.trim() || null }
+        : isUnarchiving
+          ? { rejectionReason: null }
+          : {}),
     };
 
     if (dto.status === ContentStatus.ARCHIVED) {
@@ -237,7 +243,7 @@ export class LearningPathService {
         if (typeof tx.learningPath?.updateMany === 'function') {
           await tx.learningPath.updateMany({
             where: { trackId: id, status: ContentStatus.ARCHIVED },
-            data: { status: ContentStatus.PUBLISHED },
+            data: { status: ContentStatus.PUBLISHED, rejectionReason: null },
           });
         }
         return saved;
@@ -685,9 +691,11 @@ export class LearningPathService {
       isSequential: dto.isSequential,
       displayOrder: dto.displayOrder,
       status: dto.status,
-      ...(isSubmittingForReview || isPublishingDirectly
-        ? { rejectionReason: null }
-        : {}),
+      ...(isArchiving
+        ? { rejectionReason: dto.archiveReason?.trim() || null }
+        : isSubmittingForReview || isPublishingDirectly || isUnarchiving
+          ? { rejectionReason: null }
+          : {}),
       trackId: dto.trackId,
       stageOrder: dto.stageOrder,
       prerequisitePathId: dto.prerequisitePathId,

@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { ContentStatus } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
@@ -14,7 +15,46 @@ import type { PrismaService } from '../common/services/prisma.service';
 const TL_A = 'tl-a';
 const TL_B = 'tl-b';
 
-function compareRow(id: string, timelineId: string, year: number) {
+interface CompareArticleFixture {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string | null;
+  coverImageUrl: string | null;
+  dateText: string | null;
+  startYear: number | null;
+  endYear: number | null;
+  category: { name: string } | null;
+}
+
+function compareArticle(
+  id: string,
+  overrides: Partial<CompareArticleFixture> = {},
+): CompareArticleFixture {
+  return {
+    id,
+    slug: `art-${id}`,
+    title: `Bài ${id}`,
+    summary: `Tóm tắt ${id}`,
+    coverImageUrl: `/images/${id}.jpg`,
+    dateText: null,
+    startYear: null,
+    endYear: null,
+    category: { name: 'Sự kiện' },
+    ...overrides,
+  };
+}
+
+function compareRow(
+  id: string,
+  timelineId: string,
+  year: number,
+  overrides: {
+    endYear?: number | null;
+    articles?: CompareArticleFixture[];
+  } = {},
+) {
+  const articles = overrides.articles ?? [compareArticle(id)];
   return {
     id,
     title: `Mốc ${id}`,
@@ -24,7 +64,7 @@ function compareRow(id: string, timelineId: string, year: number) {
     year,
     month: null,
     day: null,
-    endYear: null,
+    endYear: overrides.endYear ?? null,
     timelineId,
     timeline: {
       slug: `slug-${timelineId}`,
@@ -32,7 +72,7 @@ function compareRow(id: string, timelineId: string, year: number) {
       topicId: 'topic-1',
       topic: { name: 'Topic 1' },
     },
-    articles: [{ article: { slug: `art-${id}` } }],
+    articles: articles.map((article) => ({ article })),
   };
 }
 
@@ -271,6 +311,123 @@ describe('PublicTimelineQueryService', () => {
       expect(res.rows[0].yearLabel).toBe('Năm 1000');
       expect(res.rows[0].left).toHaveLength(1);
       expect(res.rows[0].right).toHaveLength(1);
+    });
+
+    it('trả toàn bộ articles[] cho node nhiều bài, articleCount, primaryArticleSlug, endYear và không take: 1', async () => {
+      const sharedArticle = compareArticle('shared', {
+        title: 'Chiến thắng Bạch Đằng',
+        dateText: 'Mùa đông năm 938',
+        startYear: 938,
+        endYear: 939,
+        category: { name: 'Chiến dịch' },
+      });
+      const secondArticle = compareArticle('a2-second', {
+        title: 'Ngô Quyền xưng vương',
+        summary: null,
+        coverImageUrl: null,
+        dateText: null,
+        startYear: -179,
+        endYear: 43,
+        category: null,
+      });
+
+      prisma.timeline.findFirst.mockImplementation(
+        ({
+          where,
+        }: {
+          where: { AND: Array<{ OR?: Array<{ id?: string }> }> };
+        }) => {
+          const id = where.AND[1].OR?.[0].id;
+          return Promise.resolve(id === TL_A || id === TL_B ? { id } : null);
+        },
+      );
+      prisma.timelineNode.findMany.mockImplementation(
+        ({ where }: { where: { timelineId: { in: string[] } } }) =>
+          Promise.resolve(
+            where.timelineId.in[0] === TL_A
+              ? [
+                  compareRow('a1', TL_A, 938, {
+                    endYear: 944,
+                    articles: [sharedArticle, secondArticle],
+                  }),
+                  compareRow('a2', TL_A, 939, {
+                    articles: [sharedArticle],
+                  }),
+                ]
+              : [
+                  compareRow('b1', TL_B, 938, {
+                    articles: [],
+                  }),
+                ],
+          ),
+      );
+
+      const res = await service.compareTimelines({
+        leftScopeId: TL_A,
+        rightScopeId: TL_B,
+        mode: TimelineCompareMode.ALL_YEARS,
+      });
+
+      const selectArg = prisma.timelineNode.findMany.mock.calls[0][0].select;
+      expect(selectArg.articles).toEqual({
+        where: { article: { status: ContentStatus.PUBLISHED } },
+        orderBy: { displayOrder: 'asc' },
+        select: {
+          article: {
+            select: {
+              id: true,
+              slug: true,
+              title: true,
+              summary: true,
+              coverImageUrl: true,
+              dateText: true,
+              startYear: true,
+              endYear: true,
+              category: { select: { name: true } },
+            },
+          },
+        },
+      });
+      expect(selectArg.articles).not.toHaveProperty('take');
+
+      expect(res.rows.map((r) => r.year)).toEqual([938, 939]);
+
+      const leftNode938 = res.rows[0].left[0];
+      expect(leftNode938.endYear).toBe(944);
+      expect(leftNode938.articleCount).toBe(2);
+      expect(leftNode938.primaryArticleSlug).toBe('art-shared');
+      expect(leftNode938.articles).toEqual([
+        {
+          id: 'shared',
+          slug: 'art-shared',
+          title: 'Chiến thắng Bạch Đằng',
+          categoryName: 'Chiến dịch',
+          imageUrl: '/images/shared.jpg',
+          dateLabel: 'Mùa đông năm 938',
+          summary: 'Tóm tắt shared',
+        },
+        {
+          id: 'a2-second',
+          slug: 'art-a2-second',
+          title: 'Ngô Quyền xưng vương',
+          categoryName: null,
+          imageUrl: null,
+          dateLabel: '179 TCN – 43',
+          summary: null,
+        },
+      ]);
+
+      const leftNode939 = res.rows[1].left[0];
+      expect(leftNode939.id).toBe('a2');
+      expect(leftNode939.articleCount).toBe(1);
+      expect(leftNode939.primaryArticleSlug).toBe('art-shared');
+      expect(leftNode939.articles[0].id).toBe('shared');
+
+      const rightNode938 = res.rows[0].right[0];
+      expect(rightNode938.endYear).toBeNull();
+      expect(rightNode938.articleCount).toBe(0);
+      expect(rightNode938.primaryArticleSlug).toBeNull();
+      expect(rightNode938.articles).toEqual([]);
     });
 
     it('phạm vi là topic: lấy timeline của cả nhánh', async () => {

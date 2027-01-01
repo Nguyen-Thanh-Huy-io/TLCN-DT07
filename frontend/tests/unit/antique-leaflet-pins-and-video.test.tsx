@@ -90,6 +90,43 @@ describe('buildPinSvgHtml (Map pin emoji overlay)', () => {
     expect(html).not.toContain('hisgo-map-pin-emoji');
     expect(html).not.toContain('<text');
   });
+
+  it('rasterizes emoji to PNG img inside overlay span when 2D canvas draws pixels', () => {
+    const fakePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB';
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+    const pixels = new Uint8ClampedArray(64 * 64 * 4);
+    pixels[3] = 255;
+
+    HTMLCanvasElement.prototype.getContext = (() => ({
+      textAlign: 'center',
+      textBaseline: 'middle',
+      fillStyle: '#000',
+      font: '',
+      clearRect: () => undefined,
+      fillText: () => undefined,
+      getImageData: () => ({ data: pixels }),
+    })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.toDataURL = () => fakePng;
+
+    try {
+      const html = buildPinSvgHtml(
+        MapPinKind.BATTLE,
+        '#7A1F24',
+        true,
+        false,
+        'Điểm mới',
+        undefined,
+        '🛡️',
+      );
+      expect(html).toContain(
+        `<span class="hisgo-map-pin-emoji hisgo-map-pin-emoji--active" aria-hidden="true"><img class="hisgo-map-pin-emoji-img" src="${fakePng}" alt="" width="15" height="15" draggable="false"/></span>`,
+      );
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      HTMLCanvasElement.prototype.toDataURL = origToDataURL;
+    }
+  });
 });
 
 describe('External embed VIDEO placeholder & sanitization', () => {

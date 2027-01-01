@@ -71,16 +71,94 @@ describe('TimelineMapPinService', () => {
     };
   };
 
-  it('listByTimeline trả danh sách ghim sắp theo displayOrder', async () => {
-    const { service, pinFindMany } = buildMocks();
+  it('listByTimeline trả danh sách ghim sắp theo displayOrder kèm status bài viết', async () => {
+    const { service, pinFindMany, articleFindMany } = buildMocks();
+    pinFindMany.mockResolvedValueOnce([
+      {
+        id: 'pin-1',
+        title: 'Ấp Tây Sơn',
+        timelineId: 'tl-1',
+        displayOrder: 1,
+        metadata: { articleIds: ['art-1'] },
+      },
+    ]);
+    articleFindMany.mockResolvedValueOnce([
+      {
+        id: 'art-1',
+        title: 'Khởi nghĩa Tây Sơn',
+        slug: 'khoi-nghia-tay-son',
+        status: 'ARCHIVED',
+      },
+    ]);
     const rows = await service.listByTimeline('tl-1');
     expect(rows).toHaveLength(1);
     expect(pinFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { timelineId: 'tl-1' },
         orderBy: [{ displayOrder: 'asc' }, { title: 'asc' }],
+        include: expect.objectContaining({
+          article: {
+            select: { id: true, title: true, slug: true, status: true },
+          },
+        }),
       }),
     );
+    expect(articleFindMany).toHaveBeenCalledWith({
+      where: { id: { in: ['art-1'] } },
+      select: { id: true, title: true, slug: true, status: true },
+    });
+    expect(rows[0].articles).toEqual([
+      {
+        id: 'art-1',
+        title: 'Khởi nghĩa Tây Sơn',
+        slug: 'khoi-nghia-tay-son',
+        status: 'ARCHIVED',
+      },
+    ]);
+  });
+
+  it('kiểm tra quyền đọc cho listByTimeline, getTerritoriesByTimeline và getRoutesByTimeline', async () => {
+    const { service, timelineFindUnique } = buildMocks();
+    const otherMod = { userId: 'mod-2', role: UserRole.MODERATOR };
+    const admin = { userId: 'admin-1', role: UserRole.ADMIN };
+    const owner = { userId: 'mod-1', role: UserRole.MODERATOR };
+
+    timelineFindUnique.mockResolvedValue({
+      id: 'tl-draft',
+      slug: 'tl-draft',
+      topicId: 'topic-1',
+      status: 'DRAFT',
+      authorId: 'mod-1',
+      mapTerritories: null,
+    });
+
+    await expect(service.listByTimeline('tl-draft', otherMod)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(
+      service.getTerritoriesByTimeline('tl-draft', otherMod),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.getRoutesByTimeline('tl-draft', otherMod),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(service.listByTimeline('tl-draft', admin)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(
+      service.listByTimeline('tl-draft', owner),
+    ).resolves.toHaveLength(1);
+
+    timelineFindUnique.mockResolvedValueOnce({
+      id: 'tl-pub',
+      slug: 'tl-pub',
+      topicId: 'topic-1',
+      status: 'PUBLISHED',
+      authorId: 'mod-1',
+      mapTerritories: null,
+    });
+    await expect(
+      service.listByTimeline('tl-pub', otherMod),
+    ).resolves.toHaveLength(1);
   });
 
   it('create tự gắn topicId của Timeline, timelineNodeId và tự sinh slug duy nhất', async () => {
@@ -250,7 +328,7 @@ describe('TimelineMapPinService', () => {
     expect(articleFindMany).toHaveBeenCalledTimes(1);
     expect(articleFindMany).toHaveBeenCalledWith({
       where: { id: { in: ['a-1', 'a-2', 'a-3', 'a-4', 'a-5'] } },
-      select: { id: true, title: true, slug: true },
+      select: { id: true, title: true, slug: true, status: true },
     });
     expect(created.articles).toEqual([
       { id: 'a-1', title: 'Bài 1', slug: 'bai-1' },
@@ -383,7 +461,7 @@ describe('TimelineMapPinService', () => {
     expect(articleFindMany).toHaveBeenCalledTimes(1);
     expect(articleFindMany).toHaveBeenCalledWith({
       where: { id: { in: ['a-2', 'a-1', 'a-missing'] } },
-      select: { id: true, title: true, slug: true },
+      select: { id: true, title: true, slug: true, status: true },
     });
     expect(rows[0].articles).toEqual([
       { id: 'a-2', title: 'Bài 2', slug: 'bai-2' },
@@ -675,5 +753,110 @@ describe('TimelineMapPinService', () => {
     await expect(
       service.saveRoutesByTimeline('tl-1', [], otherMod),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('replacePinsForTimeline xóa ghim bỏ đi, cập nhật ghim giữ lại, tạo mới ghim draft và trả về idMap', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 1 });
+    const update = jest.fn().mockResolvedValue({ id: 'pin-keep' });
+    const create = jest.fn().mockResolvedValue({ id: 'pin-created-uuid' });
+    const findMany = jest
+      .fn()
+      .mockResolvedValueOnce([
+        { id: 'pin-keep', slug: 'tl-1-keep' },
+        { id: 'pin-remove', slug: 'tl-1-remove' },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'pin-keep',
+          title: 'Giữ lại (sửa)',
+          timelineId: 'tl-1',
+          displayOrder: 1,
+          metadata: null,
+          article: null,
+        },
+        {
+          id: 'pin-created-uuid',
+          title: 'Mới',
+          timelineId: 'tl-1',
+          displayOrder: 2,
+          metadata: null,
+          article: null,
+        },
+      ]);
+
+    const tx = {
+      historicalMapPin: { deleteMany, update, create },
+    };
+    const prisma = {
+      timeline: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'tl-1',
+          slug: 'tl-1',
+          topicId: 'topic-1',
+          status: 'PUBLISHED',
+          authorId: 'mod-1',
+        }),
+      },
+      article: { findMany: jest.fn().mockResolvedValue([]) },
+      historicalMapPin: {
+        findMany,
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
+      $transaction: jest.fn(async (cb: (client: typeof tx) => unknown) =>
+        cb(tx),
+      ),
+    } as unknown as PrismaService;
+    const slugService = {
+      generateUnique: jest.fn().mockResolvedValue('tl-1-moi'),
+    } as unknown as SlugService;
+    const service = new TimelineMapPinService(prisma, slugService);
+
+    const res = await service.replacePinsForTimeline('tl-1', [
+      {
+        id: 'pin-keep',
+        title: 'Giữ lại (sửa)',
+        latitude: 21.0,
+        longitude: 105.8,
+        pinKind: HistoricalMapPinKind.CAPITAL,
+        displayOrder: 1,
+      },
+      {
+        id: 'draft-pin-1',
+        title: 'Mới',
+        latitude: 16.4,
+        longitude: 107.6,
+        pinKind: HistoricalMapPinKind.BATTLE,
+        displayOrder: 2,
+      },
+    ]);
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { timelineId: 'tl-1', id: { in: ['pin-remove'] } },
+    });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'pin-keep' },
+        data: expect.objectContaining({
+          title: 'Giữ lại (sửa)',
+          pinKind: HistoricalMapPinKind.CAPITAL,
+        }),
+      }),
+    );
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          title: 'Mới',
+          slug: 'tl-1-moi',
+          topicId: 'topic-1',
+          timelineId: 'tl-1',
+        }),
+        select: { id: true },
+      }),
+    );
+    expect(res.idMap).toEqual({
+      'pin-keep': 'pin-keep',
+      'draft-pin-1': 'pin-created-uuid',
+    });
+    expect(res.pins).toHaveLength(2);
   });
 });

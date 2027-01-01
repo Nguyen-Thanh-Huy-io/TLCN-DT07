@@ -167,19 +167,21 @@ export function TopicEditor({ topicId }: TopicEditorProps) {
           pending={editor.pendingRevision}
           notice={editor.revisionNotice}
           onChanged={editor.onRevisionChanged}
+          onUseSnapshot={!editor.isReviewer ? editor.applySnapshotToForm : undefined}
         />
       )}
 
       <TopicEditorHeader
         isEditMode={isEditMode}
         topicId={topicId}
+        topicName={form.name}
         status={form.status}
         savingAction={editor.savingAction}
         onCancel={goBack}
         onAction={editor.handleAction}
         isReviewer={editor.isReviewer}
         archiveBusy={editor.actionLoading}
-        onChangeArchiveStatus={(next) => void editor.changeArchiveStatus(next)}
+        onChangeArchiveStatus={(next, reason) => void editor.changeArchiveStatus(next, reason)}
         deleteBusy={editor.actionLoading}
         onOpenDelete={editor.openDeleteModal}
       />

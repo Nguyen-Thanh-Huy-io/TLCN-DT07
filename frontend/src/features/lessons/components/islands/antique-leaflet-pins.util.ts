@@ -169,6 +169,51 @@ export function escapeMarkerText(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const EMOJI_CANVAS_SIZE = 64;
+const EMOJI_FONT_STACKS = [
+  '44px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif',
+  '44px sans-serif',
+] as const;
+const EMOJI_DATA_URL_CACHE = new Map<string, string | null>();
+
+function hasVisibleCanvasPixel(ctx: CanvasRenderingContext2D): boolean {
+  const { data } = ctx.getImageData(0, 0, EMOJI_CANVAS_SIZE, EMOJI_CANVAS_SIZE);
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] > 0) return true;
+  }
+  return false;
+}
+
+export function renderEmojiToDataUrl(emoji: string): string | null {
+  if (typeof document === 'undefined') return null;
+  if (EMOJI_DATA_URL_CACHE.has(emoji)) return EMOJI_DATA_URL_CACHE.get(emoji) ?? null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = EMOJI_CANVAS_SIZE;
+    canvas.height = EMOJI_CANVAS_SIZE;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1f2a2b';
+    for (const font of EMOJI_FONT_STACKS) {
+      ctx.clearRect(0, 0, EMOJI_CANVAS_SIZE, EMOJI_CANVAS_SIZE);
+      ctx.font = font;
+      ctx.fillText(emoji, EMOJI_CANVAS_SIZE / 2, EMOJI_CANVAS_SIZE / 2 + 2);
+      if (hasVisibleCanvasPixel(ctx)) {
+        const url = canvas.toDataURL('image/png');
+        const valid = url.startsWith('data:image/png;base64,') ? url : null;
+        EMOJI_DATA_URL_CACHE.set(emoji, valid);
+        return valid;
+      }
+    }
+    EMOJI_DATA_URL_CACHE.set(emoji, null);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function buildPinSvgHtml(
   kind: MapPinKind,
   color: string,
@@ -195,8 +240,12 @@ export function buildPinSvgHtml(
   const innerContent = trimmedEmoji
     ? '<circle cx="15" cy="14.5" r="9" fill="#FFFFFF" fill-opacity="0.95"/>'
     : getMapPinInnerIconSvg(kind);
+  const emojiDataUrl = trimmedEmoji ? renderEmojiToDataUrl(trimmedEmoji) : null;
+  const emojiInnerHtml = emojiDataUrl
+    ? `<img class="hisgo-map-pin-emoji-img" src="${emojiDataUrl}" alt="" width="15" height="15" draggable="false"/>`
+    : escapeMarkerText(trimmedEmoji);
   const emojiHtml = trimmedEmoji
-    ? `<span class="hisgo-map-pin-emoji${emojiActiveClass}" aria-hidden="true">${escapeMarkerText(trimmedEmoji)}</span>`
+    ? `<span class="hisgo-map-pin-emoji${emojiActiveClass}" aria-hidden="true">${emojiInnerHtml}</span>`
     : '';
   const safeColor = sanitizeHexColor(color);
   return [

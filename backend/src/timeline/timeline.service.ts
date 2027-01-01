@@ -103,11 +103,13 @@ export interface TimelineAuthorSummary {
   id: string;
   username: string;
   fullName: string | null;
+  role: string | null;
 }
 
 const TIMELINE_AUTHOR_SELECT = {
   id: true,
   username: true,
+  role: true,
   userProfile: {
     select: { firstName: true, lastName: true },
   },
@@ -116,6 +118,7 @@ const TIMELINE_AUTHOR_SELECT = {
 interface RawTimelineAuthor {
   id: string;
   username: string;
+  role?: string | null;
   userProfile?: {
     firstName?: string | null;
     lastName?: string | null;
@@ -132,6 +135,7 @@ function toAuthorSummary(user: RawTimelineAuthor): TimelineAuthorSummary {
     id: user.id,
     username: user.username,
     fullName,
+    role: user.role ?? null,
   };
 }
 
@@ -478,7 +482,18 @@ export class TimelineService {
     });
     if (dto.slug && dto.slug !== current.slug)
       await this.assertSlugFree(dto.slug, id);
-    const { nodes, rejectionReason, archiveReason, ...rest } = dto;
+    const {
+      nodes,
+      rejectionReason,
+      archiveReason,
+      mapPins: _mapPins,
+      territories: _territories,
+      routes: _routes,
+      ...rest
+    } = dto;
+    void _mapPins;
+    void _territories;
+    void _routes;
     await this.validateNodes(nodes);
 
     const isArchiving =
@@ -520,6 +535,7 @@ export class TimelineService {
       rest,
       rejectionReason,
       reviewerId,
+      archiveReason,
     );
 
     const updateData: Prisma.TimelineUncheckedUpdateInput = {
@@ -640,10 +656,21 @@ export class TimelineService {
     data: { status?: ContentStatus; title?: string },
     rejectionReason: string | null | undefined,
     reviewerId?: string,
+    archiveReason?: string | null,
   ): {
     nextRejectionReason: string | null | undefined;
     reviewEvent: ContentReviewedPayload | null;
   } {
+    // Tái sử dụng cột rejectionReason để lưu lý do lưu trữ (0 migration).
+    if (
+      current.status === ContentStatus.PUBLISHED &&
+      data.status === ContentStatus.ARCHIVED
+    ) {
+      return {
+        nextRejectionReason: archiveReason?.trim() || null,
+        reviewEvent: null,
+      };
+    }
     const trimmedReason = rejectionReason?.trim() || null;
     const isPending = current.status === ContentStatus.PENDING_REVIEW;
 

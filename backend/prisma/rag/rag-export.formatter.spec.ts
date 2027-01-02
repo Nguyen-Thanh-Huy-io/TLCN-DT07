@@ -305,4 +305,148 @@ describe('RAG Exporter Formatter', () => {
     );
     expect(result.markdown).not.toContain('Thiếu câu trả lời sẽ bị bỏ qua?');
   });
+
+  it('xuất đầy đủ COMPARISON_TABLE nhiều cột (block.data) và decode HTML entity', () => {
+    const article: ExportableArticle = {
+      id: 'art-cmp-matrix',
+      title: 'Bình Ngô đại cáo',
+      slug: 'binh-ngo-dai-cao',
+      summary: 'Áng thiên cổ hùng văn.',
+      dateText: '1428',
+      startYear: 1428,
+      endYear: 1428,
+      status: ContentStatus.PUBLISHED,
+      categoryId: 'cat-event',
+      topic: { name: 'Nhà Lê sơ', slug: 'nha-le-so' },
+      articleTags: [],
+      metadata: {},
+      contentBlocks: [
+        {
+          type: 'COMPARISON_TABLE',
+          title: 'So sánh ba bản tuyên ngôn độc lập Việt Nam',
+          rows: [],
+          data: {
+            title: 'So sánh ba bản tuyên ngôn độc lập Việt Nam',
+            headers: [
+              'Tiêu chí',
+              'Nam quốc sơn hà (thế kỷ XI)',
+              'Bình Ngô đại cáo (1428)',
+              'Tuyên ngôn Độc lập (1945)',
+            ],
+            rows: [
+              [
+                'Thể loại &amp; văn tự',
+                'Thơ thất ngôn tứ tuyệt, chữ Hán.',
+                'Thể cáo biền ngẫu, chữ Hán.',
+                'Chính luận hiện đại, tiếng Việt.',
+              ],
+            ],
+          },
+        },
+      ],
+    };
+
+    const result = formatArticleMarkdown(article, categories);
+    expect(result.markdown).toContain(
+      '### So sánh ba bản tuyên ngôn độc lập Việt Nam',
+    );
+    expect(result.markdown).toContain(
+      '| Tiêu chí | Nam quốc sơn hà (thế kỷ XI) | Bình Ngô đại cáo (1428) | Tuyên ngôn Độc lập (1945) |',
+    );
+    expect(result.markdown).toContain('| --- | --- | --- | --- |');
+    expect(result.markdown).toContain(
+      '| Thể loại & văn tự | Thơ thất ngôn tứ tuyệt, chữ Hán. | Thể cáo biền ngẫu, chữ Hán. | Chính luận hiện đại, tiếng Việt. |',
+    );
+    expect(result.markdown).not.toContain('&amp;');
+  });
+
+  it('xuất COMPARISON_TABLE 2 cột cũ, bảng HTML trong TEXT, QUIZ và các khối bách khoa', () => {
+    const article: ExportableArticle = {
+      id: 'art-full',
+      title: 'Tổng hợp đầy đủ khối',
+      slug: 'tong-hop-day-du-khoi',
+      summary: 'Kiểm chứng map 1:1.',
+      dateText: '1804',
+      startYear: 1804,
+      endYear: 1804,
+      status: ContentStatus.PUBLISHED,
+      categoryId: 'cat-event',
+      topic: { name: 'Nhà Nguyễn', slug: 'nha-nguyen' },
+      articleTags: [],
+      metadata: {},
+      contentBlocks: [
+        {
+          type: 'CALLOUT',
+          title: 'Hồ sơ nhanh',
+          content: '<ul><li><strong>Tên:</strong> Đại Nam</li></ul>',
+        },
+        {
+          type: 'CHARACTER',
+          name: 'Nguyễn Trãi',
+          years: '1380 – 1442',
+          role: 'Danh nhân văn hóa',
+          summary: '<p>Người chấp bút Bình Ngô đại cáo.</p>',
+        },
+        {
+          type: 'TEXT',
+          content:
+            '<table><thead><tr><th>Giai đoạn</th><th>Quốc hiệu</th></tr></thead><tbody><tr><td>968</td><td>Đại Cồ Việt</td></tr></tbody></table>',
+        },
+        {
+          type: 'COMPARISON_TABLE',
+          title: 'Đối chiếu 2 cột',
+          colAName: 'Đại Cồ Việt',
+          colBName: 'Đại Việt',
+          rows: [
+            {
+              criteria: 'Năm &amp; triều đại',
+              colA: '968 (Nhà Đinh)',
+              colB: '1054 (Nhà Lý)',
+            },
+          ],
+        },
+        {
+          type: 'TIMELINE',
+          nodes: [
+            {
+              year: '1010',
+              title: 'Dời đô về Thăng Long',
+              description: 'Lý Công Uẩn ban Chiếu dời đô.',
+              locationName: 'Thăng Long',
+            },
+          ],
+        },
+        {
+          type: 'DIVIDER',
+        },
+        {
+          type: 'QUIZ',
+          question: 'Quốc hiệu năm 1054 là gì?',
+          options: [
+            { text: 'Đại Cồ Việt', isCorrect: false },
+            { text: 'Đại Việt', isCorrect: true },
+          ],
+          explanation: '<p>Vua Lý Thánh Tông đổi quốc hiệu năm 1054.</p>',
+        },
+      ],
+    };
+
+    const result = formatArticleMarkdown(article, categories);
+    expect(result.markdown).toContain('### Hồ sơ nhanh');
+    expect(result.markdown).toContain(
+      '**Nhân vật: Nguyễn Trãi** (1380 – 1442) — Danh nhân văn hóa',
+    );
+    expect(result.markdown).toContain(
+      '| Giai đoạn | Quốc hiệu |\n| --- | --- |\n| 968 | Đại Cồ Việt |',
+    );
+    expect(result.markdown).toContain('| Tiêu chí | Đại Cồ Việt | Đại Việt |');
+    expect(result.markdown).toContain(
+      '| Năm & triều đại | 968 (Nhà Đinh) | 1054 (Nhà Lý) |',
+    );
+    expect(result.markdown).toContain('[1010] Dời đô về Thăng Long');
+    expect(result.markdown).toContain(
+      '**Câu hỏi ôn tập:** Quốc hiệu năm 1054 là gì?',
+    );
+    expect(result.markdown).toContain('**Đáp án đúng:** Đại Việt');
+  });
 });

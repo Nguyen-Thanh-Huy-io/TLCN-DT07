@@ -28,12 +28,60 @@ function stripTagsClean(raw: string): string {
     .trim();
 }
 
+function formatTableCell(raw: unknown): string {
+  const str =
+    typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '';
+  return stripTagsClean(str).replace(/\|/g, '/').replace(/\n+/g, ' ');
+}
+
+function buildGfmTableLines(headers: string[], rows: string[][]): string[] {
+  const colCount = Math.max(headers.length, ...rows.map((r) => r.length), 0);
+  if (colCount === 0) return [];
+  const pad = (cells: string[]): string[] =>
+    Array.from({ length: colCount }, (_, idx) => cells[idx] ?? '');
+  const headerCells = headers.length > 0 ? pad(headers) : pad(rows[0] ?? []);
+  const bodyRows = headers.length > 0 ? rows : rows.slice(1);
+  const sep = headerCells.map(() => '---');
+  return [
+    `| ${headerCells.join(' | ')} |`,
+    `| ${sep.join(' | ')} |`,
+    ...bodyRows.map((r) => `| ${pad(r).join(' | ')} |`),
+  ];
+}
+
+function parseHtmlTableRow(rowHtml: string): string[] {
+  const cells: string[] = [];
+  const cellRe = /<(?:th|td)[^>]*>([\s\S]*?)<\/(?:th|td)>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = cellRe.exec(rowHtml)) !== null) {
+    cells.push(formatTableCell(match[1]));
+  }
+  return cells;
+}
+
+function convertHtmlTablesToMarkdown(html: string): string {
+  return html.replace(
+    /<table[^>]*>([\s\S]*?)<\/table>/gi,
+    (_, tableInner: string) => {
+      const rowRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+      const allRows: string[][] = [];
+      let rowMatch: RegExpExecArray | null;
+      while ((rowMatch = rowRe.exec(tableInner)) !== null) {
+        const cells = parseHtmlTableRow(rowMatch[1]);
+        if (cells.some(Boolean)) allRows.push(cells);
+      }
+      if (allRows.length === 0) return '';
+      const [head, ...rest] = allRows;
+      return `\n\n${buildGfmTableLines(head, rest).join('\n')}\n\n`;
+    },
+  );
+}
+
 /** Chuyển đoạn HTML trong Block Builder / Rich Text sang Markdown sạch để RAG chunking chính xác. */
 export function htmlToCleanMarkdown(rawHtml: unknown): string {
   if (typeof rawHtml !== 'string' || !rawHtml.trim()) return '';
 
-  let md = rawHtml
-    .replace(/\r\n/g, '\n')
+  let md = convertHtmlTablesToMarkdown(rawHtml.replace(/\r\n/g, '\n'))
     .replace(
       /<h1[^>]*>([\s\S]*?)<\/h1>/gi,
       (_, t: string) => `\n## ${stripTagsClean(t)}\n`,
@@ -189,30 +237,99 @@ function formatTimelineBlock(block: Record<string, unknown>): string {
   return lines.length > 1 ? lines.join('\n') : '';
 }
 
+function formatMatrixComparisonTable(
+  title: string,
+  rawHeaders: unknown,
+  rawRows: unknown,
+): string {
+  const headers = Array.isArray(rawHeaders)
+    ? rawHeaders.map((h) => formatTableCell(h))
+    : [];
+  const rows = Array.isArray(rawRows)
+    ? rawRows
+        .filter((r): r is unknown[] => Array.isArray(r))
+        .map((r) => r.map((cell) => formatTableCell(cell)))
+        .filter((r) => r.some(Boolean))
+    : [];
+  if (rows.length === 0) return '';
+  const tableLines = buildGfmTableLines(headers, rows);
+  if (tableLines.length === 0) return '';
+  return [...(title ? [`### ${title}`, ''] : []), ...tableLines].join('\n');
+}
+
+function extractMatrixInput(
+  block: Record<string, unknown>,
+  data: Record<string, unknown> | null,
+): { headers: unknown; rows: unknown[] } | null {
+  if (Array.isArray(data?.rows)) {
+    return { headers: data.headers, rows: data.rows };
+  }
+  if (Array.isArray(block.rows) && block.rows.some((r) => Array.isArray(r))) {
+    return { headers: block.headers, rows: block.rows };
+  }
+  return null;
+}
+
 function formatComparisonTableBlock(block: Record<string, unknown>): string {
+  const data = asRecord(block.data);
+  const title = nonEmptyString(block.title) || nonEmptyString(data?.title);
+
+  // 1) Dạng ma trận nhiều cột: block.data.{headers, rows} hoặc block.{headers, rows} (string[][])
+  const matrix = extractMatrixInput(block, data);
+  if (matrix) {
+    const formattedMatrix = formatMatrixComparisonTable(
+      title,
+      matrix.headers,
+      matrix.rows,
+    );
+    if (formattedMatrix) return formattedMatrix;
+  }
+
+  // 2) Dạng 2 cột cũ: block.rows ({ criteria, colA, colB })
   const rawRows = Array.isArray(block.rows) ? block.rows : [];
   if (rawRows.length === 0) return '';
 
-  const title = nonEmptyString(block.title);
-  const colA = nonEmptyString(block.colAName) || 'Đối tượng A';
-  const colB = nonEmptyString(block.colBName) || 'Đối tượng B';
-  const lines = [
-    ...(title ? [`### ${title}`, ''] : []),
-    `| Tiêu chí | ${colA} | ${colB} |`,
-    '| --- | --- | --- |',
-  ];
+  const colA = formatTableCell(nonEmptyString(block.colAName) || 'Đối tượng A');
+  const colB = formatTableCell(nonEmptyString(block.colBName) || 'Đối tượng B');
+  const parsedRows = rawRows
+    .map((rawRow) => asRecord(rawRow))
+    .filter((row): row is Record<string, unknown> => row !== null)
+    .map((row) => [
+      formatTableCell(row.criteria),
+      formatTableCell(row.colA),
+      formatTableCell(row.colB),
+    ])
+    .filter((cells) => cells.some(Boolean));
+  if (parsedRows.length === 0) return '';
 
-  for (const rawRow of rawRows) {
-    const row = asRecord(rawRow);
-    if (!row) continue;
-    const criteria = nonEmptyString(row.criteria).replace(/\|/g, '/');
-    const a = nonEmptyString(row.colA).replace(/\|/g, '/');
-    const b = nonEmptyString(row.colB).replace(/\|/g, '/');
-    if (criteria || a || b) {
-      lines.push(`| ${criteria} | ${a} | ${b} |`);
-    }
+  const tableLines = buildGfmTableLines(['Tiêu chí', colA, colB], parsedRows);
+  return [...(title ? [`### ${title}`, ''] : []), ...tableLines].join('\n');
+}
+
+function formatQuizBlock(block: Record<string, unknown>): string {
+  const question = stripTagsClean(
+    nonEmptyString(block.question) || nonEmptyString(block.prompt),
+  );
+  if (!question) return '';
+  const options = Array.isArray(block.options) ? block.options : [];
+  const optionLines: string[] = [];
+  const correctTexts: string[] = [];
+  for (const rawOpt of options) {
+    const opt = asRecord(rawOpt);
+    if (!opt) continue;
+    const text = stripTagsClean(nonEmptyString(opt.text));
+    if (!text) continue;
+    optionLines.push(`${BULLET_PREFIX}${text}`);
+    if (opt.isCorrect === true) correctTexts.push(text);
   }
-  return lines.join('\n');
+  const explanation = htmlToCleanMarkdown(block.explanation);
+  const parts = [`**Câu hỏi ôn tập:** ${question}`];
+  if (optionLines.length > 0) parts.push(optionLines.join('\n'));
+  if (correctTexts.length > 0) {
+    parts.push(`**Đáp án đúng:** ${correctTexts.join('; ')}`);
+  }
+  if (explanation) parts.push(`**Giải thích:** ${explanation}`);
+  return parts.join('\n');
 }
 
 function formatRelatedListBlock(
@@ -302,6 +419,8 @@ const BLOCK_FORMATTERS: Record<string, BlockFormatter> = {
   EVENT: (b) => formatCharacterOrEventBlock(b, 'Sự kiện'),
   TIMELINE: formatTimelineBlock,
   COMPARISON_TABLE: formatComparisonTableBlock,
+  QUIZ: formatQuizBlock,
+  DIVIDER: () => '',
   MAP: formatMapBlock,
   RESOURCE_LINK: formatResourceLinkBlock,
   RELATED_PEOPLE: (b) =>

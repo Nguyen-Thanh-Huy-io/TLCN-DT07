@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import { ContentStatus } from '@prisma/client';
+import type { RagGroundingChunk } from '../common/services/google-ai.service';
 import { PrismaService } from '../common/services/prisma.service';
 import { AI_ASSISTANT_LIMITS } from './ai-assistant.constant';
 import {
@@ -233,4 +234,52 @@ export async function verifyRagSuggestedLinksInDb(
   return links
     .map((link) => matchVerifiedInternalLink(link, artMap, lesMap, blgMap))
     .filter((item): item is AssistantSuggestedLink => item !== null);
+}
+
+export const RAG_RRF_K = 60;
+const RRF_DEDUPE_TEXT_PREFIX_CHARS = 120;
+
+function buildRagChunkDedupeKey(chunk: RagGroundingChunk): string {
+  const textPrefix = (chunk.text ?? '')
+    .trim()
+    .slice(0, RRF_DEDUPE_TEXT_PREFIX_CHARS);
+  return `${chunk.uri}::${textPrefix}`;
+}
+
+/** Hợp nhất kết quả từ nhiều truy vấn RAG bằng Reciprocal Rank Fusion (RRF), khử trùng và giữ thứ tự ổn định. */
+export function mergeMultiQueryRagChunks(
+  chunkLists: ReadonlyArray<readonly RagGroundingChunk[]>,
+  maxChunks?: number,
+): RagGroundingChunk[] {
+  const entries = new Map<
+    string,
+    { chunk: RagGroundingChunk; score: number; firstSeen: number }
+  >();
+  let order = 0;
+
+  for (const list of chunkLists) {
+    for (let rank = 0; rank < list.length; rank += 1) {
+      const chunk = list[rank];
+      const key = buildRagChunkDedupeKey(chunk);
+      const rrfContribution = 1 / (RAG_RRF_K + rank + 1);
+      const existing = entries.get(key);
+      if (existing) {
+        existing.score += rrfContribution;
+      } else {
+        entries.set(key, { chunk, score: rrfContribution, firstSeen: order });
+        order += 1;
+      }
+    }
+  }
+
+  const ranked = Array.from(entries.values())
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.firstSeen - b.firstSeen;
+    })
+    .map((entry) => entry.chunk);
+
+  return typeof maxChunks === 'number' && maxChunks >= 0
+    ? ranked.slice(0, maxChunks)
+    : ranked;
 }

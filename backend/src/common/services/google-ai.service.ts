@@ -55,10 +55,12 @@ const DEFAULT_RAG_TIMEOUT_MS = 30_000;
 const DEFAULT_TEMPERATURE = 0.35;
 const ERROR_SNIPPET_MAX_CHARS = 300;
 const JSON_MIME_TYPE = 'application/json';
+const RANKER_FALLBACK_STATUSES = new Set([400, 403, 404]);
 
 @Injectable()
 export class GoogleAiService {
   private readonly logger = new Logger(GoogleAiService.name);
+  private rankerUnavailable = false;
   private cachedToken: CachedAccessToken | null = null;
   private inFlightToken: Promise<string | null> | null = null;
   private cachedSa: {
@@ -104,6 +106,36 @@ export class GoogleAiService {
     return executed?.data ?? null;
   }
 
+  private resolveActiveRankerModel(rankerModel?: string | false): string {
+    if (this.rankerUnavailable || rankerModel === false) return '';
+    if (typeof rankerModel === 'string') return rankerModel.trim();
+    return config.google_cloud_rag_ranker_model?.trim() ?? '';
+  }
+
+  private buildRetrieveContextsPayload(
+    ragCorpus: string,
+    query: string,
+    topK: number,
+    threshold: number | undefined,
+    rankerModel: string,
+  ): string {
+    return JSON.stringify({
+      vertexRagStore: { ragResources: [{ ragCorpus }] },
+      query: {
+        text: query,
+        ragRetrievalConfig: {
+          topK,
+          ...(typeof threshold === 'number'
+            ? { filter: { vectorDistanceThreshold: threshold } }
+            : {}),
+          ...(rankerModel
+            ? { ranking: { rankService: { modelName: rankerModel } } }
+            : {}),
+        },
+      },
+    });
+  }
+
   /** Truy xuất trực tiếp các đoạn tư liệu từ Vertex AI RAG Engine (`:retrieveContexts`). */
   async retrieveRagContexts(
     options: RetrieveRagContextsOptions,
@@ -124,33 +156,40 @@ export class GoogleAiService {
     const effectiveThreshold =
       options.vectorDistanceThreshold ??
       config.google_cloud_rag_distance_threshold;
-    const ragFilter =
-      typeof effectiveThreshold === 'number'
-        ? { filter: { vectorDistanceThreshold: effectiveThreshold } }
-        : {};
+    const effectiveTopK = options.topK ?? config.google_cloud_rag_top_k;
     const label = options.contextLabel || 'rag-retrieve';
+    const activeRanker = this.resolveActiveRankerModel(options.rankerModel);
 
-    try {
-      const response = await fetchGoogleEndpoint(url, {
+    const executeRetrieve = (rankerModel: string) =>
+      fetchGoogleEndpoint(url, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${auth.accessToken}`,
           'Content-Type': JSON_MIME_TYPE,
         },
-        body: JSON.stringify({
-          vertexRagStore: {
-            ragResources: [{ ragCorpus }],
-          },
-          query: {
-            text: query,
-            ragRetrievalConfig: {
-              topK: options.topK ?? config.google_cloud_rag_top_k,
-              ...ragFilter,
-            },
-          },
-        }),
+        body: this.buildRetrieveContextsPayload(
+          ragCorpus,
+          query,
+          effectiveTopK,
+          effectiveThreshold,
+          rankerModel,
+        ),
         timeoutMs: options.timeoutMs ?? DEFAULT_GENERATE_TIMEOUT_MS,
       });
+
+    try {
+      let response = await executeRetrieve(activeRanker);
+      if (
+        !response.ok &&
+        activeRanker &&
+        RANKER_FALLBACK_STATUSES.has(response.status)
+      ) {
+        this.logger.warn(
+          `[${label}] Semantic Ranker (${activeRanker}) không khả dụng (HTTP ${response.status}), fallback truy xuất vector thường.`,
+        );
+        this.rankerUnavailable = true;
+        response = await executeRetrieve('');
+      }
 
       if (!response.ok) {
         const errBody =

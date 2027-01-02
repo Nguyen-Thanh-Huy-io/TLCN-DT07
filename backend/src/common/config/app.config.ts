@@ -43,7 +43,11 @@ interface AppConfig {
   google_cloud_rag_bucket: string;
   google_cloud_rag_top_k: number;
   google_cloud_rag_distance_threshold: number;
+  google_cloud_rag_ranker_model: string;
 }
+
+const DEFAULT_RAG_RANKER_MODEL = 'semantic-ranker-default@latest';
+const DISABLED_RANKER_VALUES = new Set(['off', 'none', 'false', '0']);
 
 const config: AppConfig = {
   database_url: process.env.DATABASE_URL || '',
@@ -92,7 +96,7 @@ const config: AppConfig = {
     'gemini-3.5-flash-lite'
   ).trim(),
   gemini_query_rewrite_model: (
-    process.env.GEMINI_QUERY_REWRITE_MODEL || 'gemini-2.5-flash-lite'
+    process.env.GEMINI_QUERY_REWRITE_MODEL || ''
   ).trim(),
   // Vertex AI RAG Engine
   google_cloud_rag_location: (
@@ -109,6 +113,15 @@ const config: AppConfig = {
       process.env.GOOGLE_CLOUD_RAG_DISTANCE_THRESHOLD || '0.62',
     );
     return Number.isFinite(parsed) && parsed > 0 && parsed <= 1 ? parsed : 0.62;
+  })(),
+  google_cloud_rag_ranker_model: (() => {
+    const raw = process.env.GOOGLE_CLOUD_RAG_RANKER_MODEL;
+    if (raw === undefined) return DEFAULT_RAG_RANKER_MODEL;
+    const trimmed = raw.trim();
+    if (!trimmed || DISABLED_RANKER_VALUES.has(trimmed.toLowerCase())) {
+      return '';
+    }
+    return trimmed;
   })(),
 };
 

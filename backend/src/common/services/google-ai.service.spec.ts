@@ -28,6 +28,7 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
     credsJson: config.google_cloud_service_account_json,
     apiKey: config.gemini_api_key,
     model: config.gemini_model,
+    ragRankerModel: config.google_cloud_rag_ranker_model,
   };
   const originalFetch = global.fetch;
 
@@ -38,6 +39,7 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
     config.google_cloud_service_account_json = '';
     config.gemini_api_key = '';
     config.gemini_model = 'gemini-2.0-flash';
+    config.google_cloud_rag_ranker_model = 'semantic-ranker-default@latest';
     global.fetch = originalFetch;
   });
 
@@ -53,6 +55,7 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
     config.google_cloud_service_account_json = snapshot.credsJson;
     config.gemini_api_key = snapshot.apiKey;
     config.gemini_model = snapshot.model;
+    config.google_cloud_rag_ranker_model = snapshot.ragRankerModel;
   });
 
   it('trả về NONE và null khi chưa cấu hình Service Account hay API key', async () => {
@@ -626,6 +629,9 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
     expect(sentBody.query?.ragRetrievalConfig).toEqual({
       topK: 10,
       filter: { vectorDistanceThreshold: 0.62 },
+      ranking: {
+        rankService: { modelName: 'semantic-ranker-default@latest' },
+      },
     });
     expect(
       resolveRagThinkingConfig(
@@ -705,5 +711,127 @@ describe('GoogleAiService (Google Cloud Vertex AI & Gemini Fallback)', () => {
     expect(sentBody.systemInstruction?.parts?.[0]?.text).toBe('sys plain');
     expect(sentBody.generationConfig?.responseMimeType).toBeUndefined();
     expect(sentBody.tools).toEqual([{ googleSearch: {} }]);
+  });
+
+  it('retrieveRagContexts bỏ qua trường ranking khi truyền rankerModel: false', async () => {
+    config.google_cloud_rag_location = 'us-central1';
+    config.google_cloud_service_account_json = JSON.stringify({
+      project_id: 'hisgo-rag-test',
+      client_email: 'sa@hisgo-rag-test.iam.gserviceaccount.com',
+      private_key: privateKey,
+    });
+
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'ya29.no-rank',
+          expires_in: 3600,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ contexts: { contexts: [] } }),
+      });
+    global.fetch = fetchMock as typeof fetch;
+
+    const service = new GoogleAiService();
+    await service.retrieveRagContexts({
+      ragCorpus: 'projects/hisgo-rag-test/locations/us-central1/ragCorpora/123',
+      query: 'ASEAN là gì?',
+      topK: 6,
+      rankerModel: false,
+    });
+
+    const sentBody = JSON.parse(
+      String((fetchMock.mock.calls[1][1] as RequestInit).body),
+    ) as {
+      query?: { ragRetrievalConfig?: Record<string, unknown> };
+    };
+    expect(sentBody.query?.ragRetrievalConfig?.ranking).toBeUndefined();
+  });
+
+  it('retrieveRagContexts tự động fallback bỏ ranking khi API trả 403 và ghi nhớ cho các lần gọi sau', async () => {
+    config.google_cloud_rag_location = 'us-central1';
+    config.google_cloud_service_account_json = JSON.stringify({
+      project_id: 'hisgo-rag-test',
+      client_email: 'sa@hisgo-rag-test.iam.gserviceaccount.com',
+      private_key: privateKey,
+    });
+
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'ya29.fallback-tok',
+          expires_in: 3600,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        text: async () => 'Discovery Engine API has not been enabled',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          contexts: {
+            contexts: [
+              {
+                sourceUri: 'gs://hisgo-rag/hisgo/articles/asean.md',
+                sourceDisplayName: 'asean.md',
+                text: 'ASEAN thành lập ngày 08/08/1967.',
+              },
+            ],
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          contexts: { contexts: [] },
+        }),
+      });
+    global.fetch = fetchMock as typeof fetch;
+
+    const service = new GoogleAiService();
+    const first = await service.retrieveRagContexts({
+      ragCorpus: 'projects/hisgo-rag-test/locations/us-central1/ragCorpora/123',
+      query: 'ASEAN là gì?',
+      topK: 6,
+    });
+    const second = await service.retrieveRagContexts({
+      ragCorpus: 'projects/hisgo-rag-test/locations/us-central1/ragCorpora/123',
+      query: 'Liên Hợp Quốc là gì?',
+      topK: 6,
+    });
+
+    expect(first).toEqual([
+      {
+        uri: 'gs://hisgo-rag/hisgo/articles/asean.md',
+        title: 'asean.md',
+        text: 'ASEAN thành lập ngày 08/08/1967.',
+      },
+    ]);
+    expect(second).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    const call1Body = JSON.parse(
+      String((fetchMock.mock.calls[1][1] as RequestInit).body),
+    ) as { query?: { ragRetrievalConfig?: Record<string, unknown> } };
+    const call2Body = JSON.parse(
+      String((fetchMock.mock.calls[2][1] as RequestInit).body),
+    ) as { query?: { ragRetrievalConfig?: Record<string, unknown> } };
+    const call3Body = JSON.parse(
+      String((fetchMock.mock.calls[3][1] as RequestInit).body),
+    ) as { query?: { ragRetrievalConfig?: Record<string, unknown> } };
+
+    expect(call1Body.query?.ragRetrievalConfig?.ranking).toEqual({
+      rankService: { modelName: 'semantic-ranker-default@latest' },
+    });
+    expect(call2Body.query?.ragRetrievalConfig?.ranking).toBeUndefined();
+    expect(call3Body.query?.ragRetrievalConfig?.ranking).toBeUndefined();
   });
 });

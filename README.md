@@ -16,6 +16,20 @@
 
 ---
 
+## 📦 Hồ sơ 7 Hạng mục Nghiệm thu & Minh chứng (Markdown)
+
+| # | Hạng mục | Tài liệu Markdown trên GitHub | Điểm nhấn số liệu (`02/01/2027`, `main` `2124203`, PR `#69`) |
+| :-: | :--- | :--- | :--- |
+| **1** | **Bảng phân công** | [docs/report-tlcn/01-bang-phan-cong.md](docs/report-tlcn/01-bang-phan-cong.md) | Phân công chi tiết Nguyễn Thành Huy (`23110227`) & Võ Thanh Nhã (`23110277`), GVHD ThS. Nguyễn Trần Thi Văn |
+| **2** | **SRS / SDD** | [docs/report-tlcn/02-srs-sdd.md](docs/report-tlcn/02-srs-sdd.md) | `32` Use Case (`38` kịch bản), `14` BR, `10` NFR, `51` bảng / `33` enum / `50` migrations, Strict RAG v2 & `11` sơ đồ `.mmd` |
+| **3** | **Phân tích tĩnh** | [ESLINT_REPORT.md](ESLINT_REPORT.md) | `tsc` `0`, ESLint/SonarJS `0/0` (`1.146 → 0`), `jscpd` `2,01%` BE / `1,06%` FE, `knip` `0`, Gitleaks `v8.30.1` (`0` secret lộ), Trivy `0` CRIT |
+| **4** | **Kiểm thử** | [TEST_PLAN.md](docs/qa/TEST_PLAN.md) · [TEST_CASES_RTM.md](docs/qa/TEST_CASES_RTM.md) · [BUG_TRACKER.md](docs/qa/BUG_TRACKER.md) | `231` suites / `1.865` ca PASS (`BE 86,39%`, `FE 88,06%`), RTM `76/78 = 97,44%`, AI 3 lượt `204` ca, `0` issue mở |
+| **5** | **Pipeline CI/CD** | [docs/report-tlcn/03-pipeline-cicd-devsecops.md](docs/report-tlcn/03-pipeline-cicd-devsecops.md) | 4 workflows **`98/100` (`98,00%`)** xanh trên `main`, TB deploy `7,39p`, Terraform `8` modules, rollback live `21,01s` |
+| **6** | **Thực nghiệm người dùng** | [USER_TESTING_KIT.md](docs/qa/USER_TESTING_KIT.md) · [USER_TESTING_EVIDENCE_LOGS.md](docs/qa/USER_TESTING_EVIDENCE_LOGS.md) | Khảo sát `N=36`, hoàn thành `100%` (`35/35` & `25/25`), SUS `81,79 → 84,50`, lỗi HTTP Prod `4/656 = 0,61%` |
+| **7** | **Kết quả nổi bật** | [docs/report-tlcn/04-ket-qua-noi-bat.md](docs/report-tlcn/04-ket-qua-noi-bat.md) | `7/7` KPI đạt/vượt, `7.880+` bài viết, `163/500` bài tổng quan bách khoa synced Vertex AI RAG (`10.888` entries) |
+
+---
+
 ## 📋 Mục lục
 
 1. [Tổng quan dự án & Nhóm thực hiện](#1-tổng-quan-dự-án--nhóm-thực-hiện)
@@ -65,13 +79,13 @@
 
 HISGO tích hợp **Google Cloud Vertex AI RAG Engine** và **Gemini Flash** với cơ chế cô lập lỗi (fallback an toàn khi quota/mạng gián đoạn) và bộ kiểm thử đo đạc định lượng trên **58 mẫu Golden Dataset** (`backend/test/eval/ai-golden-dataset.json`):
 
-| # | Tính năng AI | Mô tả chức năng | Số mẫu | p50 Latency | p95 Latency | Độ chính xác & Chất lượng thực đo (`hisgo.io.vn`) | Tỷ lệ lỗi HTTP |
-| :-: | :--- | :--- | :---: | :---: | :---: | :--- | :---: |
-| 1 | **Trợ lý Sử Gia AI (RAG)** | Hỏi đáp sử liệu nội bộ kèm trích dẫn bài viết (`suggestedLinks`), điều hướng tính năng & từ chối câu hỏi ngoài lịch sử | 20 | 5,65 s | 6,93 s | Pass chung: **85,0%** (17/20), Citation hợp lệ: **91,7%**, Từ chối ngoài phạm vi: **100%** | 0% |
-| 2 | **Bản đồ Khái niệm ngữ nghĩa (SEM)** | Khám phá khái niệm trên không gian 2D vô tận, tự gắn nhãn thực thể (`entityLabel`) và quan hệ cha–con (`relationLabel`, `relationNote`) | 8 | 5,56 s | 9,37 s | Accuracy: **100%** (8/8), SEM Schema & Relation: **100%**, Từ chối ngoài phạm vi: **100%** | 0% |
-| 3 | **Sinh Flashcard AI** | Tổng hợp bộ thẻ SM-2 từ chủ đề, bài viết, bài học, ghi chú cá nhân hoặc câu Quiz từng làm sai | 5 | 10,47 s | 17,83 s | Schema hợp lệ: **100%** (5/5), Bám sát nguồn: **100%** (TB 5,0 thẻ/lượt) | 0% |
-| 4 | **Sinh Mindmap AI** | Tự động nhận diện cấu trúc và dựng đồ thị cây/nhánh lịch sử (`nodes`/`edges`) trên React Flow | 5 | 10,67 s | 12,99 s | Graph hợp lệ: **100%** (5/5), Độ phủ ý chính: **100%** (TB 10,8 nodes/sơ đồ) | 0% |
-| 5 | **AI Sentinel Kiểm duyệt** | Kết hợp Gemini Flash + bộ quy tắc Sentinel phát hiện xuyên tạc chủ quyền, thô tục, phân biệt vùng miền & spam | 20 | — | 23,69 ms | Accuracy: **100%**, Precision: **100%**, Recall: **100%**, **F1 = 100%** (`TP=10, FP=0, TN=10, FN=0`) | 0% |
+| # | Tính năng AI | Mô tả chức năng | Benchmark 3 lượt (`Gemini 3 Flash Preview` / Vertex AI, `204` lượt) | TB (s) | p95 (s) |
+| :-: | :--- | :--- | :--- | :---: | :---: |
+| 1 | **Trợ lý Sử Gia AI (Strict RAG v2)** | Hỏi đáp sử liệu nội bộ kèm trích dẫn `[1]`, `[2]`, Semantic Reranking (`semantic-ranker-default@latest`), Conditional Query Decomposition & Prompt V2 (PR `#69`) | **`86/90`** (`28/30`, `29/30`, `29/30`); **`18/18` câu hỏi kiến thức mỗi lượt có nguồn kiểm chứng** | `8,13` | `20,14` |
+| 2 | **Bản đồ Khái niệm ngữ nghĩa (SEM)** | Khám phá khái niệm trên không gian 2D vô tận, tự gắn nhãn thực thể & quan hệ cha–con | **`23/24`** (`8/8`, `8/8`, `7/8`) | `6,12` | `9,48` |
+| 3 | **Sinh Flashcard AI** | Tổng hợp bộ thẻ SM-2 từ chủ đề, bài viết, bài học, ghi chú cá nhân hoặc câu Quiz từng làm sai (`ai-sources`) | **`14/15`** (`5/5`, `5/5`, `4/5`) *(sau chỉnh prompt `FC-05` đạt `3/3`)* | `9,64` | `11,58` |
+| 4 | **Sinh Mindmap AI** | Tự động nhận diện cấu trúc và dựng đồ thị cây/nhánh lịch sử (`nodes`/`edges`) trên React Flow | **`14/15`** (`5/5`, `5/5`, `4/5`) | `9,91` | `11,64` |
+| 5 | **AI Sentinel Kiểm duyệt** | Kết hợp Gemini Flash + bộ quy tắc Sentinel phát hiện xuyên tạc chủ quyền, thô tục, phân biệt vùng miền & spam | **`59/60`** (`20/20`, `19/20`, `20/20`) | `3,61` | `4,16` |
 
 ---
 
@@ -93,8 +107,8 @@ HISGO tích hợp **Google Cloud Vertex AI RAG Engine** và **Gemini Flash** v�
 ```text
 TLCN-DT07/
 ├── backend/                  # NestJS 11 + Prisma 7 + PostgreSQL 17 (pgvector) + Redis 7 / BullMQ + Socket.IO
-│   ├── src/                  # 26 domain modules (REST API, Guards, Strategies, Gateways, AI, Moderation)
-│   ├── prisma/               # Schema đa tệp, SQL migrations, seed scripts & RAG export/sync pipeline
+│   ├── src/                  # 30 thư mục domain modules (REST API, Guards, Strategies, Gateways, AI, Moderation)
+│   ├── prisma/               # 51 models, 33 enums, 50 SQL migrations, seed scripts & RAG export/sync pipeline
 │   ├── templates/emails/     # Mẫu HTML email OTP xác minh & đặt lại mật khẩu
 │   ├── test/                 # 14 API Integration E2E suites, perf/load-smoke.mjs & eval/ (AI Benchmark Kit)
 │   ├── Dockerfile            # Multi-stage Node 22 Alpine production image
@@ -104,9 +118,9 @@ TLCN-DT07/
 │   ├── src/
 │   │   ├── app/              # App Router pages + 13 loading.tsx Heritage Shimmer Skeletons + /api-proxy
 │   │   ├── components/       # Header, AuthModalHost, AuthRequiredGate, HeritageSkeleton, Timeline, Common UI
-│   │   ├── features/         # 28 feature modules (Public + CMS + AI Study Tools + Community + Guided Tour)
+│   │   ├── features/         # 33 feature modules (Public + CMS + AI Study Tools + Community + Guided Tour + Historical Map)
 │   │   └── services/         # API client, Auth session, RBAC policy, Public content facades
-│   └── tests/                # 66 Vitest unit suites (277 tests) + Playwright Full-Stack E2E suites
+│   └── tests/                # 139 tệp Vitest unit (87 suites / 408 tests CI) + 16 Playwright Full-Stack E2E suites
 ├── terraform/                # Infrastructure as Code trên Google Cloud
 │   ├── modules/              # 8 modules: vpc, database, redis, storage, secrets, compute, loadbalancer, monitoring
 │   └── environments/prod/    # Cấu hình triển khai Production (hisgo.io.vn)
@@ -178,17 +192,17 @@ cd frontend && npx tsc --noEmit && npm run audit
 
 ### Thực thi bộ kiểm thử 5 tầng
 ```bash
-# Tầng 1 — Backend Unit & Controller (109 suites / 1.047 tests)
-# Kết quả thực đo: Lines 84.76% | Statements 83.77% | Functions 78.43% | Branches 70.21%
+# Tầng 1 — Backend Unit & Controller (114 suites / 1.240 tests)
+# Kết quả thực đo: Lines 86.39% | Statements 85.36% | Functions 80.15% | Branches 72.19%
 cd backend && npm run test:cov
 
-# Tầng 2 & 3 — Backend Integration & API E2E (14 suites / 126 tests trên DB _e2e + Redis riêng)
+# Tầng 2 & 3 — Backend Integration & API E2E (14 suites / 126 tests, áp 50 migrations trên DB _e2e + Redis riêng)
 cd backend && npm run test:e2e:prepare && npm run test:e2e
 
-# Tầng 1 — Frontend Unit & Component (66 Vitest suites / 277 tests)
+# Tầng 1 — Frontend Unit & Component (87 Vitest suites CI / 408 tests, Lines 88.06% trên 14 mô-đun lõi)
 cd frontend && npm run test:cov
 
-# Tầng 4 — Frontend Full-Stack UI E2E (Playwright Chromium Headless)
+# Tầng 4 — Frontend Full-Stack UI E2E (16 suites Playwright Chromium Headless / 91 tests PASS local)
 cd frontend && npm run test:e2e
 
 # Tầng 5 — Kiểm thử hiệu năng & chịu tải (Load & Auth Rate-Limit Smoke)
@@ -238,11 +252,12 @@ terraform apply
 
 ## 9. Tài liệu kỹ thuật liên quan
 
+- **Hồ sơ 7 hạng mục Minh chứng & Báo cáo TLCN**: [docs/report-tlcn/README.md](docs/report-tlcn/README.md) · [Bảng phân công](docs/report-tlcn/01-bang-phan-cong.md) · [SRS/SDD](docs/report-tlcn/02-srs-sdd.md) · [Pipeline CI/CD](docs/report-tlcn/03-pipeline-cicd-devsecops.md) · [Kết quả nổi bật](docs/report-tlcn/04-ket-qua-noi-bat.md)
+- **Phân tích tĩnh, Secret & Trivy**: [ESLINT_REPORT.md](ESLINT_REPORT.md)
 - **Hướng dẫn Go-Live & Terraform GCP**: [docs/RUNBOOK_GO_LIVE.md](docs/RUNBOOK_GO_LIVE.md) · [docs/TRIEN_KHAI_HA_TANG_CLOUD_TERRAFORM_GCP.md](docs/TRIEN_KHAI_HA_TANG_CLOUD_TERRAFORM_GCP.md)
 - **Biến môi trường CI/CD**: [.github/CI_VARIABLES.md](.github/CI_VARIABLES.md)
-- **Hồ sơ Kiểm thử (QA)**: [TEST_PLAN.md](docs/qa/TEST_PLAN.md) · [TEST_CASES_RTM.md](docs/qa/TEST_CASES_RTM.md) · [BUG_TRACKER.md](docs/qa/BUG_TRACKER.md) · [USER_TESTING_KIT.md](docs/qa/USER_TESTING_KIT.md)
+- **Hồ sơ Kiểm thử & Thực nghiệm (QA)**: [TEST_PLAN.md](docs/qa/TEST_PLAN.md) · [TEST_CASES_RTM.md](docs/qa/TEST_CASES_RTM.md) · [BUG_TRACKER.md](docs/qa/BUG_TRACKER.md) · [USER_TESTING_KIT.md](docs/qa/USER_TESTING_KIT.md) · [USER_TESTING_EVIDENCE_LOGS.md](docs/qa/USER_TESTING_EVIDENCE_LOGS.md)
 - **Kiểm soát & Cô lập tính năng AI**: [docs/AI_USAGE_LOG.md](docs/AI_USAGE_LOG.md) · [AI_FEATURES_ISOLATION.md](AI_FEATURES_ISOLATION.md)
-- **Bộ báo cáo Tiểu luận Chuyên ngành**: [docs/report-tlcn/README.md](docs/report-tlcn/README.md)
 
 ---
 

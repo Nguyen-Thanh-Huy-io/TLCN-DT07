@@ -1,0 +1,136 @@
+erDiagram
+    CurriculumTrack |o--o{ LearningPath : "stages"
+    LearningPath |o--o{ LearningPath : "prerequisite"
+    LearningPath ||--o{ Chapter : "contains"
+    LearningPath }o--o| Quiz : "stage_exam"
+    Chapter ||--o{ ChapterLesson : "orders"
+    Lesson ||--o{ ChapterLesson : "included_in"
+    Chapter ||--o{ ChapterQuiz : "assesses"
+    Quiz ||--o{ ChapterQuiz : "assigned_to"
+    Lesson ||--o{ LessonTag : "tagged"
+    Tag ||--o{ LessonTag : "used_in"
+    Quiz ||--o{ QuizQuestion : "contains"
+    Question ||--o{ QuizQuestion : "belongs_to"
+    Quiz ||--o{ QuizAttempt : "attempted_by"
+    QuizAttempt ||--o{ QuizAttemptAnswer : "records"
+    Question ||--o{ QuizAttemptAnswer : "answered_in"
+    LearningPath ||--o{ LearningPathEnrollment : "enrolled"
+    Lesson ||--o{ LessonProgress : "completed"
+
+    CurriculumTrack {
+        string id PK
+        string title
+        string slug UK
+        int displayOrder
+        enum status
+    }
+
+    LearningPath {
+        string id PK
+        string trackId FK
+        string prerequisitePathId FK
+        string stageExamQuizId FK
+        string title
+        string slug UK
+        enum pathType
+        boolean isSequential
+        int stageOrder
+        enum status
+    }
+
+    Chapter {
+        string id PK
+        string learningPathId FK
+        string title
+        string slug
+        int displayOrder
+        enum status
+    }
+
+    Lesson {
+        string id PK
+        string topicId FK
+        string title
+        string slug UK
+        json content
+        enum difficulty
+        enum status
+        string createdBy
+        string approvedBy
+    }
+
+    ChapterLesson {
+        string id PK
+        string chapterId FK
+        string lessonId FK
+        int displayOrder
+    }
+
+    ChapterQuiz {
+        string id PK
+        string chapterId FK
+        string quizId FK
+        int passScore
+        boolean isRequired
+    }
+
+    LessonTag {
+        string id PK
+        string lessonId FK
+        string tagId FK
+        datetime createdAt
+    }
+
+    Quiz {
+        string id PK
+        string title
+        enum scope "PRACTICE | CURRICULUM"
+        int passingScorePercent
+        int timeLimitMinutes
+    }
+
+    Question {
+        string id PK
+        string type
+        string prompt
+        enum difficulty
+        int points
+        json data
+    }
+
+    QuizQuestion {
+        string quizId PK,FK
+        string questionId PK,FK
+        int displayOrder
+        float points
+    }
+
+    QuizAttempt {
+        string id PK
+        string quizId FK
+        string userId FK
+        int scorePercent
+        int correctCount
+        boolean isPassed
+    }
+
+    QuizAttemptAnswer {
+        string attemptId PK,FK
+        string questionId PK,FK
+        boolean isCorrect
+        json answer
+    }
+
+    LearningPathEnrollment {
+        string id PK
+        string userId FK
+        string learningPathId FK
+        datetime enrolledAt
+    }
+
+    LessonProgress {
+        string id PK
+        string userId FK
+        string lessonId FK
+        datetime completedAt
+    }

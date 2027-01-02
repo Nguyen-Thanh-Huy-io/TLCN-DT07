@@ -1,8 +1,8 @@
 # BÁO CÁO BUG TRACKER & VÒNG ĐỜI LỖI — HISGO
 
 > **Hệ thống quản lý lỗi chính thức:** [GitHub Issues — Nguyen-Thanh-Huy-io/TLCN-DT07](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues)  
-> **Ngày đối chiếu mã nguồn & GitHub Issues:** `23/12/2026` (commit `main` `0d902f0`, PR `#37`)  
-> **Tiêu chuẩn cổng phát hành:** `0` defect mức **Blocker / Critical / Major** còn ở trạng thái `Open`.
+> **Ngày đối chiếu mã nguồn & GitHub Issues:** `02/01/2027` (commit `main` `2124203`, PR `#69`)  
+> **Tiêu chuẩn cổng phát hành:** `0` defect mức **Blocker / Critical / Major / Minor** còn ở trạng thái `Open`.
 
 ---
 
@@ -25,15 +25,16 @@ flowchart LR
 
 ---
 
-## 2. Thống kê trạng thái Defect hiện tại (GitHub Issues `#3`–`#11`)
+## 2. Thống kê trạng thái Defect hiện tại (GitHub Issues `#3`–`#11`, `#40`–`#43`, `#46`)
 
-| Mức độ (Severity) | Tổng ghi nhận | Đã đóng (`Closed` + Verified) | Đang mở (`Open`) | Đạt ngưỡng Gate? |
+| Mức độ / Nhóm | Tổng ghi nhận | Đã đóng (`Closed` + Verified) | Đang mở (`Open`) | Đạt ngưỡng Gate? |
 |---|---:|---:|---:|---|
 | **Blocker** | 0 | 0 | **0** | ✅ ĐẠT (`0` open) |
 | **Critical** | 3 | 3 | **0** | ✅ ĐẠT (`0` open) |
 | **Major** | 3 | 3 | **0** | ✅ ĐẠT (`0` open) |
-| **Minor** | 1 | 0 | **1** (`#7` backlog) | ✅ ĐẠT (non-blocker) |
-| **Tổng cộng** | **7** | **6** | **1** | **PASS Gate** |
+| **Minor** | 1 | 1 (`#7` đã đóng) | **0** | ✅ ĐẠT (`0` open) |
+| **Cải tiến & Bug UX/Reader (`#40–#43`, `#46`)** | 5 | 5 | **0** | ✅ ĐẠT (`0` open) |
+| **Tổng cộng** | **12** | **12** | **0** | **PASS Gate** |
 
 ---
 
@@ -72,8 +73,8 @@ flowchart LR
 - **Regression Test:** Cả [backend-ci.yml](../../.github/workflows/backend-ci.yml) và [frontend-ci.yml](../../.github/workflows/frontend-ci.yml) chạy xanh 100% trên `develop` & `main`.
 
 ### `[BUG-005]` Backlog (Minor): `SystemSettingsView` tĩnh, `MediaManagerView` lưu `localStorage` & `NotificationBell` gọi axios trực tiếp
-- **GitHub Issue:** [#7](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues/7) · **Trạng thái:** `OPEN` (`severity:minor`, non-blocker)
-- **Ghi chú đối chiếu mã nguồn thực tế (`main` `0d902f0`, `23/12/2026`):** Hai màn hình tĩnh `SystemSettingsView` và `MediaManagerView` **đã được gỡ khỏi CMS & sidebar** (được xác nhận tự động bởi [cms-workflows.e2e.ts](../../frontend/tests/e2e/cms-workflows.e2e.ts) `#21`). Hạng mục còn lại chỉ là tách lớp service nhỏ ở backlog Minor, không ảnh hưởng bất kỳ luồng nghiệp vụ cốt lõi nào.
+- **GitHub Issue:** [#7](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues/7) · **Trạng thái:** `CLOSED` (`severity:minor`)
+- **Ghi chú đối chiếu mã nguồn thực tế (`main` `2124203`, `02/01/2027`):** Hai màn hình tĩnh `SystemSettingsView` và `MediaManagerView` **đã được gỡ khỏi CMS & sidebar** (được xác nhận tự động bởi [cms-workflows.e2e.ts](../../frontend/tests/e2e/cms-workflows.e2e.ts) `#21`) và Issue `#7` đã đóng trên GitHub.
 
 ### `[BUG-006]` CMS Article: Cho phép Biên tập viên tự tick `isFeatured` và ghi đè qua `PROPOSAL`
 - **GitHub Issue:** [#10](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues/10) · **Ngày đóng:** `2026-11-24`
@@ -107,3 +108,30 @@ flowchart LR
 | `QA-W14-07` | Critical | Trang đọc bài lỗi runtime `Cannot read properties of undefined (reading 'length')` do `fetchPublicRevisionHistory` chưa unwrap response envelope `{ statusCode, data }` | Bổ sung unwrap `body?.data ?? body` tại `public-content.service.ts` (PR `#37`, `2216a3e`) | `author-hover-and-revision-history.test.tsx` & `public-revision-history.service.spec.ts` | Closed |
 | `QA-W14-08` | Major | Lỗi CI Playwright `M21` (`strict mode violation: locator('main')`) và race condition `boundingBox()` tại `concept-canvas-sem.e2e.ts` | Siết selector và bọc `expect.poll` (PR `#35`, `#37`) | Frontend CI `#51236749682` (`86/86` thực thi PASS) | Closed |
 | `QA-W14-09` | Critical | Production `hisgo.io.vn` thiếu 4 biến `GOOGLE_CLOUD_RAG_*` trên Cloud Run khiến Trợ lý Sử Gia AI không kết nối được kho RAG | Bổ sung vào Terraform `compute`/`prod`, `deploy-gcp.yml` và GitHub Actions Variables (`673527a`) | Deploy GCP Production `#51239097063` (6/6 jobs xanh) | Closed |
+
+---
+
+## 5. GitHub Issues phát sinh từ Thực nghiệm Người dùng & Kiểm thử bổ sung (`#40`–`#43`, `#46`)
+
+| Issue | Nhãn | Mô tả vấn đề | Trạng thái |
+| :---: | :---: | :--- | :---: |
+| [#40](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues/40) | `enhancement` | Bản đồ lịch sử tải lần đầu chậm và thao tác chưa mượt (lazy-load danh mục, MapLibre GL vector tiles, tự căn nhãn & đặt lại toàn cảnh) | **CLOSED** |
+| [#41](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues/41) | `bug` | Bấm vào link bài viết trong Chatbot Sử Gia AI khiến chuyển trang tải lại và tự tắt khung chat (chuyển sang điều hướng client-side giữ state chat) | **CLOSED** |
+| [#42](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues/42) | `enhancement` | Bài kiểm tra nhiều câu phải kéo dài liên tục và thiếu chức năng ghim câu chưa chắc chắn (phân trang, ghim xem lại, trộn đề) | **CLOSED** |
+| [#43](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues/43) | `enhancement` | Khối câu hỏi kiểm tra nhanh trong bài viết/bài học hiển thị quá to (thu gọn vào thanh đọc) | **CLOSED** |
+| [#46](https://github.com/Nguyen-Thanh-Huy-io/TLCN-DT07/issues/46) | `bug` | Khung ảnh nổi (`WRAP_LEFT`/`WRAP_RIGHT`) bị co dọc mất ảnh và đè chữ sau khi sanitize HTML (giữ lớp căn ảnh & độ rộng hợp lệ) | **CLOSED** |
+
+---
+
+## 6. Tổng hợp lỗi trọng tâm theo mã đối chiếu commit (`DEF-01` – `DEF-08`)
+
+| Mã lỗi | Mức độ | Mô tả lỗi và nguyên nhân | Khắc phục | Commit | Kiểm thử lại |
+| :---: | :---: | :--- | :--- | :---: | :--- |
+| `DEF-01` | Critical | CSDL mới thiếu bảng bộ thẻ & thẻ ghi nhớ do thiếu migration | Thêm migration `flashcard_decks` & `flashcards` | `c4956e5` | Prisma áp thành công trên DB E2E mới |
+| `DEF-02` | Major | Trang đọc gọi dữ liệu cá nhân khi khách chưa đăng nhập, gây redirect `/login` | Chỉ tải tư liệu đã lưu khi có phiên đăng nhập | `c4956e5` | Playwright mở bài công khai với tư cách khách |
+| `DEF-03` | Major | Kết nối Redis rate-limit còn mở khi ứng dụng test dừng | Đóng kết nối khi `onModuleDestroy` | `c4956e5` | 14 bộ API E2E thoát sạch |
+| `DEF-04` | Major | Tác giả có thể duyệt bài của mình do thiếu kiểm tra người tạo | So sánh `approvedBy` với `createdBy` | `943cb5e` | Jest xác nhận chặn tự duyệt |
+| `DEF-05` | Minor | Bộ lọc HTML loại lớp định dạng khiến chữ không bao quanh ảnh | Giữ lớp căn ảnh và độ rộng cột hợp lệ | `26c68f6` | Vitest xác nhận HTML giữ lớp & độ rộng |
+| `DEF-06` | Major | Bộ lọc còn hiện chuyên mục đã ẩn do cache & danh sách chưa cập nhật | Xóa cache công khai & lọc theo trạng thái hiển thị | `c4b92af` | Vitest kiểm tra ẩn/hiện & bỏ chọn |
+| `DEF-07` | Major | API từ chối sắp xếp bài do FE gửi `orderedLessonIds` thay cho `items` | Gửi mảng `items` gồm `lessonId` & `displayOrder` | `b47bcaf` | Vitest xác nhận payload khớp API |
+| `DEF-08` | Minor | Bài học thuộc nhiều chương hiển thị thành 1 dãy đánh số liên tục | Tách danh sách theo chương, đánh số lại từ `01` | `b47bcaf` | Vitest xác nhận từng chương có dãy riêng |

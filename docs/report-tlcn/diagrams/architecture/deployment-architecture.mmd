@@ -1,0 +1,47 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontSize': '15px', 'fontFamily': 'DejaVu Sans, Arial, sans-serif', 'primaryColor': '#F8FAFC', 'primaryTextColor': '#0F172A', 'primaryBorderColor': '#64748B', 'lineColor': '#334155', 'clusterBkg': '#FEFCE8', 'clusterBorder': '#94A3B8'}, 'flowchart': {'nodeSpacing': 28, 'rankSpacing': 42, 'padding': 12}}}%%
+flowchart TB
+    User["Người dùng (Desktop / Tablet / Mobile)"]
+
+    subgraph Edge["Tầng Biên & Bảo mật (loadbalancer)"]
+        LB["Cloud DNS · https://hisgo.io.vn<br/>HTTPS Load Balancer · SSL · Cloud Armor WAF · CDN"]
+    end
+
+    subgraph Compute["Cloud Run · asia-southeast1 (compute)"]
+        FE["hisgo-frontend<br/>Next.js 16 SSR"]
+        BE["hisgo-backend<br/>NestJS 11 + Socket.IO + BullMQ"]
+        MIG["hisgo-db-migrate<br/>Prisma Migrate Job"]
+    end
+
+    subgraph VPC["Mạng riêng VPC (vpc)"]
+        SQL[("Cloud SQL PostgreSQL 16<br/>Private IP · PITR 7 ngày")]
+        REDIS[("Redis 7 (Docker trên GCE e2-micro nội bộ)<br/>Cache · Session · BullMQ")]
+    end
+
+    subgraph Platform["Dịch vụ Nền tảng, AI & Giám sát"]
+        SM["Secret Manager<br/>16 khóa bí mật"]
+        AR["Artifact Registry<br/>Container Images"]
+        CLD["Cloudflare R2 & Cloudinary<br/>Ảnh · Video · Audio · PDF"]
+        GCS["Cloud Storage<br/>gs://hisgo-rag-knowledge"]
+        VAI["Vertex AI<br/>Gemini & RAG Engine<br/>(GOOGLE_CLOUD_RAG_CORPUS)"]
+        MON["Cloud Monitoring<br/>Uptime 60s · 5xx · /metrics"]
+    end
+
+    GHA["GitHub Actions CI/CD<br/>(SA Key Secret + 4 RAG Variables)"]
+
+    User -->|"HTTPS 443"| LB
+    LB -->|"/* (Web SSR)"| FE
+    LB -->|"/api/* & /socket.io/*"| BE
+    FE -->|"/api-proxy"| BE
+
+    BE -->|"Direct VPC Egress"| VPC
+    FE -->|"Direct VPC Egress"| VPC
+    MIG -.->|"Migrate Schema"| SQL
+    SM -.->|"Mount Secrets"| BE
+    BE -->|"Upload / CDN"| CLD
+    BE -->|"IAM ADC"| VAI
+    GCS --> VAI
+
+    GHA -->|"Build & Push"| AR
+    AR -->|"Deploy BE/FE & Run MIG"| Compute
+    MON -.->|"Uptime 60s"| Edge
+    Compute -.->|"Logs & /metrics"| MON

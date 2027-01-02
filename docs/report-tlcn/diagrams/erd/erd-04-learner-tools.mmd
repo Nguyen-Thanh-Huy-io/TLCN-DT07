@@ -1,0 +1,123 @@
+erDiagram
+    authUser |o--o{ Note : "writes"
+    authUser ||--o{ StudyMindmap : "owns (ownerId, logic)"
+    authUser ||--o{ FlashcardDeck : "owns (ownerId, logic)"
+    FlashcardDeck ||--o{ Flashcard : "contains"
+    authUser ||--o{ SavedMaterial : "bookmarks"
+    authUser ||--o| UserLearningStats : "tracks"
+    authUser ||--o{ LearningActivity : "performs"
+    authUser ||--o{ LearningGoal : "sets"
+    authUser ||--o{ UserAchievement : "unlocks"
+    Achievement ||--o{ UserAchievement : "awarded_to"
+    GamificationXpRule ||--o{ LearningActivity : "configures (activityType)"
+    ScholarRank |o--o{ UserLearningStats : "ranks (minXp)"
+
+    Note {
+        string id PK
+        string userId FK
+        string guestId
+        enum targetType
+        string targetId
+        enum kind
+        string highlightText
+        json anchor
+        enum color
+    }
+
+    StudyMindmap {
+        string id PK
+        string ownerId "Tham chiếu ứng dụng"
+        string title
+        string periodLabel
+        string template
+        json graph
+    }
+
+    FlashcardDeck {
+        string id PK
+        string ownerId "Tham chiếu ứng dụng"
+        string title
+        string description
+    }
+
+    Flashcard {
+        string id PK
+        string deckId FK
+        string front
+        string back
+        int repetitions
+        int intervalDays
+        float easeFactor
+        datetime nextReviewAt
+    }
+
+    SavedMaterial {
+        string id PK
+        string userId FK
+        enum kind
+        string targetId
+    }
+
+    UserLearningStats {
+        string id PK
+        string userId FK
+        int totalXp
+        int currentDayStreak
+        int longestDayStreak
+        int completedLessonsCount
+        int passedQuizzesCount
+    }
+
+    LearningActivity {
+        string id PK
+        string userId FK
+        enum activityType
+        string dedupKey UK
+        int xpEarned
+        string activityDate
+    }
+
+    LearningGoal {
+        string id PK
+        string userId FK
+        string title
+        enum targetType
+        enum period
+        int targetValue
+        int currentValue
+        enum status
+    }
+
+    Achievement {
+        string id PK
+        string code UK
+        string title
+        enum metricType
+        int threshold
+        int xpReward
+    }
+
+    UserAchievement {
+        string id PK
+        string userId FK
+        string achievementId FK
+        datetime unlockedAt
+    }
+
+    ScholarRank {
+        string id PK
+        string code UK
+        string label
+        int minXp UK
+        string iconKey
+        boolean isActive
+    }
+
+    GamificationXpRule {
+        string id PK
+        enum activityType UK
+        string label
+        int xpAmount
+        int failedXpAmount
+        boolean isActive
+    }

@@ -1,0 +1,30 @@
+flowchart LR
+    subgraph Actors["Tác nhân Người dùng (5 vai trò RBAC)"]
+        Guest["Khách (Guest)<br/>Tra cứu tư liệu, Dòng thời gian,<br/>Luyện tập công khai, Sử Gia AI"]
+        Learner["Học viên (USER)<br/>Học lộ trình, Ghi chú/Ink, Mindmap,<br/>Flashcards SM-2, Blog/Cộng đồng"]
+        Editor["Biên tập viên (MODERATOR)<br/>Soạn bài viết/bài học đa khối, Ngân hàng câu hỏi,<br/>Tạo Lộ trình & Gửi duyệt"]
+        Admin["Quản trị nội dung (ADMIN)<br/>Duyệt độc lập hai người, Xuất bản Lộ trình,<br/>Phê duyệt Revision & Kiểm duyệt"]
+        SuperAdmin["Quản trị hệ thống (SUPERADMIN)<br/>Quản lý tài khoản, RBAC,<br/>Duyệt Blog & Giám sát"]
+    end
+
+    HISGO["HỆ THỐNG HỌC LỊCH SỬ TRỰC TUYẾN<br/>HISGO<br/>(Next.js 16 + NestJS 11 + PostgreSQL/pgvector + Redis/BullMQ)"]
+
+    subgraph ExternalSystems["Hệ thống Ngoài (External Systems)"]
+        GoogleAuth["Google OAuth 2.0 (PKCE)<br/>Đăng nhập 1 chạm & Xác thực danh tính"]
+        VertexAI["Google Vertex AI Gemini & RAG Engine<br/>(hisgo-corpus + Google Search Grounding)<br/>Sử Gia AI · SEM · Mindmap/Flashcard AI · AI Sentinel"]
+        Storage["Cloudflare R2 & Cloudinary CDN<br/>Lưu trữ ảnh, video, âm thanh, PDF"]
+        SMTP["Dịch vụ Email SMTP<br/>Gửi OTP xác minh, Quên mật khẩu & Thông báo duyệt"]
+        GCPMon["Google Cloud Monitoring & Logging<br/>Uptime Check 60s · Cảnh báo 5xx · Prometheus /metrics"]
+    end
+
+    Guest <-->|"HTTPS / REST API"| HISGO
+    Learner <-->|"HTTPS / WebSocket (Socket.IO)"| HISGO
+    Editor <-->|"HTTPS / CMS Studio"| HISGO
+    Admin <-->|"HTTPS / Review Hub"| HISGO
+    SuperAdmin <-->|"HTTPS / Admin Console"| HISGO
+
+    HISGO <-->|"OAuth 2.0 PKCE Token"| GoogleAuth
+    HISGO <-->|"IAM ADC / generateContent + RAG"| VertexAI
+    HISGO <-->|"HTTPS Upload / CDN Delivery"| Storage
+    HISGO -->|"SMTP (BullMQ EmailQueue)"| SMTP
+    HISGO -.->|"Structured Logs & /metrics"| GCPMon

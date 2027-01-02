@@ -1,0 +1,60 @@
+erDiagram
+    authUser ||--o| userProfile : "has_profile"
+    authUser ||--o| authSecurity : "has_security"
+    authUser ||--o{ loginHistory : "logs_in"
+    authUser ||--o{ emailHistory : "receives_email"
+
+    authUser {
+        string id PK
+        string email UK
+        string password
+        string username UK
+        enum role
+        boolean verified
+        enum status
+        int tokenVersion
+        string provider
+        string providerId
+        datetime deletedAt
+        datetime createdAt
+    }
+
+    userProfile {
+        string id PK
+        string authId FK
+        string firstName
+        string lastName
+        string bio
+        string avatarUrl
+    }
+
+    authSecurity {
+        string id PK
+        string authId FK
+        int failedAttempts
+        datetime lastFailedAt
+        datetime lockExpiresAt
+        datetime lastPasswordChange
+    }
+
+    loginHistory {
+        string id PK
+        string authId FK
+        string ipAddress
+        string userAgent
+        enum action
+        boolean success
+        boolean isSuspicious
+        datetime createdAt
+    }
+
+    emailHistory {
+        string id PK
+        string authId FK
+        string emailTo
+        enum emailType
+        string subject
+        enum emailStatus
+        int retry_count
+        datetime sentAt
+    }

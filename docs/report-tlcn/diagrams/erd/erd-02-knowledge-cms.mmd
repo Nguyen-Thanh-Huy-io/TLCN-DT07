@@ -1,0 +1,117 @@
+erDiagram
+    Category |o--o{ Category : "parent_child"
+    Category |o--o{ Article : "classifies"
+    Topic |o--o{ Topic : "parent_child"
+    Topic |o--o{ Article : "groups"
+    Topic |o--o{ Timeline : "chronicles"
+    Article ||--o{ ArticleTag : "tagged_with"
+    Tag ||--o{ ArticleTag : "used_in"
+    Timeline ||--o{ TimelineNode : "contains"
+    TimelineNode ||--o{ TimelineNodeArticle : "links"
+    Article ||--o{ TimelineNodeArticle : "referenced_by"
+    Topic |o--o{ HistoricalMapPin : "maps"
+    Timeline |o--o{ HistoricalMapPin : "pins"
+    TimelineNode |o--o{ HistoricalMapPin : "anchors"
+    Article |o--o{ HistoricalMapPin : "locates"
+
+    Category {
+        string id PK
+        string parentId FK
+        string name
+        string slug UK
+        boolean isActive
+        int displayOrder
+    }
+
+    Topic {
+        string id PK
+        string parentId FK
+        string name
+        string slug UK
+        string eyebrow
+        boolean isFeatured
+        int displayOrder
+        enum status
+    }
+
+    Article {
+        string id PK
+        string categoryId FK
+        string topicId FK
+        string title
+        string slug UK
+        json contentBlocks
+        json metadata
+        int startYear
+        int endYear
+        enum status
+        string createdBy
+        string approvedBy
+    }
+
+    Tag {
+        string id PK
+        string name UK
+        string colorHex
+    }
+
+    ArticleTag {
+        string articleId PK,FK
+        string tagId PK,FK
+    }
+
+    Timeline {
+        string id PK
+        string topicId FK
+        string title
+        string slug UK
+        int displayOrder
+        enum status
+        string authorId
+        string rejectionReason
+        json metadata
+    }
+
+    TimelineNode {
+        string id PK
+        string timelineId FK
+        string title
+        string dateText
+        int year
+        int endYear
+        int displayOrder
+    }
+
+    TimelineNodeArticle {
+        string nodeId PK,FK
+        string articleId PK,FK
+        int displayOrder
+    }
+
+    HistoricalMapPin {
+        string id PK
+        string slug UK
+        string title
+        float latitude
+        float longitude
+        enum pinKind
+        string topicId FK
+        string timelineId FK
+        string timelineNodeId FK
+        string articleId FK
+        boolean isPublished
+        json metadata
+    }
+
+    ContentRevision {
+        string id PK
+        string contentType
+        string contentId
+        string kind
+        string status
+        int version
+        json payload
+        json basePayload
+        string authorId
+        string reviewerId
+    }

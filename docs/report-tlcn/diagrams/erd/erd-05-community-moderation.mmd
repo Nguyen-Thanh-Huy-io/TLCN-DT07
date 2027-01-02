@@ -1,0 +1,98 @@
+erDiagram
+    authUser ||--o{ BlogPost : "authors"
+    BlogPost ||--o{ BlogPostComment : "has_comments"
+    BlogPostComment ||--o{ BlogPostComment : "replies"
+    BlogPost ||--o{ PostLike : "liked_by"
+    BlogPost ||--o{ PostBookmark : "bookmarked_by"
+    BlogPostComment ||--o{ PostCommentLike : "liked_by"
+    authUser ||--o{ UserFollow : "follows"
+    authUser ||--o{ DiscussionThread : "asks"
+    DiscussionThread ||--o{ DiscussionReply : "answered_by"
+    authUser ||--o{ ContentReport : "reports_or_reviews"
+    authUser ||--o{ Notification : "receives"
+
+    BlogPost {
+        string id PK
+        string authorId FK
+        enum postType
+        string title
+        string slug UK
+        json contentBlocks
+        enum status
+        int likeCount
+        int commentCount
+        int viewCount
+    }
+
+    BlogPostComment {
+        string id PK
+        string postId FK
+        string authorId FK
+        string parentId FK
+        string content
+        enum status
+        int likeCount
+    }
+
+    PostLike {
+        string id PK
+        string postId FK
+        string userId FK
+    }
+
+    PostBookmark {
+        string id PK
+        string postId FK
+        string userId FK
+    }
+
+    PostCommentLike {
+        string id PK
+        string commentId FK
+        string userId FK
+    }
+
+    UserFollow {
+        string id PK
+        string followerId FK
+        string followingId FK
+    }
+
+    DiscussionThread {
+        string id PK
+        enum targetType
+        string targetId
+        string userId FK
+        string title
+        boolean isAnswered
+    }
+
+    DiscussionReply {
+        string id PK
+        string threadId FK
+        string userId FK
+        string content
+        boolean isOfficial
+    }
+
+    ContentReport {
+        string id PK
+        enum targetType
+        string targetId
+        string reporterId FK
+        enum source
+        enum riskLevel
+        float aiConfidence
+        enum actionTaken
+        string reviewerId FK
+    }
+
+    Notification {
+        string id PK
+        string userId FK
+        enum type
+        string title
+        string message
+        string linkUrl
+        boolean isRead
+    }

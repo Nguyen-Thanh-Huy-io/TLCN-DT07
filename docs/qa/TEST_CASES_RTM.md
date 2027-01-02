@@ -1,6 +1,6 @@
 # MA TRẬN TRUY VẾT YÊU CẦU & TEST CASE (RTM) — HISGO
 
-> **Phiên bản đối chiếu:** Nhánh `main` commit `0d902f0` (`23/12/2026`, PR `#37`) · **Ngày cập nhật:** `23/12/2026`  
+> **Phiên bản đối chiếu:** Nhánh `main` commit `2124203` (`02/01/2027`, PR `#69`) · **Ngày cập nhật:** `02/01/2027`  
 > Tài liệu này ánh xạ trực tiếp **Acceptance Criteria (AC)** → **Test Case ID** → **Phân loại (Positive / Negative / Boundary)** → **Tầng kiểm thử & Script tự động thực tế** trong repository.  
 > *(Lưu ý rà soát: Bản RTM trước đó ghi tiêu đề "60 TC" nhưng bảng thực tế chỉ có 54 dòng. Bản cập nhật này chuẩn hóa lại và mở rộng thêm 24 TC mới từ mã nguồn kiểm thử thực tế, đạt đúng **78 Test Cases**.)*
 
@@ -17,13 +17,13 @@
   - Có bao phủ **Negative (Ca âm / Security):** **36 TC**
   - Có bao phủ **Boundary (Ca biên / Regression):** **30 TC**
 
-### 1.2. Tổng số tệp kiểm thử tự động trong kho mã nguồn (`main` `0d902f0`)
-- **Backend Unit & Controller (Jest):** **`91` file spec** · **`817/817` tests PASS** · **`77.79%` Lines** (`7723/9928`)
-- **Backend Integration / API E2E (Supertest + Postgres/Redis):** **`14` suites** · **`126/126` tests PASS** (áp đủ **`35/35`** Prisma migrations)
-- **Frontend Unit & Component (Vitest + RTL):** **`67` file test** (100% đặt tại `frontend/tests/unit/`) · **`281/281` tests PASS** · **`87.74%` Lines** (14 mô-đun lõi)
-- **Frontend UI E2E (Playwright TypeScript Chrome Headless, 2 shards):** **`14` suites** (+ 3 helper/POM) · **`87` tests** (`86` thực thi PASS, `0` failed, `1` conditional skip `P0-02`)
-- **Non-functional Load & Rate-limit (`load-smoke.mjs`):** **`7` kịch bản PASS** (`p95 = 13.71–64.02 ms`, `0` lỗi `5xx`)
-- **Tổng cộng:** **`186` tệp kiểm thử/kịch bản** (`91 + 14 + 67 + 14`) · **`1.311` ca tự động** (`817 + 126 + 281 + 87`).
+### 1.2. Tổng số tệp kiểm thử tự động trong kho mã nguồn (`main` `2124203`)
+- **Backend Unit & Controller (Jest):** **`114` file spec** · **`1.240/1.240` tests PASS** · **`86.39%` Lines** (`11166/12925`)
+- **Backend Integration / API E2E (Supertest + Postgres/Redis):** **`14` suites** · **`126/126` tests PASS** (áp đủ **`50/50`** Prisma migrations)
+- **Frontend Unit & Component (Vitest + RTL):** **`87` suites CI** · **`408/408` tests PASS** · **`88.06%` Lines** (14 mô-đun lõi; tổng **`139` tệp unit tracked** tại `frontend/tests/unit/`)
+- **Frontend UI E2E (Playwright TypeScript Chrome Headless, 2 shards):** **`16` suites** · **`91` tests PASS** *(đã tách 2 ca AI-01/AI-03 timeout ở lượt local)*
+- **Non-functional Load & Rate-limit (`load-smoke.mjs`):** **`7` kịch bản PASS** (`p95 = 21.98–106.47 ms`, `0` lỗi `5xx`)
+- **Tổng cộng (mốc chốt thống kê kiểm thử):** **`231` bộ/tệp kiểm thử** (`114 + 14 + 87 + 16`) · **`1.865` ca tự động** (`1240 + 126 + 408 + 91`), chưa tính `204` lượt đánh giá định lượng 5 tính năng AI (xem [TEST_PLAN.md](./TEST_PLAN.md)).
 
 ---
 
@@ -140,7 +140,7 @@
 ### AC-12: Trợ lý Sử Gia AI (RAG), Chọn nguồn tường minh & Bản đồ Khái niệm AI
 | TC ID | Mô tả kiểm thử | Loại | Tầng | Hình thức | Vị trí Script / Ghi chú | Trạng thái |
 |---|---|---|---|---|---|---|
-| `TC-AI-01` | Hỏi đáp Trợ lý Sử Gia AI (RAG) truy xuất sử liệu nội bộ, xử lý câu hỏi rỗng/lỗi nhà cung cấp AI an toàn | Positive + Negative | Unit | Automated | `backend/src/ai-assistant/ai-assistant.service.spec.ts`, `backend/src/ai-assistant/ai-assistant.controller.spec.ts` | PASS |
+| `TC-AI-01` | Hỏi đáp Trợ lý Sử Gia AI (Strict RAG v2: Semantic Reranking + Conditional Query Decomposition + Prompt V2), trích dẫn nguồn nội bộ & xử lý timeout/lỗi nhà cung cấp AI an toàn | Positive + Negative | Unit | Automated | `backend/src/ai-assistant/ai-assistant.service.spec.ts` (`31/31`), `backend/src/ai-sources/rag-query-rewrite.spec.ts`, `backend/src/ai-assistant/ai-assistant.controller.spec.ts` | PASS |
 | `TC-AI-02` | Chọn nguồn tường minh (`Article`, `Lesson`, `Note`, `WrongQuiz`) qua `AiSourceResolver` & giao diện `AiSourcePicker`, chặn nguồn không thuộc quyền sở hữu | Positive + Negative | Unit | Automated | `backend/src/ai-sources/ai-source-resolver.service.spec.ts`, `frontend/tests/unit/ai-source-picker.test.tsx` | PASS |
 | `TC-AI-03` | Bản đồ Khái niệm AI (`ConceptCanvas` SEM): mở rộng nhánh con, nhãn cạnh, tooltip, thu gọn 2 cấp, bật/tắt SEM, kéo thả node & hiển thị Minimap không lỗi console | Positive + Boundary | Unit + E2E UI | Automated | `backend/src/mindmap/concept-canvas.service.spec.ts`, `frontend/tests/e2e/concept-canvas-sem.e2e.ts`, `frontend/tests/e2e/public-and-auth.e2e.ts` (`#11`) | PASS |
 | `TC-AI-04` | Mindmap AI (sinh/mở rộng/tóm tắt nhánh), Flashcard AI, bố cục cây/xương cá/timeline, kéo thả outline & chế độ Active Recall | Positive + Boundary | Unit | Automated | `backend/src/mindmap/mindmap-ai.service.spec.ts`, `backend/src/flashcard/flashcard-ai.service.spec.ts`, `frontend/tests/unit/mindmap-recall.strategy.test.ts`, `frontend/tests/unit/mindmap-drop-and-outline.test.tsx` | PASS |
@@ -173,5 +173,5 @@
 
 | Nhóm file | Số lượng | Công cụ chạy | Ghi chú |
 |---|---|---|---|
-| `frontend/tests/unit/**/*.test.{ts,tsx}` | **67 file** (`281` tests) | **Vitest + React Testing Library** (`npm --prefix frontend run test:cov`) | 100% file unit nằm tại `frontend/tests/unit/` (không còn file trong `frontend/src/`); CI gate `>= 70%` Lines trên 14 mô-đun cốt lõi (`87.74%`) |
-| `frontend/tests/e2e/*.e2e.ts` + 3 helper/POM | **14 suite** (`87` tests) + 3 helpers | **Playwright TypeScript** (`npm --prefix frontend run test:e2e`) | Chạy song song 2 shard trên CI (`86` thực thi PASS, `1` conditional skip `P0-02` do fixture seed tối giản) |
+| `frontend/tests/unit/**/*.test.{ts,tsx}` | **139 file tracked** (`87` suites / `408` tests CI) | **Vitest + React Testing Library** (`npm --prefix frontend run test:cov`) | 100% file unit nằm tại `frontend/tests/unit/`; CI gate `>= 70%` Lines trên 14 mô-đun cốt lõi (`88.06%`) |
+| `frontend/tests/e2e/*.e2e.ts` + 3 helper/POM | **16 suite** (`91` tests PASS local) | **Playwright TypeScript** (`npm --prefix frontend run test:e2e`) | Chạy song song 2 shard trên CI |

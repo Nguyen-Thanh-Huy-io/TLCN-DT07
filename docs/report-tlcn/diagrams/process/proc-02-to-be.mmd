@@ -1,0 +1,19 @@
+flowchart TD
+    subgraph LearnerFlow["Luồng Học tập Chủ động (Người học)"]
+        L1["Khám phá Tư liệu đa tầng, Dòng thời gian & Bản đồ Lịch sử tương tác<br/>(/bai-viet · /dong-thoi-gian · /ban-do-lich-su)"] --> L2["Đăng ký Lộ trình Chương trình học<br/>(Hệ thống kiểm tra điều kiện tiên quyết tự động)"]
+        L2 --> L3["Đọc Bài học & Đánh dấu Hoàn thành<br/>(Cập nhật Tiến độ & EventEmitter2 cộng XP/Streak tự động)"]
+        L3 --> L4["Làm Đề kiểm tra 7 dạng & Đọc hiểu<br/>(Lưu phiên đếm ngược Redis & Chấm điểm tự động Server)"]
+        L4 --> L5["Xem lại Lịch sử làm đề & Giải thích từng câu"]
+        L1 -.-> L6["Ghi chú/Ink neo theo đoạn + Khám phá khái niệm SEM"]
+        L6 --> L7["Chọn nguồn đích danh (/ai-sources/catalog):<br/>Bài viết · Bài học · Ghi chú · Câu làm sai"]
+        L7 --> L8["[AI Hỗ trợ] Sinh Mindmap React Flow & Flashcards SM-2<br/>(Lịch nhắc ôn tập tự động + Active Recall 7 bước)"]
+        L1 -.-> L9["Hỏi đáp Sử Gia AI<br/>(Vertex AI RAG hisgo-corpus + Trích dẫn nguồn)"]
+    end
+
+    subgraph EditorialFlow["Luồng Biên soạn & Kiểm duyệt độc lập hai người (CMS & Cộng đồng)"]
+        E1["Biên tập viên (MODERATOR)<br/>Soạn Bài viết / Timeline & Map Pin / Bài học đa khối / Đề thi / Blog dài (6 khối)"] --> E2["Gửi duyệt (PENDING_REVIEW)<br/>State Machine kiểm tra hợp lệ & Lưu ContentRevision"]
+        E2 --> E3["Quản trị (ADMIN / SUPERADMIN duyệt Blog)<br/>Kiểm duyệt độc lập hai người (Timeline · Bài viết · Blog)"]
+        E3 -->|Phê duyệt| E4["Xuất bản (PUBLISHED) & Chốt phiên bản ContentRevision<br/>Tự động thông báo Socket.IO + Email BullMQ"]
+        E3 -->|Từ chối| E5["REJECTED kèm lý do -> Trả về sửa lại & Revision mới"]
+        C1["Bài đăng / Bình luận Cộng đồng"] --> C2["[Tự động] BullMQ + AI Sentinel quét an toàn nội dung<br/>& Xếp hàng chờ kiểm duyệt báo cáo"]
+    end

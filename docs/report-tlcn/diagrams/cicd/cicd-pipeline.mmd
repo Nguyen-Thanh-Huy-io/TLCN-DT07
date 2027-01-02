@@ -1,0 +1,38 @@
+flowchart LR
+    Trigger["Push / Pull Request<br/>(develop · main · feat/** · fix/**)"]
+
+    subgraph CI_BE["Backend CI/CD (.github/workflows/backend-ci.yml)"]
+        direction LR
+        B1["1. Build & Quality Gate<br/>npm ci · tsc --noEmit<br/>ESLint + SonarJS"]
+        B2["2. Unit Test & Coverage<br/>93 Jest Specs (864 ca)<br/>Gate >= 70% Lines"]
+        B3["3. API E2E & Load Smoke<br/>Postgres + Redis sạch (43 migrations)<br/>14 E2E Suites · 126 ca + load-smoke.mjs"]
+        B4["4. Docker Build & Smoke<br/>Build image + Verify main.js"]
+        B5["5. Security Scan<br/>Trivy (CRITICAL, HIGH)"]
+        B6["6. CD Docker Hub<br/>Push tag branch & SHA"]
+        B1 --> B2 --> B3 --> B4 --> B5 --> B6
+    end
+
+    subgraph CI_FE["Frontend CI/CD (.github/workflows/frontend-ci.yml)"]
+        direction LR
+        F1["1. Quality Gate<br/>tsc --noEmit · ESLint"]
+        F2["2. Unit Test & Coverage<br/>80 Vitest Units (360 ca)<br/>Gate >= 70% Lines"]
+        F3["3. Next.js Build &<br/>14 Playwright E2E Suites<br/>(2 Shards · 86 PASS · Seed DB)"]
+        F4["4. Docker Build &<br/>Runtime Smoke (/login 200)"]
+        F5["5. Security Scan<br/>Trivy (CRITICAL, HIGH)"]
+        F6["6. CD Docker Hub<br/>Production Release Gate"]
+        F1 --> F2 --> F3 --> F4 --> F5 --> F6
+    end
+
+    subgraph CD_GCP["GCP Production Deploy (.github/workflows/deploy-gcp.yml — push main)"]
+        direction LR
+        G0["validate-gcp-secrets<br/>Kiểm tra Project ID & SA Key"]
+        G1["test<br/>Backend Unit Coverage Gate"]
+        G2["build-and-push<br/>Push Images lên<br/>GCP Artifact Registry (:SHA8)"]
+        G3["migrate (Cloud Run Job)<br/>hisgo-db-migrate<br/>prisma migrate deploy trong VPC"]
+        G4["deploy (Rolling Update)<br/>hisgo-backend & hisgo-frontend<br/>Cập nhật GOOGLE_CLOUD_RAG_*<br/>Direct VPC Egress · Zero-downtime"]
+        G0 --> G1 --> G2 --> G3 --> G4
+    end
+
+    Trigger --> B1
+    Trigger --> F1
+    Trigger -->|Khi merge vào main| G0

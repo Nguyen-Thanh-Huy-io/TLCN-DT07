@@ -3,7 +3,7 @@ flowchart TB
     User["Người dùng (Desktop / Tablet / Mobile)"]
 
     subgraph Edge["Tầng Biên & Bảo mật (loadbalancer)"]
-        LB["Cloud DNS · https://hisgo.io.vn<br/>HTTPS Load Balancer · SSL · Cloud Armor WAF · CDN"]
+        LB["Cloud DNS · https://hisgo.io.vn<br/>HTTPS Load Balancer · Managed SSL · CDN<br/>(Cloud Armor: tạm tắt do quota)"]
     end
 
     subgraph Compute["Cloud Run · asia-southeast1 (compute)"]
@@ -23,7 +23,7 @@ flowchart TB
         CLD["Cloudflare R2 & Cloudinary<br/>Ảnh · Video · Audio · PDF"]
         GCS["Cloud Storage<br/>gs://hisgo-rag-knowledge"]
         VAI["Vertex AI<br/>Gemini & RAG Engine<br/>(GOOGLE_CLOUD_RAG_CORPUS)"]
-        MON["Cloud Monitoring<br/>Uptime 60s · 5xx · /metrics"]
+        MON["Cloud Monitoring<br/>Uptime 900s · 5 Alert Policies · 2 Log Metrics · /metrics"]
     end
 
     GHA["GitHub Actions CI/CD<br/>(SA Key Secret + 4 RAG Variables)"]
@@ -43,5 +43,5 @@ flowchart TB
 
     GHA -->|"Build & Push"| AR
     AR -->|"Deploy BE/FE & Run MIG"| Compute
-    MON -.->|"Uptime 60s"| Edge
+    MON -.->|"Uptime 900s"| Edge
     Compute -.->|"Logs & /metrics"| MON

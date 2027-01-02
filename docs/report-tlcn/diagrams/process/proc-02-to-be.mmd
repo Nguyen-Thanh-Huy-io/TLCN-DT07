@@ -7,13 +7,13 @@ flowchart TD
         L1 -.-> L6["Ghi chú/Ink neo theo đoạn + Khám phá khái niệm SEM"]
         L6 --> L7["Chọn nguồn đích danh (/ai-sources/catalog):<br/>Bài viết · Bài học · Ghi chú · Câu làm sai"]
         L7 --> L8["[AI Hỗ trợ] Sinh Mindmap React Flow & Flashcards SM-2<br/>(Lịch nhắc ôn tập tự động + Active Recall 7 bước)"]
-        L1 -.-> L9["Hỏi đáp Sử Gia AI<br/>(Vertex AI RAG hisgo-corpus + Trích dẫn nguồn)"]
+        L1 -.-> L9["Hỏi đáp Sử Gia AI (Strict RAG v2)<br/>(Semantic Reranking + Query Decomposition · Trích dẫn nguồn)"]
     end
 
     subgraph EditorialFlow["Luồng Biên soạn & Kiểm duyệt độc lập hai người (CMS & Cộng đồng)"]
         E1["Biên tập viên (MODERATOR)<br/>Soạn Bài viết / Timeline & Map Pin / Bài học đa khối / Đề thi / Blog dài (6 khối)"] --> E2["Gửi duyệt (PENDING_REVIEW)<br/>State Machine kiểm tra hợp lệ & Lưu ContentRevision"]
-        E2 --> E3["Quản trị (ADMIN / SUPERADMIN duyệt Blog)<br/>Kiểm duyệt độc lập hai người (Timeline · Bài viết · Blog)"]
-        E3 -->|Phê duyệt| E4["Xuất bản (PUBLISHED) & Chốt phiên bản ContentRevision<br/>Tự động thông báo Socket.IO + Email BullMQ"]
+        E2 --> E3["Quản trị (ADMIN duyệt Article/Lesson/Timeline;<br/>ADMIN/SUPERADMIN đồng duyệt Blog & Lộ trình)<br/>Kiểm duyệt độc lập hai người (4-eyes)"]
+        E3 -->|Phê duyệt| E4["Xuất bản (PUBLISHED ⇄ ARCHIVED; chặn ARCHIVED → DRAFT)<br/>Chốt ContentRevision · Socket.IO + Email BullMQ"]
         E3 -->|Từ chối| E5["REJECTED kèm lý do -> Trả về sửa lại & Revision mới"]
         C1["Bài đăng / Bình luận Cộng đồng"] --> C2["[Tự động] BullMQ + AI Sentinel quét an toàn nội dung<br/>& Xếp hàng chờ kiểm duyệt báo cáo"]
     end

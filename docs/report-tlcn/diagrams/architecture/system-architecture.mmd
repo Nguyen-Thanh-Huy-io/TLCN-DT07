@@ -1,8 +1,8 @@
 flowchart TB
     subgraph Client["Tầng Giao diện (Client — Next.js 16 + React 19)"]
-        PublicUI["Trang Công khai (SSR/CSR · 42 routes)<br/>/ (Louvre Editorial) · /bai-viet · /dong-thoi-gian · /ban-do-lich-su (Leaflet + Static GeoJSON)<br/>/chuong-trinh-hoc · /tim-kiem · /luyen-tap?tab=de-thi|the-ghi-nho|so-do-tu-duy<br/>/kham-pha-khai-niem · /cong-dong · /cong-dong/thanh-vien/[username] · /blog (Light/Sepia/Dark)"]
+        PublicUI["Trang Công khai (SSR/CSR · 42 routes)<br/>/ (Louvre Editorial) · /bai-viet · /dong-thoi-gian · /ban-do-lich-su (Leaflet + MapLibre GL JS + Static GeoJSON)<br/>/chuong-trinh-hoc · /tim-kiem · /luyen-tap?tab=de-thi|the-ghi-nho|so-do-tu-duy<br/>/kham-pha-khai-niem · /cong-dong · /cong-dong/thanh-vien/[username] · /blog (Light/Sepia/Dark)"]
         ActiveUI["Công cụ Học chủ động & Guided Tour (9 mô-đun)<br/>Mindmap Studio (React Flow + Dagre) · Ghi chú/Ink · Flashcards SM-2<br/>Bộ chọn nguồn AI đích danh (/ai-sources) · Sử Gia AI Chat"]
-        CmsUI["Khu vực Quản trị CMS (31 Feature Modules)<br/>/cms · /articles · /timelines (Freehand Map Editor · Review/Revision)<br/>/lessons (Block Builder đa khối) · /blog/create (6 khối dài)<br/>/curriculum · /quizzes (7 dạng câu hỏi) · /review · /users"]
+        CmsUI["Khu vực Quản trị CMS (33 Feature Modules)<br/>/cms · /articles · /timelines (Freehand Map Editor · Review/Revision)<br/>/lessons (Block Builder đa khối) · /blog/create (6 khối dài)<br/>/curriculum · /quizzes (7 dạng câu hỏi) · /review · /users"]
         ApiClient["HTTP Client (api.ts + /api-proxy)<br/>Auto JWT Refresh · Socket.IO Client"]
     end
 
@@ -14,15 +14,15 @@ flowchart TB
     end
 
     subgraph DataInfra["Tầng Dữ liệu, Bộ nhớ đệm & Lưu trữ"]
-        Postgres[("PostgreSQL 16 + pgvector<br/>(Prisma 7 · 51 bảng · 30 enum · 43 migrations)")]
+        Postgres[("PostgreSQL 16/17 + pgvector<br/>(Prisma 7 · 51 bảng · 33 enum · 50 migrations)")]
         Redis[("Redis 7 (Docker e2-micro nội bộ)<br/>Cache · tokenVersion · BullMQ Queue")]
         Storage["Cloudflare R2 & Cloudinary<br/>Lưu trữ ảnh, video, âm thanh, PDF"]
         StaticGeo["Static GeoJSON Assets<br/>vietnam-provinces.geojson · world-countries.geojson"]
     end
 
     subgraph CloudAI["Dịch vụ Đám mây & AI (Google Cloud Platform)"]
-        VertexRAG["Vertex AI RAG Engine\n(Corpus: hisgo-corpus trên GCS)"]
-        Gemini["Vertex AI Gemini\nSử Gia AI · Concept SEM · Mindmap/Flashcard AI · AI Sentinel"]
+        VertexRAG["Vertex AI RAG Engine<br/>(Corpus: hisgo-corpus trên GCS)<br/>Strict RAG v2: Semantic Reranking"]
+        Gemini["Vertex AI Gemini<br/>Sử Gia AI (Conditional Query Decomposition) · SEM · Mindmap/Flashcard AI · AI Sentinel"]
         GoogleAuth["Google OAuth 2.0 (PKCE)"]
     end
 

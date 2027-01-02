@@ -22,7 +22,7 @@
 ## 2. Năm trụ cột kết quả nổi bật
 
 ### 2.1. Hệ sinh thái học lịch sử khép kín & kho tư liệu quy mô lớn
-- Hoàn thiện trọn vẹn **`17/17` nhóm chức năng cốt lõi** trên `30` thư mục Backend và `33` features Frontend, `51` bảng CSDL PostgreSQL (`33` enum, `50` SQL migrations).
+- Hoàn thiện trọn vẹn **`17/17` nhóm chức năng cốt lõi** trên `29` thư mục Backend (`28` domain modules + `common`) và `33` features Frontend, `51` bảng CSDL PostgreSQL (`33` enum, `50` SQL migrations).
 - Kho tư liệu đạt **`7.880+` bài viết**, **`75` bài học** tương tác `14` khối nội dung, **`11` bản đồ lịch sử 2D** tối ưu bằng static GeoJSON + MapLibre GL JS (`139` ghim địa danh, `34` vùng ranh giới, `47` tuyến diễn tiến), ngân hàng câu hỏi **7 dạng** (gồm nhóm đọc hiểu `PASSAGE_GROUP`) và công cụ học chủ động (Ghi chú/Highlight/Ink, Mindmap React Flow + Active Recall 7 bước, Flashcards SM-2, Gamification động).
 - **Kho bài tổng quan bách khoa (theo cấu trúc 10 nhóm dạng Britannica):** Hoàn tất **`163/500` bài (`32,6%`)**, bao gồm **`100%` nhóm ưu tiên P1 (`153/153` bài — 85 bài viết mới + 68 bài nâng cấp)** và `8` bài P2 chuyên đề, tất cả đã `PUBLISHED` trên DB cục bộ và đồng bộ lên **GCS + Vertex AI RAG Corpus (`10.888` entries manifest)**.
 

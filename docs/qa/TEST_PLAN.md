@@ -14,7 +14,7 @@
 3. Đạt ngưỡng **độ phủ dòng lệnh `≥ 70%`**, **tỷ lệ tự động hóa RTM `≥ 70%`**, **100% ca thực thi PASS**, `p95 ≤ 1.000 ms`, `0` lỗi `5xx`, và **`0` defect còn mở**.
 
 ### 1.2. Trong phạm vi (In-Scope)
-- **Backend (`backend/`):** Toàn bộ **`30` thư mục module** REST API & WebSocket, Prisma PostgreSQL **`50` migrations**, Redis cache/rate-limit, BullMQ jobs và `5` dịch vụ AI.
+- **Backend (`backend/`):** Toàn bộ **`29` thư mục (`28` domain modules + `common`)** REST API & WebSocket, Prisma PostgreSQL **`50` migrations**, Redis cache/rate-limit, BullMQ jobs và `5` dịch vụ AI.
 - **Frontend (`frontend/`):** **`33` feature modules**, bộ Vitest unit/component tests (đặc biệt **`14` mô-đun cốt lõi** được đo độ phủ bắt buộc trong `frontend/vitest.config.mts`) và **`16` suite Playwright E2E** (chạy 2 shards trên CI).
 - **Đánh giá định lượng 5 tính năng AI:** Thực thi độc lập 3 lượt × 68 ca = **`204` lượt** trên Vertex AI (`Gemini 3 Flash Preview`) + kiểm tra đối chứng bổ sung.
 - **Phi chức năng:** Chịu tải đồng thời API đọc công khai (`load-smoke.mjs`, `10 VUs`), burst auth rate-limit (`5 VUs`), headers bảo mật (`helmet`), Docker smoke & Trivy security gate.

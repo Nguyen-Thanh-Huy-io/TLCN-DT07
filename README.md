@@ -107,7 +107,7 @@ HISGO tích hợp **Google Cloud Vertex AI RAG Engine** và **Gemini Flash** v�
 ```text
 TLCN-DT07/
 ├── backend/                  # NestJS 11 + Prisma 7 + PostgreSQL 17 (pgvector) + Redis 7 / BullMQ + Socket.IO
-│   ├── src/                  # 30 thư mục domain modules (REST API, Guards, Strategies, Gateways, AI, Moderation)
+│   ├── src/                  # 29 thư mục (28 domain modules + common: REST API, Guards, Strategies, Gateways, AI, Moderation)
 │   ├── prisma/               # 51 models, 33 enums, 50 SQL migrations, seed scripts & RAG export/sync pipeline
 │   ├── templates/emails/     # Mẫu HTML email OTP xác minh & đặt lại mật khẩu
 │   ├── test/                 # 14 API Integration E2E suites, perf/load-smoke.mjs & eval/ (AI Benchmark Kit)

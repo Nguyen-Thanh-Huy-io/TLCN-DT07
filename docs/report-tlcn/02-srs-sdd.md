@@ -1,7 +1,7 @@
 # ĐẶC TẢ YÊU CẦU (SRS) & ĐẶC TẢ THIẾT KẾ (SDD) — HỆ THỐNG HISGO (`TLCN-DT07`)
 
 > **Phiên bản đồng bộ:** Nhánh `main` commit `2124203` (PR `#69`, `02/01/2027`)  
-> **Quy mô mã nguồn hiện tại:** **`30` thư mục Backend** (`backend/src/*`) · **`33` feature Frontend** (`frontend/src/features/*`) · **`51` Prisma models** · **`33` enums** · **`50` SQL migrations**  
+> **Quy mô mã nguồn hiện tại:** **`29` thư mục Backend** (`28` domain modules + `common` tại `backend/src/*`) · **`33` feature Frontend** (`frontend/src/features/*`) · **`51` Prisma models** · **`33` enums** · **`50` SQL migrations**  
 > **Liên kết nhanh:** [MAP_PROJECT.md](../../MAP_PROJECT.md) · [CLAUDE.md](../../CLAUDE.md) · [Chỉ mục hồ sơ](./README.md)
 
 ---
@@ -17,8 +17,8 @@ Hệ thống học lịch sử trực tuyến **HISGO** thống nhất quy trìn
 | **Khách (Guest)** | — | Duyệt công khai kho tư liệu (`/bai-viet`), Dòng thời gian (`/dong-thoi-gian`), Bản đồ lịch sử 2D (`/ban-do-lich-su`), Đề công khai, Sử Gia AI, Bản đồ khái niệm SEM; tạo ghi chú cục bộ bằng `x-guest-id`. |
 | **Người học (Learner)** | `USER` | Kế thừa quyền Khách; đăng ký lộ trình, học bài học đa khối, lưu phiên thi Redis, xem lịch sử làm bài, Ghi chú/Highlight/Ink đồng bộ tài khoản, Flashcard SM-2, Mindmap Studio, sinh học liệu AI từ `ai-sources`, Gamification (XP/Streak/Huy hiệu), Blog/Cộng đồng & Thông báo realtime. |
 | **Biên tập viên (Editor)** | `MODERATOR` | Tạo và sửa bản nháp (`DRAFT`) Bài viết, Bài học, Đề/Câu hỏi, Dòng thời gian & Bản đồ lịch sử; gửi duyệt (`PENDING_REVIEW`); xem hàng chờ báo cáo; không tự xuất bản và không tự duyệt bài của mình. |
-| **Quản lý nội dung (Reviewer)** | `ADMIN` | Duyệt/từ chối độc lập 2 người (*4-eyes*: `approvedBy ≠ createdBy`) đối với nội dung biên tập, quản lý Lưu trữ (`ARCHIVED`), khôi phục `ContentRevision`, cấu hình điểm thưởng XP/Cấp bậc Học giả & xử lý hàng chờ kiểm duyệt. |
-| **Quản trị hệ thống** | `SUPERADMIN` | Quản trị tài khoản người dùng, phân quyền vai trò, duyệt Blog cộng đồng/khung chương trình đặc quyền, theo dõi `/metrics` hệ thống và quản lý cờ nổi bật trang chủ (`PATCH /articles/:id/featured`). |
+| **Quản lý nội dung (Reviewer)** | `ADMIN` | Duyệt/từ chối độc lập 2 người (*4-eyes*: `approvedBy ≠ createdBy`) và lưu trữ/xuất bản lại `Article`, `Lesson`, `Timeline`; lưu trữ `Quiz`; duyệt/khôi phục `ContentRevision`; đọc `ReviewQueue`; CRUD `Category`/`Tag`/`Topic`; đồng duyệt `Blog`, `LearningPath`/`CurriculumTrack` & cấu hình XP/Cấp bậc Học giả. |
+| **Quản trị hệ thống** | `SUPERADMIN` | Quản trị tài khoản/vai trò (`USER`), ghim bài nổi bật trang chủ (`PATCH /articles/:id/featured`), theo dõi `/metrics`, đồng duyệt `Blog` (`/blog/review`, `/blog/manage`), `LearningPath`/`CurriculumTrack` & cấu hình `Gamification` XP/Rank; **không** trực tiếp tạo/sửa/duyệt/lưu trữ/xóa `Article`, `Lesson`, `Timeline` biên tập. |
 
 ## A.2. Quy trình nghiệp vụ (As-Is & To-Be)
 
@@ -31,7 +31,7 @@ Hệ thống học lịch sử trực tuyến **HISGO** thống nhất quy trìn
 | :---: | :--- | :--- |
 | **BR-01** | Tách quyền tạo và duyệt bài (*4-eyes approval*) | `ContentStatusStateMachine`: `MODERATOR` không tạo thẳng `PUBLISHED`; `approvedBy ≠ createdBy`. |
 | **BR-02** | Từ chối duyệt bắt buộc có lý do | `rejection_reason` bắt buộc (`400 Bad Request` nếu rỗng) cho Article, Lesson, Timeline, LearningPath, CurriculumTrack, BlogPost. |
-| **BR-03** | Quản trị vòng đời Lưu trữ (`ARCHIVED`) | Chuyển trạng thái theo máy trạng thái `PUBLISHED → ARCHIVED → DRAFT`; chặn nhảy thẳng `ARCHIVED → PUBLISHED`. |
+| **BR-03** | Quản trị vòng đời Lưu trữ (`ARCHIVED`) | Chỉ lưu trữ được bài đang xuất bản (`PUBLISHED → ARCHIVED`, do `ADMIN` thực hiện; không lưu trữ `DRAFT` hay tạo thẳng `ARCHIVED`). Từ `ARCHIVED` **chỉ** được `ARCHIVED → PUBLISHED` (Reviewer xuất bản lại) hoặc `ARCHIVED → PENDING_REVIEW` (gửi duyệt lại); **chặn cứng `ARCHIVED → DRAFT`** (`400 BadRequestException: ARCHIVED_REPUBLISH_ONLY`). |
 | **BR-04** | Khóa điều kiện tiên quyết DAG | `PathPrerequisitePolicy` phát hiện chu trình (`A → B → A`, `A → B → C → A`) trước khi lưu lộ trình. |
 | **BR-05** | Quyền ghi danh lộ trình học | Chặn đọc bài học thuộc lộ trình khi chưa đăng ký (`403 NOT_ENROLLED`); khóa bài sau đến khi đạt `passScore`. |
 | **BR-06** | Đề thi công khai ẩn đáp án | `/public/quizzes` không trả đáp án đúng; toàn bộ chấm điểm thực hiện phía máy chủ (Server-side grading). |
@@ -77,9 +77,9 @@ Hệ thống học lịch sử trực tuyến **HISGO** thống nhất quy trìn
 | `UC27` | Quản lý lộ trình, chương học & điều kiện xuất bản | Biên tập viên, Quản lý ND, QTHT | `UC033` | [phase8-cms-detail-and-edit-modals-sequence.md](../phase8-cms-detail-and-edit-modals-sequence.md) |
 | `UC28` | Biên tập Dòng thời gian và Bản đồ lịch sử | Biên tập viên, Quản lý ND | `UC034` | [category-timeline-cms-refactor-sequence.md](../category-timeline-cms-refactor-sequence.md) |
 | `UC29` | Duyệt, từ chối và xuất bản nội dung (*4-eyes*) | Quản lý ND, QTHT | `UC036` | [phase5-6-lesson-graph-review-newsletter-sequence.md](../phase5-6-lesson-graph-review-newsletter-sequence.md) |
-| `UC30` | Quản lý lịch sử phiên bản nội dung (`ContentRevision`) | Biên tập viên, Quản lý ND, QTHT | `UC032`, `UC036` | [public-author-and-timestamps-sequence.md](../public-author-and-timestamps-sequence.md) |
-| `UC31` | Quản lý chuyên mục, chủ đề (`Topic`) và thẻ (`Tag`) | Biên tập viên, Quản lý ND, QTHT | `UC031` | [topic-hierarchy-sequence.md](../topic-hierarchy-sequence.md) · [topic-reorder-sequence.md](../topic-reorder-sequence.md) |
-| `UC32` | Quản trị người dùng, phân quyền & cấu hình hệ thống | Quản lý ND, QTHT | `UC037`, `UC038` | [gamification-ranks-xp-config-sequence.md](../gamification-ranks-xp-config-sequence.md) |
+| `UC30` | Quản lý lịch sử phiên bản nội dung (`ContentRevision`) | Biên tập viên, Quản lý ND (`ADMIN` duyệt/khôi phục) | `UC032`, `UC036` | [public-author-and-timestamps-sequence.md](../public-author-and-timestamps-sequence.md) |
+| `UC31` | Quản lý chuyên mục, chủ đề (`Topic`) và thẻ (`Tag`) | Staff đọc; `ADMIN` tạo/sửa/xóa | `UC031` | [topic-hierarchy-sequence.md](../topic-hierarchy-sequence.md) · [topic-reorder-sequence.md](../topic-reorder-sequence.md) |
+| `UC32` | Quản trị người dùng, `/metrics`, ghim nổi bật & cấu hình XP | `SUPERADMIN` (`USER`/`FEATURE`/`/metrics`); `ADMIN`+`SUPERADMIN` (XP/Rank) | `UC037`, `UC038` | [gamification-ranks-xp-config-sequence.md](../gamification-ranks-xp-config-sequence.md) |
 
 ## A.5. 10 Yêu cầu phi chức năng (NFR)
 
@@ -108,8 +108,8 @@ Hệ thống học lịch sử trực tuyến **HISGO** thống nhất quy trìn
 
 ### Phân rã mô-đun thực tế trên nhánh `main` (`2124203`)
 
-- **Backend (`backend/src/` — `30` thư mục):**
-  `ai-assistant`, `ai-sources`, `article`, `auth`, `blog`, `category`, `common`, `content-revision`, `coverage`, `dashboard`, `discussion`, `flashcard`, `gamification`, `learner`, `learning-path`, `lesson`, `metrics`, `mindmap`, `moderation`, `note`, `notification`, `public-content`, `quiz`, `realtime`, `saved-material`, `tag`, `timeline`, `topic`, `upload`, `user`.
+- **Backend (`backend/src/` — `29` thư mục: `28` domain modules + `common`):**
+  `ai-assistant`, `ai-sources`, `article`, `auth`, `blog`, `category`, `common`, `content-revision`, `dashboard`, `discussion`, `flashcard`, `gamification`, `learner`, `learning-path`, `lesson`, `metrics`, `mindmap`, `moderation`, `note`, `notification`, `public-content`, `quiz`, `realtime`, `saved-material`, `tag`, `timeline`, `topic`, `upload`, `user`.
 - **Frontend (`frontend/src/features/` — `33` features):**
   `account`, `ai-assistant`, `ai-sources`, `articles`, `author-directory`, `blog`, `blog-management`, `community`, `curriculum`, `dashboard`, `discussions`, `flashcards`, `gamification`, `guided-tour`, `historical-map`, `landing`, `lessons`, `mindmap`, `moderation`, `notes`, `period-detail`, `public-articles`, `public-curriculum`, `quiz`, `reading-aids`, `review`, `revisions`, `saved-materials`, `search`, `tags`, `timelines`, `topics`, `users`.
 
@@ -160,7 +160,7 @@ Bốn tính năng AI còn lại (**SEM**, **Flashcard AI**, **Mindmap AI**, **AI
 | Quyết định / Pattern | Lý do lựa chọn & Đánh đổi |
 | :--- | :--- |
 | **Strategy / Factory Pattern** | Áp dụng cho `QuizQuestionValidator`, `ProgressionStrategyFactory`, `TimelineTreeStrategy`, `NoteAnchorStrategy`, `ComparisonTableStrategy`, `MindmapRecallStrategy` giúp mở rộng loại câu hỏi/khối mà không sửa mã lõi (OCP). |
-| **State Machine (`ContentStatusStateMachine`)** | Cưỡng chế vòng đời `DRAFT → PENDING_REVIEW → PUBLISHED → ARCHIVED → DRAFT` và duyệt độc lập 2 người (*4-eyes*). |
+| **State Machine (`ContentStatusStateMachine`)** | Cưỡng chế vòng đời `DRAFT → PENDING_REVIEW → PUBLISHED ⇄ ARCHIVED` (từ `ARCHIVED` chỉ sang `PUBLISHED` hoặc `PENDING_REVIEW`, **chặn `ARCHIVED → DRAFT`**) và duyệt độc lập 2 người (*4-eyes*). |
 | **Composition Root / IoC (`CmsFeatureSlots`)** | Phá vỡ `11/12` vòng phụ thuộc chéo giữa các module Frontend (chỉ còn 1 chu trình nhẹ `TD-01`). |
 | **Facade Pattern (`services/entities/*`)** | Cô lập gọi REST API và unwrap response envelope `{ statusCode, data }` khỏi UI React components. |
 | **Redis 7 Docker trên GCE `e2-micro`** | Tự vận hành trong VPC nội bộ thay vì Google Memorystore, giảm ~80% chi phí vận hành mà vẫn đáp ứng đầy đủ BullMQ/Throttle/Cache. |

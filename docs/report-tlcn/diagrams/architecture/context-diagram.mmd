@@ -3,8 +3,8 @@ flowchart LR
         Guest["Khách (Guest)<br/>Tra cứu tư liệu, Dòng thời gian,<br/>Luyện tập công khai, Sử Gia AI"]
         Learner["Học viên (USER)<br/>Học lộ trình, Ghi chú/Ink, Mindmap,<br/>Flashcards SM-2, Blog/Cộng đồng"]
         Editor["Biên tập viên (MODERATOR)<br/>Soạn bài viết/bài học đa khối, Ngân hàng câu hỏi,<br/>Tạo Lộ trình & Gửi duyệt"]
-        Admin["Quản trị nội dung (ADMIN)<br/>Duyệt độc lập hai người, Xuất bản Lộ trình,<br/>Phê duyệt Revision & Kiểm duyệt"]
-        SuperAdmin["Quản trị hệ thống (SUPERADMIN)<br/>Quản lý tài khoản, RBAC,<br/>Duyệt Blog & Giám sát"]
+        Admin["Quản trị nội dung (ADMIN)<br/>Duyệt 4-eyes (Article/Lesson/Timeline), Lưu trữ,<br/>Revision, Taxonomy, đồng duyệt Blog/LP & XP"]
+        SuperAdmin["Quản trị hệ thống (SUPERADMIN)<br/>Quản lý tài khoản/RBAC, ghim nổi bật, /metrics,<br/>đồng duyệt Blog/LP & cấu hình XP"]
     end
 
     HISGO["HỆ THỐNG HỌC LỊCH SỬ TRỰC TUYẾN<br/>HISGO<br/>(Next.js 16 + NestJS 11 + PostgreSQL/pgvector + Redis/BullMQ)"]
@@ -14,7 +14,7 @@ flowchart LR
         VertexAI["Google Vertex AI Gemini & RAG Engine<br/>(hisgo-corpus + Google Search Grounding)<br/>Sử Gia AI · SEM · Mindmap/Flashcard AI · AI Sentinel"]
         Storage["Cloudflare R2 & Cloudinary CDN<br/>Lưu trữ ảnh, video, âm thanh, PDF"]
         SMTP["Dịch vụ Email SMTP<br/>Gửi OTP xác minh, Quên mật khẩu & Thông báo duyệt"]
-        GCPMon["Google Cloud Monitoring & Logging<br/>Uptime Check 60s · Cảnh báo 5xx · Prometheus /metrics"]
+        GCPMon["Google Cloud Monitoring & Logging<br/>Uptime Check 900s · 5 Alert Policies · 2 Log Metrics · /metrics"]
     end
 
     Guest <-->|"HTTPS / REST API"| HISGO

@@ -2,7 +2,9 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import config from '../common/config/app.config';
 import {
   QUERY_REWRITE_LIMITS,
+  decomposeRagQueries,
   rewriteRagQuery,
+  shouldDecomposeRagQuery,
 } from '../ai-sources/rag-query-rewrite';
 import {
   GoogleAiService,
@@ -27,6 +29,7 @@ import {
   formatNumberedRagSourcesForPrompt,
   groupUniqueHisgoRagSources,
   mergeAssistantSuggestedLinks,
+  mergeMultiQueryRagChunks,
   resolveRagGroundingAttachments,
   resolveVerifiedLinkForHref,
   verifyRagSuggestedLinksInDb,
@@ -285,7 +288,9 @@ export class AiAssistantService {
     }
 
     const includeCurrentPage =
-      Boolean(pageSnapshot) && pageSnapshot?.kind !== AssistantLinkKind.ROUTE;
+      Boolean(pageSnapshot) &&
+      pageSnapshot?.kind !== AssistantLinkKind.ROUTE &&
+      isAskingCurrentPageSummary(message);
     const suggestedLinks = mergeAssistantSuggestedLinks(
       includeCurrentPage ? pageSnapshot : null,
       [],
@@ -455,19 +460,48 @@ export class AiAssistantService {
     userSnapshot: UserStudySnapshot | null,
     ragCorpus: string,
   ): Promise<AiAssistantChatResponse> {
-    const query = await this.resolveChatQuery(message, history);
-    const retrieved = await this.googleAi.retrieveRagContexts({
-      ragCorpus,
-      query,
-      topK: Math.max(
-        config.google_cloud_rag_top_k,
-        AI_ASSISTANT_LIMITS.RAG_TOP_K,
-      ),
-      vectorDistanceThreshold:
-        AI_ASSISTANT_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD,
-      timeoutMs: 12_000,
-      contextLabel: 'assistant-retrieve',
-    });
+    const primaryQuery = await this.resolveChatQuery(message, history);
+    const topK = Math.max(
+      config.google_cloud_rag_top_k,
+      AI_ASSISTANT_LIMITS.RAG_TOP_K,
+    );
+    const vectorDistanceThreshold =
+      AI_ASSISTANT_LIMITS.STRICT_RAG_DISTANCE_THRESHOLD;
+    const queries = shouldDecomposeRagQuery(primaryQuery)
+      ? await decomposeRagQueries(this.googleAi, { query: primaryQuery })
+      : [primaryQuery];
+
+    let retrieved: RagGroundingChunk[] | null;
+    if (queries.length > 1) {
+      const results = await Promise.all(
+        queries.map((q, idx) =>
+          this.googleAi.retrieveRagContexts({
+            ragCorpus,
+            query: q,
+            topK,
+            vectorDistanceThreshold,
+            timeoutMs: 12_000,
+            contextLabel: `assistant-retrieve-${idx + 1}`,
+          }),
+        ),
+      );
+      const validLists = results.filter(
+        (list): list is RagGroundingChunk[] => list !== null,
+      );
+      retrieved =
+        validLists.length === 0
+          ? null
+          : mergeMultiQueryRagChunks(validLists, topK * 2);
+    } else {
+      retrieved = await this.googleAi.retrieveRagContexts({
+        ragCorpus,
+        query: queries[0] ?? primaryQuery,
+        topK,
+        vectorDistanceThreshold,
+        timeoutMs: 12_000,
+        contextLabel: 'assistant-retrieve',
+      });
+    }
     if (retrieved === null) {
       return this.buildRagUnavailableReply(pageSnapshot);
     }
@@ -500,10 +534,16 @@ export class AiAssistantService {
       return this.buildRagUnavailableReply(pageSnapshot);
     }
 
-    return this.buildTwoStepRagReply(grounded.data, hisgoSources, pageSnapshot);
+    return this.buildTwoStepRagReply(
+      message,
+      grounded.data,
+      hisgoSources,
+      pageSnapshot,
+    );
   }
 
   private async buildTwoStepRagReply(
+    message: string,
     rawPayload: RawGeminiAssistantPayload,
     hisgoSources: readonly RagGroundingChunk[],
     pageSnapshot: PageContentSnapshot | null,
@@ -552,7 +592,9 @@ export class AiAssistantService {
       verifiedRagLinks,
     );
     const includeCurrentPage =
-      Boolean(pageSnapshot) && pageSnapshot?.kind !== AssistantLinkKind.ROUTE;
+      Boolean(pageSnapshot) &&
+      pageSnapshot?.kind !== AssistantLinkKind.ROUTE &&
+      (isAskingCurrentPageSummary(message) || ragLinksToShow.length === 0);
 
     return {
       reply: cleanReply,

@@ -1,6 +1,10 @@
 import config from '../common/config/app.config';
 import { GoogleAiService } from '../common/services/google-ai.service';
-import { QUERY_REWRITE_LIMITS, rewriteRagQuery } from './rag-query-rewrite';
+import {
+  QUERY_REWRITE_LIMITS,
+  decomposeRagQueries,
+  rewriteRagQuery,
+} from './rag-query-rewrite';
 
 describe('rewriteRagQuery', () => {
   const input = {
@@ -100,4 +104,27 @@ describe('rewriteRagQuery', () => {
       );
     },
   );
+
+  it('decomposeRagQueries fallback 1 lần sang model chính khi model nhẹ trả null', async () => {
+    const google = new GoogleAiService();
+    const spy = jest
+      .spyOn(google, 'generateJson')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        queries: ['Tổng quan nhà Lý', 'Tổng quan nhà Trần'],
+      });
+
+    await expect(
+      decomposeRagQueries(google, {
+        query: 'Nhà Lý với nhà Trần khác nhau sao?',
+      }),
+    ).resolves.toEqual(['Tổng quan nhà Lý', 'Tổng quan nhà Trần']);
+
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ model: 'gemini-2.5-flash-lite' }),
+    );
+    expect(spy.mock.calls[1][0]).not.toHaveProperty('model');
+  });
 });

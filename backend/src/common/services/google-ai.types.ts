@@ -39,6 +39,8 @@ export interface RetrieveRagContextsOptions {
   query: string;
   topK?: number;
   vectorDistanceThreshold?: number;
+  /** `false` tắt rerank cho lượt gọi; `undefined` dùng `config.google_cloud_rag_ranker_model`. */
+  rankerModel?: string | false;
   timeoutMs?: number;
   contextLabel?: string;
 }

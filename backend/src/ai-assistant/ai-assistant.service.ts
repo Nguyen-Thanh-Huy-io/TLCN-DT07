@@ -436,19 +436,10 @@ export class AiAssistantService {
     const recent = history
       .slice(firstUser)
       .slice(-QUERY_REWRITE_LIMITS.HISTORY_ITEMS);
-    const previous = recent
-      .filter((item) => item.role === AssistantChatRole.USER)
-      .at(-1);
-    const fallback = [
-      message,
-      previous?.content.slice(0, QUERY_REWRITE_LIMITS.FALLBACK_CONTEXT_CHARS),
-    ]
-      .filter(Boolean)
-      .join('\n');
     return rewriteRagQuery(this.googleAi, {
       request: message,
       context: { history: recent },
-      fallback,
+      fallback: message,
     });
   }
 

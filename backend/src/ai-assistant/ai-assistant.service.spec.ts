@@ -505,7 +505,7 @@ describe('AiAssistantService — Strict RAG & Google Search Grounding', () => {
     );
     await assistant.chat(undefined, { message: 'Kết quả?', history });
     expect(retrieve).toHaveBeenLastCalledWith(
-      expect.objectContaining({ query: 'Kết quả?\nKhởi nghĩa Lam Sơn' }),
+      expect.objectContaining({ query: 'Kết quả?' }),
     );
   });
 
